@@ -16,7 +16,7 @@ works and `docs/app-store-metadata.md` for every listing field.
 ## Where things stand
 
 **The direct download has shipped.** `synesthia.app/download` serves a
-notarized, stapled, Gatekeeper-accepted build — **1.2.1** is current, and §8's
+notarized, stapled, Gatekeeper-accepted build — `VERSION` names the current one, and §8's
 evidence was taken against 1.0 — and Sparkle is wired end to end. Each release is
 also mirrored to a GitHub Release (`make mirror-release`); R2 stays authoritative.
 The Mac App Store submission has not been made.
@@ -181,7 +181,7 @@ certificate is in place.
 
 - [x] Icon — correct in the binary
 - [x] Screenshot tooling — `make screenshots`, driving the real shipping UI
-- [x] Screenshots captured for the website (3 visualizers × windowed/fullscreen)
+- [x] Screenshots captured for the website (5 visualizers × windowed/fullscreen)
 - [x] **Screenshots at an App Store size.** `make screenshots` now writes an `app-store/` copy of every shot beside the raw one: exactly 2880×1800 (`--appstore-size` picks any of Apple's four), no alpha channel — the window capture has one, from the rounded corners, and it is a rejection — and asserted as such per file. The window defaults to 1440×900 points so the windowed shot is 2880×1800 natively, with no rescaling. Music.app is advanced a track per visualizer so the set isn't one song eight times.
 - [ ] **Choose and upload the set.** 5 visualizers × windowed/fullscreen is 10 files against a limit of 10, so it only just fits — pick deliberately, and prefer a run taken from the `Release` build so the badge shown is the one store users get.
 - [ ] **App preview video — the high-leverage asset.** A static frame of a visualizer sells nothing. Up to 3, 15–30 s, 16:9 at 1080p or 4K.
@@ -191,7 +191,7 @@ certificate is in place.
 - [x] Subtitle, promotional text, description, keywords — all within limits
 - [x] Category: Music; copyright, age rating, App Privacy answers
 - [x] Review notes — lead with the zero-permission repro path, then explain why a music visualizer needs screen recording and that the video leg is 2×2 px and discarded
-- [ ] **Price: undecided.** The site's structured data advertises free; if it ships paid, update `web/src/layouts/Base.astro`
+- [ ] **Price: paid, one-time purchase** (see PRODUCT.md); the amount is undecided. The site advertises free, which is right for the direct download only: update `offers`, `ctaHeading` and the hero's spec line in `web/src/pages/index.astro` before `APP_STORE_AVAILABLE` flips
 
 All in `docs/app-store-metadata.md`; re-check with `make check-metadata`.
 
@@ -204,7 +204,7 @@ Ordered by what blocks the most.
 1. **Mac Installer Distribution certificate** (§3 B2), then the ASC record and a
    throwaway upload. The only thing between here and a submission.
 2. **Pick the screenshot set and shoot the preview video** (§4). `make screenshots
---configuration Release` produces conforming files; choosing which 8 to upload,
+--configuration Release` produces conforming files; choosing which to upload,
    and the video, are judgement calls.
 3. **Look at and listen to the app.** Verified structurally, never by eye or ear:
    - the first-run welcome sheet's layout and wording

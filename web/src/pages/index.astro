@@ -24,6 +24,7 @@ const ctaHeading = APP_STORE_AVAILABLE ? 'Free on the Mac App Store.' : 'Free fo
 
 import auroraFull from '../assets/screenshots/aurora-fullscreen.png';
 import barsFull from '../assets/screenshots/bars-fullscreen.png';
+import holidaysFull from '../assets/screenshots/holidays-fullscreen.png';
 import nebulaFull from '../assets/screenshots/nebula-fullscreen.png';
 import tunnelFull from '../assets/screenshots/tunnel-fullscreen.png';
 import { fullSize } from '../lib/shots';
@@ -37,8 +38,8 @@ import { fullSize } from '../lib/shots';
 //
 // This array is the page's only count of visualizers: the keyboard shortcut and
 // the schema's feature list are derived from it below, and every heading around
-// it is written to hold at any length. Adding a fifth plate should be adding a
-// plate, not a hunt through the copy for the word "four".
+// it is written to hold at any length. Adding a plate should be adding a plate,
+// not a hunt through the copy for a number.
 const shots = [
 	{
 		name: 'Nebula',
@@ -67,6 +68,13 @@ const shots = [
 		alt: 'The Bars visualizer: a mixing console drawn in perspective, with a wall of green-to-red LED meter columns, two lamp-lit VU needles either side of a waveform scope, and a row of lit faders receding below.',
 		options: 'Columns · Peak hold · Meters',
 		line: 'A mixing desk that plays the track. LED columns with hanging peak caps, VU needles with real ballistics, faders riding the mix.',
+	},
+	{
+		name: 'Holidays',
+		image: holidaysFull,
+		alt: 'The Holidays visualizer: a brick fireplace with red and green flames rising from a stack of logs, under a mantel hung with a garland, string lights and two stockings.',
+		options: 'Flame color · Sparks · Decorations',
+		line: 'A Yule log that burns on the music. Kicks climb the flames and throw sparks. Keep it natural, or burn it red and green, blue and silver, or violet.',
 	},
 ];
 
@@ -255,7 +263,16 @@ const softwareApplication = {
 			<div class="mt-12 grid gap-8 sm:grid-cols-2 sm:gap-6">
 				{
 					visualizers.map((v, i) => (
-						<figure data-reveal>
+						<figure
+							data-reveal
+							class:list={[
+								// An odd one out would leave a hole in the two-column grid, so
+								// it takes the row with its caption alongside.
+								i === visualizers.length - 1 &&
+									i % 2 === 0 &&
+									'sm:col-span-2 sm:grid sm:grid-cols-2 sm:items-center sm:gap-6 sm:[&>figcaption]:mt-0',
+							]}
+						>
 								<a
 									class="plate shot-zoom"
 									href={v.full}

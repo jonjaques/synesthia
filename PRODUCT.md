@@ -139,27 +139,20 @@ same work:
   `APP_STORE_URL` is a placeholder ID. The direct download is live.
 - Site placeholders: the `@synesthia_app` social handle and the
   `support@`/`privacy@synesthia.app` addresses need real routing.
-- **Known content drift to fix before submission:** `docs/app-store-metadata.md`
-  describes _three_ visualizers; the app ships five (Bars, Holidays). `web/src/pages/index.astro`
-  and `web/src/components/ShotCarousel.astro` list three as well, and there are no
-  Bars screenshots. The same doc's pointer for the price is also wrong: the
-  `Offer` advertising `price: '0'` is in `index.astro`'s `softwareApplication`
-  node, not in `Base.astro`.
 
 **Commercial model (confirmed)**
 
 Free as the direct download from synesthia.app; **paid, as a one-time purchase,
 on the Mac App Store**. The source is MIT and public, so the store price buys
 convenience, updates through Apple, and support of the project — not access.
-This resolves the "Free, or paid — undecided" note in
-`docs/app-store-metadata.md`. It has a live consequence: the site currently
-advertises a single free price for the product — `offers.price: '0'` in the
-`softwareApplication` JSON-LD in `web/src/pages/index.astro`, the `ctaHeading`
-that reads "Free on the Mac App Store." when `APP_STORE_AVAILABLE` flips true,
-and the hero's `Free · macOS 15 or later · …` spec line. All three become false
-the moment the paid listing exists, and the middle one is wired to the flag that
-turns the listing on, so it will publish the wrong claim by itself. Price must be
-stated per channel before `APP_STORE_AVAILABLE` is flipped.
+It has a live consequence: the site currently advertises a single free price for
+the product — `offers.price: '0'` in the `softwareApplication` JSON-LD in
+`web/src/pages/index.astro`, the `ctaHeading` that reads "Free on the Mac App
+Store." when `APP_STORE_AVAILABLE` flips true, and the hero's `Free · macOS 15
+or later · …` spec line. All three become false the moment the paid listing
+exists, and the middle one is wired to the flag that turns the listing on, so it
+will publish the wrong claim by itself. Price must be stated per channel before
+`APP_STORE_AVAILABLE` is flipped.
 
 ## Brand Commitments
 

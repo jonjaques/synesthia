@@ -31,7 +31,7 @@ public.app-category.music`. Secondary: Entertainment.
 Editable without a new build — use it for release news.
 
 ```
-Three GPU visualizers driven by a 64-band live FFT. Point it at your system audio, a mic, or a file, and watch the music. Built-in demo track, no permissions needed.
+Five GPU visualizers driven by a live 64-band FFT, including a Yule log that burns on your music. Use system audio, a mic, or a file. Demo track built in, no permissions.
 ```
 
 ## Keywords (≤100)
@@ -49,11 +49,11 @@ visualizer,spectrum,equalizer,fft,audio,waveform,metal,gpu,ambient,vj,analyzer,d
 Synesthia turns whatever your Mac is playing into light.
 
 A 64-band FFT runs over the live audio a few dozen times a second, and its
-output drives three visualizers rendered on the GPU with Metal. Bass moves
+output drives five visualizers rendered on the GPU with Metal. Bass moves
 differently from treble. Transients hit. It responds to the music rather than
 just wobbling along near it.
 
-THREE VISUALIZERS
+FIVE VISUALIZERS
 
 Nebula — a particle cloud in orbit, every particle bound to one frequency band
 and flaring when its band hits.
@@ -63,6 +63,12 @@ spectrum, loud frequencies pushing the walls outward.
 
 Aurora — layered ribbons riding the waveform, each glowing with its own slice
 of the spectrum.
+
+Bars — a studio console: LED columns with peak holds, VU needles, a waveform
+scope, and a desk of faders riding the mix.
+
+Holidays — a Yule log in a brick fireplace. Kicks climb the flames and throw
+sparks. Burn it natural, or in red and green, blue and silver, green, or violet.
 
 Each one has its own palette, sensitivity, speed, and shape controls, and
 remembers them separately.
@@ -128,8 +134,10 @@ changes, change both plus the privacy page in the same commit.
 
 ## Price
 
-Free, or paid — undecided. Note the site's structured data currently advertises
-price `0`; if it ships paid, update `web/src/layouts/Base.astro`.
+Paid, as a one-time purchase; the amount is undecided (PRODUCT.md has the
+commercial model). The site advertises price `0`, which is right for the direct
+download only: update `offers`, `ctaHeading` and the hero's spec line in
+`web/src/pages/index.astro` before `APP_STORE_AVAILABLE` flips.
 
 ---
 
@@ -154,8 +162,9 @@ To verify quickly:
   1. Launch the app. A welcome sheet explains the audio sources.
   2. Click "Continue". The bundled demo track begins playing.
   3. The canvas is animating in time with the audio.
-  4. Use the "Visualizer" menu (or Cmd-1 / Cmd-2 / Cmd-3) to switch between
-     Nebula, Spectrum Tunnel, and Aurora. All three react to the demo track.
+  4. Use the "Visualizer" menu (or Cmd-1 through Cmd-5) to switch between
+     Nebula, Spectrum Tunnel, Aurora, Bars, and Holidays. All five react to the
+     demo track.
   5. The sliders button opens palette and sensitivity controls.
 
 No account, no network connection, and no content of any kind is required.
