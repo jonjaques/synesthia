@@ -95,7 +95,8 @@ same work:
 
 **Confirmed app capabilities**
 
-- Four visualizers: **Nebula**, **Spectrum Tunnel**, **Aurora**, **Bars**.
+- Five visualizers: **Nebula**, **Spectrum Tunnel**, **Aurora**, **Bars**,
+  **Holidays**.
 - Five palettes (Prism, Ember, Ocean, Violet, Mono); global Sensitivity and
   Speed; per-visualizer options (≤4 each) that persist per visualizer.
 - **Normalize Loudness** (Settings, ⌘,, on by default): slow auto-gain so a
@@ -104,7 +105,7 @@ same work:
   auto-hides after 3 s of pointer stillness. Renders at display refresh
   including 120 Hz ProMotion; stops rendering entirely when occluded; keeps the
   display awake only while audio is playing.
-- Keyboard: `Space` play/pause · `⌘1`–`⌘4` visualizer · `⌘→/←` track · `⌘L`
+- Keyboard: `Space` play/pause · `⌘1`–`⌘5` visualizer · `⌘→/←` track · `⌘L`
   listen · `⌘O` open file · `⌃⌘F` fullscreen.
 - No accounts, no analytics, no networking, no third-party SDKs in the app.
   Audio is analyzed in memory, never recorded, stored, or transmitted. Stored
@@ -139,7 +140,7 @@ same work:
 - Site placeholders: the `@synesthia_app` social handle and the
   `support@`/`privacy@synesthia.app` addresses need real routing.
 - **Known content drift to fix before submission:** `docs/app-store-metadata.md`
-  describes _three_ visualizers; the app ships four (Bars). `web/src/pages/index.astro`
+  describes _three_ visualizers; the app ships five (Bars, Holidays). `web/src/pages/index.astro`
   and `web/src/components/ShotCarousel.astro` list three as well, and there are no
   Bars screenshots. The same doc's pointer for the price is also wrong: the
   `Offer` advertising `price: '0'` is in `index.astro`'s `softwareApplication`

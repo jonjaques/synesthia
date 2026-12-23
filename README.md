@@ -65,6 +65,7 @@ table row in `NowPlayingObserver.swift` — see
 | **Spectrum Tunnel** | Flight through a tube whose angular slices are the live spectrum                                   | Twist, Glow                 |
 | **Aurora**          | Layered ribbons riding the waveform, each glowing with its slice of the spectrum                   | Ribbons, Wave height        |
 | **Bars**            | A studio console: LED spectrum wall with peak holds, analog VU meters, and a desk of moving faders | Columns, Segments, Desk     |
+| **Holidays**        | A Yule log whose flames, sparks, and string lights burn on the music, in natural or festive colors | Flame color, Flame height   |
 
 All visualizers share global **Sensitivity**, **Speed**, and five color
 **palettes** (Prism, Ember, Ocean, Violet, Mono) — see the slider icon in the

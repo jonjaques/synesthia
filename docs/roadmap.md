@@ -209,7 +209,7 @@ already exists (nothing calls it), the `Visualizer` protocol is a single
 `Shaders.metal` and [rendering.md](rendering.md). The practical flavor is
 **data-only** plugins: a manifest (id, name, options, entry points) plus MSL
 fragment source, executed by a generic host visualizer doing the standard
-fullscreen-triangle encode — three of the four built-ins already share that
+fullscreen-triangle encode — three of the five built-ins already share that
 exact encode, so the host is ~30 lines. One piece of that landed with the
 compute work: options reach the shader as an indexable `float p[16]`, so a host
 can map a manifest's declared options onto slots without knowing their names,

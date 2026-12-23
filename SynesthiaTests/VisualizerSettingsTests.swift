@@ -51,6 +51,24 @@ struct VisualizerSettingsTests {
         #expect(settings.tuning(for: "nebula") == VisualizerTuning())
     }
 
+    /// A choice is persisted as the index of the chosen name. An index this
+    /// version has no name for — a tuning written by a newer one — lands on the
+    /// nearest choice, because a `Picker` with no matching tag draws blank.
+    @Test func aChoiceRoundTripsAsAnIndexAndClamps() {
+        let settings = VisualizerSettings(defaults: makeStore())
+        let option = VisualizerOption.choice(
+            id: "wood", name: "Wood", choices: ["Oak", "Birch", "Pine"], defaultIndex: 1, slot: 0)
+        let binding = settings.binding("test", choice: option)
+        #expect(binding.wrappedValue == 1)
+
+        binding.wrappedValue = 2
+        #expect(settings.tuning(for: "test").options["wood"] == 2)
+        #expect(binding.wrappedValue == 2)
+
+        settings.update("test") { $0.options["wood"] = 9 }
+        #expect(binding.wrappedValue == 2)
+    }
+
     @Test func legacySettingsCarryOntoEveryVisualizer() {
         let store = makeStore()
         store.set(

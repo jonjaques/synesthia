@@ -2,7 +2,7 @@
 
 Visualizers are Synesthia's plugin system: self-contained modules that turn
 the shared audio analysis into imagery. This document explains the contract,
-walks through the four built-ins, and shows how to add a new one.
+walks through the five built-ins, and shows how to add a new one.
 Code: `Synesthia/Visualizers/`.
 
 ## The plugin contract
@@ -25,7 +25,7 @@ classDiagram
         +name: String
         +range: ClosedRange~Double~
         +defaultValue: Double
-        +kind: slider|toggle
+        +kind: slider|toggle|choice
     }
     class VisualizerRegistry {
         +all: [VisualizerDescriptor]
@@ -47,6 +47,7 @@ classDiagram
     Visualizer <|.. NebulaVisualizer
     Visualizer <|.. FullscreenShaderVisualizer
     Visualizer <|.. BarsVisualizer
+    Visualizer <|.. HolidaysVisualizer
     TunnelVisualizer ..> FullscreenShaderVisualizer : descriptor makes
     AuroraVisualizer ..> FullscreenShaderVisualizer : descriptor makes
     VisualizerSettings ..> VisualizerDescriptor : persists per id
@@ -79,7 +80,10 @@ one names, and persist per-visualizer (`VisualizerSettings` keys tunings by
 descriptor id — switching visualizers restores each one's own look, including
 its palette). An option is a slider unless you build it with
 `.toggle(id:name:defaultOn:slot:)`, which draws a switch and delivers 0 or 1 in
-the same slot — test it with `> 0.5` in the shader.
+the same slot — test it with `> 0.5` in the shader. For a pick from a list, build
+it with `.choice(id:name:choices:slot:)`: it draws a pop-up menu and delivers the
+index of the chosen name, which the shader rounds back to an int. That index is
+what gets persisted, so once a list has shipped, only ever append to it.
 
 There are `VizUniforms.parameterCount` (16) slots, and **every option declares
 which one it lands in**. Name the same numbers at the top of your shader section
@@ -122,20 +126,20 @@ kernel does not.
 
 ## How the audio maps to visuals
 
-All four built-ins follow the same philosophy — _different registers drive
+All five built-ins follow the same philosophy — _different registers drive
 different elements_, so the picture decomposes the music rather than just
 pulsing with loudness:
 
-| Audio feature               | Nebula                                        | Spectrum Tunnel                 | Aurora                         | Bars                           |
-| --------------------------- | --------------------------------------------- | ------------------------------- | ------------------------------ | ------------------------------ |
-| `bands[64]`                 | one band per particle (~1.5k each)            | tunnel wall brightness by angle | ribbon glow by height          | column height + peak-hold caps |
-| `waveform[256]`             | the oscilloscope ring                         | —                               | ribbon displacement            | the scope's trace              |
-| `level` (RMS)               | the oscilloscope ring's fade                  | scene exposure                  | —                              | the program VU needle          |
-| `beat` (kick)               | core surges + shockwave front                 | forward lurch + center flash    | scene brightness lift          | console lamp + VU backlights   |
-| `trebleBeat` (hi-hat)       | comet flings from the halo                    | glints at tunnel mouth          | sparkle field                  | —                              |
-| `flux` (any onset)          | turbulence opens up                           | whole scene lifts               | shimmer                        | console lamp                   |
-| `centroid` (brightness)     | hue shift                                     | hue shift                       | hue shift                      | hue shift                      |
-| sub-bands (`subBass`…`air`) | flicker, turbulence scroll, background layers | camera sway, spokes, fine rings | fog, haze, stars, rays, ripple | the bay's eight indicator LEDs |
+| Audio feature               | Nebula                                        | Spectrum Tunnel                 | Aurora                         | Bars                           | Holidays                             |
+| --------------------------- | --------------------------------------------- | ------------------------------- | ------------------------------ | ------------------------------ | ------------------------------------ |
+| `bands[64]`                 | one band per particle (~1.5k each)            | tunnel wall brightness by angle | ribbon glow by height          | column height + peak-hold caps | flame height by strip, string lights |
+| `waveform[256]`             | the oscilloscope ring                         | —                               | ribbon displacement            | the scope's trace              | —                                    |
+| `level` (RMS)               | the oscilloscope ring's fade                  | scene exposure                  | —                              | the program VU needle          | firelight, coals                     |
+| `beat` (kick)               | core surges + shockwave front                 | forward lurch + center flash    | scene brightness lift          | console lamp + VU backlights   | flare, a shower of sparks            |
+| `trebleBeat` (hi-hat)       | comet flings from the halo                    | glints at tunnel mouth          | sparkle field                  | —                              | crackle, half the string lights      |
+| `flux` (any onset)          | turbulence opens up                           | whole scene lifts               | shimmer                        | console lamp                   | —                                    |
+| `centroid` (brightness)     | hue shift                                     | hue shift                       | hue shift                      | hue shift                      | flame temperature                    |
+| sub-bands (`subBass`…`air`) | flicker, turbulence scroll, background layers | camera sway, spokes, fine rings | fog, haze, stars, rays, ripple | the bay's eight indicator LEDs | coals (`subBass`)                    |
 
 ### Spectrum Tunnel (`TunnelVisualizer` + `tunnelFragment`)
 
@@ -237,7 +241,7 @@ flowchart TB
     BAY --> WALL --> SHELF --> STRIP
 ```
 
-Two things make it different from the other three:
+Two things make it different from the three above:
 
 - **The console's physics runs on the CPU.** Everything a meter does with a
   _time constant_ needs memory between frames, which a fragment shader has
@@ -265,6 +269,42 @@ Reinhard + S-curve chain the others end with. Those visualizers are additive
 glow on black, where the S-curve's midtone crush is what keeps them from
 looking milky; this one is lit hardware, and the same curve would swallow the
 panel, the desk, and every unlit lens.
+
+### Holidays (`HolidaysVisualizer` + `holidaysFragment` + the spark pair)
+
+The Yule log: one fixed shot of a brick fireplace, where the only things that
+move are the fire and what the fire lights. The room is signed-distance fields
+and brickwork; the firebox is a real box, intersected by a ray per pixel so its
+walls converge. Three sheets of flame burn behind, between and in front of the
+logs, and the sparks are a second draw of additive instanced quads.
+
+- **The flame carries the music upward.** `HearthFire` (CPU, like Bars'
+  ballistics) keeps the last 0.8 s of fuel for sixteen strips across the fire,
+  and the shader reads further back in that history the higher up the flame it
+  is drawing. A kick is therefore a bulge that leaves the logs and climbs,
+  where scaling the whole flame at once reads as a bar chart. The history is
+  sampled on a fixed 60 Hz tick so it climbs at the same speed on any display.
+- **Strips are dealt out from the middle.** Bass burns in the center and each
+  register up alternates sides, so the fire keeps a fire's silhouette without
+  the two halves mirroring each other.
+- **Kicks and hi-hats throw sparks** from two separate rings of four showers.
+  In one ring a busy hi-hat would evict a kick whose sparks were still rising.
+  Each spark's path is a closed-form function of its age, so there is no
+  simulation buffer.
+- **Two color controls, two jobs.** Flame color is the fire (natural, or
+  red-and-green and friends); the shared Palette is the string lights, unless
+  Flame color is Match Palette. The room's light is taken from the flame's
+  color, so a two-tone fire lights each side of the firebox differently.
+- **It never reads `u.time`.** Somebody will leave this one running all evening,
+  and `hash21` runs out of float precision after a few hours of scrolling. The
+  fire has its own clock, integrated from `dt × speed` and wrapped at 1024, over
+  a noise lattice that repeats every 256 cells. The wrap is seamless **only
+  while every scroll rate is a multiple of 0.25** — keep to that when tuning.
+  Integrating also means the Speed slider changes the rate without jumping the
+  fire to another frame.
+
+It finishes with Bars' exposure curve rather than the S-curve, for Bars' reason:
+it is a lit room, not a glow on black.
 
 ## Adding a visualizer, step by step
 
@@ -307,8 +347,8 @@ panel, the desk, and every unlit lens.
 
    **Write a class conforming to `Visualizer` only when you need more than one
    pass** — compute work before the drawable is acquired, extra bindings, an
-   HDR chain. `BarsVisualizer` and `NebulaVisualizer` are the two worked
-   examples; both build their pipelines in `init` via `makeRenderPipeline` and
+   HDR chain. `BarsVisualizer`, `HolidaysVisualizer` and `NebulaVisualizer` are
+   the worked examples; all build their pipelines in `init` via `makeRenderPipeline` and
    encode in `draw(in:commandBuffer:uniforms:snapshot:)`. The one rule that is
    _yours_ to keep in that case is ordering: do the CPU and compute work
    first, and take `view.currentRenderPassDescriptor` as late as possible,

@@ -64,11 +64,11 @@ Synesthia/
     │                             (hit edges, counters, Reduce Motion smoother). Takes the
     │                             clock as values, so it is deterministic and testable
     ├── RenderScaleLadder.swift   The adaptive-resolution decision + GPUFrameTimer
-    └── {Nebula,Tunnel,Aurora,Bars}Visualizer.swift
+    └── {Nebula,Tunnel,Aurora,Bars,Holidays}Visualizer.swift
 
 SynesthiaTests/                   Swift Testing bundle; AudioAnalyzer DSP, VizUniforms layout,
                                   now-playing parsing/arbitration, the audio-source contract,
-                                  PlaybackPolicy, FrameComposer, RenderScaleLadder
+                                  PlaybackPolicy, FrameComposer, RenderScaleLadder, HearthFire
 Makefile                          Single entry point for every command (see below)
 VERSION                           "<marketing> (<build>)" — a mirror of project.pbxproj,
                                   rewritten and re-asserted by bump-version.sh
