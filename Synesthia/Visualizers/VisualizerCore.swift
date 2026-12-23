@@ -146,12 +146,16 @@ struct VizUniforms {
 /// A toggle is not a separate kind of thing — it is an option whose value is
 /// 0 or 1, drawn as a switch instead of a slider. Storing it as a `Double`
 /// like every other option means persistence, reset, and the parameter mapping
-/// need no special case; the shader tests it with `> 0.5`.
+/// need no special case; the shader tests it with `> 0.5`. A choice is the same
+/// idea with more than two answers: the value is the index of the chosen name,
+/// drawn as a pop-up menu, and the shader rounds it back to an int.
 struct VisualizerOption: Identifiable {
     /// How the options popover draws the control.
     enum Kind {
         case slider
         case toggle
+        /// The names to pick from; the option's value is an index into them.
+        case choice([String])
     }
 
     let id: String
@@ -188,6 +192,18 @@ struct VisualizerOption: Identifiable {
         VisualizerOption(
             id: id, name: name, range: 0...1, defaultValue: defaultOn ? 1 : 0, kind: .toggle,
             slot: slot)
+    }
+
+    /// A pick from a list of names, stored as the index of the chosen one.
+    ///
+    /// Tunings persist that index, so `choices` is append-only once it ships:
+    /// inserting or reordering changes what a stored value means.
+    static func choice(
+        id: String, name: String, choices: [String], defaultIndex: Int = 0, slot: Int
+    ) -> VisualizerOption {
+        VisualizerOption(
+            id: id, name: name, range: 0...Double(max(choices.count - 1, 0)),
+            defaultValue: Double(defaultIndex), kind: .choice(choices), slot: slot)
     }
 }
 
@@ -250,6 +266,7 @@ enum VisualizerRegistry {
         TunnelVisualizer.descriptor,
         AuroraVisualizer.descriptor,
         BarsVisualizer.descriptor,
+        HolidaysVisualizer.descriptor,
     ]
 
     /// Plugin entry point: external code can add visualizers at runtime.
@@ -317,8 +334,14 @@ struct VisualizerTuning: Codable, Equatable {
     /// Descriptor option values keyed by option id; missing means "default".
     var options: [String: Double] = [:]
 
+    /// What the shader and the options popover both read. A choice is clamped
+    /// to the names this version has: a tuning stored by a newer one can hold
+    /// an index past the end, and clamping it anywhere further along would let
+    /// the menu name one choice while the shader drew another.
     func value(for option: VisualizerOption) -> Double {
-        options[option.id] ?? option.defaultValue
+        let value = options[option.id] ?? option.defaultValue
+        guard case .choice = option.kind else { return value }
+        return min(max(value, option.range.lowerBound), option.range.upperBound).rounded()
     }
 
     static func defaults(for descriptor: VisualizerDescriptor) -> VisualizerTuning {
@@ -398,6 +421,15 @@ final class VisualizerSettings {
         Binding(
             get: { self.tuning(for: visualizer).value(for: option) > 0.5 },
             set: { value in self.update(visualizer) { $0.options[option.id] = value ? 1 : 0 } })
+    }
+
+    /// The same binding as an index, for options drawn as a menu.
+    /// `value(for:)` has already clamped it to a real choice, which matters
+    /// here because a `Picker` with no matching tag draws blank.
+    func binding(_ visualizer: String, choice option: VisualizerOption) -> Binding<Int> {
+        Binding(
+            get: { Int(self.tuning(for: visualizer).value(for: option)) },
+            set: { value in self.update(visualizer) { $0.options[option.id] = Double(value) } })
     }
 
     func reset(_ descriptor: VisualizerDescriptor) {

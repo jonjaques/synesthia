@@ -1805,3 +1805,977 @@ fragment float4 barsFragment(FSQuadOut in [[stage_in]],
     col = 1.0 - exp(-col * 1.18);
     return float4(col, 1.0);
 }
+
+// ---------------------------------------------------------------- Holidays
+//
+// The Yule log. One fixed shot of a brick fireplace, drawn back to front in a
+// single fullscreen pass: the firebox, flames behind the logs, the logs,
+// flames in front of them, then the room around the opening. The sparks are a
+// second, additive draw (`holidaysSparkVertex`).
+//
+// Units are screen heights, as in Bars, with x centered: p.y runs 0…1 up the
+// frame and p.x runs ±aspect/2. The wall is the plane z = 0, and the firebox
+// (z > 0) and the hearth slab (z < 0) are found by intersecting a ray from
+// `kHearthEye`, which is what makes their bricks converge.
+//
+// The fire's behavior over time is simulated in `HearthFire` and arrives in
+// `st`. Nothing below reads `u.time`: `st[kHearthClock]` is the fire's clock,
+// and it wraps at 1024. **Every scroll rate multiplying it has to be a multiple
+// of 0.25** — `hearthNoise` repeats every 256 cells in y, so that keeps the
+// wrap invisible. (`u.time` grows without limit, and a fire is the one
+// visualizer somebody leaves running all evening.)
+
+// The Holidays option slots, in descriptor order.
+constant int kHolidaysColor = 0;
+constant int kHolidaysHeight = 1;
+constant int kHolidaysFlicker = 2;
+constant int kHolidaysSparks = 3;
+constant int kHolidaysFirelight = 4;
+constant int kHolidaysDecor = 5;
+
+// Layout of `st`, in floats — must match `HearthFire.Slot` exactly.
+constant int kHearthLanes = 16;
+constant int kHearthSteps = 48;
+constant int kHearthFuel = 0;       // 48 rows × 16 strips, newest row first
+constant int kHearthBursts = 768;   // 8 × (age, seed, strength, origin x)
+constant int kHearthClock = 800;
+constant int kHearthPhase = 801;    // ticks since the newest row
+constant int kHearthFlare = 802;    // smoothed kick
+constant int kHearthGlow = 803;     // how much light the fire gives off
+constant int kHearthEmbers = 804;   // how hot the coals are
+constant int kHearthLean = 805;     // which side the fire is burning on, ±1
+// How the spark instances divide up — must match `HearthFire`'s counts.
+constant int kHearthBurstsPerKind = 4;
+constant int kHearthSparksAmbient = 48;
+constant int kHearthSparksPerKick = 36;
+constant int kHearthSparksPerCrackle = 10;
+
+// The camera: this far in front of the wall, at this height.
+constant float kHearthEye = 2.4;
+constant float kHearthEyeY = 0.46;
+constant float kHearthFloor = 0.155;    // where the slab meets the wall
+constant float kHearthDepth = 0.45;     // how deep the firebox is
+constant float kHearthSpring = 0.600;   // where the opening's arch begins
+constant float kHearthRise = 0.090;     // and how far it rises
+
+// Integer-lattice hash, exact at any coordinate (`hash21` multiplies the
+// coordinate itself, so it degrades as the coordinate grows).
+static uint hearthHashBits(int2 c) {
+    uint h = uint(c.x) * 374761393u + uint(c.y) * 668265263u;
+    h = (h ^ (h >> 13)) * 1274126177u;
+    return h ^ (h >> 16);
+}
+
+static float hearthHash(int2 c) {
+    return float(hearthHashBits(c) & 0xFFFFFFu) / 16777215.0;
+}
+
+static float hearthCorner(int2 c, float2 d) {
+    uint h = hearthHashBits(int2(c.x, c.y & 255));
+    float2 g = float2(float(h & 0xFFFFu), float(h >> 16)) / 32767.5 - 1.0;
+    return dot(g, d);
+}
+
+// Gradient noise, about ±0.7, repeating every 256 cells in y. Gradient rather
+// than the value noise the other visualizers use, because value noise peaks on
+// its own lattice and a flame made of it reads as a column of blobs.
+static float hearthNoise(float2 p) {
+    float2 fl = floor(p);
+    int2 i = int2(fl);
+    float2 f = p - fl;
+    float2 w = f * f * f * (f * (f * 6.0 - 15.0) + 10.0);
+    return mix(mix(hearthCorner(i, f),
+                   hearthCorner(i + int2(1, 0), f - float2(1.0, 0.0)), w.x),
+               mix(hearthCorner(i + int2(0, 1), f - float2(0.0, 1.0)),
+                   hearthCorner(i + int2(1, 1), f - float2(1.0, 1.0)), w.x), w.y);
+}
+
+// What the fire is made of: the cool edge of a flame, its body, and the
+// hottest part near the wood.
+struct HearthHue {
+    float3 edge;
+    float3 body;
+    float3 core;
+};
+
+// The flame colors, in the order of `HolidaysVisualizer.flameColors`. `side`
+// (0…1) picks between the two halves of the two-tone fires; `along` walks the
+// palette for the one that follows it.
+static HearthHue hearthHue(float side, float along, constant VizUniforms& u) {
+    int scheme = int(u.p[kHolidaysColor] + 0.5);
+    HearthHue h;
+    if (scheme == 1) {          // Red & Green: strontium and boron
+        HearthHue red = { float3(0.55, 0.00, 0.01), float3(1.00, 0.030, 0.025), float3(1.00, 0.30, 0.22) };
+        HearthHue green = { float3(0.00, 0.22, 0.03), float3(0.03, 0.72, 0.09), float3(0.45, 1.00, 0.35) };
+        h.edge = mix(red.edge, green.edge, side);
+        h.body = mix(red.body, green.body, side);
+        h.core = mix(red.core, green.core, side);
+    } else if (scheme == 2) {   // Blue & Silver
+        h.edge = mix(float3(0.01, 0.05, 0.55), float3(0.16, 0.20, 0.34), side);
+        h.body = mix(float3(0.05, 0.26, 1.00), float3(0.66, 0.76, 0.95), side);
+        h.core = mix(float3(0.62, 0.84, 1.00), float3(1.00, 1.00, 1.00), side);
+    } else if (scheme == 3) {   // Green: copper, which burns blue at the edge
+        h.edge = float3(0.00, 0.20, 0.16);
+        h.body = float3(0.04, 0.82, 0.20);
+        h.core = float3(0.75, 1.00, 0.62);
+    } else if (scheme == 4) {   // Violet: potassium
+        h.edge = float3(0.20, 0.00, 0.42);
+        h.body = float3(0.66, 0.12, 0.95);
+        h.core = float3(1.00, 0.74, 0.96);
+    } else if (scheme == 5) {   // Match Palette
+        float3 c = cosPalette(along + 0.30 * u.centroid, u.palette);
+        float luma = dot(c, float3(0.299, 0.587, 0.114));
+        h.body = max(mix(float3(luma), c, 1.35), 0.0);
+        h.edge = h.body * h.body * 0.5;
+        h.core = mix(h.body, float3(1.0), 0.65);
+    } else {                    // Natural: hotter (yellower) as the mix brightens
+        float warm = 0.06 * (u.centroid - 0.4);
+        h.edge = float3(0.55, 0.05, 0.00);
+        h.body = float3(1.00, 0.33 + warm, 0.035);
+        h.core = float3(1.00, 0.80 + warm, 0.38);
+    }
+    return h;
+}
+
+// Which half of a two-tone fire is burning here: 0 or 1, in tongues that trade
+// places slowly. The sine guarantees both colors are always somewhere in the
+// fire; the noise keeps it from looking like stripes. Pushed hard to its ends,
+// because halfway between red and green is brown.
+//
+// Takes the undistorted position, so every sheet of flame agrees about which
+// color a place is. Red over green adds up to orange.
+static float hearthSide(float2 p, float clock) {
+    float n = hearthNoise(float2(p.x * 5.5 + 3.7, p.y * 1.3 - clock * 0.25));
+    return smoothstep(-0.07, 0.07, 0.20 * sin(p.x * 17.0 + 2.0 + 4.0 * n) + 0.45 * n);
+}
+
+// The light the fire throws at x. Averaged over the flame, so the two-tone
+// fires light their halves of the room differently without edges.
+static float3 hearthLight(float x, float clock, constant VizUniforms& u) {
+    float side = 0.5 + 0.45 * sin(x * 4.2 + 0.6 * sin(clock * 0.5 * 6.28318 / 8.0));
+    HearthHue h = hearthHue(side, 0.35 + x * 0.5, u);
+    return h.body * 0.62 + h.core * 0.46;
+}
+
+// Fuel burning at x (−1…1 across the fire) `age` seconds ago.
+static float hearthFuel(constant float* st, float x, float age) {
+    float lane = clamp(x * 0.5 + 0.5, 0.0, 1.0) * float(kHearthLanes - 1);
+    int l0 = min(int(lane), kHearthLanes - 2);
+    float lf = smoothstep(0.0, 1.0, lane - float(l0));
+    float row = clamp(age * 60.0 - st[kHearthPhase], 0.0, float(kHearthSteps) - 1.001);
+    int r0 = int(row);
+    constant float* a = st + kHearthFuel + r0 * kHearthLanes;
+    constant float* b = a + kHearthLanes;
+    return mix(mix(a[l0], a[l0 + 1], lf), mix(b[l0], b[l0 + 1], lf), row - float(r0));
+}
+
+// Signed distance to the fireplace opening: straight sides, a shallow arch.
+static float hearthOpening(float2 p, float halfW) {
+    float R = (halfW * halfW + kHearthRise * kHearthRise) / (2.0 * kHearthRise);
+    float cy = kHearthSpring + kHearthRise - R;
+    float arch = length(p - float2(0.0, cy)) - R;
+    float box = max(fabs(p.x) - halfW, kHearthFloor - p.y);
+    return max(box, p.y > cy ? arch : -1.0);
+}
+
+// Half the width of the opening, which narrows to fit a tall window.
+static float hearthHalfWidth(float aspect) {
+    return clamp(0.5 * aspect - 0.045, 0.12, 0.50);
+}
+
+struct HearthBrick {
+    float3 albedo;
+    float2 bevel;   // how far the surface leans, for the light to catch
+    float mortar;   // 1 in the joints
+};
+
+// Running-bond brickwork. `aa` is a pixel, in the same units as q.
+static HearthBrick hearthBricks(float2 q, float2 size, int seed, float aa) {
+    float2 g = q / size;
+    float row = floor(g.y);
+    g.x += 0.5 * float(int(row) & 1);
+    int2 id = int2(int(floor(g.x)), int(row));
+    float2 f = (fract(g) - 0.5) * size;
+
+    float h1 = hearthHash(id + seed);
+    float h2 = hearthHash(id + seed + 57);
+    float grain = hearthNoise(q * 95.0);
+    float broad = hearthNoise(q * 21.0 + float(seed));
+    // hand-made bricks: the outline wanders and no two sit quite square
+    f += float2(h1 - 0.5, h2 - 0.5) * 0.0024 + broad * 0.0022;
+    float d = sdRoundBox(f, size * 0.5 - 0.0042, 0.0045) + grain * 0.0016;
+
+    HearthBrick b;
+    b.mortar = smoothstep(-aa, aa + 0.0012, d);
+    float3 clay = mix(float3(0.30, 0.105, 0.062), float3(0.42, 0.175, 0.105), h1);
+    clay = mix(clay, float3(0.20, 0.085, 0.070), step(0.80, h2) * 0.75);     // over-fired
+    clay *= 0.86 + 0.42 * grain + 0.30 * broad;
+    float3 joint = float3(0.225, 0.195, 0.170) * (0.80 + 0.5 * grain);
+    b.albedo = mix(clay, joint, b.mortar);
+    float edge = smoothstep(-0.0075, -0.0005, d) * (1.0 - b.mortar);
+    float2 away = f / (size * 0.5);
+    b.bevel = away * away * away * edge * 0.9
+            + float2(grain, hearthNoise(q * 95.0 + 31.0)) * 0.22 * (1.0 - b.mortar);
+    return b;
+}
+
+// One sheet of flame: returns its light in rgb and how much it hides in a.
+// `base` is the height of the wood it burns from, `reach` its full height, and
+// `seed` keeps the sheets from moving together. `gaps` breaks the sheet into
+// separate licks, for the flames that come round the front of a log.
+static float4 hearthFlame(float2 p, float base, float halfW, float reach, float seed, float gaps,
+                          constant float* st, constant VizUniforms& u) {
+    float clock = st[kHearthClock];
+    float flick = u.p[kHolidaysFlicker] * (1.0 - 0.45 * u.reduceMotion);
+    float y = p.y - base;
+    if (y < -0.05 || y > reach * 1.9 || fabs(p.x) > halfW * 1.35) { return float4(0.0); }
+    float lift = clamp(y / reach, 0.0, 1.6);
+
+    // The whole sheet wanders, more the higher it gets, and leans toward
+    // whichever side is burning harder.
+    float2 q = float2(p.x, y);
+    float sway = hearthNoise(float2(p.x * 2.6 + seed, y * 2.2 - clock * 1.25));
+    float curl = hearthNoise(float2(p.x * 7.0 - seed, y * 5.0 - clock * 2.0 + 9.0));
+    q.x += (sway * 0.105 + curl * 0.040) * flick * smoothstep(0.0, 0.75, lift);
+    q.x -= st[kHearthLean] * 0.05 * lift;
+
+    // What this strip was burning when the gas now at this height left the
+    // logs: the fuel history, read further back the higher we are. Floored
+    // where the 0.8 s of history still reaches the top of the flame; any slower
+    // and everything above the oldest row would move as one block.
+    float fx = q.x / halfW;
+    float fuel = hearthFuel(st, fx, max(y, 0.0) / (0.95 * max(u.speed, 0.55)));
+    float crown = 1.0 - 0.55 * fx * fx;                 // tallest in the middle
+    float H = reach * crown * (0.34 + 0.80 * fuel);
+    float v = y / max(H, 0.02);
+
+    // Tongues: noise stretched along the flame and scrolled up it. Each octave
+    // climbs faster than the last, so small licks overtake the big shapes
+    // instead of riding on them.
+    float2 n = float2(q.x * 10.0 + seed * 3.1, y * 3.4);
+    float t1 = hearthNoise(float2(n.x, n.y - clock * 2.5));
+    float t2 = hearthNoise(float2(n.x * 2.0 + 17.0, n.y * 2.0 - clock * 4.0));
+    float t3 = hearthNoise(float2(n.x * 4.0 + 41.0, n.y * 3.6 - clock * 6.5));
+    float t4 = hearthNoise(float2(n.x * 7.5 - 23.0, n.y * 6.0 - clock * 9.0));
+    float tongues = t1 * 1.05 + t2 * 0.72 + (t3 * 0.42 + t4 * 0.20) * flick;
+
+    float heat = 1.0 - v + tongues * (0.30 + 0.85 * clamp(v, 0.0, 1.2));
+    heat -= 2.6 * smoothstep(0.66, 1.12, fabs(fx));
+    heat -= gaps * (0.75 + 2.2 * hearthNoise(float2(p.x * 8.0 + seed, 2.0 - clock * 0.5)));
+    // Burn out before the height the early return above gives up at, or it
+    // slices the tallest tongues off in a straight line.
+    heat -= 1.6 * smoothstep(1.35, 1.9, y / reach);
+    heat *= smoothstep(-0.045, 0.02, y);
+    if (heat <= 0.0) { return float4(0.0); }
+
+    // Flames are sheets, not solids: bright where the sheet turns edge-on,
+    // which is near its outline, and thinner through the middle.
+    float body = smoothstep(0.0, 0.20, heat);
+    float strands = hearthNoise(float2(q.x * 34.0 + t1 * 2.2 + seed, y * 5.0 - clock * 4.5));
+    float veil = 0.80 + 0.20 * smoothstep(0.5, 0.1, fabs(t2 + 0.5 * t1))
+               - 0.45 * smoothstep(0.0, 0.42, strands + 0.4 * t3);
+    // Gas has to climb a little before it burns: a flame is thin and dark
+    // where it leaves the wood, not at its brightest.
+    float lit = smoothstep(-0.02, 0.085, y + 0.05 * strands);
+    float hot = smoothstep(0.42, 1.20, heat + 0.18 * fuel) * (0.72 + 0.28 * veil) * (0.25 + 0.75 * lit);
+
+    HearthHue hue = hearthHue(hearthSide(p, clock),
+                              0.30 + 0.35 * fx + 0.30 * v, u);
+    float3 col = mix(hue.edge * 0.9, hue.body * 1.55, smoothstep(0.0, 0.34, heat));
+    col = mix(col, hue.core * 2.5, hot);
+    col *= body * veil * (0.45 + 0.55 * lit) * (0.70 + 0.55 * fuel + 0.35 * st[kHearthFlare]);
+    return float4(col, body * (0.45 + 0.4 * hot));
+}
+
+// One split log from a to b, painted over `col`. `cut` marks which end shows
+// its rings (+1 for b, −1 for a). `under` is the coals' light from below.
+static float3 hearthLog(float3 col, float2 p, float2 a, float2 b, float r, float cut, int seed,
+                        float aa, float3 light, float power,
+                        constant float* st, constant VizUniforms& u) {
+    float2 ba = b - a;
+    float len = length(ba);
+    float2 dir = ba / len;
+    float2 rel = p - a;
+    float along = dot(rel, dir);
+    float across = dot(rel, float2(-dir.y, dir.x));
+    if (fabs(across) > r * 1.5 || along < -r || along > len + r) { return col; }
+
+    float knots = hearthNoise(float2(along * 9.0 + float(seed), across * 6.0));
+    float rr = r * (1.0 + 0.10 * knots);
+    // the sawn end, an ellipse because we see it nearly side-on
+    float endAt = cut > 0.0 ? len : 0.0;
+    float2 e = float2((along - endAt) / 0.36, across);
+    float endD = length(e) - rr;
+    float side = max(fabs(across) - rr, max(-along, along - len));
+    // the far end, broken off rather than sawn
+    float2 fe = float2((along - (len - endAt)) / (0.40 + 0.35 * hearthNoise(float2(across * 60.0, float(seed)))),
+                       across);
+    float mask = aaFill(min(side, min(endD, length(fe) - rr)), aa);
+    if (mask <= 0.0) { return col; }
+
+    float s = clamp(across / rr, -1.0, 1.0);
+    float facing = sqrt(max(1.0 - s * s, 0.0));
+    // bark: ridges running along the log, crossed by fewer, deeper splits
+    float2 bark = float2(along * 13.0 + float(seed) * 5.0, asin(s) * 7.0);
+    float ridge = hearthNoise(bark) + 0.5 * hearthNoise(bark * float2(2.3, 2.7));
+    float split = hearthNoise(float2(along * 34.0 + float(seed), asin(s) * 3.2));
+    float char_ = smoothstep(-0.25, 0.55, hearthNoise(float2(along * 5.0 + float(seed), s * 1.5)) + 0.35);
+    float3 wood = mix(float3(0.115, 0.072, 0.045), float3(0.022, 0.018, 0.016), char_);
+    wood *= 0.75 + 0.9 * ridge;
+    wood = mix(wood, float3(0.30, 0.28, 0.26), smoothstep(0.55, 1.0, s + 0.5 * ridge) * 0.40);  // ash
+
+    // Fire above and behind catches the top; coals catch the belly.
+    float top = smoothstep(0.0, 1.0, s + 0.25 * ridge);
+    float belly = smoothstep(0.1, -1.0, s);
+    float3 lit = wood * light * power * (0.55 * facing + 2.6 * top * top + 1.7 * belly);
+    lit += light * power * 0.10 * smoothstep(0.86, 1.0, s) * (0.6 + ridge);
+
+    // Cracks that glow from inside, brighter the hotter the coals have been
+    // running, and breathing with the kick.
+    float seat = smoothstep(-0.20, 0.35, hearthNoise(float2(along * 7.0 - float(seed), s * 1.8 + 5.0)));
+    float crack = smoothstep(0.075, 0.0, fabs(ridge * 0.7 + split * 0.6)) * char_ * (0.15 + 0.85 * seat);
+    HearthHue hue = hearthHue(hearthSide(p, st[kHearthClock]), 0.3 + p.x, u);
+    float heat = 0.30 + 0.75 * st[kHearthEmbers] + 0.8 * st[kHearthFlare];
+    float breathe = 0.65 + 0.7 * hearthNoise(float2(along * 8.0, float(seed) - st[kHearthClock] * 0.5));
+    lit += (hue.edge * 0.8 + hue.body * 0.9) * crack * heat * breathe * (0.35 + 0.65 * belly + 0.3 * facing);
+
+    if (endD < aa) {
+        float rings = length(e) / rr;
+        float ring = 0.5 + 0.5 * sin(rings * 34.0 + 5.0 * hearthNoise(e * 40.0));
+        float3 face = mix(float3(0.34, 0.21, 0.115), float3(0.20, 0.115, 0.06), ring * 0.7);
+        face = mix(face, float3(0.05, 0.035, 0.028), smoothstep(0.80, 0.98, rings));
+        face *= 0.75 + 0.5 * hearthNoise(e * 90.0);
+        face *= light * power * (0.65 + 0.55 * s);
+        lit = mix(lit, max(face, 0.0), aaFill(endD, aa));
+    }
+    return mix(col, max(lit, 0.0), mask);
+}
+
+// The bed of coals under the grate.
+static float3 hearthCoals(float3 col, float2 p, float halfW, float aa,
+                          constant float* st, constant VizUniforms& u) {
+    float bed = 0.186 + 0.016 * hearthNoise(float2(p.x * 11.0, 4.0))
+              + 0.010 * hearthNoise(float2(p.x * 31.0, 8.0))
+              + 0.018 * (1.0 - pow(p.x / (halfW * 0.72), 2.0));
+    float d = p.y - bed;
+    if (d > 0.03 || fabs(p.x) > halfW * 0.95) { return col; }
+    float mask = aaFill(d, aa * 2.0) * smoothstep(halfW * 0.92, halfW * 0.70, fabs(p.x));
+
+    // Lumps, from the nearest of a jittered grid of centers. The grid tightens
+    // toward the back, which is what lays the bed down flat.
+    float2 g = float2(p.x * 72.0, (p.y - 0.10) * 128.0);
+    g += 0.55 * float2(hearthNoise(p * 110.0), hearthNoise(p * 110.0 + 40.0));
+    int2 id = int2(floor(g));
+    float near = 9.0, second = 9.0;
+    float2 pick = float2(0.0), to = float2(0.0);
+    for (int j = -1; j <= 1; j++) {
+        for (int i = -1; i <= 1; i++) {
+            int2 c = id + int2(i, j);
+            float2 o = float2(hearthHash(c), hearthHash(c + 91));
+            float2 v = float2(c) + 0.10 + 0.80 * o - g;
+            float l = length(v);
+            if (l < near) { second = near; near = l; pick = o; to = v; } else { second = min(second, l); }
+        }
+    }
+    float gap = smoothstep(0.0, 0.50, second - near);
+    float clock = st[kHearthClock];
+    float pulse = 0.5 + 0.5 * sin(6.28318 * (pick.x * 7.0 + clock * 0.25));
+    // Hot patches wander through the bed; in between it has gone grey.
+    float patch = smoothstep(-0.30, 0.35, hearthNoise(float2(p.x * 9.0, 3.0 - clock * 0.25))
+                                        + 0.5 * hearthNoise(float2(p.x * 23.0, p.y * 40.0)));
+    float heat = 0.26 + 0.50 * st[kHearthEmbers] + 0.40 * st[kHearthFlare]
+               + 0.30 * hearthFuel(st, p.x / halfW, 0.0);
+    heat *= (0.30 + 0.70 * patch) * (0.62 + 0.38 * pulse);
+    HearthHue hue = hearthHue(hearthSide(p, clock), 0.3 + p.x, u);
+    float3 glowing = mix(hue.edge * 0.8, hue.body * 1.3, smoothstep(0.10, 0.70, heat));
+    glowing = mix(glowing, hue.core * 1.6, smoothstep(0.85, 1.45, heat));
+    // The fire shows through the gaps. The lumps themselves are skinned in
+    // ash, lit from above, and only some are hot enough to glow through it.
+    float crownLit = smoothstep(0.7, -0.7, to.y);
+    float3 ash = mix(float3(0.030, 0.026, 0.024), float3(0.17, 0.155, 0.145), pick.y * crownLit);
+    float3 lump = ash * (hue.body * 0.5 + hue.core * 0.4) * (0.6 + 0.8 * heat)
+                + glowing * heat * (0.10 + 0.75 * smoothstep(0.45, 1.0, pick.x))
+                  * (0.75 + 0.9 * hearthNoise(p * float2(160.0, 240.0)));
+    float3 seam = glowing * heat * 1.45;
+    return mix(col, max(mix(seam, lump, gap), 0.0), mask);
+}
+
+// The andirons: a wrought-iron post with a brass ball either side of the grate.
+static float3 hearthAndiron(float3 col, float2 p, float at, float aa,
+                            float3 light, float power) {
+    float2 q = float2(fabs(p.x) - at, p.y);
+    if (fabs(q.x) > 0.09 || q.y > 0.40 || q.y < 0.09) { return col; }
+    float post = sdRoundBox(q - float2(0.0, 0.243), float2(0.0085, 0.092), 0.003);
+    // two feet, bowed like a wishbone, standing on the slab
+    float bow = length(q - float2(0.0, 0.112)) - 0.040;
+    float feet = max(fabs(bow) - 0.0062, 0.116 - q.y);
+    float pads = sdRoundBox(float2(fabs(q.x) - 0.042, q.y - 0.116), float2(0.0125, 0.0048), 0.003);
+    float collar = sdRoundBox(q - float2(0.0, 0.330), float2(0.0145, 0.0045), 0.003);
+    float iron = min(min(post, feet), pads);
+    float ballR = 0.0215;
+    float2 b = q - float2(0.0, 0.354);
+    float ball = length(b) - ballR;
+
+    // contact shadow, thrown toward us by the fire behind
+    float2 sh = (q - float2(0.0, 0.108)) / float2(0.062, 0.011);
+    col *= 1.0 - 0.55 * exp(-dot(sh, sh) * 1.4) * step(q.y, kHearthFloor);
+    // the inner edge faces the fire
+    float inward = smoothstep(0.004, -0.0085, q.x);
+    float3 ironCol = float3(0.024, 0.023, 0.025)
+                   + light * power * (0.055 * inward + 0.30 * inward * smoothstep(-0.004, -0.0085, q.x))
+                     * (iron == post ? 1.0 : 0.0)
+                   + light * power * 0.16 * smoothstep(0.0, 0.0062, bow) * (iron == feet ? 1.0 : 0.0);
+    col = mix(col, ironCol, aaFill(iron, aa));
+
+    float brass = min(collar, ball);
+    float2 bn = b / ballR;
+    float nz = sqrt(max(1.0 - dot(bn, bn), 0.0));
+    // Polished: it mirrors the fire along its inner side and the dark room
+    // everywhere else.
+    float mirror = exp(-pow((dot(bn, normalize(float2(-1.0, 0.25))) - 0.62) * 4.2, 2.0));
+    float3 metal = float3(0.85, 0.60, 0.26);
+    float3 brassCol = metal * (0.030 + light * power * (0.12 * nz + 1.55 * mirror));
+    brassCol += float3(1.0, 0.9, 0.7) * exp(-dot(bn - float2(0.30, 0.42), bn - float2(0.30, 0.42)) * 26.0) * 0.16;
+    if (collar < ball) { brassCol = metal * (0.03 + light * power * (0.10 + 0.45 * inward)); }
+    return mix(col, brassCol, aaFill(brass, aa));
+}
+
+// Height of the garland where it crosses x: swags between pins on the mantel.
+constant float kHearthSwag = 0.46;
+static float hearthGarlandY(float x) {
+    float s = fract(x / kHearthSwag + 0.5);
+    return 0.842 - 0.058 * 4.0 * s * (1.0 - s);
+}
+
+// Fir garland, string lights and baubles along the mantel.
+static float3 hearthGarland(float3 col, float2 p, float aa, float3 light, float power,
+                            constant float* bands, constant float* st, constant VizUniforms& u) {
+    float gy = hearthGarlandY(p.x);
+    float off = p.y - gy;
+    if (fabs(off) > 0.22) { return col; }       // where the bulbs' glow has died away
+    float clock = st[kHearthClock];
+    float slope = (hearthGarlandY(p.x + 0.004) - hearthGarlandY(p.x - 0.004)) / 0.008;
+    float tangent = atan(clamp(slope, -1.2, 1.2));
+
+    // Four layers of needles, dark at the back, over the shaded heart of the
+    // branch. Each grid cell holds the middle of one, splayed off the branch;
+    // the outline is made of their tips. The search goes two cells out because
+    // half a needle is longer than one cell, and stopping short would chop the
+    // tips off along the grid.
+    col *= 1.0 - 0.65 * smoothstep(0.055, 0.0, fabs(off + 0.012));     // its own shadow
+    float heart = fabs(off) - 0.017 + 0.012 * hearthNoise(p * 70.0);
+    col = mix(col, float3(0.004, 0.013, 0.008), smoothstep(0.010, -0.004, heart));
+    const float reach = 0.0155 + 0.00145 + aa;      // half the longest needle, and its edge
+    for (int layer = 0; layer < 4 && fabs(off) < 0.055; layer++) {
+        float cell = 0.0128 - 0.0008 * float(layer);
+        float2 g = p / cell + float2(float(layer) * 7.3, float(layer) * 3.1);
+        int2 id = int2(floor(g));
+        for (int j = -2; j <= 2; j++) {
+            for (int i = -2; i <= 2; i++) {
+                int2 c = id + int2(i, j);
+                float h1 = hearthHash(c + layer * 131), h2 = hearthHash(c + layer * 131 + 47);
+                float2 mid = (float2(c) + float2(h1, h2) - float2(float(layer) * 7.3, float(layer) * 3.1)) * cell;
+                if (length_squared(p - mid) > reach * reach) { continue; }
+                float away = mid.y - hearthGarlandY(mid.x);
+                if (fabs(away) > 0.031 - 0.0055 * float(layer)) { continue; }
+                float splay = (h1 < 0.5 ? 0.55 : -0.55) + (h2 - 0.5) * 1.3 + away * 14.0;
+                float a = tangent + splay;
+                float2 tip = float2(cos(a), sin(a)) * (0.0095 + 0.006 * h2);
+                float needle = aaFill(sdSegment(p, mid - tip, mid + tip) - 0.00145, aa);
+                float3 fir = mix(float3(0.012, 0.048, 0.026), float3(0.075, 0.215, 0.085),
+                                 (float(layer) + h2) / 4.0);
+                // lit by the room, and from underneath by the hearth
+                fir = fir * 0.60 + fir * light * power * (0.9 - 11.0 * away) * 0.60;
+                col = mix(col, max(fir, 0.0), needle);
+            }
+        }
+    }
+
+    // Baubles hang where the swags are pinned and at their lowest point.
+    float slotF = p.x / (kHearthSwag * 0.5);
+    float slot = round(slotF);
+    float2 at = float2(slot * kHearthSwag * 0.5, 0.0);
+    at.y = hearthGarlandY(at.x) - 0.030;
+    float2 b = (p - at) / 0.0215;
+    float bd = length(b);
+    if (bd < 1.2) {
+        int which = int(slot) & 1;
+        float3 paint = which == 0 ? float3(0.62, 0.025, 0.030) : float3(0.80, 0.52, 0.16);
+        float nz = sqrt(max(1.0 - bd * bd, 0.0));
+        float3 ball = paint * (0.045 + 0.20 * nz * (0.5 + 0.5 * b.y));
+        ball += paint * light * power * 0.75 * smoothstep(0.25, -0.95, b.y);       // hearth below
+        ball += light * power * 0.55 * exp(-dot(b + float2(0.0, 0.68), b + float2(0.0, 0.68)) * 16.0);
+        ball += float3(0.9) * exp(-dot(b - float2(-0.35, 0.42), b - float2(-0.35, 0.42)) * 30.0) * 0.45;
+        col = mix(col, ball, aaFill((bd - 1.0) * 0.0215, aa));
+    }
+
+    // String lights: each bulb belongs to a band, so the strand is a spectrum
+    // that happens to be hung on a garland. The shared Palette colors it.
+    const float spacing = 0.0575;
+    float nearest = floor(p.x / spacing);
+    for (int k = -1; k <= 2; k++) {
+        float n = nearest + float(k);
+        int2 id = int2(int(n), 5);
+        float h = hearthHash(id), h2 = hearthHash(id + 77);
+        float2 c = float2((n + 0.5 + 0.35 * (h - 0.5)) * spacing, 0.0);
+        c.y = hearthGarlandY(c.x) + (h2 - 0.5) * 0.034;
+        // The raw bands have no damped copy, so under Reduce Motion a bulb
+        // follows a strip of the fire instead: `HearthFire` has already slowed
+        // those to a swell (and scaled them by the sensitivity).
+        float heard = u.reduceMotion > 0.5 ? st[kHearthFuel + int(h * float(kHearthLanes - 1))]
+                                           : bandAt(bands, h) * u.sensitivity;
+        float e = clamp(heard * 1.1, 0.0, 1.2);
+        // half the strand answers the hi-hats, the other half the kick
+        float hit = h2 > 0.5 ? u.trebleBeat : st[kHearthFlare];
+        float idle = 0.34 + 0.10 * sin(6.28318 * (h * 9.0 + clock * 0.25));
+        float on = idle + 0.95 * e * e + 0.45 * hit;
+        float3 tint = cosPalette(fract(n * 0.381966), u.palette);
+        tint = max(mix(float3(dot(tint, float3(0.333))), tint, 1.25), 0.0);
+        float2 q = (p - c) * float2(1.25, 1.0);
+        float d = length(q);
+        col += tint * on * (0.85 * exp(-d * d / 0.00016) + 0.17 * exp(-d * 36.0));
+        col = mix(col, mix(tint, float3(1.0), 0.45) * (0.5 + 1.7 * on), aaFill(d - 0.0052, aa));
+    }
+    return col;
+}
+
+// One stocking hung with its top at the origin. `flip` turns the toe.
+static float3 hearthStocking(float3 col, float2 q, float flip, int which, float aa,
+                             float3 light, float power) {
+    if (fabs(q.x) > 0.13 || q.y > 0.03 || q.y < -0.27) { return col; }
+    q.x *= flip;
+    float leg = sdRoundBox(q - float2(0.0, -0.090), float2(0.037 - 0.05 * (q.y + 0.09) * 0.2, 0.088), 0.012);
+    float foot = sdSegment(q, float2(0.004, -0.176), float2(0.060, -0.198)) - 0.0345;
+    // blend the ankle instead of creasing it
+    float k = 0.030;
+    float m = clamp(0.5 + 0.5 * (foot - leg) / k, 0.0, 1.0);
+    float sock = mix(foot, leg, m) - k * m * (1.0 - m);
+    float cuff = sdRoundBox(q - float2(0.0, -0.010), float2(0.047, 0.0265), 0.016)
+               + 0.0022 * hearthNoise(q * 210.0);
+
+    float shadow = aaFill(sock, 0.018);
+    col *= 1.0 - 0.45 * shadow;
+
+    float3 wool = which == 0 ? float3(0.52, 0.028, 0.035) : float3(0.040, 0.235, 0.085);
+    float3 trim = which == 0 ? float3(0.045, 0.24, 0.09) : float3(0.56, 0.035, 0.04);
+    float patch = max(aaFill(length(q - float2(0.074, -0.206)) - 0.034, aa),       // toe
+                      aaFill(length(q - float2(-0.030, -0.196)) - 0.028, aa));     // heel
+    float3 cloth = mix(wool, trim, patch);
+    float band = smoothstep(0.003, 0.0, fabs(fabs(q.y + 0.098) - 0.017) - 0.0035);
+    cloth = mix(cloth, float3(0.74, 0.70, 0.62), band);
+    // knit: little Vs in columns
+    float2 kn = q * float2(150.0, 118.0);
+    float stitch = 0.5 + 0.5 * sin((kn.y + fabs(fract(kn.x / 3.14159) - 0.5) * 3.4) * 2.0);
+    cloth *= 0.70 + 0.42 * stitch;
+
+    float round_ = clamp(-sock / 0.034, 0.0, 1.0);
+    float form = 0.45 + 0.55 * sqrt(round_);
+    // the hearth lights it from below and from the side nearer the opening
+    float under = smoothstep(0.02, -0.24, q.y);
+    float3 lit = cloth * (0.075 * form + light * power * (0.10 + 0.34 * under) * form);
+    col = mix(col, lit, aaFill(sock, aa));
+
+    float fluff = 0.72 + 0.55 * hearthNoise(q * 120.0) + 0.25 * hearthNoise(q * 47.0);
+    float3 fur = float3(0.80, 0.76, 0.70) * fluff
+               * (0.11 + light * power * (0.12 + 0.16 * smoothstep(0.015, -0.035, q.y)));
+    return mix(col, max(fur, 0.0), aaFill(cuff, aa * 1.6));
+}
+
+// A pillar candle on the mantel. Its flame is the same color as the fire and
+// dips when the hi-hats land.
+static float3 hearthCandle(float3 col, float2 p, float x, float tall, int seed, float aa,
+                           constant float* st, constant VizUniforms& u) {
+    float2 q = float2(p.x - x, p.y - 0.868);
+    if (fabs(q.x) > 0.32 || q.y < -0.005) { return col; }
+    float clock = st[kHearthClock];
+    HearthHue hue = hearthHue(hearthHash(int2(seed, 3)) > 0.5 ? 1.0 : 0.0, 0.25 + x * 0.5, u);
+    float gust = hearthNoise(float2(float(seed) * 3.7, -clock * 1.5));
+    float on = 0.85 + 0.35 * gust * u.p[kHolidaysFlicker] - 0.22 * u.trebleBeat + 0.25 * u.level;
+
+    const float w = 0.0195;
+    float body = sdRoundBox(q - float2(0.0, tall * 0.5), float2(w, tall * 0.5), 0.004);
+    float s = q.x / w;
+    float3 wax = float3(0.78, 0.71, 0.58) * (0.085 + 0.075 * sqrt(max(1.0 - s * s, 0.0)));
+    // wax glows for an inch below its own flame
+    wax += (hue.body * 0.55 + hue.core * 0.45) * float3(0.95, 0.80, 0.62)
+         * exp(-(tall - q.y) * 34.0) * 0.55 * on;
+    col = mix(col, wax, aaFill(body, aa));
+
+    float2 f = q - float2(0.0, tall + 0.007);
+    f.x -= gust * 0.007 * smoothstep(0.0, 0.035, f.y);
+    float hgt = 0.036 * (0.86 + 0.20 * on);
+    float v = f.y / hgt;
+    float shape = 0.0072 * sqrt(max(v, 0.0)) * (1.0 - v) * 2.5;
+    float fd = fabs(f.x) - shape;
+    float inside = (v > 0.0 && v < 1.0) ? smoothstep(0.0014, -0.0016, fd) : 0.0;
+    col += mix(hue.body * 1.3, hue.core * 2.6, smoothstep(0.95, 0.15, v)) * inside * on;
+    float halo = length((q - float2(0.0, tall + 0.022)) * float2(1.0, 0.85));
+    col += (hue.body * 0.75 + hue.core * 0.25) * on * (0.26 * exp(-halo * 46.0) + 0.045 * exp(-halo * 13.0));
+    return col;
+}
+
+// Inside the opening: the firebox, the coals, and the fire itself.
+static float3 hearthFirebox(float2 p, float halfW, float aa, float3 lamp, float power,
+                            constant float* st, constant VizUniforms& u) {
+    float clock = st[kHearthClock];
+    // Cast the ray through this pixel into the box: whichever wall it meets
+    // first is the one we see.
+    float k = 0.30 * halfW / kHearthDepth;
+    float zSide = (halfW - fabs(p.x)) / (fabs(p.x) / kHearthEye + k);
+    float zFloor = p.y < kHearthEyeY - 1e-3
+        ? kHearthEye * ((kHearthFloor - kHearthEyeY) / (p.y - kHearthEyeY) - 1.0) : 1e3;
+    float z = min(min(zSide, zFloor), kHearthDepth);
+    float scale = 1.0 + z / kHearthEye;
+    float3 P = float3(p.x * scale, kHearthEyeY + (p.y - kHearthEyeY) * scale, z);
+
+    float3 n;
+    HearthBrick b;
+    float2 brick = float2(0.118, 0.043);
+    if (z == zFloor) {
+        b = hearthBricks(float2(P.x, P.z * 1.0) + 3.0, float2(0.118, 0.075), 400, aa * 3.0);
+        b.albedo = mix(b.albedo * 0.45, float3(0.075, 0.068, 0.064),
+                       0.65 + 0.5 * hearthNoise(P.xz * 14.0));                  // drifted ash
+        n = normalize(float3(b.bevel.x * 0.4, 0.55, -0.6));
+    } else if (z == zSide) {
+        float sgn = p.x < 0.0 ? 1.0 : -1.0;
+        b = hearthBricks(float2(P.z + (sgn > 0.0 ? 5.0 : 9.0), P.y), brick, 200, aa * 2.5);
+        n = normalize(float3(sgn, b.bevel.y, -0.30 + b.bevel.x));
+    } else {
+        b = hearthBricks(P.xy, brick, 100, aa * 1.2);
+        n = normalize(float3(b.bevel, -1.0));
+    }
+    // Soot: heaviest straight above the fire, where years of it have gone up.
+    float soot = smoothstep(0.24, 0.62, P.y + 0.10 * hearthNoise(P.xy * 6.0))
+               * (1.0 - 0.35 * smoothstep(0.1, 0.45, fabs(P.x)));
+    float3 albedo = mix(b.albedo, float3(0.030, 0.025, 0.023), 0.30 + 0.62 * soot);
+
+    float3 L = float3(st[kHearthLean] * 0.10, kHearthFloor + 0.17 + 0.05 * st[kHearthFlare], 0.16);
+    float3 toL = L - P;
+    float d2 = dot(toL, toL);
+    float lambert = max(dot(n, toL) / sqrt(d2), 0.0);
+    float ripple = 1.0 + 0.22 * u.p[kHolidaysFlicker] * hearthNoise(float2(P.x * 3.0, P.y * 3.0 - clock * 2.0));
+    float3 col = albedo * lamp * power * ripple * (0.10 + 0.90 * lambert) * 0.30 / (d2 + 0.055);
+    col *= 1.0 - 0.75 * smoothstep(0.50, 0.70, p.y);        // the throat swallows the light
+
+    // ---- the fire ----
+    float height = u.p[kHolidaysHeight];
+    float fireW = halfW * 0.72;
+    // the glow of the flames in the smoky air around them
+    float2 gq = (p - float2(st[kHearthLean] * 0.05, 0.30)) / float2(fireW * 1.05, 0.26 * (0.6 + 0.4 * height));
+    col += lamp * power * 0.16 * exp(-dot(gq, gq) * 1.25);
+
+    col = hearthCoals(col, p, halfW, aa, st, u);
+
+    float4 f = hearthFlame(p, 0.250, fireW, 0.42 * height, 11.0, 0.0, st, u);
+    col = col * (1.0 - f.a * 0.75) + f.rgb * 0.85;
+
+    float3 logLight = lamp * 1.1;
+    col = hearthLog(col, p, float2(-fireW * 0.80, 0.284), float2(fireW * 0.74, 0.270), 0.040, 1.0, 3,
+                    aa, logLight, power, st, u);
+
+    f = hearthFlame(p, 0.282, fireW * 0.92, 0.34 * height, 29.0, 0.40, st, u);
+    col = col * (1.0 - f.a * 0.60) + f.rgb * 0.80;
+
+    col = hearthLog(col, p, float2(-fireW * 0.54, 0.312), float2(fireW * 0.60, 0.346), 0.035, -1.0, 8,
+                    aa, logLight, power, st, u);
+    col = hearthLog(col, p, float2(-fireW * 0.88, 0.226), float2(fireW * 0.90, 0.236), 0.045, -1.0, 14,
+                    aa, logLight, power, st, u);
+
+    // short flames licking up round the front of the wood
+    f = hearthFlame(p, 0.190, fireW * 0.95, 0.150 * height, 53.0, 0.75, st, u);
+    return col * (1.0 - f.a * 0.50) + f.rgb * 0.95;
+}
+
+// Everything that isn't the firebox: hearth slab, brick face, mantel, wall.
+static float3 hearthRoom(float2 p, float halfW, float aspect, float openD, float aa,
+                         float3 lamp, float power, bool decor,
+                         constant float* bands, constant float* st, constant VizUniforms& u) {
+    float clock = st[kHearthClock];
+    const float3 dusk = float3(0.150, 0.128, 0.122);     // the rest of the room
+    float3 col;
+
+    if (p.y < kHearthFloor) {
+        // The slab, running toward us. The fire reaches it through the
+        // opening, so it is a pool of light rather than an even wash.
+        float t = (kHearthFloor - kHearthEyeY) / (p.y - kHearthEyeY);
+        float X = p.x * t;
+        float Z = kHearthEye * (1.0 - t);     // 0 at the wall, growing toward us
+        HearthBrick b = hearthBricks(float2(X + 0.17, Z), float2(0.34, 0.27), 700, aa * 2.2);
+        float slate = 0.75 + 0.5 * hearthNoise(float2(X, Z) * 9.0) + 0.30 * hearthNoise(float2(X, Z) * 44.0);
+        float3 stone = mix(float3(0.215, 0.200, 0.190) * slate, float3(0.070, 0.062, 0.058), b.mortar);
+        float spread = X / (halfW * (1.0 + 0.9 * Z));
+        float pool = exp(-spread * spread * 1.35) / (0.24 + 1.7 * Z);
+        col = stone * (dusk * 1.1 + lamp * power * pool * 1.15);
+        // honed, not polished: the flames show in it as a long soft smear,
+        // which is the fuel under this pixel drawn out along the floor
+        float smear = hearthFuel(st, X / (halfW * 0.72), 0.05 + Z * 0.4);
+        float rough = 0.70 + 0.6 * hearthNoise(float2(X * 26.0, Z * 5.0));
+        HearthHue hue = hearthHue(hearthSide(float2(X, 0.25), clock), 0.3 + 0.5 * X, u);
+        col += hue.body * (1.0 - b.mortar) * rough * (0.35 + smear) * power
+             * exp(-Z * 3.4) * exp(-pow(X / (halfW * 0.70), 4.0)) * 0.55;
+        col *= 0.45 + 0.55 * smoothstep(0.0, 0.035, Z);          // the joint at the wall
+        return col;
+    }
+
+    // The fire can't shine straight onto the wall it is set into. What does is
+    // the light coming back up off the slab, so the brick is brightest low
+    // down and near the opening, and the mantel is lit from underneath.
+    float3 P = float3(p, 0.0);
+    float3 L = float3(0.0, kHearthFloor + 0.02, -0.34);
+
+    const float mantelLo = 0.788, mantelHi = 0.868;
+    if (p.y > mantelHi) {
+        // painted plaster above, with only the candles and the bulbs on it
+        float3 paint = float3(0.150, 0.205, 0.170) * (0.92 + 0.10 * hearthNoise(p * 60.0));
+        col = paint * dusk * 2.6;
+        col += paint * lamp * power * 0.10;
+        col *= 0.60 + 0.40 * smoothstep(mantelHi, mantelHi + 0.03, p.y);
+    } else if (p.y > mantelLo) {
+        // the mantel: one oak beam, top edge catching the room, the underside
+        // catching the hearth
+        float v = (p.y - mantelLo) / (mantelHi - mantelLo);
+        float grain = hearthNoise(float2(p.x * 3.2, p.y * 88.0) + hearthNoise(p * 7.0) * 1.4);
+        float fine = hearthNoise(float2(p.x * 16.0, p.y * 390.0));
+        float3 oak = mix(float3(0.205, 0.112, 0.055), float3(0.105, 0.054, 0.027),
+                         smoothstep(-0.35, 0.45, grain)) * (0.90 + 0.35 * fine);
+        col = oak * dusk * (1.7 + 2.6 * smoothstep(0.86, 0.97, v));
+        float reach = exp(-pow(p.x / (halfW * 1.5), 2.0));
+        col += oak * lamp * power * reach * (0.22 + 1.10 * exp(-v * 4.5));
+        col *= 1.0 - 0.55 * smoothstep(0.014, 0.0, fabs(v - 0.80) * 0.08);     // a routed groove
+    } else {
+        // brick: courses, with a ring of upright bricks around the arch
+        HearthBrick b;
+        const float ringW = 0.066;
+        float R = (halfW * halfW + kHearthRise * kHearthRise) / (2.0 * kHearthRise);
+        float cy = kHearthSpring + kHearthRise - R;
+        float2 rq = p - float2(0.0, cy);
+        float rad = length(rq) - R;
+        bool ring = rad > 0.0 && rad < ringW && p.y > kHearthSpring - 0.01
+                 && fabs(atan2(rq.x, rq.y)) < asin(min(halfW / R, 1.0)) + 0.018;
+        if (ring) {
+            float arc = atan2(rq.x, rq.y) * R;
+            b = hearthBricks(float2(arc + 0.0205, rad), float2(0.041, ringW * 2.0), 900, aa);
+            // a single course: no half-brick offset and no joint across it
+            float2 f = float2((fract((arc + 0.0205) / 0.041) - 0.5) * 0.041, rad - ringW * 0.5);
+            float d = sdRoundBox(f, float2(0.0165, ringW * 0.5 - 0.0035), 0.004)
+                    + 0.0014 * hearthNoise(p * 95.0);
+            float h = hearthHash(int2(int(floor((arc + 0.0205) / 0.041)), 31));
+            b.mortar = smoothstep(-aa, aa + 0.0012, d);
+            float3 clay = mix(float3(0.33, 0.115, 0.066), float3(0.45, 0.185, 0.110), h)
+                        * (0.88 + 0.42 * hearthNoise(p * 95.0));
+            b.albedo = mix(clay, float3(0.225, 0.195, 0.170) * 0.85, b.mortar);
+        } else {
+            b = hearthBricks(p + float2(0.059, 0.0), float2(0.118, 0.043), 0, aa);
+        }
+        float3 n = normalize(float3(b.bevel, -1.0));
+        float3 toL = L - P;
+        float d2 = dot(toL, toL);
+        float lambert = max(dot(n, toL) / sqrt(d2), 0.0);
+        col = b.albedo * dusk * (1.35 + 0.6 * b.bevel.y);
+        col += b.albedo * lamp * power * lambert * 0.23 / (d2 + 0.09);
+        // The arris: the opening's own edge is the one bit of the face that
+        // the flames do see.
+        col += b.albedo * lamp * power * 1.1 * exp(-max(openD, 0.0) * 95.0);
+        col *= 1.0 - 0.72 * smoothstep(0.050, 0.0, mantelLo - p.y);     // under the shelf
+        col *= 0.55 + 0.45 * smoothstep(0.0, 0.022, p.y - kHearthFloor);
+    }
+
+    if (!decor) { return col; }
+
+    float side = 0.5 * aspect;
+    // Candles stand in the gaps above the swags.
+    float3 cs = float3(0.36, 0.42, 0.78);
+    float3 ct = float3(0.074, 0.050, 0.064);
+    for (int i = 0; i < 3; i++) {
+        if (cs[i] > side - 0.03) { continue; }
+        col = hearthCandle(col, p, -cs[i] - 0.02, ct[i], 2 + i, aa, st, u);
+        col = hearthCandle(col, p, cs[i] + 0.015, ct[(i + 1) % 3], 12 + i, aa, st, u);
+    }
+
+    // As many stockings as the wall either side of the opening has room for.
+    float room = side - halfW;
+    if (room > 0.19) {
+        const float pitch = 0.20;
+        float first = halfW + min(0.145, room * 0.5);
+        float most = max(floor((side - 0.075 - first) / pitch), 0.0);
+        float i = clamp(round((fabs(p.x) - first) / pitch), 0.0, most);
+        float hand = p.x < 0.0 ? -1.0 : 1.0;
+        int which = (int(i) + (hand > 0.0 ? 1 : 0)) & 1;
+        float hx = hand * (first + i * pitch);
+        // they stir a little in the draft
+        float swing = (1.0 - u.reduceMotion) * 0.012
+                    * sin(6.28318 * (clock * 0.25 + hearthHash(int2(int(i), which)))) * (1.0 + st[kHearthFlare]);
+        float2 q = p - float2(hx, 0.784);
+        q = rot2(q, swing);
+        col = hearthStocking(col, q, -hand, which, aa, lamp, power * exp(-(fabs(hx) - halfW) * 1.8));
+    }
+
+    return hearthGarland(col, p, aa, lamp, power, bands, st, u);
+}
+
+fragment float4 holidaysFragment(FSQuadOut in [[stage_in]],
+                                 constant VizUniforms& u [[buffer(0)]],
+                                 constant float* bands [[buffer(1)]],
+                                 constant float* st [[buffer(3)]]) {
+    float aspect = u.resolution.x / max(u.resolution.y, 1.0);
+    float aa = 1.1 / max(u.resolution.y, 1.0);
+    float2 p = float2((in.uv.x - 0.5) * aspect, in.uv.y);
+    float clock = st[kHearthClock];
+    float halfW = hearthHalfWidth(aspect);
+    float openD = hearthOpening(p, halfW);
+    bool decor = u.p[kHolidaysDecor] > 0.5;
+
+    // All the light in the picture is the fire's, so the whole room moves with
+    // it: a slow swell from `glow`, the kick on top, and a flutter that is
+    // there even in silence.
+    float flutter = 0.10 * u.p[kHolidaysFlicker] * (1.0 - 0.6 * u.reduceMotion)
+                  * hearthNoise(float2(2.5, -clock * 3.5));
+    float power = u.p[kHolidaysFirelight]
+                * (0.50 + 0.66 * st[kHearthGlow] + 0.38 * st[kHearthFlare] + flutter)
+                * mix(0.75, 1.15, clamp(u.p[kHolidaysHeight] - 0.4, 0.0, 1.0));
+    float3 lamp = hearthLight(p.x, clock, u);
+
+    float3 col = float3(0.0);
+    if (openD < aa) {
+        col = hearthFirebox(p, halfW, aa, lamp, power, st, u);
+    }
+    if (openD > -aa) {
+        float3 room = hearthRoom(p, halfW, aspect, openD, aa, lamp, power, decor, bands, st, u);
+        col = mix(room, col, aaFill(openD, aa));
+    }
+    col = hearthAndiron(col, p, halfW * 0.50, aa, lamp, power);
+
+    // Lens: a warm veil of the fire over everything near it, then the corners
+    // falling away.
+    float2 v = p - float2(0.0, 0.34);
+    col += lamp * power * 0.020 * exp(-dot(v, v) * 3.2);
+    float2 c = float2(p.x / max(aspect * 0.5, 0.1), (in.uv.y - 0.44) * 1.75);
+    col *= 1.0 - 0.52 * smoothstep(0.45, 1.65, dot(c, c));
+
+    // Vibrance and an exposure curve, like Bars: this is a lit room, and the
+    // S-curve the glowing visualizers end with would crush the brick to black.
+    float luma = dot(col, float3(0.299, 0.587, 0.114));
+    col = max(mix(float3(luma), col, 1.12), 0.0);
+    col = 1.0 - exp(-col * 1.55);
+    // Dither: the plaster and the soot are long dark gradients, which band.
+    int2 px = int2(in.position.xy);
+    col += (hearthHash(px + int(u.frame) % 64 * 131) - 0.5) / 160.0;
+    col *= smoothstep(0.0, 1.0, u.intro);
+    return float4(col, 1.0);
+}
+
+struct HearthSparkOut {
+    float4 position [[position]];
+    float2 local;       // −1…1 across the quad
+    float2 p;           // where it is in the scene, to clip it to the opening
+    float3 color;
+};
+
+// Where a spark is, `a` seconds after it left the logs. `h` is its own four
+// random numbers. The heat carries it up, slowing as it cools, and the draft
+// winds it from side to side more the longer it has been out.
+static float2 hearthSparkPath(float a, float2 from, float2 vel, float4 h) {
+    float drag = (1.0 - exp(-1.5 * a)) / 1.5;
+    float2 p = from + vel * drag;
+    p.y += 0.16 * a;
+    p.x += (0.030 * sin(a * (5.0 + 6.0 * h.x) + h.y * 6.28318)
+          + 0.016 * sin(a * (11.0 + 8.0 * h.z) + h.w * 6.28318)) * smoothstep(0.0, 0.7, a);
+    return p;
+}
+
+vertex HearthSparkOut holidaysSparkVertex(uint vid [[vertex_id]],
+                                          uint iid [[instance_id]],
+                                          constant VizUniforms& u [[buffer(0)]],
+                                          constant float* st [[buffer(3)]]) {
+    HearthSparkOut out;
+    out.position = float4(2.0, 2.0, 0.0, 1.0);      // off screen until proven lit
+    out.local = float2(0.0);
+    out.p = float2(0.0);
+    out.color = float3(0.0);
+
+    float aspect = u.resolution.x / max(u.resolution.y, 1.0);
+    float halfW = hearthHalfWidth(aspect);
+    float amount = u.p[kHolidaysSparks];
+    float clock = st[kHearthClock];
+
+    int i = int(iid);
+    int seed;
+    float age, life, strength, spread, launch, originX;
+    if (i < kHearthSparksAmbient) {
+        // Embers that drift up whether or not anything is playing. The rate is
+        // a multiple of 1/64, so each one makes a whole number of trips per
+        // clock period, and counting trips modulo that number lets one that is
+        // in the air when the clock wraps carry on where it was.
+        int rate64 = 18 + int(hearthHashBits(int2(i, 71)) % 30u);
+        float rate = float(rate64) / 64.0;
+        float trip = clock * rate + hearthHash(int2(i, 72));
+        seed = i * 977 + int(trip) % (rate64 * 16);
+        life = 1.0 / rate;
+        age = fract(trip) * life;
+        strength = 0.25 + 0.75 * st[kHearthEmbers];
+        spread = 1.0;
+        launch = 0.16;
+        originX = 0.0;
+    } else {
+        i -= kHearthSparksAmbient;
+        int kicks = kHearthBurstsPerKind * kHearthSparksPerKick;
+        bool kick = i < kicks;
+        int per = kick ? kHearthSparksPerKick : kHearthSparksPerCrackle;
+        int j = kick ? i : i - kicks;
+        int burst = j / per + (kick ? 0 : kHearthBurstsPerKind);
+        constant float* s = st + kHearthBursts + burst * 4;
+        seed = int(s[1]) * 53 + j % per + (kick ? 5000 : 9000);
+        age = s[0];
+        strength = s[2];
+        originX = s[3];
+        life = (kick ? 0.55 : 0.28) + (kick ? 1.15 : 0.40) * hearthHash(int2(seed, 1));
+        spread = kick ? 0.42 : 0.10;
+        launch = kick ? 0.62 : 0.40;
+    }
+    float4 h = float4(hearthHash(int2(seed, 11)), hearthHash(int2(seed, 12)),
+                      hearthHash(int2(seed, 13)), hearthHash(int2(seed, 14)));
+    // The Sparks slider thins the shower below 1 and brightens it above. The
+    // draw is separate from `h`, which also sets how fast each spark leaves:
+    // thinning on that would keep only the slow ones and sink the shower.
+    bool thinned = hearthHash(int2(seed, 15)) > amount * 1.05;
+    if (age >= life || thinned || strength <= 0.0) { return out; }
+
+    float fireW = halfW * 0.72;
+    float2 from = float2(clamp(originX + (h.x * 2.0 - 1.0) * spread, -0.92, 0.92) * fireW,
+                         0.260 + 0.090 * h.y);
+    float2 vel = float2((h.z - 0.5) * launch * 0.95, launch * (0.35 + 0.95 * h.w) * (0.6 + 0.5 * strength));
+    float2 at = hearthSparkPath(age, from, vel, h);
+    float2 was = hearthSparkPath(max(age - 0.022, 0.0), from, vel, h);
+
+    // Stretch along the path, like a shutter left open.
+    float2 streak = at - was;
+    float len = length(streak);
+    float2 dir = len > 1e-5 ? streak / len : float2(0.0, 1.0);
+    float size = (0.0021 + 0.0020 * h.y) * (1.0 - 0.45 * age / life) * 2.2;
+    float2 corner = float2(float(vid & 1u), float(vid >> 1)) * 2.0 - 1.0;
+    float2 pos = at - streak * 0.5
+               + dir * corner.y * (size + len * 0.6)
+               + float2(dir.y, -dir.x) * corner.x * size;
+
+    HearthHue hue = hearthHue(hearthSide(float2(from.x, 0.3), clock), 0.3 + from.x, u);
+    float cool = age / life;
+    float gutter = 0.70 + 0.30 * sin(age * (30.0 + 30.0 * h.x) + h.z * 6.28318);
+    float bright = (1.0 - cool) * (1.0 - cool) * smoothstep(0.05, 0.20, age) * gutter
+                 * strength * (0.75 + 0.75 * clamp(amount - 0.5, 0.0, 1.5));
+    out.color = mix(hue.core, hue.body, smoothstep(0.0, 0.55, cool)) * bright * 1.9
+              * smoothstep(0.0, 1.0, u.intro);
+    out.local = corner;
+    out.p = pos;
+    out.position = float4(pos.x / (0.5 * aspect), pos.y * 2.0 - 1.0, 0.0, 1.0);
+    return out;
+}
+
+fragment float4 holidaysSparkFragment(HearthSparkOut in [[stage_in]],
+                                      constant VizUniforms& u [[buffer(0)]]) {
+    float aspect = u.resolution.x / max(u.resolution.y, 1.0);
+    float r2 = dot(in.local, in.local);
+    float a = (exp(-r2 * 9.0) + 0.30 * exp(-r2 * 2.6)) * smoothstep(1.0, 0.55, r2);
+    // They go up the chimney, so the wall has to hide them.
+    a *= smoothstep(0.0, -0.012, hearthOpening(in.p, hearthHalfWidth(aspect)));
+    return float4(in.color * a, 0.0);
+}

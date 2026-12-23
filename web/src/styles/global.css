@@ -450,6 +450,12 @@
     gap: 0.25rem;
   }
 
+  /* Tighter than a lone .tab, so five names and the toggle still share one line
+     beside the hero copy. Narrower than that they wrap. */
+  .carousel-controls .tab {
+    padding-inline: 0.5rem;
+  }
+
   /* Stop/play. Quieter than the tabs — it is a control, not a choice — but it
      still has to be findable, which is why it carries a word. */
   .carousel-toggle {

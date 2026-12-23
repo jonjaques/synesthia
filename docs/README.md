@@ -17,7 +17,7 @@ shaders, Apple Events, sandboxing…) are introduced where they're used.
    raw samples become the `AudioSnapshot` that drives every visual.
 3. **[Rendering](rendering.md)** — how frames get drawn: Metal in a nutshell,
    the 60 fps render loop, and the CPU→GPU data contract.
-4. **[Visualizers](visualizers.md)** — the plugin system, how the four
+4. **[Visualizers](visualizers.md)** — the plugin system, how the five
    built-in visualizers work, and a step-by-step guide to writing a new one.
 5. **[macOS integration](macos-integration.md)** — permissions, sandboxing,
    reading and driving other apps' playback, window chrome, and the Xcode project's
@@ -75,7 +75,8 @@ Synesthia/
     ├── NebulaVisualizer.swift    GPU-compute particle-cloud visualizer
     ├── TunnelVisualizer.swift    Spectrum-tunnel descriptor
     ├── AuroraVisualizer.swift    Waveform-ribbon descriptor
-    └── BarsVisualizer.swift      Studio-console visualizer
+    ├── BarsVisualizer.swift      Studio-console visualizer
+    └── HolidaysVisualizer.swift  Yule-log visualizer
 
 SynesthiaTests/                   Swift Testing bundle; AudioAnalyzer + uniforms-layout coverage
 Makefile                          Every build/asset/release command in one place

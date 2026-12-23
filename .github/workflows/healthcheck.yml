@@ -123,23 +123,40 @@ jobs:
           cache: npm
           cache-dependency-path: package-lock.json
 
-      # The project builds with Xcode 27.1 (macOS 27 SDK, Swift 6.4, swift-format
-      # from the toolchain), which is what the xcode-27 image selects by default.
-      # Don't glob for the newest Xcode_27*.app the way the macos-26 job had to:
-      # the image also ships a 27.2 *release candidate*, and the newest is that.
-      # Pinned to exactly 27.1.x rather than "27.1 or later": `xcodebuild
-      # -version` prints the same `Xcode 27.2` for that RC as for the eventual
-      # release, and the build-number suffix is no reliable tell either, so a
-      # floor would let the image quietly move CI onto a prerelease. When the
-      # default moves on, this fails loudly and the pin is raised on purpose.
-      - name: Check Xcode
+      # Build with the newest *released* Xcode, which is also what releases are
+      # cut with. The image defaults to an older one (27.1 on 20261216), so this
+      # one is selected by path; `Xcode_<version>.app` is a symlink the image
+      # keeps whatever it calls the bundle itself.
+      #
+      # Pinned by build number, not just by version. `xcodebuild -version` prints
+      # `Xcode 27.3` for a release candidate and for the release alike, and the
+      # images do ship RCs; the build is what tells them apart. 27C47 was the RC
+      # of 2026-12-07 and shipped unchanged as the release on 2026-12-14, so the
+      # image's "Xcode_27.3_Release_Candidate.app" is the released Xcode.
+      #
+      # To raise the pin, take both values from
+      # https://developer.apple.com/news/releases/ and check that the build is on
+      # https://github.com/actions/runner-images/blob/main/images/macos/xcode-27-arm64-Readme.md
+      # An image that drops or replaces this Xcode fails here, on purpose, rather
+      # than quietly building with something else.
+      - name: Select Xcode
+        env:
+          XCODE_VERSION: "27.3"
+          XCODE_BUILD: 27C47
         run: |
           set -euo pipefail
+          app="/Applications/Xcode_$XCODE_VERSION.app"
+          if [[ ! -d "$app" ]]; then
+            echo "::error::this image has no $app; raise or lower the Xcode pin in healthcheck.yml"
+            ls -d /Applications/Xcode*.app
+            exit 1
+          fi
+          sudo xcode-select --switch "$app/Contents/Developer"
           version=$(xcodebuild -version)
           echo "$version"
           swift --version
-          [[ "$(head -n1 <<<"$version")" =~ ^Xcode\ 27\.1(\.[0-9]+)?$ ]] ||
-            { echo "::error::expected Xcode 27.1.x (the pinned CI toolchain), got: $version"; exit 1; }
+          [[ "$version" == "Xcode $XCODE_VERSION"$'\n'"Build version $XCODE_BUILD" ]] ||
+            { echo "::error::expected Xcode $XCODE_VERSION ($XCODE_BUILD), got: $version"; exit 1; }
 
       # Shaders.metal compiles at build time, which needs the Metal Toolchain
       # component, a separate download per Xcode release that the image may or

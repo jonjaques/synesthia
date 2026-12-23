@@ -909,6 +909,11 @@ struct OptionsPanel: View {
                                     LabeledToggle(
                                         name: option.name,
                                         isOn: settings.binding(descriptor.id, toggle: option))
+                                case .choice(let choices):
+                                    LabeledChoice(
+                                        name: option.name,
+                                        choices: choices,
+                                        selection: settings.binding(descriptor.id, choice: option))
                                 }
                             }
                         }
@@ -1071,6 +1076,31 @@ struct LabeledToggle: View {
                 .toggleStyle(.switch)
                 .controlSize(.small)
                 .accessibilityLabel(name)
+        }
+    }
+}
+
+/// The pop-up counterpart of `LabeledSlider`, for options that name their
+/// values. No per-row revert, for the same reason as `LabeledToggle`.
+struct LabeledChoice: View {
+    let name: String
+    let choices: [String]
+    @Binding var selection: Int
+
+    var body: some View {
+        HStack(spacing: 6) {
+            Text(name).font(.caption)
+            Spacer(minLength: 4)
+            Picker(name, selection: $selection) {
+                ForEach(Array(choices.enumerated()), id: \.offset) { index, choice in
+                    Text(choice).tag(index)
+                }
+            }
+            .labelsHidden()
+            .pickerStyle(.menu)
+            .controlSize(.small)
+            .fixedSize()
+            .accessibilityLabel(name)
         }
     }
 }

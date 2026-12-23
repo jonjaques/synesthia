@@ -276,6 +276,7 @@ These are the graphics idioms you'll meet in the shaders, all standard:
 | Aurora          | none (just uniforms)            | 1 fullscreen fragment shader                                                                   |
 | Nebula          | none (encode a dispatch)        | compute step (≤ 131072 particles) → HDR background + instanced sprites → mips → blur → tonemap |
 | Bars            | console ballistics → one buffer | 1 fullscreen fragment shader                                                                   |
+| Holidays        | fuel history → one buffer       | 1 fullscreen fragment shader + 232 additive spark quads, in one pass                           |
 
 Measured on an M5, 2560×1600 drawable with ~81k particles: Nebula holds 60 fps
 at 11.7 ms of GPU time and full render scale — cheaper _per pixel_ than the

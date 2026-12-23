@@ -98,7 +98,7 @@ visualizers and a microphone demo. Both are gone.)
 `src/scripts/boot.ts` is the landing page's JavaScript and does two things:
 
 - **Reveal** — one `IntersectionObserver` fades `[data-reveal]` sections in once.
-- **Carousel** — `src/components/ShotCarousel.astro` crossfades the three
+- **Carousel** — `src/components/ShotCarousel.astro` crossfades the
   windowed captures in the hero. It autoplays only while it is on screen, the
   tab is in front, the pointer is elsewhere, and the visitor hasn't taken the
   wheel themselves; `prefers-reduced-motion` disables autoplay entirely, and the

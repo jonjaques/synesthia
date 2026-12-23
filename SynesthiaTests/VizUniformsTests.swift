@@ -164,7 +164,7 @@ struct VizUniformsTests {
     ///
     /// **The table below is hand-transcribed from Shaders.metal on purpose**
     /// (`kTunnel…` :193–198, `kAurora…` :417–419, `kNebula…` :578–587,
-    /// `kBarsOpt…` :1228–1235). Do not "simplify" it into
+    /// `kBarsOpt…` :1228–1235, `kHolidays…` :1829–1834). Do not "simplify" it into
     /// `descriptor.options.enumerated()` — that would restate the Swift side
     /// against itself and assert nothing at all.
     @Test func optionSlotsMatchTheShaderConstants() {
@@ -178,6 +178,10 @@ struct VizUniformsTests {
             "bars": [
                 "columns": 0, "segments": 1, "peaks": 2, "glow": 3,
                 "deskPanel": 4, "desk": 5, "channels": 6, "meters": 7,
+            ],
+            "holidays": [
+                "flameColor": 0, "flameHeight": 1, "flicker": 2, "sparks": 3,
+                "firelight": 4, "decorations": 5,
             ],
         ]
         for (id, table) in expected {

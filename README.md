@@ -34,7 +34,7 @@ via Sparkle. Or [build it from source](#contributing).
 4. Optional: **Control Music… / Control Spotify…** in the source menu adds
    play/pause/skip buttons and real album artwork. That one does ask for
    Automation, only when you click it, and only in the direct-download build.
-5. Shortcuts: `Space` play/pause · `⌘1`–`⌘4` switch visualizer · `⌘→/←`
+5. Shortcuts: `Space` play/pause · `⌘1`–`⌘5` switch visualizer · `⌘→/←`
    next/previous track · `⌘L` start/stop listening · `⌘O` open an audio file ·
    green button / `⌃⌘F` fullscreen.
 
@@ -65,6 +65,7 @@ table row in `NowPlayingObserver.swift` — see
 | **Spectrum Tunnel** | Flight through a tube whose angular slices are the live spectrum                                   | Twist, Glow                 |
 | **Aurora**          | Layered ribbons riding the waveform, each glowing with its slice of the spectrum                   | Ribbons, Wave height        |
 | **Bars**            | A studio console: LED spectrum wall with peak holds, analog VU meters, and a desk of moving faders | Columns, Segments, Desk     |
+| **Holidays**        | A Yule log whose flames, sparks, and string lights burn on the music, in natural or festive colors | Flame color, Flame height   |
 
 All visualizers share global **Sensitivity**, **Speed**, and five color
 **palettes** (Prism, Ember, Ocean, Violet, Mono) — see the slider icon in the
@@ -98,7 +99,7 @@ is no dependency you have to hunt down.
 |                                 | Why                                                      | How                                            |
 | ------------------------------- | -------------------------------------------------------- | ---------------------------------------------- |
 | **macOS 15** (Sequoia) or later | the deployment target is 15.0                            | —                                              |
-| **Xcode 27.1+**                 | Swift 6.4 toolchain, macOS 27 SDK, `SDKROOT = macosx`    | Mac App Store, or `brew install --cask xcodes` |
+| **Xcode 27.1+** (CI uses 27.3)  | Swift 6.4 toolchain, macOS 27 SDK, `SDKROOT = macosx`    | Mac App Store, or `brew install --cask xcodes` |
 | Command line tools              | `xcodebuild`, `codesign`, `hdiutil`, `sips`, `afconvert` | `xcode-select --install`                       |
 | **Metal Toolchain**             | compiles `Shaders.metal` at build time                   | `xcodebuild -downloadComponent MetalToolchain` |
 | **Node ≥ 22.12**                | the website and the Cloudflare tooling                   | `brew install node`                            |
@@ -118,7 +119,7 @@ and `npx wrangler login` for the Cloudflare side.
 git clone git@github.com:jonjaques/synesthia.git && cd synesthia
 make install     # npm deps for the root: Prettier
 make build       # Debug build of the App Store target
-make test        # 19 Swift Testing cases over AudioAnalyzer
+make test        # the SynesthiaTests suite (Swift Testing)
 ```
 
 The website is a separate project with its own lockfile — `cd web && npm ci`,
@@ -160,7 +161,7 @@ the repo:
 | Job     | Runner          | What it does                                                           |
 | ------- | --------------- | ---------------------------------------------------------------------- |
 | `web`   | `ubuntu-latest` | Everything from inside `web/`: `npm ci`, `check`, `typecheck`, `build` |
-| `apple` | `xcode-27`      | `make install && make healthcheck`                                     |
+| `apple` | `xcode-27`      | Selects Xcode 27.3, then `make install && make healthcheck`            |
 
 The runner has no signing identity, so the Makefile ad-hoc signs whenever `CI`
 is set — enough for the sandbox, and the real releases are signed by
@@ -305,7 +306,7 @@ PlayerRemote (Apple Events, opt-in, direct build)            ──▶ transport
 Visualizers are plugins (`Synesthia/Visualizers/VisualizerCore.swift`):
 
 1. Conform a class to `Visualizer` and give it a static `VisualizerDescriptor`
-   (id, display name, tagline, up to four `VisualizerOption` sliders).
+   (id, display name, tagline, up to 16 `VisualizerOption` controls).
 2. Add shader functions to `Shaders.metal` (compiled at build time into the
    app's default library). A future external bundle would instead ship MSL
    source and compile it at load time with `MTLDevice.makeLibrary(source:)`.

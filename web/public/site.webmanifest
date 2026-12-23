@@ -1,7 +1,7 @@
 {
   "name": "Synesthia",
   "short_name": "Synesthia",
-  "description": "Music visualizer for macOS. A 64-band FFT drives three Metal visualizers in real time.",
+  "description": "Music visualizer for macOS. A 64-band FFT drives its Metal visualizers in real time.",
   "start_url": "/",
   "display": "standalone",
   "background_color": "#0A0912",
