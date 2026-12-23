@@ -138,14 +138,20 @@ struct HearthFire {
     static let laneCount = 16
     /// Samples of fuel history kept per strip, and how far apart they are:
     /// 48 at 60 Hz is 0.8 s, a little longer than the tallest flame takes to
-    /// climb. Sampled on a fixed tick rather than once per frame, or the music
-    /// would climb twice as fast on a 120 Hz display.
+    /// climb at normal speed (`hearthFlame` floors the climb rate so that it
+    /// still about covers the flame at the slowest). Sampled on a fixed tick
+    /// rather than once per frame, or the music would climb twice as fast on a
+    /// 120 Hz display.
     static let historySteps = 48
     static let tick: Float = 1.0 / 60
     /// Showers in flight at once, for kicks and for hi-hats separately — in one
     /// shared ring a busy hi-hat would keep evicting the kick's sparks while
     /// they were still rising.
     static let burstsPerKind = 4
+    /// The slowest a shower may burn, whatever the Speed slider says. Below
+    /// this a steady kick drum laps its ring while the first shower is still
+    /// bright, and every spark in it blinks out at once.
+    static let slowestShower: Float = 0.5
     /// Sparks per kind. Mirrored by the `kHearthSparks…` constants in
     /// Shaders.metal, which split the instance index up the same way.
     static let ambientSparks = 48
@@ -292,9 +298,10 @@ struct HearthFire {
     }
 
     private mutating func advanceShowers(uniforms u: VizUniforms, dt: Float, calm: Bool) {
+        let pace = max(u.speed, Self.slowestShower)
         for burst in 0..<(2 * Self.burstsPerKind) {
             let slot = Slot.bursts + burst * 4
-            state[slot] = min(state[slot] + dt * max(u.speed, 0), Self.burstLifetime)
+            state[slot] = min(state[slot] + dt * pace, Self.burstLifetime)
         }
         // A shower is a flash by construction and there is nothing in it to
         // damp, so Reduce Motion leaves only the embers that drift up anyway.

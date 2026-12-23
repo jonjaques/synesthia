@@ -138,6 +138,17 @@ struct HearthFireTests {
         for index in 4..<8 { #expect(burst(fire, index).age < HearthFire.burstLifetime) }
     }
 
+    /// The ring only holds four kicks. At the bottom of the Speed slider the
+    /// first one still has to be nearly burnt out by the time the fifth lands
+    /// on it, or its sparks all vanish at once in mid-air.
+    @Test func aSlowFireDoesNotEvictABrightShower() {
+        var fire = HearthFire()
+        fire.advance(uniforms: uniforms(speed: 0.2, beatHit: true), snapshot: AudioSnapshot())
+        // Two seconds: four beats at 120 BPM.
+        for _ in 0..<120 { fire.advance(uniforms: uniforms(speed: 0.2), snapshot: AudioSnapshot()) }
+        #expect(burst(fire, 0).age > 0.95)
+    }
+
     /// A shower is a flash with nothing in it to damp, so it doesn't happen.
     @Test func reduceMotionThrowsNoShowers() {
         var fire = HearthFire()

@@ -399,8 +399,8 @@ info "out:       $RUN_DIR"
 info "window:    ${WIDTH}x${HEIGHT} pt on a ${DISPLAY_W}x${DISPLAY_H} pt display"
 if [[ $DO_APPSTORE -eq 1 ]]; then
     info "app store: ${APPSTORE_W}x${APPSTORE_H} px, fit on #$BG, no alpha"
-    # 1 to 10 per localization; 4 visualizers x 2 modes already leaves no room
-    # for a fifth, which is worth knowing before the upload rejects the set.
+    # 1 to 10 per localization; 5 visualizers x 2 modes already leaves no room
+    # for a sixth, which is worth knowing before the upload rejects the set.
     SHOT_COUNT=$(( ${#VISUALIZERS[@]} * 2 ))
     (( SHOT_COUNT <= 10 )) \
         || warn "$SHOT_COUNT shots, but App Store Connect takes at most 10 — pick a subset with --only"

@@ -34,7 +34,7 @@ via Sparkle. Or [build it from source](#contributing).
 4. Optional: **Control Music… / Control Spotify…** in the source menu adds
    play/pause/skip buttons and real album artwork. That one does ask for
    Automation, only when you click it, and only in the direct-download build.
-5. Shortcuts: `Space` play/pause · `⌘1`–`⌘4` switch visualizer · `⌘→/←`
+5. Shortcuts: `Space` play/pause · `⌘1`–`⌘5` switch visualizer · `⌘→/←`
    next/previous track · `⌘L` start/stop listening · `⌘O` open an audio file ·
    green button / `⌃⌘F` fullscreen.
 
@@ -306,7 +306,7 @@ PlayerRemote (Apple Events, opt-in, direct build)            ──▶ transport
 Visualizers are plugins (`Synesthia/Visualizers/VisualizerCore.swift`):
 
 1. Conform a class to `Visualizer` and give it a static `VisualizerDescriptor`
-   (id, display name, tagline, up to four `VisualizerOption` sliders).
+   (id, display name, tagline, up to 16 `VisualizerOption` controls).
 2. Add shader functions to `Shaders.metal` (compiled at build time into the
    app's default library). A future external bundle would instead ship MSL
    source and compile it at load time with `MTLDevice.makeLibrary(source:)`.

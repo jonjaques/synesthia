@@ -53,7 +53,8 @@ struct VisualizerSettingsTests {
 
     /// A choice is persisted as the index of the chosen name. An index this
     /// version has no name for — a tuning written by a newer one — lands on the
-    /// nearest choice, because a `Picker` with no matching tag draws blank.
+    /// nearest choice, because a `Picker` with no matching tag draws blank. The
+    /// value the shader gets has to land on the same one.
     @Test func aChoiceRoundTripsAsAnIndexAndClamps() {
         let settings = VisualizerSettings(defaults: makeStore())
         let option = VisualizerOption.choice(
@@ -67,6 +68,7 @@ struct VisualizerSettingsTests {
 
         settings.update("test") { $0.options["wood"] = 9 }
         #expect(binding.wrappedValue == 2)
+        #expect(settings.tuning(for: "test").value(for: option) == 2)
     }
 
     @Test func legacySettingsCarryOntoEveryVisualizer() {

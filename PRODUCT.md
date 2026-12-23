@@ -98,7 +98,7 @@ same work:
 - Five visualizers: **Nebula**, **Spectrum Tunnel**, **Aurora**, **Bars**,
   **Holidays**.
 - Five palettes (Prism, Ember, Ocean, Violet, Mono); global Sensitivity and
-  Speed; per-visualizer options (≤4 each) that persist per visualizer.
+  Speed; per-visualizer options (≤16 each) that persist per visualizer.
 - **Normalize Loudness** (Settings, ⌘,, on by default): slow auto-gain so a
   quiet mic and loud mastered music read the same without retuning.
 - Universal binary (Apple silicon + Intel). Full-screen edge to edge; chrome

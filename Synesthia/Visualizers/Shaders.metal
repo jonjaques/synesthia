@@ -2040,9 +2040,11 @@ static float4 hearthFlame(float2 p, float base, float halfW, float reach, float 
     q.x -= st[kHearthLean] * 0.05 * lift;
 
     // What this strip was burning when the gas now at this height left the
-    // logs: the fuel history, read further back the higher we are.
+    // logs: the fuel history, read further back the higher we are. Floored
+    // where the 0.8 s of history still reaches the top of the flame; any slower
+    // and everything above the oldest row would move as one block.
     float fx = q.x / halfW;
-    float fuel = hearthFuel(st, fx, max(y, 0.0) / (0.95 * max(u.speed, 0.35)));
+    float fuel = hearthFuel(st, fx, max(y, 0.0) / (0.95 * max(u.speed, 0.55)));
     float crown = 1.0 - 0.55 * fx * fx;                 // tallest in the middle
     float H = reach * crown * (0.34 + 0.80 * fuel);
     float v = y / max(H, 0.02);
@@ -2060,6 +2062,9 @@ static float4 hearthFlame(float2 p, float base, float halfW, float reach, float 
     float heat = 1.0 - v + tongues * (0.30 + 0.85 * clamp(v, 0.0, 1.2));
     heat -= 2.6 * smoothstep(0.66, 1.12, fabs(fx));
     heat -= gaps * (0.75 + 2.2 * hearthNoise(float2(p.x * 8.0 + seed, 2.0 - clock * 0.5)));
+    // Burn out before the height the early return above gives up at, or it
+    // slices the tallest tongues off in a straight line.
+    heat -= 1.6 * smoothstep(1.35, 1.9, y / reach);
     heat *= smoothstep(-0.045, 0.02, y);
     if (heat <= 0.0) { return float4(0.0); }
 
@@ -2253,26 +2258,30 @@ static float3 hearthGarland(float3 col, float2 p, float aa, float3 light, float 
     float tangent = atan(clamp(slope, -1.2, 1.2));
 
     // Four layers of needles, dark at the back, over the shaded heart of the
-    // branch. Each grid cell holds one, splayed off the branch; the outline is
-    // made of their tips.
+    // branch. Each grid cell holds the middle of one, splayed off the branch;
+    // the outline is made of their tips. The search goes two cells out because
+    // half a needle is longer than one cell, and stopping short would chop the
+    // tips off along the grid.
     col *= 1.0 - 0.65 * smoothstep(0.055, 0.0, fabs(off + 0.012));     // its own shadow
     float heart = fabs(off) - 0.017 + 0.012 * hearthNoise(p * 70.0);
     col = mix(col, float3(0.004, 0.013, 0.008), smoothstep(0.010, -0.004, heart));
-    for (int layer = 0; layer < 4 && fabs(off) < 0.075; layer++) {
+    const float reach = 0.0155 + 0.00145 + aa;      // half the longest needle, and its edge
+    for (int layer = 0; layer < 4 && fabs(off) < 0.055; layer++) {
         float cell = 0.0128 - 0.0008 * float(layer);
         float2 g = p / cell + float2(float(layer) * 7.3, float(layer) * 3.1);
         int2 id = int2(floor(g));
-        for (int j = -1; j <= 1; j++) {
-            for (int i = -1; i <= 1; i++) {
+        for (int j = -2; j <= 2; j++) {
+            for (int i = -2; i <= 2; i++) {
                 int2 c = id + int2(i, j);
                 float h1 = hearthHash(c + layer * 131), h2 = hearthHash(c + layer * 131 + 47);
-                float2 root = (float2(c) + float2(h1, h2) - float2(float(layer) * 7.3, float(layer) * 3.1)) * cell;
-                float away = root.y - hearthGarlandY(root.x);
+                float2 mid = (float2(c) + float2(h1, h2) - float2(float(layer) * 7.3, float(layer) * 3.1)) * cell;
+                if (length_squared(p - mid) > reach * reach) { continue; }
+                float away = mid.y - hearthGarlandY(mid.x);
                 if (fabs(away) > 0.031 - 0.0055 * float(layer)) { continue; }
                 float splay = (h1 < 0.5 ? 0.55 : -0.55) + (h2 - 0.5) * 1.3 + away * 14.0;
-                float a = tangent + splay + (h2 > 0.5 ? 0.0 : 3.14159);
-                float2 tip = root + float2(cos(a), sin(a)) * (0.019 + 0.012 * h2);
-                float needle = aaFill(sdSegment(p, root, tip) - 0.00145, aa);
+                float a = tangent + splay;
+                float2 tip = float2(cos(a), sin(a)) * (0.0095 + 0.006 * h2);
+                float needle = aaFill(sdSegment(p, mid - tip, mid + tip) - 0.00145, aa);
                 float3 fir = mix(float3(0.012, 0.048, 0.026), float3(0.075, 0.215, 0.085),
                                  (float(layer) + h2) / 4.0);
                 // lit by the room, and from underneath by the hearth
@@ -2310,7 +2319,12 @@ static float3 hearthGarland(float3 col, float2 p, float aa, float3 light, float 
         float h = hearthHash(id), h2 = hearthHash(id + 77);
         float2 c = float2((n + 0.5 + 0.35 * (h - 0.5)) * spacing, 0.0);
         c.y = hearthGarlandY(c.x) + (h2 - 0.5) * 0.034;
-        float e = clamp(bandAt(bands, h) * u.sensitivity * 1.1, 0.0, 1.2);
+        // The raw bands have no damped copy, so under Reduce Motion a bulb
+        // follows a strip of the fire instead: `HearthFire` has already slowed
+        // those to a swell (and scaled them by the sensitivity).
+        float heard = u.reduceMotion > 0.5 ? st[kHearthFuel + int(h * float(kHearthLanes - 1))]
+                                           : bandAt(bands, h) * u.sensitivity;
+        float e = clamp(heard * 1.1, 0.0, 1.2);
         // half the strand answers the hi-hats, the other half the kick
         float hit = h2 > 0.5 ? u.trebleBeat : st[kHearthFlare];
         float idle = 0.34 + 0.10 * sin(6.28318 * (h * 9.0 + clock * 0.25));
@@ -2720,8 +2734,11 @@ vertex HearthSparkOut holidaysSparkVertex(uint vid [[vertex_id]],
     }
     float4 h = float4(hearthHash(int2(seed, 11)), hearthHash(int2(seed, 12)),
                       hearthHash(int2(seed, 13)), hearthHash(int2(seed, 14)));
-    // The Sparks slider thins the shower below 1 and brightens it above.
-    if (age >= life || h.w > amount * 1.05 || strength <= 0.0) { return out; }
+    // The Sparks slider thins the shower below 1 and brightens it above. The
+    // draw is separate from `h`, which also sets how fast each spark leaves:
+    // thinning on that would keep only the slow ones and sink the shower.
+    bool thinned = hearthHash(int2(seed, 15)) > amount * 1.05;
+    if (age >= life || thinned || strength <= 0.0) { return out; }
 
     float fireW = halfW * 0.72;
     float2 from = float2(clamp(originX + (h.x * 2.0 - 1.0) * spread, -0.92, 0.92) * fireW,
@@ -2744,7 +2761,7 @@ vertex HearthSparkOut holidaysSparkVertex(uint vid [[vertex_id]],
     float cool = age / life;
     float gutter = 0.70 + 0.30 * sin(age * (30.0 + 30.0 * h.x) + h.z * 6.28318);
     float bright = (1.0 - cool) * (1.0 - cool) * smoothstep(0.05, 0.20, age) * gutter
-                 * strength * mix(0.75, 1.5, clamp(amount - 0.5, 0.0, 1.0));
+                 * strength * (0.75 + 0.75 * clamp(amount - 0.5, 0.0, 1.5));
     out.color = mix(hue.core, hue.body, smoothstep(0.0, 0.55, cool)) * bright * 1.9
               * smoothstep(0.0, 1.0, u.intro);
     out.local = corner;

@@ -334,8 +334,14 @@ struct VisualizerTuning: Codable, Equatable {
     /// Descriptor option values keyed by option id; missing means "default".
     var options: [String: Double] = [:]
 
+    /// What the shader and the options popover both read. A choice is clamped
+    /// to the names this version has: a tuning stored by a newer one can hold
+    /// an index past the end, and clamping it anywhere further along would let
+    /// the menu name one choice while the shader drew another.
     func value(for option: VisualizerOption) -> Double {
-        options[option.id] ?? option.defaultValue
+        let value = options[option.id] ?? option.defaultValue
+        guard case .choice = option.kind else { return value }
+        return min(max(value, option.range.lowerBound), option.range.upperBound).rounded()
     }
 
     static func defaults(for descriptor: VisualizerDescriptor) -> VisualizerTuning {
@@ -417,15 +423,12 @@ final class VisualizerSettings {
             set: { value in self.update(visualizer) { $0.options[option.id] = value ? 1 : 0 } })
     }
 
-    /// The same binding as an index, for options drawn as a menu. Clamped on
-    /// the way out: a tuning stored by a newer version can name a choice this
-    /// one doesn't have, and a `Picker` with no matching tag draws blank.
+    /// The same binding as an index, for options drawn as a menu.
+    /// `value(for:)` has already clamped it to a real choice, which matters
+    /// here because a `Picker` with no matching tag draws blank.
     func binding(_ visualizer: String, choice option: VisualizerOption) -> Binding<Int> {
         Binding(
-            get: {
-                let value = self.tuning(for: visualizer).value(for: option)
-                return Int(min(max(value, option.range.lowerBound), option.range.upperBound).rounded())
-            },
+            get: { Int(self.tuning(for: visualizer).value(for: option)) },
             set: { value in self.update(visualizer) { $0.options[option.id] = Double(value) } })
     }
 

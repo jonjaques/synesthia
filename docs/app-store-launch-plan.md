@@ -183,7 +183,7 @@ certificate is in place.
 - [x] Screenshot tooling — `make screenshots`, driving the real shipping UI
 - [x] Screenshots captured for the website (3 visualizers × windowed/fullscreen)
 - [x] **Screenshots at an App Store size.** `make screenshots` now writes an `app-store/` copy of every shot beside the raw one: exactly 2880×1800 (`--appstore-size` picks any of Apple's four), no alpha channel — the window capture has one, from the rounded corners, and it is a rejection — and asserted as such per file. The window defaults to 1440×900 points so the windowed shot is 2880×1800 natively, with no rescaling. Music.app is advanced a track per visualizer so the set isn't one song eight times.
-- [ ] **Choose and upload the set.** 4 visualizers × windowed/fullscreen is 8 files against a limit of 10, so it fits as-is — but pick deliberately, and prefer a run taken from the `Release` build so the badge shown is the one store users get.
+- [ ] **Choose and upload the set.** 5 visualizers × windowed/fullscreen is 10 files against a limit of 10, so it only just fits — pick deliberately, and prefer a run taken from the `Release` build so the badge shown is the one store users get.
 - [ ] **App preview video — the high-leverage asset.** A static frame of a visualizer sells nothing. Up to 3, 15–30 s, 16:9 at 1080p or 4K.
 
 ### Metadata — drafted, length-checked
