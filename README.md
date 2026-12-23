@@ -99,7 +99,7 @@ is no dependency you have to hunt down.
 |                                 | Why                                                      | How                                            |
 | ------------------------------- | -------------------------------------------------------- | ---------------------------------------------- |
 | **macOS 15** (Sequoia) or later | the deployment target is 15.0                            | —                                              |
-| **Xcode 27.1+**                 | Swift 6.4 toolchain, macOS 27 SDK, `SDKROOT = macosx`    | Mac App Store, or `brew install --cask xcodes` |
+| **Xcode 27.1+** (CI uses 27.3)  | Swift 6.4 toolchain, macOS 27 SDK, `SDKROOT = macosx`    | Mac App Store, or `brew install --cask xcodes` |
 | Command line tools              | `xcodebuild`, `codesign`, `hdiutil`, `sips`, `afconvert` | `xcode-select --install`                       |
 | **Metal Toolchain**             | compiles `Shaders.metal` at build time                   | `xcodebuild -downloadComponent MetalToolchain` |
 | **Node ≥ 22.12**                | the website and the Cloudflare tooling                   | `brew install node`                            |
@@ -119,7 +119,7 @@ and `npx wrangler login` for the Cloudflare side.
 git clone git@github.com:jonjaques/synesthia.git && cd synesthia
 make install     # npm deps for the root: Prettier
 make build       # Debug build of the App Store target
-make test        # 19 Swift Testing cases over AudioAnalyzer
+make test        # the SynesthiaTests suite (Swift Testing)
 ```
 
 The website is a separate project with its own lockfile — `cd web && npm ci`,
@@ -161,7 +161,7 @@ the repo:
 | Job     | Runner          | What it does                                                           |
 | ------- | --------------- | ---------------------------------------------------------------------- |
 | `web`   | `ubuntu-latest` | Everything from inside `web/`: `npm ci`, `check`, `typecheck`, `build` |
-| `apple` | `xcode-27`      | `make install && make healthcheck`                                     |
+| `apple` | `xcode-27`      | Selects Xcode 27.3, then `make install && make healthcheck`            |
 
 The runner has no signing identity, so the Makefile ad-hoc signs whenever `CI`
 is set — enough for the sandbox, and the real releases are signed by
