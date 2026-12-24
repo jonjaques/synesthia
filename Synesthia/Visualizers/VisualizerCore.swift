@@ -1,6 +1,5 @@
 import Foundation
 import Metal
-import MetalKit
 import Observation
 import SwiftUI
 import simd
@@ -85,20 +84,20 @@ struct VizUniforms {
     var beatHit: Float = 0
     var trebleHit: Float = 0
     /// Kicks counted since launch. A free clock for anything that wants to
-    /// advance per beat rather than per second (and the seed of the
-    /// beat-synced scene changes in docs/roadmap.md).
+    /// advance per beat rather than per second.
     var beatCount: Float = 0
     /// Frames rendered since launch, wrapped well inside float precision.
     /// Useful as a per-frame seed for hashes and temporal dithering.
     var frame: Float = 0
     /// 1 when the system Reduce Motion setting is on. The host already damps
-    /// the transient features (see `applyReduceMotionIfNeeded`), but some
+    /// the transient features (see `FrameComposer.calm`), but some
     /// effects can only be toned down structurally — a particle sim's
     /// turbulence, a strobe — so they get told outright.
     var reduceMotion: Float = 0
-    /// Ramps 0 → 1 over the first moments after this visualizer was built,
-    /// so a switch can fade in rather than pop. Groundwork for the crossfade
-    /// half of beat-synced scene changes.
+    /// Ramps 0 → 1 over the first moments after this visualizer was built, when
+    /// there was nothing on the canvas before it: at launch, or after a lost
+    /// frame. One that takes over from another starts at 1, because the
+    /// crossfade is its entrance.
     var intro: Float = 1
 
     /// The option slots, by number. They are stored properties
@@ -258,12 +257,15 @@ struct VisualizerDescriptor: Identifiable {
 }
 
 /// The whole runtime contract: once per frame, encode your drawing into the
-/// given command buffer. `uniforms` is prepared by the host; `snapshot`
-/// additionally offers the full 64-band array and waveform for visualizers
-/// that want more than the scalar features.
+/// given command buffer, and let its last pass draw into `target`. `uniforms` is
+/// prepared by the host; `snapshot` additionally offers the full 64-band array
+/// and waveform for visualizers that want more than the scalar features.
+///
+/// `target` is the screen's drawable or, during a crossfade, a texture. Two
+/// visualizers draw in the same frame then, in the same command buffer.
 protocol Visualizer: AnyObject, Sendable {
     func draw(
-        in view: MTKView,
+        into target: FrameTarget,
         commandBuffer: MTLCommandBuffer,
         uniforms: VizUniforms,
         snapshot: AudioSnapshot)

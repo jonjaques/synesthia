@@ -20,12 +20,14 @@ struct TransportPresentationTests {
         _ kind: AudioSourceKind,
         live: Bool = false,
         screen: Bool = true,
+        tap: Bool = false,
         mic: AVAuthorizationStatus = .authorized
     ) -> TransportPresentation {
         TransportPresentation(
             sourceKind: kind,
             isLive: live,
-            screenAudioGranted: screen,
+            systemAudio: SystemAudioAccess(
+                permission: tap ? .systemAudio : .screenAndSystemAudio, isGranted: screen),
             microphoneStatus: mic,
             visualizerID: VisualizerRegistry.all[0].id)
     }
@@ -72,7 +74,7 @@ struct TransportPresentationTests {
 
     @Test func anUnknownVisualizerIDStillNamesSomething() {
         let p = TransportPresentation(
-            sourceKind: .demo, isLive: false, screenAudioGranted: true,
+            sourceKind: .demo, isLive: false, systemAudio: SystemAudioAccess(isGranted: true),
             microphoneStatus: .authorized, visualizerID: "retired-in-a-past-version")
         #expect(p.visualizerName == "Visualizer")
     }
@@ -126,6 +128,16 @@ struct TransportPresentationTests {
             let p = presentation(.demo, screen: screen)
             #expect(p.footnote(for: .systemAudio)?.ready == p.isAvailable(.systemAudio))
         }
+    }
+
+    /// Starting the tap is what asks for its permission, so locking the source
+    /// would put the permission out of reach. The row says what it will ask for.
+    @Test func aTapThatNeverHeardAnythingStaysSelectable() {
+        let p = presentation(.demo, screen: false, tap: true)
+        #expect(p.isAvailable(.systemAudio))
+        #expect(!p.lockedSources.contains(.systemAudio))
+        #expect(p.footnote(for: .systemAudio)?.ready == false)
+        #expect(p.footnote(for: .systemAudio)?.text == "Asks for System Audio Recording")
     }
 
     @Test func everySelectableSourceExplainsItsCost() {

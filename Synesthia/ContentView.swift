@@ -150,6 +150,9 @@ struct ContentView: View {
                 showChromeTemporarily()
             }
         }
+        .onChange(of: optionsShown) { _, shown in appState.isTuning = shown }
+        // Closing the window with the popover open isn't reported as a change.
+        .onDisappear { appState.isTuning = false }
         .onAppear {
             appState.onAppear()
             showChromeTemporarily()
@@ -797,17 +800,21 @@ struct VisualizerPod: View {
     @State private var isFullScreen = false
 
     var body: some View {
-        @Bindable var state = appState
+        let selection = Binding(get: { appState.visualizerID }, set: { appState.chooseVisualizer($0) })
 
         HStack(spacing: 8) {
             Menu {
-                Picker("Visualizer", selection: $state.visualizerID) {
+                Picker("Visualizer", selection: selection) {
                     ForEach(VisualizerRegistry.all) { descriptor in
                         Text(descriptor.name).tag(descriptor.id)
                     }
                 }
                 .pickerStyle(.inline)
                 .labelsHidden()
+
+                Divider()
+
+                AutomaticSwitchToggle(appState: appState)
             } label: {
                 PodMenuLabel(symbol: "sparkles", title: appState.transport.visualizerName)
             }

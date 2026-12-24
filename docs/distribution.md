@@ -3,25 +3,25 @@
 Synesthia ships two different binaries, from **two targets over three build
 configurations**. Understanding that split is the key to everything else here.
 
-|                                    | App Store                   | Direct download                           | Debug                           |
-| ---------------------------------- | --------------------------- | ----------------------------------------- | ------------------------------- |
-| Target                             | `Synesthia`                 | `Synesthia Direct`                        | either                          |
-| Scheme                             | `Synesthia`                 | `Synesthia Direct`                        | both                            |
-| Configuration                      | `Release`                   | `Direct`                                  | `Debug`                         |
-| Goes to                            | Mac App Store               | synesthia.app                             | your Mac                        |
-| Bundle ID                          | `com.jonjaques.Synesthia`   | `com.jonjaques.Synesthia`                 | **`…Synesthia.debug`**          |
-| App icon                           | `Icon.icon`                 | `Icon.icon`                               | **`IconDebug.icon`** (orange)   |
-| `MUSIC_APP_SOURCE`                 | **off**                     | on                                        | on                              |
-| Now-playing badge                  | yes (no permission)         | yes                                       | yes                             |
-| Transport control + cover art      | absent                      | opt-in                                    | opt-in                          |
-| Apple Events code compiled in      | **none**                    | yes                                       | yes                             |
-| Sparkle linked                     | **never**                   | yes                                       | Direct target only              |
-| Entitlements file                  | `Synesthia.entitlements`    | `Synesthia-Direct.entitlements`           | `Synesthia-Direct.entitlements` |
-| `automation.apple-events`          | **no**                      | yes                                       | yes                             |
-| `temporary-exception.apple-events` | **no**                      | yes                                       | yes                             |
-| `network.client`                   | **no**                      | yes (Sparkle)                             | yes                             |
-| `Info.plist` file                  | none (generated)            | `Synesthia-Direct-Info.plist` + generated | same                            |
-| Build script                       | `scripts/build-appstore.sh` | `scripts/build-direct.sh`                 | Xcode                           |
+|                                    | App Store                          | Direct download                           | Debug                           |
+| ---------------------------------- | ---------------------------------- | ----------------------------------------- | ------------------------------- |
+| Target                             | `Synesthia`                        | `Synesthia Direct`                        | either                          |
+| Scheme                             | `Synesthia`                        | `Synesthia Direct`                        | both                            |
+| Configuration                      | `Release`                          | `Direct`                                  | `Debug`                         |
+| Goes to                            | Mac App Store                      | synesthia.app                             | your Mac                        |
+| Bundle ID                          | `com.jonjaques.Synesthia`          | `com.jonjaques.Synesthia`                 | **`…Synesthia.debug`**          |
+| App icon                           | `Icon.icon`                        | `Icon.icon`                               | **`IconDebug.icon`** (orange)   |
+| `MUSIC_APP_SOURCE`                 | **off**                            | on                                        | on                              |
+| Now-playing badge                  | yes (no permission)                | yes                                       | yes                             |
+| Transport control + cover art      | absent                             | opt-in                                    | opt-in                          |
+| Apple Events code compiled in      | **none**                           | yes                                       | yes                             |
+| Sparkle linked                     | **never**                          | yes                                       | Direct target only              |
+| Entitlements file                  | `Synesthia.entitlements`           | `Synesthia-Direct.entitlements`           | `Synesthia-Direct.entitlements` |
+| `automation.apple-events`          | **no**                             | yes                                       | yes                             |
+| `temporary-exception.apple-events` | **no**                             | yes                                       | yes                             |
+| `network.client`                   | **no**                             | yes (Sparkle)                             | yes                             |
+| `Info.plist` file                  | `Synesthia-Info.plist` + generated | `Synesthia-Direct-Info.plist` + generated | the target's                    |
+| Build script                       | `scripts/build-appstore.sh`        | `scripts/build-direct.sh`                 | Xcode                           |
 
 Two separate reasons drive the split, and they cut the same way.
 
@@ -87,7 +87,7 @@ TCC identifies an app by **bundle identifier plus code-signing identity**, and
 the three configurations sign with three different certificates — Apple
 Development for `Debug`, Developer ID for `Direct`, Mac App Store for
 `Release`. Sharing one bundle ID across them means one TCC record that every
-build fights over: granting Screen & System Audio Recording to a locally built
+build fights over: granting the system audio permission to a locally built
 app and then launching a shipping copy (or the reverse) leaves the grant
 pointing at the wrong binary, and the app that lost is denied with no prompt
 and no error — the toggle in System Settings simply doesn't apply to it. It
@@ -151,6 +151,7 @@ against the actual archive:
 - `DemoLoop.m4a` is in `Contents/Resources` — without it the zero-permission
   path is dead and a reviewer sees a black canvas
 - `ITSAppUsesNonExemptEncryption` is set, so uploads don't prompt
+- `NSAudioCaptureUsageDescription` is set, without which system audio is silent
 
 Uploading needs an App Store Connect API key:
 
@@ -312,13 +313,18 @@ remedy is asking people to re-download by hand:
 
 ### Why there is an Info.plist file
 
-`Synesthia-Direct-Info.plist` exists for one reason: **`INFOPLIST_KEY_*` only
+The two targets each have one, for one reason: **`INFOPLIST_KEY_*` only
 accepts Apple's known key list.** Arbitrary suffixes are dropped silently, with
 no warning and no build failure — which is why `INFOPLIST_KEY_SUFeedURL` sat in
 this project's build settings doing nothing at all. Setting both `INFOPLIST_FILE`
 and `GENERATE_INFOPLIST_FILE = YES` is the supported way out: the file is the
-base, and the generated keys are merged on top. Only the three Sparkle keys live
-there; everything else is still a build setting.
+base, and the generated keys are merged on top.
+
+`Synesthia-Direct-Info.plist` holds the three Sparkle keys. Both it and
+`Synesthia-Info.plist` hold `NSAudioCaptureUsageDescription`, which Xcode's list
+is missing although the key is Apple's. Without it macOS never asks for System Audio
+Recording and the app hears silence, so both release scripts check the built app for
+it. Everything else is still a build setting.
 
 ### Sandboxing
 
@@ -461,7 +467,7 @@ each** — in `Synesthia.xcodeproj/project.pbxproj`:
 | `CURRENT_PROJECT_VERSION` | `CFBundleVersion`            | the build number; what Sparkle (`sparkle:version`) and the App Store compare |
 | `MARKETING_VERSION`       | `CFBundleShortVersionString` | the display version; also **names the DMG**                                  |
 
-There is no `Info.plist` to edit, and `agvtool` cannot help — it needs
+The version isn't in either `Info.plist` file, and `agvtool` cannot help — it needs
 `VERSIONING_SYSTEM = apple-generic`, which this project does not set. Editing by
 hand in Xcode only touches the selected target, which is how `Synesthia Direct`
 (the one that actually ships) ends up on a stale number.

@@ -51,8 +51,9 @@ final class AppState {
     let remote = PlayerRemote()
     #endif
     let settings: VisualizerSettings
+    let automaticSwitch: AutomaticSwitchSettings
 
-    private let systemCapture: SystemAudioCapture
+    private let systemCapture: any AudioSource
     private let inputCapture: InputDeviceCapture
     private let fileSource: FileSource
     /// Separate from `fileSource` so switching between the demo and a chosen
@@ -68,11 +69,14 @@ final class AppState {
             handleSourceChange()
         }
     }
-    /// Selected visualizer's descriptor id; the render loop watches this and
-    /// swaps visualizers when it changes.
-    var visualizerID: String {
-        didSet { defaults.set(visualizerID, forKey: Self.visualizerIDKey) }
-    }
+    /// The visualizer on the canvas, by descriptor id, whoever chose it. The
+    /// render loop watches this and fades to the new one when it changes.
+    private(set) var visualizerID: String
+    /// Whether the options popover is open. The canvas doesn't switch by itself
+    /// then: somebody is moving that visualizer's sliders.
+    @ObservationIgnored var isTuning = false
+    /// The system's Reduce Motion setting.
+    private(set) var reduceMotion = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
     /// Loudness normalization: the analyzer slowly adapts its dB mappings to
     /// the source's program level, so a quiet mic and loud mastered music
     /// both land in the useful visual range without retuning Sensitivity.
@@ -109,7 +113,7 @@ final class AppState {
     /// the single fact the UI needs is republished here, from one place instead
     /// of three properties synced at eight call sites.
     private(set) var isLive = false { didSet { refreshPowerAssertion() } }
-    /// Transient user-facing error/hint, shown as a banner and auto-cleared.
+    /// Transient user-facing error/hint, shown as a banner and mostly auto-cleared.
     var statusMessage: String?
     /// Drives the first-run explainer sheet.
     var showsWelcome = false
@@ -124,7 +128,7 @@ final class AppState {
     /// offers and the welcome rows' footnotes. Refreshed on app activation
     /// and around every capture attempt — macOS has no TCC change
     /// notification to subscribe to.
-    private(set) var screenAudioGranted = CGPreflightScreenCaptureAccess()
+    private(set) var systemAudio = SystemAudioAccess(isGranted: false)
     private(set) var microphoneStatus = AVCaptureDevice.authorizationStatus(for: .audio)
     /// The permission the active source is stuck behind after a failed
     /// capture start. Rendered as a centered explainer card over the canvas
@@ -138,8 +142,15 @@ final class AppState {
     private(set) var playerControlEnabled: Bool
     #endif
     private var statusClearTask: Task<Void, Never>?
-    /// Held while audio is flowing so the display doesn't sleep mid-song.
+    /// Held while there is something to watch, so the display doesn't sleep
+    /// mid-song.
     private var powerAssertion: NSObjectProtocol?
+    /// The canvases with something to watch: in view, and not silent for minutes.
+    @ObservationIgnored private var watchedCanvases: Set<ObjectIdentifier> = []
+    /// The canvases somebody can see.
+    @ObservationIgnored private var visibleCanvases: Set<ObjectIdentifier> = []
+    @ObservationIgnored private var restTask: Task<Void, Never>?
+    @ObservationIgnored private var reduceMotionObserver: (any NSObjectProtocol)?
     /// The security-scoped resource currently open for `fileURL`, if any.
     private var scopedFileURL: URL?
 
@@ -155,11 +166,16 @@ final class AppState {
     private static let bookmarkKey = "audioFileBookmark"
     private static let loudnessKey = "loudnessNormalization"
     private static let playerControlKey = "playerControlEnabled"
+    private static let heardSystemAudioKey = "hasHeardSystemAudio"
 
     private init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
         settings = VisualizerSettings(defaults: defaults)
-        systemCapture = SystemAudioCapture(analyzer: AudioAnalyzer.shared)
+        automaticSwitch = AutomaticSwitchSettings(defaults: defaults)
+        systemCapture =
+            SystemAudioAccess.usesTap
+            ? SystemAudioTap(analyzer: AudioAnalyzer.shared)
+            : SystemAudioCapture(analyzer: AudioAnalyzer.shared)
         inputCapture = InputDeviceCapture(analyzer: AudioAnalyzer.shared)
         fileSource = FileSource(analyzer: AudioAnalyzer.shared)
         demoSource = FileSource(analyzer: AudioAnalyzer.shared)
@@ -186,9 +202,18 @@ final class AppState {
         for kind in AudioSourceKind.allCases {
             source(for: kind).onStopped = { [weak self] in self?.handleSourceStopped(kind) }
         }
+        (systemCapture as? SystemAudioTap)?.onHearing = { [weak self] in self?.handleHearing($0) }
+        refreshPermissions()
         // didSet doesn't fire during init, so push the stored values once.
         analyzer.setAutoGainEnabled(loudnessNormalizationEnabled)
         defaults.set(sourceKind.rawValue, forKey: Self.sourceKindKey)
+        reduceMotionObserver = NSWorkspace.shared.notificationCenter.addObserver(
+            forName: NSWorkspace.accessibilityDisplayOptionsDidChangeNotification, object: nil, queue: .main
+        ) { [weak self] _ in
+            MainActor.assumeIsolated {
+                self?.reduceMotion = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+            }
+        }
     }
 
     /// Rewrites a stored source kind that no longer exists.
@@ -213,12 +238,26 @@ final class AppState {
         PlaybackPolicy(
             sourceKind: sourceKind,
             isLive: isLive,
-            screenAudioGranted: screenAudioGranted,
+            systemAudio: systemAudio,
             microphoneStatus: microphoneStatus,
             blockedPermission: blockedPermission,
             hasFile: fileURL != nil,
             showsWelcome: showsWelcome,
             firstRunDemoPending: firstRunDemoPending)
+    }
+
+    // MARK: - The visualizer
+
+    /// The user's own pick, which is also what the next launch opens with.
+    func chooseVisualizer(_ id: String) {
+        visualizerID = id
+        defaults.set(id, forKey: Self.visualizerIDKey)
+    }
+
+    /// The canvas moving on by itself. It isn't remembered: nobody chose it, and
+    /// that would write to disk every half minute for as long as music plays.
+    func switchAutomatically(to id: String) {
+        visualizerID = id
     }
 
     // MARK: - The four sources
@@ -245,8 +284,7 @@ final class AppState {
 
     /// A source died without us stopping it: the SCK stream torn down
     /// (permission revoked, display reconfigured), or an input device
-    /// unplugged. Without this the app would keep the display awake and render
-    /// at full rate while showing a frozen, silent canvas.
+    /// unplugged. Without this the app would go on saying that it is listening.
     ///
     /// A source that isn't the active one has nothing to resync — it was
     /// already stopped when the source changed.
@@ -271,6 +309,7 @@ final class AppState {
         // permission, no polling, one callback per track change.
         nowPlayingObserver.onTrackChange = { [weak self] player, track in
             self?.handleTrackChange(player: player, track: track)
+            if track.isPlaying { (self?.systemCapture as? SystemAudioTap)?.recheck() }
         }
         nowPlayingObserver.start()
         seedConnectedPlayers()
@@ -309,7 +348,7 @@ final class AppState {
         TransportPresentation(
             sourceKind: sourceKind,
             isLive: isLive,
-            screenAudioGranted: screenAudioGranted,
+            systemAudio: systemAudio,
             microphoneStatus: microphoneStatus,
             visualizerID: visualizerID)
     }
@@ -407,14 +446,14 @@ final class AppState {
         #if MUSIC_APP_SOURCE
         if showsTransport, let player = detectedPlayer {
             // Starting playback with no capture attached would leave the canvas
-            // dead, so latch on first. Deliberately only when the player is
-            // *not* playing: if it is, the user may just be re-attaching
-            // capture after granting the permission, and toggling would pause
-            // their music.
-            if !(detectedTrack?.isPlaying ?? false), !isLive {
-                await startCapture()
-            }
-            report(remote.togglePlayPause(player))
+            // dead, so latch on as well. Not before: a start can wait a minute for
+            // the answer to a permission prompt, and a toggle sent after that
+            // pauses what the user has started in the meantime.
+            let attaches = !(detectedTrack?.isPlaying ?? false) && !isLive
+            let result = remote.togglePlayPause(player)
+            if attaches { await startCapture() }
+            // Last, because a start that succeeds clears the banner.
+            report(result)
             return
         }
         #endif
@@ -433,6 +472,8 @@ final class AppState {
         guard !activeSource.isRunning else {
             await activeSource.stop()
             syncLiveState()
+            // Or coming back to the app would start it again (`activationAction`).
+            blockedPermission = nil
             return
         }
         await startActiveSource()
@@ -618,7 +659,10 @@ final class AppState {
     // MARK: - Permissions
 
     func refreshPermissions() {
-        screenAudioGranted = CGPreflightScreenCaptureAccess()
+        // The tap has nothing to ask macOS (see `SystemAudioTap`).
+        systemAudio.isGranted =
+            SystemAudioAccess.usesTap
+            ? defaults.bool(forKey: Self.heardSystemAudioKey) : CGPreflightScreenCaptureAccess()
         microphoneStatus = AVCaptureDevice.authorizationStatus(for: .audio)
     }
 
@@ -627,14 +671,42 @@ final class AppState {
     /// source was blocked and is now allowed, retry capture unprompted.
     func handleAppActivation() {
         refreshPermissions()
-        if case .retryCapture = policy.activationAction() { toggleSource() }
+        switch policy.activationAction() {
+        case .retryCapture: toggleSource()
+        case .renewTap: renewTap()
+        case .doNothing: (systemCapture as? SystemAudioTap)?.recheck()
+        }
     }
 
     /// "Try Again" on the permission card.
     func retryBlockedSource() {
         refreshPermissions()
-        guard blockedPermission != nil, !isLive else { return }
-        toggleSource()
+        guard blockedPermission != nil else { return }
+        if isLive { renewTap() } else { toggleSource() }
+    }
+
+    private func renewTap() {
+        Task { await (systemCapture as? SystemAudioTap)?.renew() }
+    }
+
+    /// The tap hears something, or doesn't although another app is playing.
+    ///
+    /// The first settles that the permission is there. The second most likely means
+    /// that it isn't, as long as nothing has ever been heard. After that it says
+    /// little by itself, because apps can hold the speakers and play silence, so it
+    /// takes a Player that says it is playing.
+    private func handleHearing(_ hears: Bool) {
+        if hears {
+            if !systemAudio.isGranted {
+                defaults.set(true, forKey: Self.heardSystemAudioKey)
+                refreshPermissions()
+            }
+            if blockedPermission == .systemAudio { blockedPermission = nil }
+        } else if sourceKind == .systemAudio, isLive,
+            !systemAudio.isGranted || detectedTrack?.isPlaying == true
+        {
+            blockedPermission = .systemAudio
+        }
     }
 
     // MARK: - Demo
@@ -709,6 +781,8 @@ final class AppState {
                 await startCapture(isRetry: true)
             case .banner(let message):
                 setStatus(message)
+            case .lastingBanner(let message):
+                setStatus(message, clearsItself: false)
             }
         }
     }
@@ -849,12 +923,39 @@ final class AppState {
 
     // MARK: - Power
 
-    /// Holds an activity assertion while audio is flowing, so a fullscreen
-    /// visualizer doesn't get interrupted by the display going to sleep — and,
-    /// just as importantly, releases it the moment nothing is playing so an
-    /// idle window isn't holding the machine awake.
+    /// A canvas has come into view or gone out of it.
+    ///
+    /// While none is in view the tap rests: nobody sees what the sound would do, and
+    /// macOS shows its recording indicator for as long as it runs. The other sources
+    /// go on. A file is there to be heard, and a microphone takes longer to start.
+    func setCanvas(_ canvas: ObjectIdentifier, isVisible: Bool) {
+        if isVisible { visibleCanvases.insert(canvas) } else { visibleCanvases.remove(canvas) }
+        guard let tap = systemCapture as? SystemAudioTap else { return }
+        restTask?.cancel()
+        guard visibleCanvases.isEmpty else { return tap.rest(false) }
+        // Mission Control and Spaces cover a window for a moment.
+        restTask = Task {
+            try? await Task.sleep(for: .seconds(3))
+            if !Task.isCancelled { tap.rest(true) }
+        }
+    }
+
+    /// A canvas has got something to watch, or no longer has (see
+    /// `CanvasPower.keepsDisplayAwake`).
+    func setCanvas(_ canvas: ObjectIdentifier, isWatched: Bool) {
+        if isWatched { watchedCanvases.insert(canvas) } else { watchedCanvases.remove(canvas) }
+        refreshPowerAssertion()
+    }
+
+    /// Holds an activity assertion while there is something to watch, so a
+    /// fullscreen visualizer doesn't get interrupted by the display going to
+    /// sleep — and, just as importantly, releases it when there isn't.
+    ///
+    /// Being Live is not enough. Listening to the Mac's sound goes on when the
+    /// music has stopped and when the window is minimized, and either way the
+    /// display would stay lit all night for nobody.
     private func refreshPowerAssertion() {
-        let shouldHold = isLive
+        let shouldHold = isLive && !watchedCanvases.isEmpty
         if shouldHold, powerAssertion == nil {
             powerAssertion = ProcessInfo.processInfo.beginActivity(
                 options: [.idleDisplaySleepDisabled, .userInitiated],
@@ -867,9 +968,10 @@ final class AppState {
 
     /// Shows a banner message and schedules its disappearance; a newer
     /// message cancels the older one's clear timer.
-    private func setStatus(_ message: String) {
+    private func setStatus(_ message: String, clearsItself: Bool = true) {
         statusMessage = message
         statusClearTask?.cancel()
+        guard clearsItself else { return }
         statusClearTask = Task { [weak self] in
             try? await Task.sleep(for: .seconds(8))
             if !Task.isCancelled { self?.statusMessage = nil }

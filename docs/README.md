@@ -56,7 +56,8 @@ Synesthia/
 ├── Resources/DemoLoop.m4a        Bundled demo track (needs no permissions)
 ├── Audio/
 │   ├── AudioAnalyzer.swift       FFT analysis; produces AudioSnapshot
-│   └── AudioSources.swift        The audio capture/playback engines
+│   ├── AudioSources.swift        The audio capture/playback engines
+│   └── SystemAudioTap.swift      The Mac's own sound on macOS 27, without the screen
 ├── Music/
 │   ├── NowPlayingObserver.swift  Reads what Music/Spotify are playing from their
 │   │                             distributed notifications — no permission at all
@@ -67,7 +68,11 @@ Synesthia/
     ├── ParticleSystem.swift      GPU-resident particle simulation scaffolding
     ├── Shaders.metal             All GPU shader code (build-time compiled)
     ├── MetalVisualizerView.swift The render loop host
+    ├── FrameTarget.swift         What a visualizer draws into: the screen, or a texture
     ├── FrameComposer.swift       Snapshot + tuning → VizUniforms, deterministic
+    ├── Crossfade.swift           One visualizer giving way to another
+    ├── AutomaticSwitch.swift     When to move on to the next one, and its settings
+    ├── CanvasPower.swift         Frame rate and display sleep, by who may be looking
     ├── RenderScaleLadder.swift   Adaptive resolution
     ├── FrameBacklog.swift        Keeps finished frames from queueing up
     ├── DisplayPace.swift         Draws no more frames than the display takes

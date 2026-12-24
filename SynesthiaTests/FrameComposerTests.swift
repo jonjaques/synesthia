@@ -36,15 +36,12 @@ struct FrameComposerTests {
         snapshot.treble = level
         var settings = tuning ?? VisualizerTuning()
         if tuning == nil { settings.speed = speed }
-        return composer.compose(
-            snapshot: snapshot,
+        composer.advance(snapshot: snapshot, time: 1, dt: dt, reduceMotion: reduceMotion)
+        return composer.uniforms(
             tuning: settings,
             descriptor: descriptor,
             resolution: SIMD2(1920, 1200),
-            time: 1,
-            dt: dt,
-            sinceBuild: sinceBuild,
-            reduceMotion: reduceMotion)
+            sinceBuild: sinceBuild)
     }
 
     // MARK: - Hits
@@ -158,18 +155,40 @@ struct FrameComposerTests {
         #expect(slowLevel < 0.95)
     }
 
-    /// A new visualizer starts its smoother from zero rather than inheriting
-    /// the level the previous one had drifted to. Added when this moved out of
-    /// the coordinator — everything else about a visualizer switch (the
-    /// render-scale ladder, the intro ramp) already resets.
-    @Test func aVisualizerSwitchRestartsTheReduceMotionSmoother() {
+    /// The smoother follows the music even while nothing reads it, so turning
+    /// Reduce Motion on in a loud passage doesn't black the picture out first.
+    @Test func reduceMotionStartsFromTheLevelTheMusicIsAt() {
         var composer = FrameComposer()
-        for _ in 0..<120 { _ = compose(&composer, level: 1, reduceMotion: true) }
-        let settled = compose(&composer, level: 1, reduceMotion: true).level
-        #expect(settled > 0.5)
+        for _ in 0..<240 { _ = compose(&composer, level: 1) }
+        #expect(compose(&composer, level: 1, reduceMotion: true).level > 0.95)
+    }
 
-        composer.visualizerChanged()
-        #expect(compose(&composer, level: 1, reduceMotion: true).level < settled / 2)
+    // MARK: - Two visualizers in one frame
+
+    /// During a crossfade both visualizers draw in every frame. They have to see
+    /// the same hit, and it has to count once.
+    @Test func twoVisualizersInOneFrameSeeTheSameMusic() {
+        var composer = FrameComposer()
+        func both() -> [VizUniforms] {
+            [BarsVisualizer.descriptor, NebulaVisualizer.descriptor].map {
+                composer.uniforms(
+                    tuning: VisualizerTuning(), descriptor: $0, resolution: SIMD2(1920, 1200), sinceBuild: 1)
+            }
+        }
+        var snapshot = AudioSnapshot()
+        composer.advance(snapshot: snapshot, time: 0, dt: 1.0 / 60, reduceMotion: false)
+        snapshot.beat = 1
+        composer.advance(snapshot: snapshot, time: 1.0 / 60, dt: 1.0 / 60, reduceMotion: false)
+
+        #expect(composer.hasBeatHit)
+        for uniforms in both() {
+            #expect(uniforms.beatHit == 1)
+            #expect(uniforms.beatCount == 1)
+            #expect(uniforms.frame == 2)
+        }
+        composer.advance(snapshot: snapshot, time: 2.0 / 60, dt: 1.0 / 60, reduceMotion: false)
+        #expect(!composer.hasBeatHit)
+        #expect(both().allSatisfy { $0.beatHit == 0 && $0.beatCount == 1 })
     }
 
     // MARK: - Options

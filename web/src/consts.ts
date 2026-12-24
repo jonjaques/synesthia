@@ -111,7 +111,7 @@ export const CONTACT = {
  * promises that this date moves when the behaviour does.
  */
 export const LEGAL = {
-  effective: "29 July 2026",
+  effective: "24 December 2026",
 } as const;
 
 /**

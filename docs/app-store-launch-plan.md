@@ -69,8 +69,8 @@ by construction — the store build does not contain the feature at all.
 - [x] `MACOSX_DEPLOYMENT_TARGET` 26.5 → **26.0** (`glassEffect` is a 26.0 API)
 - [x] …then 26.0 → **15.0**, once `glassEffect` moved behind `chromeGlass`'s `#available` guard. Post-1.0.1: the App Store listing's minimum OS and the site's `RELEASE.requires` both need to follow the binary down to macOS 15
 - [x] `SWIFT_VERSION` 5.0 → **6.0**; `nonisolated struct AudioSnapshot`
-- [x] **Power** — MTKView pauses on occlusion/miniaturize; 30 fps when inactive or idle; full display rate (incl. 120 Hz ProMotion) only while audio flows
-- [x] **Sleep** — `beginActivity(.idleDisplaySleepDisabled)` held only while audio flows
+- [x] **Power** — MTKView pauses on occlusion/miniaturize; 30 fps when inactive or idle and 15 when both; full display rate (incl. 120 Hz ProMotion) only in front and while music plays (`CanvasPower`)
+- [x] **Sleep** — `beginActivity(.idleDisplaySleepDisabled)` held only while the canvas is in view and something has been heard in the last two minutes
 - [x] **Photosensitivity** — Reduce Motion honored; done CPU-side to preserve the 96-byte `VizUniforms` contract
 - [x] **VoiceOver** — labels on all 14 icon-only buttons; chrome stops auto-hiding while VoiceOver runs
 - [x] Help menu, security-scoped file bookmarks, `PrivacyInfo.xcprivacy`, `ITSAppUsesNonExemptEncryption`, `NSHumanReadableCopyright`, shared schemes
@@ -156,7 +156,7 @@ Direct-download signing is fully working. What is left is App Store only:
 - [ ] Create the App Store Connect record
 - [ ] **Throwaway upload immediately** — flush out validation errors early
 
-`make appstore` archives cleanly and passes all eight preflight assertions, then
+`make appstore` archives cleanly and passes all its preflight assertions, then
 stops at:
 
 ```

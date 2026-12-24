@@ -1,6 +1,5 @@
 import Foundation
 import Metal
-import MetalKit
 
 /// The Yule log: a brick hearth, a stack of split logs on iron andirons, and a
 /// fire that burns on the track instead of on wood.
@@ -176,7 +175,7 @@ final class HolidaysVisualizer: Visualizer {
     }
 
     func draw(
-        in view: MTKView,
+        into target: FrameTarget,
         commandBuffer: MTLCommandBuffer,
         uniforms: VizUniforms,
         snapshot: AudioSnapshot
@@ -220,10 +219,10 @@ final class HolidaysVisualizer: Visualizer {
         compute.dispatch(flames, width: layout.sheetSize.width, height: layout.sheetSize.height)
         compute.endEncoding()
 
-        // The drawable comes last, because `currentRenderPassDescriptor` blocks
-        // until Core Animation hands one over.
-        guard let target = view.currentRenderPassDescriptor,
-            let encoder = commandBuffer.makeRenderCommandEncoder(descriptor: target)
+        // The target comes last, because asking for it can block until Core
+        // Animation hands a drawable over.
+        guard let pass = target.pass(),
+            let encoder = commandBuffer.makeRenderCommandEncoder(descriptor: pass)
         else { return }
         encoder.setVertexInputs(uniforms, snapshot)
         encoder.setVertexBytes(of: fire.state, index: 3)

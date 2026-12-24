@@ -117,6 +117,14 @@ echo "  demo track           : present"
 	|| fail "ITSAppUsesNonExemptEncryption is missing; every upload will prompt"
 echo "  export compliance    : pre-answered"
 
+# INFOPLIST_KEY_NSAudioCaptureUsageDescription is dropped without a warning, so the
+# key comes from Synesthia-Info.plist. Without it macOS never asks for the
+# permission, and system audio is silence.
+/usr/libexec/PlistBuddy -c "Print :NSAudioCaptureUsageDescription" \
+	"$ARCHIVED_APP/Contents/Info.plist" >/dev/null 2>&1 \
+	|| fail "NSAudioCaptureUsageDescription is missing; system audio would be silent"
+echo "  system audio prompt  : present"
+
 step "Exporting for the App Store"
 xcodebuild -exportArchive \
 	-archivePath "$ARCHIVE" \

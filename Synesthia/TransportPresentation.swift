@@ -24,7 +24,7 @@ struct TransportPresentation {
     /// Whether audio is flowing into the analyzer right now. Fed from
     /// `AppState.isLive`.
     let isLive: Bool
-    let screenAudioGranted: Bool
+    let systemAudio: SystemAudioAccess
     let microphoneStatus: AVAuthorizationStatus
     /// The selected visualizer's descriptor id.
     let visualizerID: String
@@ -82,7 +82,7 @@ struct TransportPresentation {
     /// is the granting path.
     func isAvailable(_ kind: AudioSourceKind) -> Bool {
         Self.isAvailable(
-            kind, screenAudioGranted: screenAudioGranted, microphoneStatus: microphoneStatus)
+            kind, systemAudio: systemAudio, microphoneStatus: microphoneStatus)
     }
 
     /// The same rule, for a caller that holds the permission state but not a
@@ -92,14 +92,14 @@ struct TransportPresentation {
     /// produce audio" is exactly what this type was made to end.
     static func isAvailable(
         _ kind: AudioSourceKind,
-        screenAudioGranted: Bool,
+        systemAudio: SystemAudioAccess,
         microphoneStatus: AVAuthorizationStatus
     ) -> Bool {
         switch kind {
         case .demo, .audioFile:
             true
         case .systemAudio:
-            screenAudioGranted
+            systemAudio.isAvailable
         case .inputDevice:
             // .notDetermined stays available: selecting the source is what
             // triggers the system prompt.
@@ -127,19 +127,20 @@ struct TransportPresentation {
     /// `ready` is not the same question as `isAvailable`, and the difference is
     /// load-bearing for the microphone: an undetermined mic is *available*
     /// (choosing it is what raises the prompt) but not *ready* (nothing has
-    /// been granted yet), so the row still has to say what it will ask for.
-    /// Where a permission can only be granted or refused — system audio — the
-    /// two must agree, and `footnoteAgreesWithAvailability` asserts it.
+    /// been granted yet), so the row still has to say what it will ask for. System
+    /// audio through a tap is the same. Where a permission can only be granted or
+    /// refused — system audio by way of the screen — the two must agree, and
+    /// `footnoteAgreesWithAvailability` asserts it.
     func footnote(for kind: AudioSourceKind) -> PermissionFootnote? {
         switch kind {
         case .demo:
             nil
         case .systemAudio:
-            screenAudioGranted
+            systemAudio.isGranted
                 ? PermissionFootnote(
                     text: "Ready — access granted", symbol: "checkmark.seal.fill", ready: true)
                 : PermissionFootnote(
-                    text: "Asks for Screen & System Audio Recording",
+                    text: "Asks for \(systemAudio.permission.title)",
                     symbol: "lock.fill", ready: false)
         case .inputDevice:
             switch microphoneStatus {

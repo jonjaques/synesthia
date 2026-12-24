@@ -20,6 +20,7 @@ struct PlaybackPolicyTests {
         _ kind: AudioSourceKind,
         live: Bool = false,
         screen: Bool = true,
+        tap: Bool = false,
         mic: AVAuthorizationStatus = .authorized,
         blocked: PrivacyPermission? = nil,
         hasFile: Bool = false,
@@ -29,7 +30,8 @@ struct PlaybackPolicyTests {
         PlaybackPolicy(
             sourceKind: kind,
             isLive: live,
-            screenAudioGranted: screen,
+            systemAudio: SystemAudioAccess(
+                permission: tap ? .systemAudio : .screenAndSystemAudio, isGranted: screen),
             microphoneStatus: mic,
             blockedPermission: blocked,
             hasFile: hasFile,
@@ -111,6 +113,40 @@ struct PlaybackPolicyTests {
         let alreadyLive = policy(
             .systemAudio, live: true, screen: true, blocked: .screenAndSystemAudio)
         #expect(alreadyLive.activationAction() == .doNothing)
+    }
+
+    /// A tap starts whether it is allowed or not, and then hears nothing. So the
+    /// source is live and blocked at once, and the permission only counts for a
+    /// new tap.
+    @Test func aDeafTapIsReplacedOnTheWayBackFromSystemSettings() {
+        let deaf = policy(.systemAudio, live: true, screen: false, tap: true, blocked: .systemAudio)
+        #expect(deaf.activationAction() == .renewTap)
+        #expect(
+            policy(.systemAudio, live: true, screen: true, tap: true).activationAction() == .doNothing)
+        // Somebody has switched to the microphone since.
+        #expect(
+            policy(.inputDevice, live: true, tap: true, blocked: .systemAudio).activationAction()
+                == .doNothing)
+    }
+
+    /// A second try would put the prompt back in the face of somebody who isn't
+    /// there.
+    @Test func anUnansweredPromptIsNotRetried() {
+        let error = AudioSourceError.promptUnanswered
+        #expect(
+            policy(.systemAudio, screen: false, tap: true).startFailure(for: error, isRetry: false)
+                == .lastingBanner(error.localizedDescription))
+    }
+
+    /// The permission can't be what a tap failed over, because without it nothing
+    /// fails.
+    @Test func aTapThatFailsIsNotAPermissionProblem() {
+        let p = policy(.systemAudio, screen: false, tap: true)
+        #expect(p.startFailure(for: failure, isRetry: false) == .retryQuietly)
+        guard case .banner = p.startFailure(for: failure, isRetry: true) else {
+            Issue.record("a retried failure should surface")
+            return
+        }
     }
 
     // MARK: - Launch

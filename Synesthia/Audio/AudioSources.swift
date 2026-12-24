@@ -12,7 +12,8 @@ import ScreenCaptureKit
 ///   The only source that needs **no** permission at all, which is why it is
 ///   the first-launch default — the visuals are provably alive before any TCC
 ///   prompt fires (see docs/app-store-launch-plan.md §B4).
-/// - `systemAudio`: everything the Mac plays, captured with ScreenCaptureKit.
+/// - `systemAudio`: everything the Mac plays, captured with a Core Audio tap, or
+///   with ScreenCaptureKit before macOS 27 (see `SystemAudioAccess`).
 ///   This is also where now-playing lives: `NowPlayingObserver` recognizes
 ///   whatever media player is producing that audio and the badge names the
 ///   track. There is deliberately no separate "Music app" source any more —
@@ -62,7 +63,7 @@ enum AudioSourceKind: String, CaseIterable, Identifiable, Codable {
     var requiredPermission: PrivacyPermission? {
         switch self {
         case .demo, .audioFile: nil
-        case .systemAudio: .screenAndSystemAudio
+        case .systemAudio: SystemAudioAccess.permission
         case .inputDevice: .microphone
         }
     }
@@ -72,6 +73,9 @@ enum AudioSourceKind: String, CaseIterable, Identifiable, Codable {
 /// pane each one lives in. `x-apple.systempreferences:` URLs open Settings
 /// directly at the relevant pane, which is far kinder than describing a path.
 enum PrivacyPermission: String, Identifiable, CaseIterable {
+    /// Sound only, for `SystemAudioTap`.
+    case systemAudio
+    /// Sound by way of the screen, for `SystemAudioCapture`.
     case screenAndSystemAudio
     case automation
     case microphone
@@ -82,6 +86,7 @@ enum PrivacyPermission: String, Identifiable, CaseIterable {
     /// for it in the sidebar sees the same words.
     var title: String {
         switch self {
+        case .systemAudio: "System Audio Recording"
         case .screenAndSystemAudio: "Screen & System Audio Recording"
         case .automation: "Automation"
         case .microphone: "Microphone"
@@ -92,7 +97,7 @@ enum PrivacyPermission: String, Identifiable, CaseIterable {
     /// the permission, this one asks for it.
     var actionTitle: String {
         switch self {
-        case .screenAndSystemAudio: "Allow System Audio Recording"
+        case .systemAudio, .screenAndSystemAudio: "Allow System Audio Recording"
         case .automation: "Allow Control of Music"
         case .microphone: "Allow Microphone Access"
         }
@@ -100,8 +105,11 @@ enum PrivacyPermission: String, Identifiable, CaseIterable {
 
     var explanation: String {
         switch self {
+        case .systemAudio:
+            // It can't say that the permission is missing, because macOS doesn't.
+            "Synesthia isn't hearing anything from the other apps on your Mac. If music is playing, turn Synesthia on in System Settings, in the list called System Audio Recording Only. The sound is drawn as it arrives and never recorded."
         case .screenAndSystemAudio:
-            "macOS gives an app no way to hear another app's sound on its own. The only route it provides is screen recording, which can carry the sound alongside the picture — so that is the permission it asks for. Synesthia keeps the sound and throws the picture away: it is captured at 2×2 pixels and every frame is discarded."
+            "Synesthia hears other apps through macOS's screen recording, which carries the sound alongside the picture, so that is the permission it asks for. It keeps the sound and throws the picture away: it is captured at 2×2 pixels and every frame is discarded."
         case .automation:
             "Optional. Synesthia already knows what's playing without this. Granting it adds play, pause, and skip buttons for your music player, and pulls in real album artwork. Nothing is written back to your library."
         case .microphone:
@@ -111,6 +119,7 @@ enum PrivacyPermission: String, Identifiable, CaseIterable {
 
     var symbol: String {
         switch self {
+        case .systemAudio: "speaker.wave.3"
         case .screenAndSystemAudio: "rectangle.inset.filled.and.person.filled"
         case .automation: "gearshape.2"
         case .microphone: "mic"
@@ -121,12 +130,34 @@ enum PrivacyPermission: String, Identifiable, CaseIterable {
     var settingsURL: URL? {
         let anchor =
             switch self {
+            case .systemAudio: "Privacy_AudioCapture"
             case .screenAndSystemAudio: "Privacy_ScreenCapture"
             case .automation: "Privacy_Automation"
             case .microphone: "Privacy_Microphone"
             }
         return URL(string: "x-apple.systempreferences:com.apple.preference.security?\(anchor)")
     }
+}
+
+/// Whether the Mac's own sound may be listened to.
+///
+/// There are two ways to capture it. A Core Audio tap takes a permission for sound
+/// alone, and ScreenCaptureKit takes the one for the whole screen. The tap has been
+/// measured on macOS 27 only, where it returns what was played (see
+/// docs/audio-pipeline.md). Reports differ on whether it does on 26, and none
+/// compares the two on 15, so those stay with what is known to work.
+struct SystemAudioAccess: Equatable {
+    static let usesTap: Bool = if #available(macOS 27, *) { true } else { false }
+    static let permission: PrivacyPermission = usesTap ? .systemAudio : .screenAndSystemAudio
+
+    var permission = Self.permission
+    /// For the tap this means that it has heard something once, because macOS
+    /// doesn't say.
+    var isGranted: Bool
+
+    /// Whether choosing the source can lead anywhere. The tap's permission is asked
+    /// for when it starts, so it always can.
+    var isAvailable: Bool { isGranted || permission == .systemAudio }
 }
 
 // MARK: - Bundled demo track
@@ -148,6 +179,8 @@ enum AudioSourceError: LocalizedError {
     case noInputDevice
     case microphoneDenied
     case noFileLoaded
+    case tapFailed(OSStatus)
+    case promptUnanswered
 
     var errorDescription: String? {
         switch self {
@@ -157,6 +190,9 @@ enum AudioSourceError: LocalizedError {
         case .microphoneDenied:
             "Microphone access was denied. Enable it in System Settings › Privacy & Security › Microphone."
         case .noFileLoaded: "No audio file chosen yet. Pick one with Open Audio File… (⌘O)."
+        case .tapFailed(let status): "macOS couldn't set up the capture (error \(status))."
+        case .promptUnanswered:
+            "macOS asked whether Synesthia may hear your Mac and got no answer. Press ⌘L to be asked again. If that doesn't work, quit Synesthia and reopen it."
         }
     }
 }
@@ -193,10 +229,9 @@ protocol RestartableSource: AudioSource {
 // MARK: - System audio (ScreenCaptureKit)
 
 /// Captures the Mac's system audio output (everything except this app) and
-/// feeds it to the analyzer. Requires the System Audio Recording permission.
+/// feeds it to the analyzer, on macOS 15 and 26 (see `SystemAudioAccess`).
 ///
-/// macOS has no plain "record system audio" API; the sanctioned route is
-/// ScreenCaptureKit (SCK), the *screen*-recording framework, which can attach
+/// ScreenCaptureKit (SCK) is the *screen*-recording framework, which can attach
 /// an audio stream to a display capture. So this class sets up a nominal
 /// screen capture of the main display — shrunk to 2×2 px at 5 fps, with the
 /// video frames thrown away — purely to get the audio leg. That's also why
@@ -354,9 +389,11 @@ enum AudioInputDeviceList {
                 &address, 0, nil, &size, &ids) == noErr
         else { return [] }
         // The list includes outputs (speakers, displays); keep only devices
-        // that actually have input streams.
+        // that actually have input streams, and not the one a `TapSession` reads.
         return ids.compactMap { id in
-            guard hasInputStreams(id), let name = deviceName(id) else { return nil }
+            guard id.text(kAudioDevicePropertyDeviceUID)?.hasPrefix(TapSession.deviceUIDPrefix) != true,
+                hasInputStreams(id), let name = id.text(kAudioObjectPropertyName)
+            else { return nil }
             return AudioInputDevice(id: id, name: name)
         }
     }
@@ -369,19 +406,6 @@ enum AudioInputDeviceList {
         var size: UInt32 = 0
         guard AudioObjectGetPropertyDataSize(id, &address, 0, nil, &size) == noErr else { return false }
         return size > 0
-    }
-
-    private static func deviceName(_ id: AudioDeviceID) -> String? {
-        var address = AudioObjectPropertyAddress(
-            mSelector: kAudioObjectPropertyName,
-            mScope: kAudioObjectPropertyScopeGlobal,
-            mElement: kAudioObjectPropertyElementMain)
-        var name: Unmanaged<CFString>?
-        var size = UInt32(MemoryLayout<Unmanaged<CFString>?>.size)
-        guard AudioObjectGetPropertyData(id, &address, 0, nil, &size, &name) == noErr,
-            let cf = name?.takeRetainedValue()
-        else { return nil }
-        return cf as String
     }
 }
 
@@ -442,7 +466,7 @@ final class InputDeviceCapture: AudioSource {
         isRunning = true
         // The device went away (unplugged, or switched by the system). The
         // engine stays nominally alive but no buffers arrive, so without this
-        // the app holds the display awake and renders a frozen canvas forever
+        // the app would go on saying that it listens to a device that is gone
         // — the one failure of the four sources that nothing was watching for.
         //
         // Deliberately unconditional: macOS posts this for route changes that

@@ -19,6 +19,7 @@
 # would notice, because CI ad-hoc signs.
 *.entitlements
 Synesthia-Direct-Info.plist
+Synesthia-Info.plist
 Synesthia/PrivacyInfo.xcprivacy
 
 # ---- Project configuration

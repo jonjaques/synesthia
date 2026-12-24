@@ -68,10 +68,9 @@ struct WelcomeView: View {
     /// past the text column; the negative padding keeps the text itself on
     /// the page margin.
     private var sourceRows: some View {
-        // The sheet used to read `screenAudioGranted`/`microphoneStatus`
-        // itself, which made it a third answer to "can this source run" and
-        // let it promise a source the picker had greyed out. It reads the
-        // same value the picker does now.
+        // The sheet used to read the permissions itself, which made it a third
+        // answer to "can this source run" and let it promise a source the picker
+        // had greyed out. It reads the same value the picker does now.
         let transport = appState.transport
 
         return VStack(alignment: .leading, spacing: 2) {
@@ -89,9 +88,17 @@ struct WelcomeView: View {
                 .font(.title3)
                 .foregroundStyle(.tint)
                 .accessibilityHidden(true)
-            Text(
-                "Synesthia draws with the sound as it arrives and keeps nothing — no recordings, no uploads. System audio comes in through macOS's screen recording, which is why that one permission covers it; the picture it captures is thrown away. [Privacy Policy…](https://synesthia.app/privacy)"
-            )
+            Group {
+                if SystemAudioAccess.usesTap {
+                    Text(
+                        "Synesthia draws with the sound as it arrives and keeps nothing — no recordings, no uploads. The permission for system audio covers sound only, never your screen. [Privacy Policy…](https://synesthia.app/privacy)"
+                    )
+                } else {
+                    Text(
+                        "Synesthia draws with the sound as it arrives and keeps nothing — no recordings, no uploads. System audio comes in through macOS's screen recording, which is why that one permission covers it; the picture it captures is thrown away. [Privacy Policy…](https://synesthia.app/privacy)"
+                    )
+                }
+            }
             .font(.caption)
             .foregroundStyle(.secondary)
             .fixedSize(horizontal: false, vertical: true)

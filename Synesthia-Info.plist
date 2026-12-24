@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- The one Info.plist key of the `Synesthia` target that can't be a build setting.
+
+     Xcode drops INFOPLIST_KEY_NSAudioCaptureUsageDescription without a warning,
+     because it isn't on its list (see Synesthia-Direct-Info.plist, which has the
+     same key for the other target). Without it macOS never asks for the permission
+     and the tap hears silence. Everything else is generated from build settings and
+     merged on top. -->
+<plist version="1.0">
+<dict>
+	<key>NSAudioCaptureUsageDescription</key>
+	<string>Synesthia draws the sound your Mac is playing as you hear it. It is never recorded, stored or sent anywhere.</string>
+</dict>
+</plist>

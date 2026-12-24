@@ -1,6 +1,5 @@
 import Foundation
 import Metal
-import MetalKit
 import simd
 
 /// A flight through a winding cave whose geometry *is* the music: the tunnel's
@@ -298,7 +297,7 @@ final class TunnelVisualizer: Visualizer {
     // MARK: - The frame
 
     func draw(
-        in view: MTKView,
+        into target: FrameTarget,
         commandBuffer: MTLCommandBuffer,
         uniforms: VizUniforms,
         snapshot: AudioSnapshot
@@ -311,10 +310,9 @@ final class TunnelVisualizer: Visualizer {
         shape(commandBuffer, frame, uniforms, snapshot)
         light(commandBuffer, frame)
 
-        // Last, because `currentRenderPassDescriptor` blocks until Core
-        // Animation hands a drawable over.
-        guard let target = view.currentRenderPassDescriptor?.colorAttachments[0].texture else { return }
-        drawMesh(commandBuffer, frame, uniforms, into: target)
+        // Last, because this blocks until Core Animation hands a drawable over.
+        guard let picture = target.texture() else { return }
+        drawMesh(commandBuffer, frame, uniforms, into: picture)
     }
 
     /// Fills in rows of the rock, and with the first of them the lattice, which
@@ -404,8 +402,6 @@ final class TunnelVisualizer: Visualizer {
         depthTarget = attachment(depthTarget, Self.depthFormat, matching: target)
         if samples > 1 { colorTarget = attachment(colorTarget, target.pixelFormat, matching: target) }
         guard depthTarget != nil, samples == 1 || colorTarget != nil else { return }
-        // A pass of its own rather than the view's: the view may hand the same
-        // descriptor to the next visualizer, whose pipelines have no depth.
         let pass = MTLRenderPassDescriptor.offscreen(
             [colorTarget ?? target], clear: MTLClearColor(red: 0, green: 0, blue: 0, alpha: 1))
         if samples > 1 {

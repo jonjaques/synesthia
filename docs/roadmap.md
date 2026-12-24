@@ -8,11 +8,10 @@ the source at `0e0f185`; the platform claims were researched in July 2026 and
 are dated because they will drift (Apple changes TCC and private-framework
 policy between point releases). Sources at the bottom.
 
-The short version: **beat-synced scene changes** is now the best
-effort-to-payoff bet, and it inherited most of its groundwork from the three
-items that have since shipped (loudness normalization, GPU-compute particles,
-and multi-player now-playing). The screen saver target should wait — the
-third-party screen saver story on macOS 26 is in bad shape.
+The short version: the four items with the most to gain for the work have shipped
+(loudness normalization, GPU-compute particles, multi-player now-playing, and
+beat-synced switching). What is left is waiting for a reason. The screen saver target
+should wait longest — the third-party screen saver story on macOS 26 is in bad shape.
 
 ## Already shipped (the README list was stale)
 
@@ -120,39 +119,26 @@ third-party screen saver story on macOS 26 is in bad shape.
     properly — two cheaper approximations off the mip chain both read as
     blocks. (Now every light draws its own glow, and nothing is blurred.)
 
-## High-leverage next steps
+- **Beat-synced scene changes** — shipped as **Switch Automatically**, together with
+  the crossfade the assessment called its polish half. It turned out to be the bigger
+  half, and it improves switching by hand just as much.
+  [rendering.md](rendering.md#one-visualizer-into-another) describes both. How the
+  assessment held up:
 
-### 1. Beat-synced scene changes
-
-Switching visualizers is already safe to automate: the render loop polls
-`AppState.visualizerID` every frame and hot-swaps the instance, so
-auto-rotate is one string assignment from the main actor. What does _not_
-exist is any tempo, BPM, or bar tracking — `AudioAnalyzer` publishes
-edge-triggered onset envelopes (`beat`, `trebleBeat`), nothing periodic. So
-"every N bars" needs a tempo estimator first (the analyzer's ~47 Hz pass
-cadence is the natural clock, but `AudioSnapshot` carries no timestamp or
-pass counter today).
-
-The pragmatic v1 skips tempo entirely: rotate every N beats with a
-minimum-interval floor. Half of that is already done — the render host now
-detects the `beat` rising edge itself and publishes a running `beatCount` in
-`VizUniforms` (it had to, so a GPU kernel could fire impulses on the exact
-frame of a hit), so "every N beats" is a subtraction. Three caveats from the
-code:
-
-- A switch builds the new visualizer **in the background** and swaps it in when
-  it is ready: a millisecond or two later, but up to half a second the
-  first time after an update. A rotation that has to land on a beat should ask
-  ahead of it. There is still no crossfade, but the
-  entrance half now exists: `VizUniforms.intro` ramps 0 → 1 over 0.7 s after a
-  visualizer is built, and Nebula fades the whole frame up with it. A true
-  crossfade means keeping two visualizers alive at once and blending their
-  targets, which is the polish half of this feature.
-- `AppState.visualizerID` persists to `UserDefaults` in its `didSet`, so a
-  rotate churns the stored value on every scene change.
-- Reduce Motion must gate the whole feature. `FrameComposer` documents
-  a photosensitivity rationale for its existing damping; auto-rotating on
-  beats is exactly the kind of flashing behavior that rationale covers.
+  - **"Every N beats with a minimum-interval floor" was the right v1.** There is still
+    no tempo estimator, and nobody has to know what a bar is. Without the floor a fast
+    song would change the canvas every few seconds.
+  - **Asking ahead of the beat** works as predicted: the next visualizer is built in the
+    background a few seconds early, and the switch then happens on the frame the kick
+    lands on.
+  - **The stored choice doesn't churn.** An automatic switch changes
+    `AppState.visualizerID` without writing it to `UserDefaults`, so the next launch
+    starts with the visualizer the user picked.
+  - **Reduce Motion gates all of it.** The automatic switch is off whatever its setting
+    says, and a switch by hand is a plain dissolve.
+  - **What it didn't foresee** is that every visualizer took its target straight from the
+    `MTKView`. All of them now draw into a `FrameTarget`, which is the drawable or a
+    texture, and that is also what a thumbnail or a video export would need.
 
 ## Feasible, but wait for a reason
 

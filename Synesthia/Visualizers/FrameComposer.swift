@@ -1,10 +1,17 @@
 import Foundation
 import simd
 
-/// Turns one `AudioSnapshot` plus one `VisualizerTuning` into the
-/// `VizUniforms` a visualizer is handed, and owns the small amount of state
-/// that takes: last frame's envelopes, the beat and frame counters, and the
-/// Reduce Motion smoother.
+/// Turns `AudioSnapshot`s plus a `VisualizerTuning` into the `VizUniforms` a
+/// visualizer is handed, and owns the small amount of state that takes: last
+/// frame's envelopes, the beat and frame counters, and the Reduce Motion
+/// smoother.
+///
+/// That happens in two steps. `advance` runs once per frame and works out what is
+/// the same for everybody: the music, the clock and the counters. `uniforms` runs
+/// once per visualizer and adds what belongs to that one. During a crossfade two
+/// of them draw in the same frame. Looking for hits once for each would give every
+/// hit to the first and none to the second, and run the clock of the smoother at
+/// double speed.
 ///
 /// It takes `time`, `dt` and `sinceBuild` as values rather than reading a
 /// clock, which is what makes it deterministic — the `CACurrentMediaTime()`
@@ -25,55 +32,68 @@ struct FrameComposer {
     private var previousTrebleBeat: Float = 0
     private var beatCount: Float = 0
     private var frameCount: Float = 0
-    /// Slow-moving copies of the level features, used only in Reduce Motion
-    /// so brightness drifts instead of strobing.
+    /// Slow-moving copies of the level features, which take their place in Reduce
+    /// Motion so that brightness drifts instead of strobing. They follow the
+    /// music whether or not it is on, and whichever visualizer is showing, so
+    /// neither turning it on nor a switch starts from a wrong brightness.
     private var smoothed = SIMD4<Float>(repeating: 0)
+    /// What this frame's uniforms have in common.
+    private var shared = VizUniforms()
 
-    /// How long a freshly built visualizer takes to fade in.
+    /// How long a visualizer with nothing to fade from takes to fade in.
     static let introDuration: Float = 0.7
 
-    /// Called when the visualizer is rebuilt: the counters keep running (they
-    /// are clocks, and a visualizer switch is not a new session), but the
-    /// smoother restarts so a new visualizer doesn't inherit the old one's
-    /// level and fade in from the wrong brightness.
-    mutating func visualizerChanged() {
-        smoothed = .zero
-    }
+    /// Whether a kick landed on this frame.
+    var hasBeatHit: Bool { shared.beatHit > 0.5 }
 
-    mutating func compose(
-        snapshot: AudioSnapshot,
-        tuning: VisualizerTuning,
-        descriptor: VisualizerDescriptor,
-        resolution: SIMD2<Float>,
-        time: Float,
-        dt: Float,
-        sinceBuild: Float,
-        reduceMotion: Bool
-    ) -> VizUniforms {
-        var uniforms = VizUniforms()
-        uniforms.resolution = resolution
-        uniforms.time = time
-        uniforms.dt = dt
-        uniforms.bass = snapshot.bass
-        uniforms.mid = snapshot.mid
-        uniforms.treble = snapshot.treble
-        uniforms.level = snapshot.level
-        uniforms.beat = snapshot.beat
+    /// Takes in the music for a new frame. Once per frame, however many
+    /// visualizers draw in it.
+    mutating func advance(snapshot: AudioSnapshot, time: Float, dt: Float, reduceMotion: Bool) {
+        shared = VizUniforms()
+        shared.time = time
+        shared.dt = dt
+        shared.bass = snapshot.bass
+        shared.mid = snapshot.mid
+        shared.treble = snapshot.treble
+        shared.level = snapshot.level
+        shared.beat = snapshot.beat
         // `components[1]`, `[3]` and `[6]` have no uniform of their own; the
         // eight analyzer components are deliberately narrowed to the five the
         // shaders use. Changing this mapping changes every visualizer, so it
         // is written out rather than looped.
-        uniforms.subBass = snapshot.components[0]
-        uniforms.lowMid = snapshot.components[2]
-        uniforms.highMid = snapshot.components[4]
-        uniforms.presence = snapshot.components[5]
-        uniforms.air = snapshot.components[7]
-        uniforms.trebleBeat = snapshot.trebleBeat
-        uniforms.flux = snapshot.flux
-        uniforms.centroid = snapshot.centroid
+        shared.subBass = snapshot.components[0]
+        shared.lowMid = snapshot.components[2]
+        shared.highMid = snapshot.components[4]
+        shared.presence = snapshot.components[5]
+        shared.air = snapshot.components[7]
+        shared.trebleBeat = snapshot.trebleBeat
+        shared.flux = snapshot.flux
+        shared.centroid = snapshot.centroid
+        count(snapshot)
+        shared.reduceMotion = reduceMotion ? 1 : 0
+
+        // One-pole smoothing with a ~0.4 s time constant, frame-rate
+        // independent so it behaves the same at 60 and 120 fps.
+        let alpha = 1 - exp(-dt / 0.4)
+        let target = SIMD4(shared.bass, shared.mid, shared.treble, shared.level)
+        smoothed += (target - smoothed) * alpha
+        // After `count` has read the transients.
+        if reduceMotion { calm() }
+    }
+
+    /// The uniforms for one visualizer in the frame that `advance` took in.
+    func uniforms(
+        tuning: VisualizerTuning,
+        descriptor: VisualizerDescriptor,
+        resolution: SIMD2<Float>,
+        sinceBuild: Float
+    ) -> VizUniforms {
+        var uniforms = shared
+        uniforms.resolution = resolution
         uniforms.sensitivity = Float(tuning.sensitivity)
         uniforms.speed = Float(tuning.speed)
         uniforms.palette = Float(tuning.paletteIndex)
+        uniforms.intro = min(max(sinceBuild / Self.introDuration, 0), 1)
         // Each option names its own slot, so the popover's order is free to
         // change without remapping what the shader reads. `setParameter` is
         // bounds-checked, so a runtime-registered plugin declaring a slot
@@ -81,18 +101,18 @@ struct FrameComposer {
         for option in descriptor.options {
             uniforms.setParameter(option.slot, to: Float(tuning.value(for: option)))
         }
-        applyFrameState(to: &uniforms, snapshot: snapshot, sinceBuild: sinceBuild)
-        uniforms.reduceMotion = reduceMotion ? 1 : 0
-        // Deliberately last: it damps `speed` and `sensitivity` *after* they
-        // were set from the tuning, and the transients after `applyFrameState`
-        // read them. Bars reads the damped `sensitivity` in its CPU simulation.
-        applyReduceMotionIfNeeded(to: &uniforms, dt: dt, reduceMotion: reduceMotion)
+        // The other half of `calm`. Bars reads the damped `sensitivity` in its
+        // CPU simulation.
+        if uniforms.reduceMotion > 0.5 {
+            uniforms.speed *= 0.5
+            uniforms.sensitivity *= 0.75
+        }
         return uniforms
     }
 
     /// Fills in the fields no visualizer should have to derive itself: the
-    /// rising edges of the two transient envelopes, the beat and frame
-    /// counters, and the entrance ramp.
+    /// rising edges of the two transient envelopes, and the beat and frame
+    /// counters.
     ///
     /// The hits are the interesting ones. `beat` and `trebleBeat` decay
     /// smoothly, so a shader or a kernel sees only "loud-ish", never "a kick
@@ -100,11 +120,7 @@ struct FrameComposer {
     /// launch) has to happen on exactly one frame or it either misfires or
     /// applies forever. Detecting the jump needs the previous frame's value,
     /// which the host has and the GPU does not.
-    private mutating func applyFrameState(
-        to uniforms: inout VizUniforms,
-        snapshot: AudioSnapshot,
-        sinceBuild: Float
-    ) {
+    private mutating func count(_ snapshot: AudioSnapshot) {
         // Thresholds, not `>`: the envelopes wobble slightly while decaying,
         // and a bare comparison would fire on the wobble.
         let beatHit = snapshot.beat > previousBeat + 0.25
@@ -118,11 +134,10 @@ struct FrameComposer {
         frameCount += 1
         if frameCount >= 1_048_576 { frameCount = 0 }
 
-        uniforms.beatHit = beatHit ? 1 : 0
-        uniforms.trebleHit = trebleHit ? 1 : 0
-        uniforms.beatCount = beatCount
-        uniforms.frame = frameCount
-        uniforms.intro = min(max(sinceBuild / Self.introDuration, 0), 1)
+        shared.beatHit = beatHit ? 1 : 0
+        shared.trebleHit = trebleHit ? 1 : 0
+        shared.beatCount = beatCount
+        shared.frame = frameCount
     }
 
     /// Honors the system Reduce Motion setting. A beat-reactive visualizer
@@ -136,27 +151,14 @@ struct FrameComposer {
     /// though — a particle sim's turbulence has no audio feature to damp —
     /// so `uniforms.reduceMotion` also tells them outright (see `calm` in
     /// `nebulaStep`).
-    private mutating func applyReduceMotionIfNeeded(
-        to uniforms: inout VizUniforms,
-        dt: Float,
-        reduceMotion: Bool
-    ) {
-        guard reduceMotion else { return }
-        uniforms.speed *= 0.5
-        uniforms.sensitivity *= 0.75
+    private mutating func calm() {
         // Transients are the flash source; keep a hint of them, no punch.
-        uniforms.beat *= 0.25
-        uniforms.trebleBeat *= 0.25
-        uniforms.flux *= 0.25
-
-        // One-pole smoothing with a ~0.4 s time constant, frame-rate
-        // independent so it behaves the same at 60 and 120 fps.
-        let alpha = 1 - exp(-dt / 0.4)
-        let target = SIMD4(uniforms.bass, uniforms.mid, uniforms.treble, uniforms.level)
-        smoothed += (target - smoothed) * alpha
-        uniforms.bass = smoothed.x
-        uniforms.mid = smoothed.y
-        uniforms.treble = smoothed.z
-        uniforms.level = smoothed.w
+        shared.beat *= 0.25
+        shared.trebleBeat *= 0.25
+        shared.flux *= 0.25
+        shared.bass = smoothed.x
+        shared.mid = smoothed.y
+        shared.treble = smoothed.z
+        shared.level = smoothed.w
     }
 }

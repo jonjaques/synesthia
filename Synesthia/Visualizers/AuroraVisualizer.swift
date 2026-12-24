@@ -1,5 +1,4 @@
 import Metal
-import MetalKit
 import simd
 
 /// A night sky where every element is an instrument. Up to eight aurora
@@ -94,7 +93,7 @@ final class AuroraVisualizer: Visualizer {
     }
 
     func draw(
-        in view: MTKView,
+        into target: FrameTarget,
         commandBuffer: MTLCommandBuffer,
         uniforms: VizUniforms,
         snapshot: AudioSnapshot
@@ -115,9 +114,10 @@ final class AuroraVisualizer: Visualizer {
             threadsPerThreadgroup: Self.group)
         compute.endEncoding()
 
-        guard let pass = view.currentRenderPassDescriptor else { return }
-        pass.colorAttachments[0].loadAction = .dontCare  // the sky covers every pixel
-        guard let encoder = commandBuffer.makeRenderCommandEncoder(descriptor: pass) else { return }
+        // The sky covers every pixel.
+        guard let pass = target.pass(clear: false),
+            let encoder = commandBuffer.makeRenderCommandEncoder(descriptor: pass)
+        else { return }
 
         encoder.setVertexInputs(uniforms, snapshot)
         encoder.setVertexBytes(of: grid, index: 4)
