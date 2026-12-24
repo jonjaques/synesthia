@@ -57,21 +57,24 @@ sequenceDiagram
     participant AS as AppState
     participant AN as AudioAnalyzer
     participant FC as FrameComposer
-    participant V as Active Visualizer
+    participant V as Active Visualizer(s)
     participant GPU as GPU
 
     MTK->>C: draw(in:)
+    C->>AN: latest()
+    AN-->>C: AudioSnapshot (value copy)
+    C->>FC: advance(snapshot, clock…)
     C->>AS: visualizerID changed?
     opt selection changed
         C-)W: build the new one off the main thread
         Note over C,W: the old one keeps drawing until it is ready
     end
-    C->>AN: latest()
-    AN-->>C: AudioSnapshot (value copy)
-    C->>FC: compose(snapshot, tuning, descriptor, clock…)
-    FC-->>C: VizUniforms
-    C->>V: draw(in:commandBuffer:uniforms:snapshot:)
-    V->>GPU: encode render pass (pipelines, bytes, draw calls)
+    loop the visualizer on the canvas, or both of a crossfade
+        C->>FC: uniforms(tuning, descriptor, resolution)
+        FC-->>C: VizUniforms
+        C->>V: draw(into:commandBuffer:uniforms:snapshot:)
+        V->>GPU: encode render pass (pipelines, bytes, draw calls)
+    end
     C->>GPU: present(drawable), commit()
     Note over GPU: renders & presents asynchronously
 ```
@@ -83,6 +86,13 @@ Details worth knowing:
   display link rather than waiting for SwiftUI invalidation — the visuals
   animate even when no UI state changes. It pauses only while none of the canvas
   can be seen: the window covered, hidden or in the Dock.
+- **It spends what is worth looking at.** `CanvasPower` picks the frame rate: all the
+  display has while the app is in front and music plays, 30 behind another app or
+  after ten seconds without a sound, 15 when both are true. The 30 behind other apps
+  is on purpose, also for a canvas that fills a second display. Half the rate or less
+  is half the work or less, and nobody watches the corner of their eye at 120 Hz. For
+  the same reason the display is kept awake only for a canvas that can be seen, and
+  only until two minutes have passed without a sound.
 - **The canvas stops at the panel's own pixels.** On a scaled display macOS
   draws the desktop larger than the panel and shrinks it: a 15" MacBook Air out
   of the box draws 3420 × 2214 for a panel of 2880 × 1864, and a 4K monitor that
@@ -132,12 +142,53 @@ Details worth knowing:
   GPU too often has every frame turned down.
 - **`dt` is clamped** to 100 ms so a hiccup (debugger pause, window drag)
   doesn't make simulations take one giant step.
-- **Visualizers are lazy.** Only the selected one is kept. The first
+- **Visualizers are lazy.** Only the selected one is kept, apart from the two
+  exceptions under [One visualizer into another](#one-visualizer-into-another). The first
   build after an update of the app or macOS has to compile the shaders for this
   GPU, which takes up to half a second, so `VisualizerWorkshop` does it
   off the main thread. Once the first visualizer is on screen it builds the
   others too and throws them away: macOS keeps the compiled shaders, and later
   switches take a millisecond or two.
+
+## One visualizer into another
+
+A switch is a **crossfade**. For 1.3 seconds both visualizers are alive and go on
+drawing to the music, and a wave from the middle of the canvas uncovers the new one.
+The old picture is bent where the wave passes, a little more for blue than for red,
+and what is bright in the new one shows through first. With Reduce Motion there is no
+wave: the old picture dissolves into the new one in 0.9 seconds.
+
+- **A visualizer doesn't know where it draws.** It gets a `FrameTarget`, which stands for
+  the screen's drawable nearly always, and for a texture during a crossfade.
+  `CrossfadeRenderer` owns the two textures and `crossfadeFragment` in `Shaders.metal`
+  puts them together. They exist only while something fades, because they take as much
+  memory as two more canvases, and drawing through them all the time would copy the
+  whole canvas in every frame.
+- **Never more than two at a time.** Whoever flips through the visualizers with ⌘1 to ⌘5
+  gets to see the last one they asked for. The fade under way runs five times as fast
+  to its end, and then the next one starts.
+- **The light is mixed as light.** The shader squares both colors before it mixes them
+  and takes the root afterward. Mixed as they are, two bright pictures sag into a
+  muddy middle.
+- **It costs less than it sounds.** On an M6 at 1600 × 1000 the frames of a crossfade
+  take the GPU 0.6 to 0.8 ms, and the frames before it 0.04 to 0.23. Render Scale
+  doesn't move meanwhile: what two visualizers cost says nothing about one, and the
+  fade is over before a smaller canvas could help it.
+
+**The automatic switch** (`AutomaticSwitch`) goes on to the next visualizer in menu order
+by itself. It is off until somebody turns it on, and always off with Reduce Motion.
+
+- It goes **on a kick**, on the very frame it lands, once the visualizer has had its
+  number of beats _and_ its number of seconds. Both are needed: 32 kicks are over in
+  eleven seconds of drum and bass, and take a minute of a ballad.
+- The beats are the kicks the Analyzer hears. There is no tempo anywhere in the app, so
+  a fill counts for more than a drummer would say, and a break for less. Music without a
+  kick doesn't switch.
+- A visualizer can take half a second to build, so the next one is asked for eight beats
+  and five seconds ahead, and waits.
+- It doesn't go while the options or a menu are open, because it would pull the
+  visualizer out from under the slider somebody is moving.
+- What it picks isn't stored. The next launch starts with the visualizer the user picked.
 
 ## Where shaders live
 
@@ -157,8 +208,9 @@ own MSL source and compile it at load time.
 
 ## The CPU→GPU contract: `VizUniforms`
 
-Each frame `FrameComposer` packs everything a shader might want into a
-`VizUniforms` struct:
+Each frame `FrameComposer` takes in the music and the clock once (`advance`), and then
+packs everything a shader might want into a `VizUniforms` struct for each visualizer it
+draws (`uniforms`), which is one, or two during a crossfade:
 
 ```mermaid
 flowchart LR
@@ -209,7 +261,8 @@ needs the previous frame's value, which the host has and a GPU kernel does not.
 `beatCount` and `frame` only count up, so an effect can take a step on every kick or
 look different in every frame. `reduceMotion` lets an effect with no audio feature
 to damp (a particle sim's turbulence) tone itself down, and `intro` ramps 0 → 1
-after a visualizer is built so a switch can fade in instead of popping.
+for the first visualizer after launch, which has nothing to fade in from. One that
+arrives in a crossfade starts at 1.
 
 Bulk data rides alongside the uniforms the same way: the 64-float band array
 and the 256-float waveform are passed with `setFragmentBytes` / `setBytes`,

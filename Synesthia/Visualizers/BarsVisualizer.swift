@@ -1,5 +1,4 @@
 import Metal
-import MetalKit
 
 /// The studio console: a mixing desk seen from the producer's chair, where
 /// every piece of hardware is playing the track.
@@ -211,7 +210,7 @@ final class BarsVisualizer: Visualizer {
     }
 
     func draw(
-        in view: MTKView,
+        into target: FrameTarget,
         commandBuffer: MTLCommandBuffer,
         uniforms: VizUniforms,
         snapshot: AudioSnapshot
@@ -220,7 +219,7 @@ final class BarsVisualizer: Visualizer {
         guard let furniture = bakeIfStale(uniforms: uniforms, commandBuffer: commandBuffer) else { return }
 
         // Last, because this blocks until Core Animation hands a drawable over.
-        guard let pass = view.currentRenderPassDescriptor,
+        guard let pass = target.pass(),
             let encoder = commandBuffer.makeRenderCommandEncoder(descriptor: pass)
         else { return }
         encoder.setVertexInputs(uniforms, snapshot)

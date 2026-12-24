@@ -42,19 +42,27 @@ import { CONTACT, GA_ENABLED, LEGAL, SITE } from '../consts';
 
 	<h2>Permissions, and why each one is asked for</h2>
 	<p>
-		Synesthia asks for a permission only at the moment you choose an audio source that needs it.
+		Synesthia asks for a permission only when it starts listening to an audio source that needs it:
+		when you choose that source, or when the app opens with it still selected.
 		You can use the app without granting anything — it ships with a demo track, and can open an
 		audio file you pick yourself.
 	</p>
 
 	<dl>
+		<dt>System Audio Recording</dt>
+		<dd>
+			Required to visualize what your Mac is playing on macOS 27 and later, from Synesthia 1.4
+			on. It covers
+			the sound of other apps and nothing on your screen.
+		</dd>
+
 		<dt>Screen &amp; System Audio Recording</dt>
 		<dd>
-			Required to visualize what your Mac is playing. macOS provides no dedicated “capture system
-			audio” API; the only sanctioned route is ScreenCaptureKit, the screen-recording framework,
-			which is why the permission is worded around screen recording. Synesthia attaches the video
-			leg of that capture at <strong>2×2 pixels</strong> and discards every frame — it uses the
-			audio only. It never captures, stores, or transmits your screen contents.
+			Required to visualize what your Mac is playing on macOS 15 and 26, and on any macOS before
+			Synesthia 1.4. There Synesthia gets the sound from ScreenCaptureKit, the screen-recording
+			framework, which is why the permission is worded around screen recording. Synesthia attaches
+			the video leg of that capture at <strong>2×2 pixels</strong> and discards every frame — it
+			uses the audio only. It never captures, stores, or transmits your screen contents.
 		</dd>
 
 		<dt>Microphone</dt>
@@ -80,7 +88,7 @@ import { CONTACT, GA_ENABLED, LEGAL, SITE } from '../consts';
 		standard macOS preferences store. None of it is transmitted.
 	</p>
 	<ul>
-		<li>Your chosen visualizer, palette, and slider settings.</li>
+		<li>Your chosen visualizer, palette, slider and switching settings, and your other choices in Settings.</li>
 		<li>Your chosen audio source.</li>
 		<li>
 			A <strong>security-scoped bookmark</strong> to the audio file you last opened, so it can be

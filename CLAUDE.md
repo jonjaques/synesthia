@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project
 
-Synesthia is a macOS-only SwiftUI + Metal music visualizer (`SDKROOT = macosx`, no iOS/Catalyst target). It captures audio (system audio via ScreenCaptureKit, mic/line-in via AVAudioEngine, or a local file), runs an FFT, and renders pluggable Metal visualizers. See README.md for the user-facing feature description and roadmap, and `docs/` for developer documentation (architecture, audio pipeline, rendering, plugin system, macOS integration).
+Synesthia is a macOS-only SwiftUI + Metal music visualizer (`SDKROOT = macosx`, no iOS/Catalyst target). It captures audio (system audio via a Core Audio tap on macOS 27 and ScreenCaptureKit before that, mic/line-in via AVAudioEngine, or a local file), runs an FFT, and renders pluggable Metal visualizers. See README.md for the user-facing feature description and roadmap, and `docs/` for developer documentation (architecture, audio pipeline, rendering, plugin system, macOS integration).
 
 Built with Xcode 27.3 / Swift 6.4 toolchain against the macOS 27 SDK, but the
 **deployment target is macOS 15.0** (Sequoia). One binary serves 15, 26 and 27: the only
@@ -30,7 +30,8 @@ Synesthia/
 │                                 the one availability rule; pure, so it is assertable
 ├── ContentView.swift             Canvas + auto-hiding ControlsBar + NowPlayingBadge/ArtworkTile
 │                                 + OptionsPanel
-├── SettingsView.swift            App-wide Settings window: Normalize Loudness toggle
+├── SettingsView.swift            App-wide Settings window: Normalize Loudness, and the automatic
+│                                 switch
 ├── WelcomeView.swift             First-run explainer: sources, permissions, System Settings links
 ├── Updater.swift                 Sparkle glue, `#if canImport(Sparkle)`; direct build only
 ├── Icon.icon                     App icon (Icon Composer); Release + Direct
@@ -40,7 +41,11 @@ Synesthia/
 │   ├── AudioAnalyzer.swift       nonisolated, lock-guarded vDSP FFT → AudioSnapshot (64 bands,
 │   │                             waveform, bass/mid/treble/level, beat envelope); slow auto-gain
 │   │                             normalizes source loudness (Normalize Loudness toggle)
-│   └── AudioSources.swift        AudioSourceKind, SystemAudioCapture (SCK), InputDeviceCapture,
+│   ├── SystemAudioTap.swift      The Mac's own sound on macOS 27, through a Core Audio tap:
+│   │                             sound only, no screen recording. Read "System audio on
+│   │                             macOS 27" in docs/audio-pipeline.md before changing it
+│   └── AudioSources.swift        AudioSourceKind, SystemAudioCapture (SCK, macOS 15 and 26),
+│                                 SystemAudioAccess (which of the two), InputDeviceCapture,
 │                                 FileSource, the AudioSource interface, CoreAudio input-device
 │                                 enumeration
 ├── Music/
@@ -58,10 +63,17 @@ Synesthia/
     ├── Shaders.metal             ALL shader functions incl. compute kernels, compiled at
     │                             build time (see below)
     ├── MetalVisualizerView.swift MetalRenderContext (optional), MTKView host, the frame loop:
-    │                             visualizer switch, occlusion pausing, frame rate, drawable
+    │                             visualizer switch, crossfade, occlusion pausing, drawable
     │                             size, command buffer
     ├── VisualizerWorkshop.swift  Builds visualizers off the main thread, then warms the shader
     │                             cache for the rest
+    ├── FrameTarget.swift         What a visualizer draws into: the drawable, or a texture during
+    │                             a crossfade. Ask it for its pass last
+    ├── Crossfade.swift           How far one visualizer has given way to another, and the pass
+    │                             that puts their two pictures together
+    ├── AutomaticSwitch.swift     When the canvas moves on by itself, and the settings for it
+    ├── CanvasPower.swift         Frame rate and display sleep, by whether anybody is looking.
+    │                             The 30 fps behind other apps is deliberate; leave it
     ├── FrameComposer.swift       Snapshot + Tuning → VizUniforms, plus the state that takes
     │                             (hit edges, counters, Reduce Motion smoother). Takes the
     │                             clock as values, so it is deterministic and testable
@@ -81,8 +93,9 @@ Synesthia/
 
 SynesthiaTests/                   Swift Testing bundle; AudioAnalyzer DSP, VizUniforms layout,
                                   now-playing parsing/arbitration, the audio-source contract,
-                                  PlaybackPolicy, FrameComposer, RenderScaleLadder, FrameBacklog,
-                                  DisplayPace, PanelPixels, and the CPU half of each visualizer
+                                  PlaybackPolicy, TapFeed, FrameComposer, RenderScaleLadder, FrameBacklog,
+                                  DisplayPace, PanelPixels, Crossfade, AutomaticSwitch,
+                                  CanvasPower, and the CPU half of each visualizer
                                   (NebulaCloud, TunnelFlight, AuroraStar, Bars, HearthFire
                                   and HearthLayout)
 Makefile                          Single entry point for every command (see below)
@@ -95,14 +108,15 @@ scripts/                          make_demo_loop.py, build-appstore.sh, build-di
                                   publish-release.sh, sparkle-keys.sh,
                                   release.env (shared), check-metadata.py,
                                   take-screenshots.sh + shotkit.swift
-Synesthia-Direct-Info.plist       Sparkle's 3 Info.plist keys (Direct target only)
+Synesthia-Info.plist              NSAudioCaptureUsageDescription (App Store target)
+Synesthia-Direct-Info.plist       The same key and Sparkle's 3 (Direct target)
 web/                              Astro marketing site (own package.json; see web/AGENTS.md)
 web/functions/                    Pages Functions: /appcast.xml, /download, /downloads/*
                                   — serve the release artifacts out of R2, so shipping a
                                   version is an upload, not a site rebuild
 ```
 
-Data flow: audio threads → `AudioAnalyzer.appendMono` (NSLock) → render loop pulls `analyzer.latest()` each frame. Audio never publishes into SwiftUI; only `NowPlayingObserver`/`PlayerRemote`/`AppState` are observable.
+Data flow: audio threads → `AudioAnalyzer.appendMono` (NSLock; the macOS 27 tap goes through `TapFeed`'s lock-free ring and a queue first) → render loop pulls `analyzer.latest()` each frame. Audio never publishes into SwiftUI; only `NowPlayingObserver`/`PlayerRemote`/`AppState` are observable.
 
 **Plugin contract**: a visualizer = class conforming to `Visualizer` + static `VisualizerDescriptor` (≤16 options, surfaced automatically in the UI, each delivered to the `p[16]` slot it declares via `VisualizerOption.slot`) + shader functions in `Shaders.metal`. Register in `VisualizerRegistry`. A visualizer may encode compute passes as well as render passes — `GPUParticleSystem` is the reusable scaffolding for GPU-resident simulations (Nebula runs on it), and `RenderPasses.swift` has the plumbing for everything else. Before writing a per-pixel effect, read "Keeping it cheap" in `docs/rendering.md`.
 
@@ -247,7 +261,9 @@ Capture first, match against the variable: `OUT=$(producer 2>&1 || true)` then `
 
 **Music artwork**: prefer `raw data of artwork 1` (original JPEG/PNG), fall back to `data`; artwork lags track changes so the poll retries up to 3× per track.
 
-**TCC flow**: system-audio capture needs Screen & System Audio Recording; the first `startCapture` after a fresh grant can require a second attempt. `AppState.handlePlay` deliberately avoids toggling Music into pause when the user clicks play merely to re-attach capture.
+**A denied system-audio tap is silent, and there is no safe way to ask.** On macOS 27 `SystemAudioTap` needs System Audio Recording, and without it every Core Audio call succeeds and delivers zeros. The first sample that isn't zero is the only proof of the permission. Writing `kAudioTapPropertyDescription` back to a tap looks like a way to check and can freeze the sound of the whole Mac. A grant counts only for a tap made after it. `NSAudioCaptureUsageDescription` must be in both `Synesthia-Info.plist` and `Synesthia-Direct-Info.plist`, or macOS never asks at all; the release scripts assert it.
+
+**TCC flow** on macOS 15 and 26: system-audio capture needs Screen & System Audio Recording; the first `startCapture` after a fresh grant can require a second attempt. `AppState.handlePlay` deliberately avoids toggling Music into pause when the user clicks play merely to re-attach capture.
 
 ## Build configurations
 
@@ -268,7 +284,7 @@ Three configurations, two app targets. **`Synesthia`/`Release` is the Mac App St
 
 `#if MUSIC_APP_SOURCE` removes the whole of `PlayerRemote.swift` and every Apple Event with it, so the App Store build needs neither `automation.apple-events` nor any `temporary-exception.apple-events` — the single largest review risk this project had. **What it no longer removes is now-playing:** `NowPlayingObserver` reads distributed notifications, which cost no permission, so the store build shows the badge too. The flag now gates only transport control and cover art. Despite the name, there is no longer a `.musicApp` audio source. Likewise `#if canImport(Sparkle)` empties `Updater.swift` in the target that doesn't link it, so `SynesthiaApp.swift` needs no conditional at the call site. `scripts/build-appstore.sh` asserts against the built archive that neither leaked (no Apple Events entitlement, no `tell application "` string for any player, no Sparkle framework/link/`SUFeedURL`). Full rationale in `docs/distribution.md`.
 
-**`Debug` builds carry their own bundle ID and their own app icon, and both are deliberate.** TCC identifies an app by bundle ID **plus code-signing identity**, and the three configurations sign with three different certificates (Apple Development / Developer ID / Mac App Store). With one shared bundle ID they share one TCC record: grant Screen & System Audio Recording to a local build, launch a shipping copy, and the grant now points at the wrong binary — the loser is denied silently, with no prompt and no error, which reads as a capture bug in the app. `PRODUCT_BUNDLE_IDENTIFIER = com.jonjaques.Synesthia.debug` in the two `Debug` configurations splits the record, and with it the sandbox container, so dev preferences stop bleeding into an installed release. `Release` and `Direct` intentionally still share `com.jonjaques.Synesthia` — they are one product on two channels and changing `Direct` would break Sparkle updates for existing users. Sparkle's `$(PRODUCT_BUNDLE_IDENTIFIER)-spks`/`-spki` mach-lookup exceptions expand at build time and follow the suffix automatically; never hardcode them. Practical consequence: a `Debug` build must be authorized separately, including for `make screenshots`, which builds `Debug` unless given `--configuration Direct`.
+**`Debug` builds carry their own bundle ID and their own app icon, and both are deliberate.** TCC identifies an app by bundle ID **plus code-signing identity**, and the three configurations sign with three different certificates (Apple Development / Developer ID / Mac App Store). With one shared bundle ID they share one TCC record: grant system audio to a local build, launch a shipping copy, and the grant now points at the wrong binary — the loser is denied silently, with no prompt and no error, which reads as a capture bug in the app. `PRODUCT_BUNDLE_IDENTIFIER = com.jonjaques.Synesthia.debug` in the two `Debug` configurations splits the record, and with it the sandbox container, so dev preferences stop bleeding into an installed release. `Release` and `Direct` intentionally still share `com.jonjaques.Synesthia` — they are one product on two channels and changing `Direct` would break Sparkle updates for existing users. Sparkle's `$(PRODUCT_BUNDLE_IDENTIFIER)-spks`/`-spki` mach-lookup exceptions expand at build time and follow the suffix automatically; never hardcode them. Practical consequence: a `Debug` build must be authorized separately, including for `make screenshots`, which builds `Debug` unless given `--configuration Direct`.
 
 `Synesthia/IconDebug.icon` is `Icon.icon` with exactly one value changed — the `automatic-gradient` fill, indigo → orange — so a dev build is obvious in the Dock. `ASSETCATALOG_COMPILER_APPICON_NAME` picks it per configuration, and the four non-`Debug` app configurations set `EXCLUDED_SOURCE_FILE_NAMES = "IconDebug.icon"` so it never ships. Recolor by editing `fill` in `IconDebug.icon/icon.json`; touch nothing else. Note `ASSETCATALOG_COMPILER_INCLUDE_ALL_APPICON_ASSETS = YES` is why the exclusion is needed — without it actool compiles every `.icon` it finds into the bundle regardless of which one is selected.
 
@@ -293,7 +309,7 @@ Nothing in the app is wrong and no source change can fix it, which is what makes
 
 **`@MainActor` is the default.** `SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor` and `SWIFT_APPROACHABLE_CONCURRENCY = YES` are set project-wide: every unannotated type, function, and closure is main-actor isolated. Background work must be opted out explicitly — see `nonisolated final class AudioAnalyzer`, `nonisolated struct AudioSnapshot`, and the `nonisolated` SCStreamOutput callbacks. Don't add `@MainActor` annotations; they're redundant. `SWIFT_VERSION = 6.0`, so isolation violations are **errors**, not warnings: anything reachable from the audio thread or the Metal draw callback must be explicitly `nonisolated`. Marking the _type_ `nonisolated` (rather than each member) is the cheap fix — that is why `AudioSnapshot` carries the annotation even though its members look inert.
 
-**`INFOPLIST_KEY_*` only accepts Apple's known keys — arbitrary suffixes are silently dropped.** `GENERATE_INFOPLIST_FILE = YES` and most plist keys go in as `INFOPLIST_KEY_*` build settings: `NSAppleEventsUsageDescription`, `NSMicrophoneUsageDescription`, `NSHumanReadableCopyright`, `LSApplicationCategoryType`, `ITSAppUsesNonExemptEncryption = NO` (that last one pre-answers App Store Connect's export-compliance prompt on every upload). But a _third-party_ key like `SUFeedURL` never reaches the built Info.plist — no warning, no build failure, and `INFOPLIST_KEY_SUFeedURL` sat in this project doing nothing until it was caught by inspecting a built bundle. For those, set **both** `INFOPLIST_FILE` and `GENERATE_INFOPLIST_FILE = YES`: the file is the base and the generated keys merge on top. That is what `Synesthia-Direct-Info.plist` is (Sparkle's three keys only); the App Store target still has no Info.plist file at all.
+**`INFOPLIST_KEY_*` only accepts Apple's known keys — arbitrary suffixes are silently dropped.** `GENERATE_INFOPLIST_FILE = YES` and most plist keys go in as `INFOPLIST_KEY_*` build settings: `NSAppleEventsUsageDescription`, `NSMicrophoneUsageDescription`, `NSHumanReadableCopyright`, `LSApplicationCategoryType`, `ITSAppUsesNonExemptEncryption = NO` (that last one pre-answers App Store Connect's export-compliance prompt on every upload). But a _third-party_ key like `SUFeedURL` never reaches the built Info.plist — no warning, no build failure, and `INFOPLIST_KEY_SUFeedURL` sat in this project doing nothing until it was caught by inspecting a built bundle. For those, set **both** `INFOPLIST_FILE` and `GENERATE_INFOPLIST_FILE = YES`: the file is the base and the generated keys merge on top. `NSAudioCaptureUsageDescription` isn't on the list either, although it is Apple's own. So each app target has such a file: `Synesthia-Info.plist` holds that one key, and `Synesthia-Direct-Info.plist` holds it and Sparkle's three. Keep the sentence the same in both.
 
 **Privacy manifest**: `Synesthia/PrivacyInfo.xcprivacy` declares no tracking, no collected data, and one `UserDefaults` access reason. It is picked up automatically by the synchronized group. Its contents must stay in sync with the App Store Connect privacy answers.
 

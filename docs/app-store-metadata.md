@@ -87,9 +87,10 @@ BUILT FOR MACOS
 • Universal — Apple silicon and Intel
 • Full screen, edge to edge, with controls that fade away when you stop moving
   the pointer
-• Renders at your display's full refresh rate, including 120 Hz ProMotion, and
-  stops rendering entirely when the window is hidden
-• Keeps the display awake while music is playing, and only while it is playing
+• Renders at your display's full refresh rate while it's in front, including
+  120 Hz ProMotion, slows down behind other apps, and stops when it's hidden
+• Keeps the display awake while music is playing and you can see the canvas
+• Fades from one visualizer to the next, by hand or by itself on a beat
 • Honors Reduce Motion — damps beat-driven flashing and smooths brightness
 • Five palettes, keyboard shortcuts, VoiceOver labels throughout
 
@@ -169,19 +170,21 @@ To verify quickly:
 
 No account, no network connection, and no content of any kind is required.
 
-WHY THE APP ASKS FOR SCREEN RECORDING (OPTIONAL FEATURE)
+HEARING OTHER APPS (OPTIONAL FEATURE)
 
-If you choose the "System audio" source, macOS asks for Screen & System Audio
-Recording. This is not a screen-capture feature.
+If you choose the "System audio" source, macOS 27 and later asks for System
+Audio Recording. Synesthia uses a Core Audio process tap there, which carries
+sound only. See SystemAudioTap in the source.
 
-macOS provides no dedicated API for capturing system audio output. The only
-sanctioned route is ScreenCaptureKit, which can attach an audio stream to a
-screen capture, and that framework is gated behind the screen-recording
-permission. Synesthia therefore configures the capture's video leg at 2x2
-pixels, at 5 fps, with showsCursor disabled, registers a screen output purely
-because SCStream requires one, and discards every frame it receives without
-reading, storing, or transmitting any of it. Only the audio buffers are used,
-and only to compute FFT magnitudes for the current video frame.
+On macOS 15 and 26 the same source asks for Screen & System Audio Recording.
+This is not a screen-capture feature. On those versions Synesthia captures the
+sound with ScreenCaptureKit, which attaches an audio stream to a screen
+capture and needs the screen-recording permission for it. It configures the
+capture's video leg at 2x2 pixels, at 5 fps, with showsCursor disabled,
+registers a screen output purely because SCStream requires one, and discards
+every frame it receives without reading, storing, or transmitting any of it.
+Only the audio buffers are used, and only to compute FFT magnitudes for the
+current video frame.
 
 See SystemAudioCapture in the source: config.width = 2, config.height = 2,
 and the stream(_:didOutputSampleBuffer:of:) callback returns immediately for

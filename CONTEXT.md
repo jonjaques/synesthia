@@ -33,8 +33,7 @@ making (system audio, audio input).
 _Avoid_: capturing, capture active, recording, running (at app level — see Source)
 
 **Analyzer**:
-The single funnel every Source ends in. Runs the FFT and publishes Snapshots. The only object
-the audio threads share with the rest of the app.
+The single funnel every Source ends in. Runs the FFT and publishes Snapshots.
 _Avoid_: DSP, processor, engine
 
 **Snapshot**:
@@ -63,8 +62,9 @@ _Avoid_: AGC, auto-gain, leveling
 ### Rendering
 
 **Visualizer**:
-A live GPU object that draws one frame when asked. Only the selected one is kept; switching
-tears the old one down.
+A live GPU object that draws one frame when asked. Only the selected one is kept, apart from
+the one it takes over from during a Crossfade, and the next one shortly before an Automatic
+Switch.
 _Avoid_: effect, scene, mode, renderer
 
 **Descriptor**:
@@ -76,6 +76,16 @@ _Avoid_: metadata, config, spec
 **Registry**:
 The list of Descriptors the app offers, in menu order. The extension point for a Visualizer
 that isn't built in.
+
+**Crossfade**:
+The second or so in which one Visualizer gives way to another and both draw. A calm one, with
+Reduce Motion, is a plain dissolve.
+_Avoid_: transition, scene change, cut
+
+**Automatic Switch**:
+Moving on to the next Visualizer on a Hit, without being asked, after a number of beats and a
+minimum time. Off unless the user turns it on.
+_Avoid_: auto-rotate, shuffle, slideshow, scene change
 
 **Option**:
 One user-tunable control a Descriptor declares. An on/off Option is not a separate kind of
@@ -132,7 +142,8 @@ placeholder.
 
 **Permission**:
 One of the macOS privacy grants Synesthia may need. A Source Kind names the Permission it
-requires, or none.
+requires, or none. For system audio it is System Audio Recording on macOS 27, and Screen &
+System Audio Recording before that.
 _Avoid_: TCC, entitlement, access
 
 **Blocked**:

@@ -55,7 +55,7 @@ struct VizUniforms {
     float beatCount;      // kicks counted since launch
     float frame;          // frames rendered since launch
     float reduceMotion;   // 1 when the system Reduce Motion setting is on
-    float intro;          // 0 → 1 ramp after this visualizer was built
+    float intro;          // 0 → 1 ramp of the first visualizer; 1 for one that arrives in a crossfade
 };
 
 // The one invariant that used to be uncheckable: both structs are 42 floats,
@@ -188,6 +188,75 @@ static float sdSegment(float2 p, float2 a, float2 b) {
 // from crawling when it moves.
 static float aaFill(float d, float aa) {
     return smoothstep(aa, -aa, d);
+}
+
+// ---------------------------------------------------------------- Crossfade
+//
+// From one visualizer to another. Both have drawn their picture into a texture
+// (see Crossfade.swift), and one fullscreen triangle puts the canvas together.
+//
+// The new picture comes in behind a wide, soft wave that runs from the middle to
+// the corners. The wave bends both pictures like a lens, red less than blue, and
+// lights up what it passes. All the light in it is theirs, so between two dark
+// pictures there is nothing to see. The old picture also grows as it goes, by up to
+// a tenth. Behind the wave the new one is untouched, so the first frame and the
+// last are exactly what the two visualizers draw on their own.
+//
+// With Reduce Motion nothing moves, and the pictures dissolve in place.
+
+// Mirrored by CrossfadeRenderer.Frame.
+struct CrossfadeFrame {
+    float2 reach;     // from the middle to the right and the top edge; a corner is at distance 1
+    float progress;   // 0 → 1
+    float isCalm;     // 1 with Reduce Motion
+};
+
+constant float kCrossfadeWidth = 0.60;   // of the wave, in the same units as `reach`
+constant float kCrossfadeLens = 0.055;   // how far it bends the picture at its crest
+
+fragment half4 crossfadeFragment(FSQuadOut in [[stage_in]],
+                                 constant CrossfadeFrame& frame [[buffer(0)]],
+                                 texture2d<float> leaving [[texture(0)]],
+                                 texture2d<float> arriving [[texture(1)]]) {
+    constexpr sampler smp(filter::linear, address::clamp_to_edge);
+    float t = frame.progress;
+    float moving = 1.0 - frame.isCalm;
+    float2 p = (in.uv * 2.0 - 1.0) * frame.reach;
+    float r = length(p);
+
+    // How much of the new picture there is here. The wave sets out fast and slows
+    // down, like one that a kick has launched. A little noise keeps its front from
+    // being a circle.
+    float ragged = r + 0.16 * (vnoise(p * 3.0 + float2(7.0, 3.0 - 2.0 * t)) - 0.5) * smoothstep(0.0, 0.5, r);
+    float front = mix(-kCrossfadeWidth - 0.08, 1.08, 1.0 - pow(1.0 - t, 2.2));
+    float arrived = mix(1.0 - smoothstep(front, front + kCrossfadeWidth, ragged),
+                        smoothstep(0.0, 1.0, t), frame.isCalm);
+    float crest = 4.0 * arrived * (1.0 - arrived) * moving;
+
+    // Both pictures are carried along by the wave, the old one farther the longer
+    // it lasts.
+    float2 outward = p / max(r, 1e-3);
+    float bend = kCrossfadeLens * crest * smoothstep(0.0, 0.12, r);
+    float3 was, is;
+    for (int c = 0; c < 3; c++) {
+        float2 from = p - outward * bend * (0.88 + 0.12 * float(c));
+        float2 old = from / (1.0 + 0.10 * t * t * moving) / frame.reach;
+        float2 now = from / frame.reach;
+        was[c] = leaving.sample(smp, float2(old.x, -old.y) * 0.5 + 0.5)[c];
+        is[c] = arriving.sample(smp, float2(now.x, -now.y) * 0.5 + 0.5)[c];
+    }
+
+    // Highlights change over first: what is brighter in the new picture comes
+    // through the old one early, and what is brighter in the old one lingers.
+    // Mixed as light, because halfway between two encoded colors is a dip.
+    float brighter = max3(is.r, is.g, is.b) - max3(was.r, was.g, was.b);
+    float share = saturate(arrived + 0.9 * brighter * arrived * (1.0 - arrived) * 2.0);
+    float3 light = mix(was * was, is * is, share) * (1.0 + 0.8 * crest * crest * (1.0 - t));
+    float3 color = sqrt(light);
+
+    // Two dark gradients on top of each other band where either alone doesn't.
+    color += (hash21(in.position.xy) - 0.5) / 255.0 * 4.0 * t * (1.0 - t);
+    return half4(half3(color), 1.0h);
 }
 
 // ---------------------------------------------------------------- Spectrum Tunnel
@@ -2340,8 +2409,8 @@ static half3 nebulaHaze(half3 sky, half3 glow, constant VizUniforms& u) {
 // clipping hard at white. With c the light and y = 1 / (1 + c), Reinhard's
 // c / (1 + c) is 1 - y, and the smoothstep of that is 1 - y²(3 - 2y).
 //
-// The whole scene rises out of black on a visualizer switch rather than popping
-// in mid-motion (see VizUniforms.intro). The fade is a factor on every term, in
+// The whole scene rises out of black at launch rather than popping in mid-motion
+// (see VizUniforms.intro; after that, crossfadeFragment does this job). The fade is a factor on every term, in
 // steps of 1/512, because then a half holds its multiples exactly and black
 // comes out black all the way up.
 //
@@ -3828,7 +3897,7 @@ static float3 hearthLight(float x, float clock, constant VizUniforms& u) {
     return h.body * 0.62 + h.core * 0.46;
 }
 
-// Everything fades up together when the visualizer is switched to.
+// Everything fades up together at launch (see VizUniforms.intro).
 static float hearthIntro(constant VizUniforms& u) {
     return smoothstep(0.0, 1.0, u.intro);
 }

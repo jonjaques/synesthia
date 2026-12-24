@@ -36,6 +36,10 @@ nonisolated struct AudioSnapshot: Sendable {
     /// source's program level, so "how loud the music feels" rather than
     /// "how hot the signal is".
     var level: Float = 0
+    /// Loudness in dB below full scale, as it came in. Normalization makes a quiet
+    /// room as loud as music, so `level` can't say whether anybody is playing.
+    var loudness = AudioSnapshot.silence
+    static let silence: Float = -180
     /// Average energy of the low / middle / high thirds of the spectrum.
     var bass: Float = 0
     var mid: Float = 0
@@ -169,7 +173,7 @@ nonisolated final class AudioAnalyzer: @unchecked Sendable {
     private static let agcReferenceDB: Float = -8
     /// The tracker only updates above this; silence must *hold* the gain,
     /// not wind it up to maximum and then blast the next loud thing.
-    private static let agcGateDB: Float = -55
+    static let agcGateDB: Float = -55
     /// Gain clamp. The boost cap keeps a whisper-quiet source from having
     /// its noise floor amplified into the visible range.
     private static let agcMaxBoostDB: Float = 24
@@ -217,6 +221,7 @@ nonisolated final class AudioAnalyzer: @unchecked Sendable {
             snapshot.trebleBeat = trebleEnvelope
             snapshot.flux = fluxEnvelope
             snapshot.level *= slow
+            snapshot.loudness = AudioSnapshot.silence
             snapshot.bass *= slow
             snapshot.mid *= slow
             snapshot.treble *= slow
@@ -501,6 +506,7 @@ nonisolated final class AudioAnalyzer: @unchecked Sendable {
         snapshot.bands = smoothed
         snapshot.waveform = wave
         snapshot.level = level
+        snapshot.loudness = levelDB
         snapshot.bass = bass
         snapshot.mid = mid
         snapshot.treble = treble

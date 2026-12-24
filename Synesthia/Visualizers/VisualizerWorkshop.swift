@@ -34,15 +34,17 @@ nonisolated final class VisualizerWorkshop: Sendable {
         self.pixelFormat = pixelFormat
     }
 
-    /// nil when the visualizer's `init` throws. The old one, if there is one,
-    /// then stays on the canvas, and the log says what was missing.
-    func build(_ make: @escaping VisualizerDescriptor.Make) async -> (any Visualizer)? {
+    /// nil when the `init` throws. The old visualizer, if there is one, then
+    /// stays on the canvas, and the log says what was missing.
+    func build<Built: Sendable>(
+        _ make: @escaping @Sendable (MTLDevice, MTLLibrary, MTLPixelFormat) throws -> Built
+    ) async -> Built? {
         await withCheckedContinuation { continuation in
             queue.async { [device, library, pixelFormat, log] in
                 do {
                     continuation.resume(returning: try make(device, library, pixelFormat))
                 } catch {
-                    log.error("Visualizer not built: \(error.localizedDescription, privacy: .public)")
+                    log.error("\(Built.self) not built: \(error.localizedDescription, privacy: .public)")
                     continuation.resume(returning: nil)
                 }
             }

@@ -117,6 +117,11 @@ FEED=$(/usr/libexec/PlistBuddy -c "Print :SUFeedURL" "$APP/Contents/Info.plist" 
 [[ -n "$FEED" ]] || fail "SUFeedURL is missing from Info.plist"
 [[ "$FEED" == https://* ]] || fail "SUFeedURL is not HTTPS: $FEED"
 
+# Not one of INFOPLIST_KEY_*'s keys either. Without it macOS never asks for the
+# permission, and system audio is silence.
+/usr/libexec/PlistBuddy -c "Print :NSAudioCaptureUsageDescription" "$APP/Contents/Info.plist" >/dev/null 2>&1 \
+	|| fail "NSAudioCaptureUsageDescription is missing; system audio would be silent"
+
 # `Current` is a symlink to the real version directory (`B` today). Going
 # through the symlink means this keeps working if Sparkle ever bumps it.
 SPARKLE_VERSION_DIR="$APP/Contents/Frameworks/Sparkle.framework/Versions/Current"

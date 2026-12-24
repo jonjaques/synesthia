@@ -43,6 +43,11 @@ final class OffscreenTarget {
         texture?.label = label
         return texture
     }
+
+    /// Gives the memory back, for a target that is only needed now and then.
+    func release() {
+        texture = nil
+    }
 }
 
 extension MTLRenderPassDescriptor {

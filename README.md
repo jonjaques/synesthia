@@ -24,10 +24,11 @@ via Sparkle. Or [build it from source](#contributing).
    **Continue** grants nothing and plays a **bundled demo loop**, so you can
    see it work before deciding. Pause it from the source menu, the play/pause
    button, or the space bar.
-2. Pick **System audio** to visualize what you're actually listening to. macOS
-   asks for **Screen & System Audio Recording** — the only sanctioned way to
-   hear system output (audio only; the video leg is 2×2 px and discarded). If
-   you grant it after the first attempt, the app retries on its own.
+2. Pick **System audio** to visualize what you're actually listening to.
+   macOS 27 asks for **System Audio Recording**, which covers sound and nothing else.
+   macOS 15 and 26 ask for **Screen & System Audio Recording**, because there
+   the sound comes with a screen capture (its picture is 2×2 px and discarded).
+   If you grant it after the first attempt, the app retries on its own.
 3. Start playing something in **Music** or **Spotify** and the now-playing
    badge fills in by itself — title, artist, album, and the player's icon.
    This needs **no permission of any kind**; the players broadcast it.
@@ -35,8 +36,8 @@ via Sparkle. Or [build it from source](#contributing).
    play/pause/skip buttons and real album artwork. That one does ask for
    Automation, only when you click it, and only in the direct-download build.
 5. Shortcuts: `Space` play/pause · `⌘1`–`⌘5` switch visualizer · `⌘→/←`
-   next/previous track · `⌘L` start/stop listening · `⌘O` open an audio file ·
-   green button / `⌃⌘F` fullscreen.
+   next/previous track · `⇧⌘A` switch visualizers automatically · `⌘L` start/stop
+   listening · `⌘O` open an audio file · green button / `⌃⌘F` fullscreen.
 
 ### Audio sources (control bar, left menu)
 
@@ -74,12 +75,23 @@ adapts the analysis to how loud the source actually is, so a quiet mic and
 loud mastered music read the same without retuning Sensitivity. Settings
 persist across launches.
 
+Switching fades one visualizer into the other. **Switch Automatically** (in the
+visualizer menu and in Settings, off by default) does it for you, on a beat: you set
+how many beats and how much time each visualizer gets at the least, and which ones
+take part. It stays off while Reduce Motion is on.
+
+The canvas runs at your display's full rate while the app is in front and music plays.
+Behind another app it draws 30 frames a second, and while you can't see it, none.
+
 ### Troubleshooting
 
 - **Visuals don't react** — check System Settings › Privacy & Security ›
-  Screen & System Audio Recording, then click play again. If they react but
-  weakly, give **Normalize Loudness** a few seconds to adapt (or check it's
-  on in Settings, ⌘,), or raise **Sensitivity** in the options popover.
+  Screen & System Audio Recording. On macOS 15 and 26, click play again after
+  turning Synesthia on. On macOS 27 it belongs in the lower list there, _System
+  Audio Recording Only_, and starts by itself when you come back.
+  If they react but weakly, give **Normalize Loudness** a few seconds to adapt
+  (or check it's on in Settings, ⌘,), or raise **Sensitivity** in the options
+  popover.
 - **No track info** — the source must be **System audio**, and the badge only
   appears once the player _changes_ something: players broadcast their state on
   a transition, not on request, so skip a track or hit pause and it will fill
@@ -285,6 +297,7 @@ string for any player, and **no Sparkle** — the store build must not ship an u
 > integration, written for developers new to audio/graphics/macOS.
 
 ```
+SystemAudioTap (Core Audio), or
 SystemAudioCapture (ScreenCaptureKit)  ─┐
 InputDeviceCapture (AVAudioEngine tap) ─┼─▶ AudioAnalyzer ──▶ AudioSnapshot ──▶ MetalVisualizerView ──▶ active Visualizer
 FileSource (AVAudioEngine + tap)       ─┘    (vDSP FFT)       (lock-guarded)      (MTKView)              (Metal pipelines)
@@ -324,7 +337,6 @@ Each of these is assessed in [docs/roadmap.md](docs/roadmap.md) —
 feasibility in the current code, rough cost, and the platform research
 behind the ones that depend on Apple's rules. Roughly in order of promise:
 
-- **Beat-synced scene changes** (auto-rotate visualizers every N bars).
 - **More visualizers**: flocking and fluid-like sims on the compute path
   Nebula opened up, raymarched geometry.
 - **User-defined color palettes** (palettes are already per-visualizer).

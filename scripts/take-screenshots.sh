@@ -436,6 +436,7 @@ launch_app() {
         -hasSeenWelcome YES \
         -sourceKind "$SOURCE_KIND" \
         -playerControlEnabled YES \
+        -automaticSwitch NO \
         -visualizerID "$visualizer"
     for _ in $(seq 1 60); do
         pid="$(pgrep -x Synesthia | head -1 || true)"

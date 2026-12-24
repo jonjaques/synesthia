@@ -21,17 +21,17 @@ derives everything the visuals need from it.
 
 ## Part 1: the four sources
 
-All four sources do the same thing in the end — call
-`AudioAnalyzer.appendMono(from:)` with PCM buffers as they arrive — but they
-get their audio in very different ways:
+All four sources do the same thing in the end — hand their samples to
+`AudioAnalyzer` as they arrive — but they get their audio in very different
+ways:
 
 ```mermaid
 flowchart TD
     DEMO["<b>Demo track</b><br>bundled loop, AVAudioEngine + mixer tap"]
-    SYS["<b>System audio</b><br>ScreenCaptureKit stream"]
+    SYS["<b>System audio</b><br>Core Audio tap, or ScreenCaptureKit"]
     INPUT["<b>Audio input</b><br>AVAudioEngine input-node tap"]
     FILEP["<b>Audio file</b><br>AVAudioEngine player + mixer tap"]
-    AN["AudioAnalyzer.appendMono()"]
+    AN["AudioAnalyzer"]
 
     DEMO --> AN
     SYS --> AN
@@ -51,10 +51,70 @@ mirroring `activeSource.isRunning`, instead of the three booleans it used to
 sync by hand at eight call sites, and it is where the answer to "the device
 went away" now lives for every source rather than only for ScreenCaptureKit.
 
-### System audio — `SystemAudioCapture`
+### System audio on macOS 27 — `SystemAudioTap`
 
-macOS has no plain "record the system output" API. The sanctioned route is
-**ScreenCaptureKit**, the _screen-recording_ framework, which can attach an
+A **Core Audio process tap** hands an app the sound that other apps play, and nothing
+else. Its permission is called _System Audio Recording_ and doesn't cover the screen.
+
+A tap can't be read by itself. `TapSession` puts it into a private aggregate device,
+which is read like a microphone: Core Audio calls `readTap` on its own thread with a
+block of samples every 10.7 ms. That thread may not allocate or wait for a lock, and
+the analyzer does both. So `TapFeed` only copies the samples into a ring there, and a
+queue takes them on to the analyzer.
+
+What to know before changing it:
+
+- **macOS doesn't say whether the permission is there.** Without it every call succeeds
+  and the samples are zeros. `SystemAudioTap` therefore watches for the first sample
+  that isn't zero, and `AppState` remembers that there was one. The card over the canvas
+  comes up when only zeros arrive while another app has the speakers. Once something has
+  been heard, it also takes Music or Spotify saying that it is playing, because an app can
+  hold the speakers and play silence.
+- **Never write `kAudioTapPropertyDescription` back to a tap** to find out. That can
+  freeze the sound of the whole Mac while the permission prompt is up.
+- **A permission only counts for a tap made after it was given**, so `renew()` replaces
+  the tap when the app comes back to the front with the card up. `keepWatch` does the same
+  once when a tap goes silent while another app plays, and `recheck` lets it try again when
+  a canvas comes back into view, the app comes to the front, or a Player starts.
+- **The prompt holds up whoever reads the tap first**, for a minute if nobody answers. So
+  nothing may wait for `start()` that shouldn't happen a minute late.
+- **The aggregate holds the tap alone**, without the speakers. A headset would bring its
+  microphone along.
+- **The aggregate is set to 48 kHz.** The analyzer works in blocks of samples, so at
+  96 kHz it would miss kicks.
+- **`kAudioHardwarePropertySleepingIsAllowed`** is on while the tap runs. Without it
+  reading any device keeps the Mac awake.
+- **The tap rests when no canvas is visible.** Nobody sees what the sound would do then,
+  and macOS shows its recording indicator for as long as a tap is read.
+- **The usage description can't be a build setting.** See
+  [Info.plist](distribution.md#why-there-is-an-infoplist-file).
+
+#### Why only on macOS 27
+
+The tap replaces ScreenCaptureKit where it has been measured to sound the same. In
+December 2026, on macOS 27.2.1 with the built-in speakers of an M6 Mac mini at 48 kHz,
+both recorded the same 25 seconds of sweep, noise and music:
+
+|                         | Core Audio tap  | ScreenCaptureKit |
+| ----------------------- | --------------- | ---------------- |
+| 31.5 Hz to 18 kHz       | within 0.005 dB | within 0.005 dB  |
+| 20 kHz                  | −0.03 dB        | −0.03 dB         |
+| 22 kHz                  | −10.69 dB       | −10.69 dB        |
+| what isn't the original | −52 to −59 dB   | −54 to −57 dB    |
+| dropouts                | none            | none             |
+| samples in a block      | 512             | 960              |
+
+The two agree in everything but the block size, down to the filter at the top, which
+macOS's own mixer applies to both. The analyzer's highest band ends at 16 kHz.
+
+For macOS 15 and 26 there is no such measurement, and what others report about taps
+on 26 is mixed, so those stay with ScreenCaptureKit. To move one of them over, measure
+it first and then lower the version in `SystemAudioAccess.usesTap`. A device with more
+than two channels hasn't been measured on any version.
+
+### System audio on macOS 15 and 26 — `SystemAudioCapture`
+
+**ScreenCaptureKit** is the _screen-recording_ framework, which can attach an
 audio stream to a display capture. So the app configures a nominal screen
 capture — 2×2 pixels at 5 fps, video frames discarded — purely to receive
 the audio leg. This is why the permission users must grant is _"Screen &
@@ -73,7 +133,7 @@ player) out of the capture, preventing feedback.
 
 There used to be a fifth entry here, a **Music app** source. It was never a
 distinct audio path — Music exposes no stream of its own, so it already read
-through this same tap — and it now exists as a metadata _layer_ over System
+the same way as system audio — and it now exists as a metadata _layer_ over System
 Audio instead: `NowPlayingObserver` recognizes whichever player is producing
 the audio, for Music, Spotify and anything else in the table. See
 [macOS integration](macos-integration.md#now-playing-three-layers).
@@ -91,8 +151,8 @@ Core Audio C API.
 
 An `AVAudioEngineConfigurationChange` observer is what turns an unplugged
 interface into a reported stop. The engine stays nominally alive when its
-device disappears, so without it the app holds the display awake and renders
-a frozen canvas.
+device disappears, so without it the app would go on saying that it listens to
+a device that is gone.
 
 ### Audio file — `FileSource`
 

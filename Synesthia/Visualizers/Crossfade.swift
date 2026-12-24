@@ -1,0 +1,102 @@
+import Metal
+import simd
+
+/// How far one visualizer has given way to another.
+///
+/// It starts when the new one is built, which for an automatic switch is on a
+/// beat, and lasts a second or so. Both visualizers are alive for that long and
+/// draw every frame. Never more than two: if a third is picked in the meantime,
+/// the fade under way is hurried to its end first, so that nothing pops off the
+/// canvas half faded.
+///
+/// A plain value that is told how much time has passed, so the tests can run it.
+struct Crossfade: Equatable {
+    /// Seconds from one picture to the other. The calm fade is shorter because a
+    /// dissolve has no wave to follow across the canvas.
+    static let duration = 1.3
+    static let calmDuration = 0.9
+    /// How much faster it goes once somebody is waiting for the next one.
+    static let hurry = 5.0
+
+    /// With Reduce Motion the picture dissolves in place. Otherwise the new one
+    /// comes in behind a wave from the middle.
+    let isCalm: Bool
+    private(set) var progress = 0.0
+    private var pace = 1.0
+
+    init(isCalm: Bool) {
+        self.isCalm = isCalm
+    }
+
+    var isOver: Bool { progress >= 1 }
+
+    mutating func advance(by seconds: Double) {
+        progress = min(progress + max(seconds, 0) * pace / (isCalm ? Self.calmDuration : Self.duration), 1)
+    }
+
+    mutating func finishSoon() {
+        pace = Self.hurry
+    }
+}
+
+/// Puts the two pictures of a crossfade together: `crossfadeFragment` in
+/// Shaders.metal, and the textures the two visualizers draw into meanwhile.
+final class CrossfadeRenderer {
+    /// What the shader is told, mirrored by `CrossfadeFrame` in Shaders.metal.
+    struct Frame {
+        /// The middle to the right and to the top edge, in units of the middle to
+        /// a corner, so that a corner is at distance 1 on any canvas.
+        var reach: SIMD2<Float>
+        var progress: Float
+        /// 1 for the dissolve.
+        var isCalm: Float
+
+        init(_ fade: Crossfade, width: Int, height: Int) {
+            reach = simd_normalize(SIMD2(Float(max(width, 1)), Float(max(height, 1))))
+            progress = Float(fade.progress)
+            isCalm = fade.isCalm ? 1 : 0
+        }
+    }
+
+    private let pipeline: MTLRenderPipelineState
+    private let leaving: OffscreenTarget
+    private let arriving: OffscreenTarget
+
+    nonisolated init(device: MTLDevice, library: MTLLibrary, pixelFormat: MTLPixelFormat) throws {
+        pipeline = try makeRenderPipeline(
+            device: device, library: library, vertex: "fullscreenVertex", fragment: "crossfadeFragment",
+            pixelFormat: pixelFormat)
+        leaving = OffscreenTarget(device: device, format: pixelFormat, label: "Crossfade out")
+        arriving = OffscreenTarget(device: device, format: pixelFormat, label: "Crossfade in")
+    }
+
+    /// Where the two visualizers draw this frame, for a canvas of this size. Nil
+    /// only if there is no memory for that.
+    func targets(width: Int, height: Int) -> (leaving: FrameTarget, arriving: FrameTarget)? {
+        guard let old = leaving.sized(width, height), let new = arriving.sized(width, height) else {
+            return nil
+        }
+        return (FrameTarget(old), FrameTarget(new))
+    }
+
+    /// Draws the canvas from what the two have drawn.
+    func draw(_ fade: Crossfade, into target: FrameTarget, commandBuffer: MTLCommandBuffer) {
+        // The drawable comes last, as in every visualizer.
+        guard let old = leaving.texture, let new = arriving.texture,
+            let pass = target.pass(clear: false),
+            let encoder = commandBuffer.makeRenderCommandEncoder(descriptor: pass)
+        else { return }
+        encoder.label = "Crossfade"
+        encoder.setFragmentBytes(of: Frame(fade, width: target.width, height: target.height), index: 0)
+        encoder.setFragmentTextures([old, new], range: 0..<2)
+        encoder.drawFullscreen(pipeline)
+        encoder.endEncoding()
+    }
+
+    /// Lets go of the textures, which are two more canvases' worth of memory. The
+    /// command buffers still drawing with them hold on to them until they are done.
+    func release() {
+        leaving.release()
+        arriving.release()
+    }
+}

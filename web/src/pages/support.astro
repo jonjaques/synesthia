@@ -14,11 +14,11 @@ const faqs = [
 	},
 	{
 		q: 'I allowed Screen & System Audio Recording but it still does not work.',
-		a: 'macOS often does not hand a freshly granted capture permission to an app that is already running. Press the listen button once more; if it still fails, quit Synesthia and open it again. This is a quirk of how macOS delivers the grant, not a setting you have missed.',
+		a: 'macOS often does not hand a freshly granted capture permission to an app that is already running. On macOS 15 and 26, and in versions before 1.4, press the listen button once more. On macOS 27 and later, Synesthia 1.4 belongs in the lower of the two lists there, “System Audio Recording Only”, and starts by itself once you come back and something is playing. If it still does not work, quit Synesthia and open it again.',
 	},
 	{
 		q: 'Why does a music visualizer need screen recording permission?',
-		a: 'macOS gives an app no way to record system audio on its own. The only route Apple provides is screen recording, which can carry the sound alongside the picture — so that is the permission macOS asks for. Synesthia takes the picture at 2×2 pixels and throws every frame away. It never captures your screen.',
+		a: 'On macOS 27 and later it does not, from version 1.4 on: it asks for System Audio Recording, which covers sound only. On macOS 15 and 26 Synesthia hears other apps through screen recording, which carries the sound alongside the picture, so that is the permission macOS asks for. Synesthia takes the picture at 2×2 pixels and throws every frame away. It never captures what is on your screen.',
 	},
 	{
 		q: 'Can I use it without granting anything?',
@@ -30,7 +30,7 @@ const faqs = [
 	},
 	{
 		q: 'My display keeps going to sleep. / My display never sleeps.',
-		a: 'Synesthia holds a display-sleep assertion only while audio is actually flowing, and releases it the moment playback stops. Stop the listen button and normal sleep behaviour returns immediately.',
+		a: 'From version 1.4 on, Synesthia keeps the display awake only while it hears something and you can see the canvas. Once the window is hidden, or two minutes have passed without a sound, normal sleep behaviour returns. Turning off the listen button brings it back immediately.',
 	},
 	{
 		q: 'I have photosensitivity concerns.',

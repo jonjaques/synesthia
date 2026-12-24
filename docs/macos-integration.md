@@ -13,11 +13,12 @@ prompts and remembers the answer in System Settings › Privacy & Security.
 Denials usually surface as _errors or empty results, not crashes_, which is
 why the app watches for specific error codes and shows hint banners.
 
-Synesthia touches three TCC domains:
+Synesthia touches four TCC domains, of which a Mac asks for at most three:
 
 | Permission                      | Triggered by                                    | Needed for                   | On denial                                                 |
 | ------------------------------- | ----------------------------------------------- | ---------------------------- | --------------------------------------------------------- |
-| Screen & System Audio Recording | first `SCShareableContent`/`startCapture` call  | System audio source          | capture start throws; permission card over the canvas     |
+| System Audio Recording          | `AudioDeviceCreateIOProcID` on the tap's device | System audio on macOS 27     | **nothing**: only zeros arrive → permission card          |
+| Screen & System Audio Recording | first `SCShareableContent`/`startCapture` call  | System audio on 15 and 26    | capture start throws; permission card over the canvas     |
 | Microphone                      | `AVCaptureDevice.requestAccess`                 | Audio input source           | `microphoneDenied` error → permission card                |
 | Automation → a music player     | first Apple Event, sent only on explicit opt-in | transport control, cover art | AppleScript error -1743; `automationDenied` flag → banner |
 
@@ -25,6 +26,14 @@ Note what is **not** in that table: knowing what is playing. That needs no
 permission at all — see [Now playing](#now-playing-three-layers) below. The
 Automation row is the only optional one, is never triggered without a direct
 user command, and does not exist in the Mac App Store build.
+
+The first two are neighbors in System Settings, in one pane with two lists. The tap's is
+the lower one, _System Audio Recording Only_. macOS has no call that says whether the app
+is in it, and [the audio pipeline](audio-pipeline.md#system-audio-on-macos-27--systemaudiotap)
+explains how the app finds out. Somebody who allowed screen recording for an earlier
+version is asked once more after moving to macOS 27, or to 1.4 on it.
+
+On macOS 15 and 26:
 
 ```mermaid
 sequenceDiagram
@@ -75,15 +84,15 @@ a file outside the container just fails); check here before debugging logic.
 with its own permission cost. They are deliberately independent, so losing the
 top layer costs nothing below it.
 
-| Layer                 | Mechanism                                 | Permission            | Builds      |
-| --------------------- | ----------------------------------------- | --------------------- | ----------- |
-| 1. Hearing the audio  | ScreenCaptureKit system-audio tap         | Screen & System Audio | both        |
-| 2. Knowing the track  | distributed notifications from the player | **none**              | both        |
-| 3. Driving the player | Apple Events (`NSAppleScript`)            | Automation, opt-in    | Direct only |
+| Layer                 | Mechanism                                 | Permission           | Builds      |
+| --------------------- | ----------------------------------------- | -------------------- | ----------- |
+| 1. Hearing the audio  | Core Audio tap, or ScreenCaptureKit       | System audio (above) | both        |
+| 2. Knowing the track  | distributed notifications from the player | **none**             | both        |
+| 3. Driving the player | Apple Events (`NSAppleScript`)            | Automation, opt-in   | Direct only |
 
 There is deliberately **no separate "Music app" audio source**. There never
 really was one: Music exposes no audio stream, so that source was already
-listening through the same ScreenCaptureKit tap as System Audio — the only
+listening through the same capture as System Audio — the only
 difference was the metadata, which is now layer 2 and applies to every player.
 Making it a source meant a user had to know which of two identical-sounding
 options to pick. Stored settings naming `musicApp` migrate to `systemAudio`
@@ -244,13 +253,10 @@ fastest way to break the build (details and history in `CLAUDE.md`):
   project-wide: every unannotated type/function is main-actor isolated, so
   `@MainActor` annotations are redundant — instead, _background_ work must
   opt out explicitly (`nonisolated`), as `AudioAnalyzer` and the capture
-  callbacks do. Swift language mode is 5, so violations are warnings, not
-  errors — don't treat "it compiled" as proof of thread-safety.
-- **No `Info.plist` file.** It's generated; usage-description strings live
-  as `INFOPLIST_KEY_*` build settings.
-- **No test target yet.** Adding one is the prerequisite for test work;
-  `AudioAnalyzer` (band mapping, beat detection) is the natural first
-  subject.
+  callbacks do. Swift language mode is 6, so violations are errors.
+- **The `Info.plist` is mostly generated.** The microphone's and Apple Events' usage
+  descriptions are `INFOPLIST_KEY_*` build settings. The one for system audio can't be,
+  and is in [a file per target](distribution.md#why-there-is-an-infoplist-file).
 
 ### Build & run
 

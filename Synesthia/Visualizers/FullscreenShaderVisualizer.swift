@@ -1,5 +1,4 @@
 import Metal
-import MetalKit
 
 /// A visualizer that is nothing but one fullscreen fragment shader, fed the
 /// standard three bindings: uniforms at 0, the 64-band array at 1, the
@@ -8,8 +7,8 @@ import MetalKit
 /// This is where a new visualizer starts: name your function in the
 /// descriptor's `make` and there is no other Swift to write (see "Adding a
 /// visualizer" in docs/visualizers.md). It also keeps the one ordering rule for
-/// you, which is to take the drawable as *late* as possible, because
-/// `currentRenderPassDescriptor` blocks until Core Animation hands one over.
+/// you, which is to ask for the target's pass as *late* as possible, because
+/// that can block until Core Animation hands a drawable over.
 ///
 /// None of the built-ins is this simple. Working out every pixel from scratch is
 /// the slowest way to draw a picture, and each of them does most of its math
@@ -35,12 +34,12 @@ final class FullscreenShaderVisualizer: Visualizer {
     }
 
     func draw(
-        in view: MTKView,
+        into target: FrameTarget,
         commandBuffer: MTLCommandBuffer,
         uniforms: VizUniforms,
         snapshot: AudioSnapshot
     ) {
-        guard let pass = view.currentRenderPassDescriptor,
+        guard let pass = target.pass(),
             let encoder = commandBuffer.makeRenderCommandEncoder(descriptor: pass)
         else { return }
         encoder.setFragmentInputs(uniforms, snapshot)

@@ -76,9 +76,10 @@ same work:
   in Spotify, a browser, or a game; Synesthia renders behind or beside it, often
   fullscreen, often unattended for long stretches. It is frequently not the
   focused app.
-- **Audio sources** (control bar, left menu): System audio (ScreenCaptureKit —
-  needs Screen & System Audio Recording; the only sanctioned route to system
-  output on macOS, video leg 2×2 px and discarded), Audio input (mic/line-in/
+- **Audio sources** (control bar, left menu): System audio (on macOS
+  27 a Core Audio tap, whose System Audio Recording permission covers sound
+  only; on 15 and 26 ScreenCaptureKit, which needs Screen & System Audio
+  Recording, video leg 2×2 px and discarded), Audio input (mic/line-in/
   interface, device picker), Audio file (local file, looped, reopened next
   launch via a security-scoped bookmark). Plus the bundled demo loop.
 - **Permission flow is part of the experience, not an aside.** First-run welcome
@@ -100,13 +101,19 @@ same work:
   **Holidays**.
 - Five palettes (Prism, Ember, Ocean, Violet, Mono); global Sensitivity and
   Speed; per-visualizer options (≤16 each) that persist per visualizer.
+- Switching visualizers crossfades. The app can also switch by itself (**Switch
+  Automatically**, ⇧⌘A, off by default): on a beat, after a number of beats and a
+  minimum time that the user sets, between the visualizers they choose. Always off with
+  Reduce Motion.
 - **Normalize Loudness** (Settings, ⌘,, on by default): slow auto-gain so a
   quiet mic and loud mastered music read the same without retuning.
 - Universal binary (Apple silicon + Intel). Full-screen edge to edge; chrome
   auto-hides after 3 s of pointer stillness. Renders at display refresh
-  including 120 Hz ProMotion; stops rendering entirely when occluded; keeps the
-  display awake only while audio is playing.
-- Keyboard: `Space` play/pause · `⌘1`–`⌘5` visualizer · `⌘→/←` track · `⌘L`
+  including 120 Hz ProMotion while the app is in front and music plays, at 30 fps
+  behind other apps; stops rendering entirely when occluded; keeps the display awake
+  only while audio is playing and the canvas can be seen.
+- Keyboard: `Space` play/pause · `⌘1`–`⌘5` visualizer · `⇧⌘A` switch automatically
+  · `⌘→/←` track · `⌘L`
   listen · `⌘O` open file · `⌃⌘F` fullscreen.
 - No accounts, no analytics, no networking, no third-party SDKs in the app.
   Audio is analyzed in memory, never recorded, stored, or transmitted. Stored
@@ -115,7 +122,7 @@ same work:
 
 **Durable constraints**
 
-- **macOS 15.0 floor.** One binary serves 15 and 26; the only 26-only API is
+- **macOS 15.0 floor.** One binary serves 15, 26 and 27; the only 26-only API is
   Liquid Glass, behind a single `#available` check with a material fallback.
 - **App Sandbox** in both targets. The store build carries no Apple Events
   entitlement and no `network.client`; the release script asserts against the

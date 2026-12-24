@@ -295,6 +295,29 @@ struct AudioAnalyzerTests {
             "level \(before.level) → \(after.level) across silence")
     }
 
+    /// After music, the gain is still up when a microphone hears only the room.
+    /// The display would stay on for that, if it went by `level`.
+    @Test func roomNoiseIsNotMistakenForMusic() {
+        let analyzer = AudioAnalyzer()
+        let music = feedNoise(amplitude: 0.05, passes: 400, into: analyzer)
+        #expect(CanvasPower.isAudible(music.loudness, from: .inputDevice))
+        // About −65 dB.
+        let room = feedNoise(amplitude: 0.001, passes: 100, into: analyzer)
+        #expect(room.level > 0.05, "or this would prove nothing")
+        #expect(!CanvasPower.isAudible(room.loudness, from: .inputDevice))
+        // The same from another app is somebody's quiet music.
+        #expect(CanvasPower.isAudible(room.loudness, from: .systemAudio))
+        #expect(!CanvasPower.isAudible(feedSilence(into: analyzer).loudness, from: .systemAudio))
+    }
+
+    /// A source that has stopped leaves no last loud sample behind.
+    @Test func aStoppedSourceIsSilent() async throws {
+        let analyzer = AudioAnalyzer()
+        #expect(feedNoise(into: analyzer).loudness > -20)
+        try await Task.sleep(for: .milliseconds(300))
+        #expect(analyzer.latest().loudness == AudioSnapshot.silence)
+    }
+
     /// Disabling mid-flight ramps the gain back to zero, restoring the fixed
     /// mapping rather than freezing whatever gain was applied.
     @Test func disablingAutoGainRestoresFixedMapping() {

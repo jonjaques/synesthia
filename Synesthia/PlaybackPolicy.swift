@@ -17,7 +17,7 @@ struct PlaybackPolicy {
     let sourceKind: AudioSourceKind
     /// Audio is flowing into the analyzer right now (see CONTEXT.md, "Live").
     let isLive: Bool
-    let screenAudioGranted: Bool
+    let systemAudio: SystemAudioAccess
     let microphoneStatus: AVAuthorizationStatus
     /// The permission the active source is stuck behind, if it is stuck. Both
     /// an input here and an output of applying the answer — `AppState` owns
@@ -42,9 +42,11 @@ struct PlaybackPolicy {
         /// CLAUDE.md), so the first failure is swallowed and retried.
         case retryQuietly
         case banner(String)
+        /// One that doesn't clear itself, because nobody was there to read it.
+        case lastingBanner(String)
     }
 
-    /// Reads a start failure. The three outcomes are genuinely different — a
+    /// Reads a start failure. The outcomes are genuinely different — a
     /// card that stays until the permission is granted, a silent second
     /// attempt, and a banner that clears itself — and picking the wrong one is
     /// the difference between "Synesthia is broken" and "here is the switch to
@@ -52,8 +54,12 @@ struct PlaybackPolicy {
     func startFailure(for error: Error, isRetry: Bool) -> StartFailure {
         // A denial is a denial whichever source asked for it.
         if case AudioSourceError.microphoneDenied = error { return .blocked(.microphone) }
+        // Trying again would bring the prompt back up at once.
+        if case AudioSourceError.promptUnanswered = error {
+            return .lastingBanner(error.localizedDescription)
+        }
         guard sourceKind == .systemAudio else { return .banner(error.localizedDescription) }
-        if !screenAudioGranted { return .blocked(.screenAndSystemAudio) }
+        if !systemAudio.isAvailable { return .blocked(systemAudio.permission) }
         if !isRetry { return .retryQuietly }
         return .banner("Couldn't start listening to system audio: \(error.localizedDescription)")
     }
@@ -62,6 +68,9 @@ struct PlaybackPolicy {
 
     enum ActivationAction: Equatable {
         case retryCapture
+        /// The tap runs without the permission and hears nothing, and goes on like
+        /// that when the permission comes.
+        case renewTap
         case doNothing
     }
 
@@ -71,14 +80,13 @@ struct PlaybackPolicy {
     /// system-audio source try again, and a source that is already live has
     /// nothing to retry.
     func activationAction() -> ActivationAction {
-        guard let blocked = blockedPermission,
-            sourceKind.requiredPermission == blocked,
+        let needed = sourceKind == .systemAudio ? systemAudio.permission : sourceKind.requiredPermission
+        guard let blocked = blockedPermission, needed == blocked,
             TransportPresentation.isAvailable(
-                sourceKind, screenAudioGranted: screenAudioGranted,
-                microphoneStatus: microphoneStatus),
-            !isLive
+                sourceKind, systemAudio: systemAudio, microphoneStatus: microphoneStatus)
         else { return .doNothing }
-        return .retryCapture
+        guard isLive else { return .retryCapture }
+        return blocked == .systemAudio ? .renewTap : .doNothing
     }
 
     // MARK: - Launch
@@ -96,9 +104,9 @@ struct PlaybackPolicy {
     /// underneath it would raise a system permission prompt before its pitch
     /// has been read — which is the whole reason the sheet exists.
     ///
-    /// Of the rest, only the two sources that can come up without asking the
-    /// user anything do: the demo needs no permission at all, and system audio
-    /// either has its grant already or fails straight into the explainer card.
+    /// Of the rest, the demo needs no permission at all, and system audio is what
+    /// the user chose to listen to last time. It has its grant already, or fails
+    /// straight into the explainer card, or, once per Mac, asks for it.
     /// A microphone that starts listening the moment the app opens, and a file
     /// that starts playing, both wait to be asked.
     func startupAction() -> StartupAction {

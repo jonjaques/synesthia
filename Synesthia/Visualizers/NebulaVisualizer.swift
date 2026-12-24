@@ -1,5 +1,4 @@
 import Metal
-import MetalKit
 import simd
 
 /// A 3D particle cloud simulated entirely on the GPU: each particle is bound to
@@ -190,13 +189,12 @@ final class NebulaVisualizer: Visualizer {
     }
 
     func draw(
-        in view: MTKView,
+        into target: FrameTarget,
         commandBuffer: MTLCommandBuffer,
         uniforms: VizUniforms,
         snapshot: AudioSnapshot
     ) {
-        let width = Int(view.drawableSize.width)
-        let height = Int(view.drawableSize.height)
+        let (width, height) = (target.width, target.height)
         guard width > 0, height > 0 else { return }
         let rows = min(Self.skyRows, height)
         guard let smoke = smoke.sized(Self.smokeSide, Self.smokeSide),
@@ -251,12 +249,12 @@ final class NebulaVisualizer: Visualizer {
         }
         glows.endEncoding()
 
-        // The view's drawable comes last: asking for it blocks until Core
-        // Animation has one to spare, and there are only a few.
+        // The target comes last: when it is the drawable, asking for it blocks
+        // until Core Animation has one to spare.
         switch finish {
         case .inTile(_, let resolvePipeline):
-            guard let drawable = view.currentRenderPassDescriptor?.colorAttachments[0].texture else { return }
-            let pass = MTLRenderPassDescriptor.offscreen([hdr, drawable], clear: MTLClearColor())
+            guard let picture = target.texture() else { return }
+            let pass = MTLRenderPassDescriptor.offscreen([hdr, picture], clear: MTLClearColor())
             pass.colorAttachments[0].storeAction = .dontCare
             guard let encoder = commandBuffer.makeRenderCommandEncoder(descriptor: pass) else { return }
             encodeLight(uniforms, snapshot, into: encoder)
@@ -274,7 +272,7 @@ final class NebulaVisualizer: Visualizer {
             // wide sprites to go into.
             encodeWideSprites(into: lights)
             lights.endEncoding()
-            guard let pass = view.currentRenderPassDescriptor,
+            guard let pass = target.pass(clear: false),
                 let encoder = commandBuffer.makeRenderCommandEncoder(descriptor: pass)
             else { return }
             encoder.setFragmentInputs(uniforms, snapshot)

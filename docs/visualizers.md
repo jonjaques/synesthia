@@ -11,7 +11,7 @@ Code: `Synesthia/Visualizers/`.
 classDiagram
     class Visualizer {
         <<protocol>>
-        +draw(in view, commandBuffer, uniforms, snapshot)
+        +draw(into target, commandBuffer, uniforms, snapshot)
     }
     class VisualizerDescriptor {
         +id: String
@@ -65,7 +65,8 @@ Two pieces, deliberately separated:
   visualizer exist all the time (they populate menus).
 - **The `Visualizer` class** — the expensive _instance_ holding GPU
   pipelines and buffers. Only the selected one is kept: `descriptor.make` builds
-  it when it is chosen, and it goes away when another takes its place.
+  it when it is chosen, or a few seconds before an automatic switch chooses it, and
+  it goes away once the next one has faded in over it.
 
 `make` also runs once shortly after launch for every other visualizer. Those
 instances are thrown away; by then macOS has compiled their shaders, so picking
@@ -77,11 +78,14 @@ usual.
 The runtime contract is a single method: once per frame,
 
 ```swift
-func draw(in view: MTKView, commandBuffer: MTLCommandBuffer,
+func draw(into target: FrameTarget, commandBuffer: MTLCommandBuffer,
           uniforms: VizUniforms, snapshot: AudioSnapshot)
 ```
 
-encode whatever GPU work you like into `commandBuffer`. The host has already
+encode whatever GPU work you like into `commandBuffer`, and finish with a picture in
+`target`. That is the screen, or a texture while one visualizer
+[fades into another](rendering.md#one-visualizer-into-another), and you can't tell which.
+Two can be alive at once, so keep state in the object and not in statics. The host has already
 assembled `uniforms` (audio features + clock + user tuning + your option
 values in `p[0…15]`) and hands you the full `snapshot` for bulk data (64-band
 spectrum, 256-point waveform).
@@ -127,7 +131,7 @@ visualizer has to keep it itself:
 | `beatCount`             | kicks since launch — a clock that ticks with the music |
 | `frame`                 | frames since launch, for per-frame hashes              |
 | `reduceMotion`          | 1 when the system setting is on (see the ground rules) |
-| `intro`                 | 0 → 1 ramp after this visualizer was built             |
+| `intro`                 | 0 → 1 over 0.7 s at launch; 1 after a crossfade        |
 
 `beatHit`/`trebleHit` are the ones that matter for simulations. `beat` and
 `trebleBeat` are envelopes that decay smoothly, so a shader can see
@@ -475,10 +479,10 @@ it is a lit room, not a glow on black.
    for a texture that follows the canvas size, `setFragmentInputs`,
    `setVertexInputs` and `setInputs` for the three standard bindings. Build the
    pipelines in a `nonisolated init`, encode in
-   `draw(in:commandBuffer:uniforms:snapshot:)`, and keep one rule that the host
+   `draw(into:commandBuffer:uniforms:snapshot:)`, and keep one rule that the host
    can't keep for you: do the CPU and compute work first, and take
-   `view.currentRenderPassDescriptor` as late as possible, because it blocks until
-   Core Animation hands over a drawable. `AuroraVisualizer` is the shortest one to
+   `target.pass()` as late as possible, because it blocks until Core Animation hands
+   over a drawable. `AuroraVisualizer` is the shortest one to
    read.
 
 3. **Register it.** Add `RippleVisualizer.descriptor` to the array in
@@ -511,8 +515,8 @@ from the descriptor.
   Use `beatHit`/`trebleHit` when you need the _event_ rather than the envelope.
 - **Honor `reduceMotion`** for anything the host's damping can't reach. It
   softens the transient features and the clock, which covers most visualizers;
-  an effect with no audio feature behind it — turbulence, a strobe, an
-  auto-rotate — has to check the flag and tone itself down.
+  an effect with no audio feature behind it — turbulence, a strobe — has to
+  check the flag and tone itself down.
 - **End fullscreen shaders with tone mapping** (`col / (1.0 + col)`) if you
   accumulate brightness additively.
 - **Keep `draw` allocation-light** — it runs once per refresh, up to 120 times a

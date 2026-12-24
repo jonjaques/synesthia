@@ -15,7 +15,7 @@ halves — audio→graphics and UI — touch only at well-defined points.
 ```mermaid
 flowchart LR
     subgraph sources["Audio sources (background threads)"]
-        SCK["SystemAudioCapture<br>(ScreenCaptureKit)"]
+        SCK["SystemAudioTap<br>(Core Audio), or before macOS 27<br>SystemAudioCapture (ScreenCaptureKit)"]
         MIC["InputDeviceCapture<br>(AVAudioEngine tap)"]
         FILE["FileSource<br>(AVAudioEngine + tap)"]
     end
@@ -65,6 +65,7 @@ the audio threads cheap and the UI free of 47-times-a-second updates.
 | `PlaybackPolicy`                          | `AppState`'s decisions without their effects: retry rule, first run, gating    | Immutable value, built per read    |
 | `VisualizerDescriptor`                    | Static identity + options + factory for one visualizer                         | Immutable                          |
 | `VisualizerTuning` / `VisualizerSettings` | Per-visualizer user settings, persisted to `UserDefaults`                      | `@Observable` store of value types |
+| `AutomaticSwitchSettings`                 | When the canvas moves on by itself, and between which visualizers              | `@Observable`, main actor          |
 
 ## Threading model
 
@@ -86,8 +87,9 @@ flowchart TD
     DRAW -- "copy newest snapshot" --> LOCK
 ```
 
-- **`AudioAnalyzer`** is the only object the audio threads share with the rest
-  of the app. It is
+- **`AudioAnalyzer`** is where the audio threads and the rest of the app meet. (On
+  macOS 27 system audio takes one more step: the audio thread writes into `TapFeed`'s
+  lock-free ring, and a queue empties that into the analyzer.) It is
   `nonisolated` (excluded from the project's main-actor default) and guards
   all its state with one `NSLock`. Both sides hold the lock only briefly;
   the FFT itself (~a few hundred microseconds) runs under it, which is fine
@@ -120,8 +122,8 @@ keeping audio data out of the observation system entirely:
   lock as a plain value.
 - The audio thread never blocks on anything slower than a short lock.
 
-Only `AppState`, `NowPlayingObserver`, `PlayerRemote` and `VisualizerSettings`
-are `@Observable`, and they hold _control_ state, which changes at human speed.
+Only `AppState`, `NowPlayingObserver`, `PlayerRemote`, `VisualizerSettings` and
+`AutomaticSwitchSettings` are `@Observable`, and they hold _control_ state, which changes at human speed.
 Now-playing is event-driven rather than polled, so it invalidates views once
 per track change — a handful of times an hour, not per frame.
 
@@ -133,7 +135,7 @@ sequenceDiagram
     participant CV as ContentView
     participant AS as AppState
     participant NP as NowPlayingObserver
-    participant SC as SystemAudioCapture
+    participant SC as SystemAudioTap or SystemAudioCapture
 
     App->>CV: WindowGroup shows ContentView
     CV->>AS: onAppear()
