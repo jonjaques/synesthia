@@ -163,8 +163,8 @@ struct VizUniformsTests {
     /// whole point of the plan that added `VisualizerOption.slot`.
     ///
     /// **The table below is hand-transcribed from Shaders.metal on purpose**
-    /// (`kTunnel…` :193–198, `kAurora…` :417–419, `kNebula…` :578–587,
-    /// `kBarsOpt…` :1228–1235, `kHolidays…` :1829–1834). Do not "simplify" it into
+    /// (`kTunnel…`, `kAurora…`, `kNebula…`, `kBarsOpt…` and `kHolidays…`, near the
+    /// top of each section). Do not "simplify" it into
     /// `descriptor.options.enumerated()` — that would restate the Swift side
     /// against itself and assert nothing at all.
     @Test func optionSlotsMatchTheShaderConstants() {
@@ -184,6 +184,7 @@ struct VizUniformsTests {
                 "firelight": 4, "decorations": 5,
             ],
         ]
+        #expect(Set(expected.keys) == Set(VisualizerRegistry.all.map(\.id)), "a visualizer has no row")
         for (id, table) in expected {
             guard let descriptor = VisualizerRegistry.descriptor(id: id) else {
                 Issue.record("\(id) is no longer registered")
@@ -196,11 +197,68 @@ struct VizUniformsTests {
         }
     }
 
-    /// The other struct that exists twice. Nebula's particle state is declared
-    /// in MSL (`NebulaParticle`, with its own `static_assert`) and mirrored in
-    /// Swift only so the buffer stride comes from a layout; this pins the two
-    /// to the same 96 bytes.
-    @Test func nebulaParticleStateIs96Bytes() {
-        #expect(NebulaVisualizer.particleStride == 96)
+    /// The other structs that exist twice. Nebula's particle state and what the
+    /// camera sees of it are declared in MSL (`NebulaParticle` and `NebulaMote`,
+    /// each with its own `static_assert`) and mirrored in Swift only so the
+    /// buffer strides come from a layout; this pins both sides to the same
+    /// bytes.
+    @Test func nebulaStridesMatchTheShader() {
+        #expect(NebulaVisualizer.particleStride == 80)
+        #expect(NebulaVisualizer.moteStride == 48)
+    }
+
+    // MARK: - Numbers that exist twice
+
+    // Hand-transcribed from Shaders.metal, like the option slots above. The
+    // ones that belong to a type with tests of its own are next to those.
+
+    /// `kNebulaScopeSteps`. Fewer on this side would leave a gap in the ring.
+    @Test func nebulaScopeMatchesTheShader() {
+        #expect(NebulaVisualizer.scopeSteps == 510)
+    }
+
+    /// `kAuroraMaxRibbons`, `kAuroraGroupColumns` and `kAuroraGroupRows`. Every
+    /// thread fills eight rows, and rows that no thread fills stay black.
+    @Test func auroraGridMatchesTheShader() {
+        #expect(AuroraVisualizer.maxRibbons == 8)
+        #expect(AuroraVisualizer.group.width == 8)
+        #expect(AuroraVisualizer.group.height == 40)
+        #expect(Int(AuroraVisualizer.grid.y) == 8 * AuroraVisualizer.group.height)
+        #expect(Int(AuroraVisualizer.grid.x) % AuroraVisualizer.group.width == 0)
+    }
+
+    /// The buffer indices in the signatures of `nebulaSeed` and `nebulaStep`.
+    @Test func particleBindingsMatchTheKernels() {
+        #expect(GPUParticleSystem.Binding.stateIn == 0)
+        #expect(GPUParticleSystem.Binding.stateOut == 1)
+        #expect(GPUParticleSystem.Binding.uniforms == 2)
+        #expect(GPUParticleSystem.Binding.bands == 3)
+        #expect(GPUParticleSystem.Binding.waveform == 4)
+        #expect(GPUParticleSystem.Binding.sprites == 5)
+        #expect(GPUParticleSystem.Binding.custom == 6)
+    }
+
+    /// `cosPalette`, which colors everything but the palette swatches, the
+    /// artwork tile and the light on the Bars desk. Those come from the Swift
+    /// side.
+    @Test func palettesMatchTheShader() {
+        let table: [(a: SIMD3<Float>, b: SIMD3<Float>, d: SIMD3<Float>)] = [
+            ([0.50, 0.50, 0.50], [0.50, 0.50, 0.50], [0.00, 0.33, 0.67]),  // Prism
+            ([0.55, 0.25, 0.12], [0.45, 0.35, 0.20], [0.00, 0.12, 0.25]),  // Ember
+            ([0.10, 0.35, 0.45], [0.25, 0.35, 0.45], [0.00, 0.10, 0.20]),  // Ocean
+            ([0.40, 0.20, 0.50], [0.50, 0.30, 0.50], [0.80, 0.90, 0.30]),  // Violet
+            ([0.60, 0.60, 0.60], [0.40, 0.40, 0.40], [0.00, 0.00, 0.00]),  // Mono
+        ]
+        #expect(Palettes.names.count == table.count)
+        for (palette, row) in table.enumerated() {
+            for t: Float in [0, 0.15, 0.4, 0.75] {
+                let color = Palettes.color(t, palette: palette)
+                for channel in 0..<3 {
+                    let wave = cos(6.28318 * (t + row.d[channel]))
+                    let expected = row.a[channel] + row.b[channel] * wave
+                    #expect(abs(color[channel] - expected) < 1e-5, "\(Palettes.names[palette]) at \(t)")
+                }
+            }
+        }
     }
 }

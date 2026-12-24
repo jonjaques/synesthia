@@ -16,7 +16,7 @@ shaders, Apple Events, sandboxing…) are introduced where they're used.
 2. **[Audio pipeline](audio-pipeline.md)** — where audio comes from and how
    raw samples become the `AudioSnapshot` that drives every visual.
 3. **[Rendering](rendering.md)** — how frames get drawn: Metal in a nutshell,
-   the 60 fps render loop, and the CPU→GPU data contract.
+   the render loop, and the CPU→GPU data contract.
 4. **[Visualizers](visualizers.md)** — the plugin system, how the five
    built-in visualizers work, and a step-by-step guide to writing a new one.
 5. **[macOS integration](macos-integration.md)** — permissions, sandboxing,
@@ -68,17 +68,25 @@ Synesthia/
     ├── Shaders.metal             All GPU shader code (build-time compiled)
     ├── MetalVisualizerView.swift The render loop host
     ├── FrameComposer.swift       Snapshot + tuning → VizUniforms, deterministic
-    ├── RenderScaleLadder.swift   Adaptive resolution, and the GPU-time measurement
+    ├── RenderScaleLadder.swift   Adaptive resolution
+    ├── FrameBacklog.swift        Keeps finished frames from queueing up
+    ├── DisplayPace.swift         Draws no more frames than the display takes
+    ├── PanelPixels.swift         How many pixels the display can really show
+    ├── VisualizerWorkshop.swift  Builds visualizers off the main thread
+    ├── RenderPasses.swift        Helpers for visualizers with more than one pass
     ├── FullscreenShaderVisualizer.swift
-    │                             One fragment shader, nothing else — the shared
-    │                             host for shader-only visualizers
+    │                             One fragment shader, nothing else — where a
+    │                             new visualizer starts
     ├── NebulaVisualizer.swift    GPU-compute particle-cloud visualizer
-    ├── TunnelVisualizer.swift    Spectrum-tunnel descriptor
-    ├── AuroraVisualizer.swift    Waveform-ribbon descriptor
+    ├── NebulaCloud.swift         Which of its particles differ from one another
+    ├── TunnelVisualizer.swift    Spectrum-tunnel visualizer
+    ├── AuroraVisualizer.swift    Waveform-ribbon visualizer
     ├── BarsVisualizer.swift      Studio-console visualizer
     └── HolidaysVisualizer.swift  Yule-log visualizer
 
-SynesthiaTests/                   Swift Testing bundle; AudioAnalyzer + uniforms-layout coverage
+SynesthiaTests/                   Swift Testing bundle; audio analysis, now-playing, the
+                                  frame loop's decisions, and what the visualizers
+                                  share with their shaders
 Makefile                          Every build/asset/release command in one place
 VERSION                           Current marketing version and build number, at a glance
 scripts/                          Demo-track generator, screenshot capture, release pipelines

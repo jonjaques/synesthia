@@ -59,7 +59,7 @@ Nebula — a particle cloud in orbit, every particle bound to one frequency band
 and flaring when its band hits.
 
 Spectrum Tunnel — flight through a tube whose angular slices are the live
-spectrum, loud frequencies pushing the walls outward.
+spectrum, loud frequencies pushing the walls inward.
 
 Aurora — layered ribbons riding the waveform, each glowing with its own slice
 of the spectrum.

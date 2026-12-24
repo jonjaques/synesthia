@@ -3,103 +3,252 @@ import Testing
 
 @testable import Synesthia
 
-/// Tests for the adaptive-resolution decision and the measurement it runs on.
+/// Tests for the adaptive-resolution decision.
 ///
-/// Both used to be unreachable — the ladder as arithmetic inside a private
-/// `Coordinator` method, `GPUFrameTimer` as a file-private class that
-/// `@testable import` couldn't see. The hysteresis is the part worth pinning:
-/// it is one `else if` away from a scale that ping-pongs between two rungs
-/// every half second, which looks like the app breathing.
+/// The part worth pinning is that it settles. A scale that ping-pongs between
+/// two rungs every half second looks like the app breathing, and one that
+/// drops for a passing load and never comes back is a blurry app on a Mac with
+/// power to spare.
 @MainActor
 struct RenderScaleLadderTests {
 
-    /// One frame at 60 Hz.
-    private let budget = 1.0 / 60
+    /// One refresh at 60 Hz.
+    private let period = 1.0 / 60
+    private let patience = RenderScaleLadder.patience.lowerBound
+
+    /// One frame, this many refreshes after the last. The draw of that one took
+    /// all the while, unless the main thread was `elsewhere`.
+    private func frame(
+        _ ladder: inout RenderScaleLadder, refreshes: Double = 1, elsewhere: Bool = false, late: Bool = false
+    ) {
+        let interval = refreshes * period
+        ladder.record(
+            interval: interval, lastDraw: elsewhere ? 0.003 : interval, late: late, period: period)
+    }
+
+    /// Half a second in which `lost` refreshes got no frame, and this share of
+    /// the rest found the GPU busy with the last one.
+    private func window(_ ladder: inout RenderScaleLadder, lost: Int = 0, late share: Double = 0) {
+        let frames = 30 - lost
+        for i in 0..<frames {
+            frame(&ladder, refreshes: 30 / Double(frames), late: Double(i) < Double(frames) * share)
+        }
+        ladder.adjust()
+    }
+
+    private func overload(_ ladder: inout RenderScaleLadder) {
+        window(&ladder, lost: 5, late: 0.7)
+    }
+
+    // MARK: - Going down
 
     @Test func itStartsAtFullResolution() {
         #expect(RenderScaleLadder().scale == 1.0)
         #expect(RenderScaleLadder.scales.last == 1.0)
     }
 
-    @Test func overBudgetStepsDown() {
+    @Test func lostRefreshesWithABusyGPUStepDown() {
         var ladder = RenderScaleLadder()
-        ladder.adjust(averageGPUTime: 0.9 * budget, budget: budget)
-        #expect(ladder.scale < 1.0)
+        overload(&ladder)
+        #expect(ladder.scale == RenderScaleLadder.scales.dropLast().last)
     }
 
-    /// Between 60% and 85% nothing moves. That gap is the whole reason the
-    /// scale doesn't oscillate at a boundary: stepping up multiplies the cost
-    /// by the area ratio, which would immediately put it back over 85%.
-    @Test func theHysteresisGapHoldsTheCurrentRung() {
+    /// macOS slows the clock until frames only just make it. Some don't, at
+    /// 120 Hz especially, and nobody can tell.
+    @Test func aDownClockedGPUIsNotAnOverload() {
         var ladder = RenderScaleLadder()
-        ladder.adjust(averageGPUTime: 0.9 * budget, budget: budget)
-        let held = ladder.scale
-        ladder.adjust(averageGPUTime: 0.7 * budget, budget: budget)
-        #expect(ladder.scale == held)
+        for _ in 0..<50 { window(&ladder, late: 0.6) }
+        #expect(ladder.scale == 1.0)
     }
 
-    /// Stepping back up asks what the *next* rung would cost, not what this
-    /// one costs — area, so the square of the size ratio.
-    @Test func aCheapFrameStepsBackUp() {
+    /// The mildest overload seen on a real screen, and what comes closest to it
+    /// without being one.
+    @Test(arguments: [
+        (lost: 0.9, late: 0.28, overloaded: true),
+        (lost: 0.3, late: 0.28, overloaded: false),
+        (lost: 0.9, late: 0.2, overloaded: false),
+    ])
+    func whereTheLineIs(lost: Double, late: Double, overloaded: Bool) {
         var ladder = RenderScaleLadder()
-        ladder.adjust(averageGPUTime: 0.9 * budget, budget: budget)
+        for i in 0..<29 { frame(&ladder, refreshes: 1 + lost / 29, late: Double(i) < 29 * late) }
+        ladder.adjust()
+        #expect((ladder.scale < 1) == overloaded)
+    }
+
+    /// Every third frame is heavy. The frame after it has nothing to wait for,
+    /// so the lost refresh always arrives with a frame that isn't late.
+    @Test func unevenLoadsAreStillOverloads() {
+        var ladder = RenderScaleLadder()
+        for _ in 0..<6 {
+            frame(&ladder)
+            frame(&ladder, late: true)
+            frame(&ladder, refreshes: 2.6)
+        }
+        ladder.adjust()
+        #expect(ladder.scale < 1)
+    }
+
+    /// The display's timer only ticks on refreshes, so a draw that the GPU holds
+    /// up for one and a bit costs all of the second.
+    @Test func aDrawThatEndsPartwayLosesTheWholeRefresh() {
+        var ladder = RenderScaleLadder()
+        for _ in 0..<15 {
+            ladder.record(interval: 2 * period, lastDraw: 1.4 * period, late: true, period: period)
+        }
+        ladder.adjust()
+        #expect(ladder.scale < 1)
+    }
+
+    /// Draws start a little after the refresh, some more than others. It evens
+    /// out over a window, but not over its late frames alone.
+    @Test func unevenDrawsAreNotLostRefreshes() {
+        var ladder = RenderScaleLadder()
+        for i in 0..<30 { frame(&ladder, refreshes: i % 2 == 0 ? 1.2 : 0.8, late: i % 2 == 0) }
+        ladder.adjust()
+        #expect(ladder.scale == 1.0)
+    }
+
+    /// A menu opens, or the window is covered for five minutes, while a third
+    /// of the frames are late anyway. Fewer pixels wouldn't help.
+    @Test(arguments: [1.6, 2, 4, 14.4, 40, 18000])
+    func timeSpentOutsideTheDrawIsNotLost(stall: Double) {
+        var ladder = RenderScaleLadder()
+        for i in 0..<27 { frame(&ladder, late: i % 3 == 0) }
+        frame(&ladder, refreshes: stall, elsewhere: true)
+        // The display's timer doesn't shift, so the next one comes early.
+        frame(&ladder, refreshes: 1 - stall.truncatingRemainder(dividingBy: 1))
+        ladder.adjust()
+        #expect(ladder.scale == 1.0)
+    }
+
+    /// The frames already queued at the old size finish late at the new one.
+    /// Blaming the new size for them would overshoot it.
+    @Test func theOldSizesBacklogIsNotHeldAgainstTheNewOne() {
+        var ladder = RenderScaleLadder()
+        overload(&ladder)
         let stepped = ladder.scale
-        ladder.adjust(averageGPUTime: 0.1 * budget, budget: budget)
-        #expect(ladder.scale > stepped)
+        for _ in 0..<5 { frame(&ladder, refreshes: 3, late: true) }
+        for _ in 0..<14 { frame(&ladder) }
+        ladder.adjust()
+        #expect(ladder.scale == stepped)
     }
 
-    @Test func itClampsAtBothEnds() {
+    @Test func itStopsAtTheBottomRung() {
         var ladder = RenderScaleLadder()
-        for _ in 0..<20 { ladder.adjust(averageGPUTime: 5 * budget, budget: budget) }
+        for _ in 0..<20 { overload(&ladder) }
         #expect(ladder.scale == RenderScaleLadder.scales[0])
-
-        for _ in 0..<20 { ladder.adjust(averageGPUTime: 0, budget: budget) }
-        #expect(ladder.scale == 1.0)
     }
 
-    @Test func aRebuiltVisualizerStartsFromTheTopAgain() {
+    /// At 4 fps a window holds two frames. Acting on so few would be acting on
+    /// noise, but dropping them would leave the slowest Macs, the ones that
+    /// need this most, at full resolution forever.
+    @Test func aCrawlingMacStillStepsDown() {
         var ladder = RenderScaleLadder()
-        for _ in 0..<20 { ladder.adjust(averageGPUTime: 5 * budget, budget: budget) }
-        ladder.reset()
+        for i in 1...10 {
+            #expect(ladder.scale == 1.0, "\(i - 1) frames are not evidence")
+            frame(&ladder, refreshes: 15, late: true)
+            if i.isMultiple(of: 2) { ladder.adjust() }
+        }
+        #expect(ladder.scale < 1.0, "ten are, however long they took")
+    }
+
+    // MARK: - Coming back up
+
+    @Test func itRecoversFromAPassingLoad() {
+        var ladder = RenderScaleLadder()
+        for _ in 0..<4 { overload(&ladder) }
+        #expect(ladder.scale == 0.5)
+        for _ in 0..<(4 * patience) { window(&ladder) }
         #expect(ladder.scale == 1.0)
     }
 
-    // MARK: - The measurement
-
-    /// A failed or empty command buffer reports zero timestamps. Counting
-    /// those would drag the average toward "everything is fine" and hold the
-    /// scale at full resolution on a machine that can't keep up.
-    @Test func theTimerIgnoresZeroSamples() {
-        let timer = GPUFrameTimer()
-        timer.record(0)
-        timer.record(-1)
-        #expect(timer.drain(minimumSamples: 1) == nil)
+    /// Calm from before an overload doesn't count toward the way back.
+    @Test func anOverloadEndsACalmSpell() {
+        var ladder = RenderScaleLadder()
+        overload(&ladder)
+        for _ in 1..<patience { window(&ladder) }
+        overload(&ladder)
+        let held = ladder.scale
+        for _ in 1..<patience { window(&ladder) }
+        #expect(ladder.scale == held)
+        window(&ladder)
+        #expect(ladder.scale > held)
     }
 
-    @Test func theTimerHonorsItsMinimumAndThenAverages() {
-        let timer = GPUFrameTimer()
-        for _ in 0..<9 { timer.record(0.01) }
-        #expect(timer.drain(minimumSamples: 10) == nil, "nine samples is not a window")
-
-        timer.record(0.02)
-        let average = timer.drain(minimumSamples: 10)
-        #expect(average != nil)
-        #expect(abs((average ?? 0) - 0.011) < 0.0001)
+    /// A Mac that can hold every rung but the top one. It has to keep trying,
+    /// since nothing says the load won't lift, but every try is visible, so
+    /// they must thin out.
+    @Test func lostBetsThinOut() {
+        var ladder = RenderScaleLadder()
+        var climbs: [Int] = []
+        for w in 0..<1200 {
+            let before = ladder.scale
+            if before == 1 { overload(&ladder) } else { window(&ladder) }
+            if ladder.scale > before { climbs.append(w) }
+        }
+        let gaps = zip(climbs.dropFirst(), climbs).map { $0 - $1 }
+        #expect(climbs.count <= 15, "in ten minutes")
+        #expect(gaps == gaps.sorted(), "no wait is shorter than the one before")
+        #expect(gaps.last! >= RenderScaleLadder.patience.upperBound)
     }
 
-    /// Draining starts a fresh window, so the next adjustment can't be shaped
-    /// by frames the last one already acted on.
-    @Test func drainingStartsAFreshWindow() {
-        let timer = GPUFrameTimer()
-        timer.record(0.01)
-        #expect(timer.drain(minimumSamples: 1) != nil)
-        #expect(timer.drain(minimumSamples: 1) == nil)
+    /// A Mac that holds 0.625, and 0.75 only until something disturbs it. Each
+    /// lost bet on 0.875 takes 0.75 with it.
+    @Test func lostBetsThatCostTwoRungsThinOutToo() {
+        var ladder = RenderScaleLadder()
+        var changes = 0
+        var cameDown = false
+        for _ in 0..<1200 {
+            let before = ladder.scale
+            if before >= 0.875 || (before == 0.75 && cameDown) { overload(&ladder) } else { window(&ladder) }
+            cameDown = ladder.scale < before
+            if ladder.scale != before { changes += 1 }
+        }
+        #expect(changes <= 60, "in ten minutes")
     }
 
-    @Test func resetDiscardsWhateverWasMeasured() {
-        let timer = GPUFrameTimer()
-        for _ in 0..<10 { timer.record(0.01) }
-        timer.reset()
-        #expect(timer.drain(minimumSamples: 1) == nil)
+    /// A size that fails a few seconds after the climb was still a bad bet.
+    @Test func aClimbThatFailsSoonIsHeldAgainstTheNextOne() {
+        var ladder = RenderScaleLadder()
+        overload(&ladder)
+        for _ in 0..<patience { window(&ladder) }
+        #expect(ladder.scale == 1)
+        for _ in 0..<10 { window(&ladder) }
+        overload(&ladder)
+        for _ in 1..<(2 * patience) { window(&ladder) }
+        #expect(ladder.scale < 1)
+        window(&ladder)
+        #expect(ladder.scale == 1)
+    }
+
+    /// Trouble long after a climb isn't that climb's fault, and shouldn't make
+    /// the way back slower.
+    @Test func aClimbThatLastedIsNotHeldAgainstTheNextOne() {
+        var ladder = RenderScaleLadder()
+        for _ in 0..<4 {
+            overload(&ladder)
+            #expect(ladder.scale < 1)
+            for _ in 0..<patience { window(&ladder) }
+            #expect(ladder.scale == 1)
+            for _ in 0...RenderScaleLadder.trialLength { window(&ladder) }
+        }
+    }
+
+    /// Two minutes at a size the Mac just about held, and then the load is gone.
+    @Test(arguments: [0.5, 0.625, 0.75, 0.875])
+    func aLongLoadIsForgottenSoonAfterItEnds(fits: CGFloat) {
+        var ladder = RenderScaleLadder()
+        for _ in 0..<240 { if ladder.scale > fits { overload(&ladder) } else { window(&ladder) } }
+        var windows = 0
+        while ladder.scale < 1, windows < 2000 {
+            window(&ladder)
+            windows += 1
+        }
+        #expect(windows <= 140)
+        // And once it is back for good, the next passing load costs seconds.
+        for _ in 0...RenderScaleLadder.trialLength { window(&ladder) }
+        for _ in 0..<4 { overload(&ladder) }
+        for _ in 0..<(4 * patience) { window(&ladder) }
+        #expect(ladder.scale == 1)
     }
 }

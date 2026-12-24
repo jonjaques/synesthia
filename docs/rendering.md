@@ -1,17 +1,27 @@
 # Rendering
 
 This document covers the right half of the system: how an `AudioSnapshot`
-becomes pixels. Code: `Synesthia/Visualizers/MetalVisualizerView.swift`,
-`VisualizerCore.swift`, and `Shaders.metal`.
+becomes pixels. Code: `Synesthia/Visualizers/`, starting with
+`MetalVisualizerView.swift` (the frame loop), `VisualizerCore.swift` and
+`Shaders.metal`.
 
 ## A 60-second GPU primer
 
 **Metal** is Apple's low-level GPU API. The concepts that matter here:
 
-- A **shader** is a small program that runs on the GPU, massively in
-  parallel. A **vertex function** runs once per vertex of your geometry and
-  outputs its screen position; a **fragment function** runs once per covered
-  pixel and outputs its color.
+- A **shader** is a small program that runs on the GPU, many thousands of copies
+  at a time. A **vertex function** runs once per corner of the triangles you draw
+  and returns where on screen it goes. A **fragment function** runs once per pixel
+  they cover and returns its color. A **kernel**, or compute shader, draws nothing:
+  it runs once per cell of a grid and writes its results to memory.
+- A **mesh** is a surface cut into triangles. When one draw call draws the same
+  shape many times, each copy is an **instance**.
+- A **texture** is an image in GPU memory, made of **texels**. A shader can read
+  one, stretched to any size.
+- What a draw writes into is its **render target**: the **drawable**, which is the
+  image the display shows next, or a texture for a later shader to read. A
+  **pass** is a run of draws into the same target, or a run of kernels, and the
+  object that records one is an **encoder**.
 - A **pipeline state** is a pre-compiled, validated bundle of (vertex
   function + fragment function + output format). Building one is expensive;
   you build it once and reuse it every frame.
@@ -21,11 +31,16 @@ becomes pixels. Code: `Synesthia/Visualizers/MetalVisualizerView.swift`,
 - **Uniforms** are small constants that are the same for every pixel of a
   draw — here, the audio features, the clock, and the user's settings.
 
-Most of Synesthia's visuals use the "fullscreen shader" style (as
-popularized by Shadertoy): draw one triangle that covers the whole screen,
-and let the fragment function compute every pixel's color from scratch,
-purely from its coordinates + time + audio. There is no scene, no meshes, no
-cameras — the "3D" you see is math inside the fragment shader.
+The simplest visualizer is a "fullscreen shader" (the style popularized by
+Shadertoy): draw one triangle that covers the whole screen, and let the
+fragment function compute every pixel's color from scratch, purely from its
+coordinates + time + audio. There is no scene and there are no meshes — any
+"3D" is math inside the fragment shader. Most of the built-ins began that way, and
+it is the quickest way to write one. It is also the slowest to run, because
+every pixel works out everything, every frame. The built-ins have since moved
+that math to where it runs less often: into textures drawn once, into small
+grids, into the corners of triangles. [Keeping it cheap](#keeping-it-cheap)
+says how.
 
 ## The frame loop
 
@@ -36,8 +51,9 @@ delegate that owns the Metal objects and drives every frame:
 
 ```mermaid
 sequenceDiagram
-    participant MTK as MTKView (60 Hz tick)
+    participant MTK as MTKView (display timer)
     participant C as Coordinator
+    participant W as VisualizerWorkshop
     participant AS as AppState
     participant AN as AudioAnalyzer
     participant FC as FrameComposer
@@ -46,8 +62,9 @@ sequenceDiagram
 
     MTK->>C: draw(in:)
     C->>AS: visualizerID changed?
-    alt selection changed
-        C->>C: descriptor.make(...) — build new visualizer,<br>old one deallocates (with its GPU resources)
+    opt selection changed
+        C-)W: build the new one off the main thread
+        Note over C,W: the old one keeps drawing until it is ready
     end
     C->>AN: latest()
     AN-->>C: AudioSnapshot (value copy)
@@ -64,26 +81,63 @@ Details worth knowing:
 - **The view drives itself.** `isPaused = false`,
   `enableSetNeedsDisplay = false`: the MTKView ticks continuously from a
   display link rather than waiting for SwiftUI invalidation — the visuals
-  animate even when no UI state changes.
+  animate even when no UI state changes. It pauses only while none of the canvas
+  can be seen: the window covered, hidden or in the Dock.
+- **The canvas stops at the panel's own pixels.** On a scaled display macOS
+  draws the desktop larger than the panel and shrinks it: a 15" MacBook Air out
+  of the box draws 3420 × 2214 for a panel of 2880 × 1864, and a 4K monitor that
+  looks like 2560 × 1440 draws 5120 × 2880. `PanelPixels` compares the two, so
+  the shaders don't compute 1.4 or 1.8 times the pixels the panel can show.
 - **Resolution adapts to GPU load** (dynamic resolution scaling, the same
-  trick console engines use). Every command buffer reports its measured GPU
-  time via `addCompletedHandler` into a `GPUFrameTimer`; every half second the
-  coordinator drains that average and hands it to `RenderScaleLadder` with the
-  frame budget (1 / `preferredFramesPerSecond`), which steps the drawable
-  along a 50–100%-of-native ladder — down when over 85% of budget, up when the
-  predicted cost (area ratio × average) fits under 60%, the gap being the
-  hysteresis. `autoResizeDrawable` is off; the
-  coordinator owns `drawableSize`, and Core Animation scales the smaller
-  drawable up to the window. Fragment cost here is strictly per-pixel (the
-  tunnel sphere-traces 60 noise-laden steps for every one), so a 5K
-  fullscreen frame that would otherwise stutter instead renders at reduced
-  resolution and holds the display's full frame rate — soft, glowing
-  imagery upscales invisibly; dropped frames never do.
+  trick console engines use). `RenderScaleLadder` gives the drawable one of five
+  sizes, its _rungs_, from 50 to 100% of the canvas's width and height, and
+  decides once every half second. `autoResizeDrawable` is off; the coordinator owns
+  `drawableSize`, and Core Animation scales the smaller drawable up to the window.
+  Soft, glowing imagery survives that far better than it survives dropped frames.
+  - **It doesn't steer by GPU time.** macOS lowers the GPU's clock until even a
+    light load fills most of the refresh: 5 ms of work measures 11–14 ms at
+    60 Hz, little less than work that really is too much. An earlier version
+    compared that time with the frame budget and settled below full resolution
+    on Macs with GPU to spare.
+  - **Down** takes two facts at once: refreshes went by while a draw waited,
+    _and_ the GPU was still busy with the last frame when the next was ready.
+    Either one alone is ordinary.
+  - **Up** is a bet, because nothing says what the next rung would cost. It is
+    placed after two calm seconds, and each lost bet doubles the wait for that
+    rung, up to a minute. That keeps a Mac that can't hold it from flicking
+    between two sizes.
+  - **Each frame rate has its own ladder.** In the background the canvas draws
+    at 30 fps, where almost any size fits, and that says nothing about 60 or 120.
+- **A backlog of frames is worked off.** Finished frames wait in a short queue for
+  the display. It takes one per refresh and the canvas makes one per refresh, so a
+  queue that fills during a stall stays full: every frame after it waits most of a
+  refresh for a drawable, on the main thread, and shows up to two refreshes behind
+  the music. `FrameBacklog` spots the waiting and leaves out a frame or two, which
+  nobody sees because finished ones are still queued.
+- **The canvas draws as many frames as the display takes.** That can be fewer than
+  the screen and MTKView's timer say. In Low Power Mode a ProMotion panel
+  [shows 60 a second and still says 120](https://github.com/anomalyco/rune/blob/dev/scripts/native-pacing/README.md),
+  and one report has macOS 26 betas
+  [holding a fullscreen app to 30](https://developer.apple.com/forums/thread/795447).
+  Drawing on every tick then leaves the main thread waiting for a drawable nearly
+  all the time, and the picture three frames behind the music. `DisplayPace` spots
+  that by what the draws run into, leaves out the ticks that are too many, and tries
+  full speed again now and then. It takes four seconds to be sure, because a display
+  that is only slow in spells is better off with every frame it can get. All this has
+  been tested against a model of the frame queue, and not yet on such a display.
+- **A lost frame rebuilds the visualizer.** When the GPU hangs, macOS throws away
+  the frames it was given, and the hang can be another app's doing. One of them may
+  have held a texture that is drawn only once, so the coordinator asks every frame
+  how it ended. It rebuilds at most once a second, because an app that has hung the
+  GPU too often has every frame turned down.
 - **`dt` is clamped** to 100 ms so a hiccup (debugger pause, window drag)
   doesn't make simulations take one giant step.
-- **Visualizers are lazy.** Only the selected visualizer exists; switching
-  builds the new one (pipelines, buffers) on the spot and lets ARC free the
-  old one.
+- **Visualizers are lazy.** Only the selected one is kept. The first
+  build after an update of the app or macOS has to compile the shaders for this
+  GPU, which takes up to half a second, so `VisualizerWorkshop` does it
+  off the main thread. Once the first visualizer is on screen it builds the
+  others too and throws them away: macOS keeps the compiled shaders, and later
+  switches take a millisecond or two.
 
 ## Where shaders live
 
@@ -91,8 +145,9 @@ All shader code is in **`Shaders.metal`**, written in the Metal Shading
 Language (MSL — a C++ dialect). Xcode compiles it at build time into the
 app's **default library** (`default.metallib` inside the bundle), which the
 coordinator loads with `device.makeDefaultLibrary()`. Shader errors
-therefore surface as ordinary build errors, and launch pays no
-shader-compilation cost.
+therefore surface as ordinary build errors. What the bundle holds is still
+GPU-independent; the last step, to this GPU's own instructions, happens when a
+pipeline is first built (see "Visualizers are lazy" above).
 
 Historical note: the shaders used to live in a Swift string compiled at
 launch with `device.makeLibrary(source:)`, because this machine lacked the
@@ -145,83 +200,89 @@ Six fields carry **state the host derives once** rather than making every
 visualizer redo it — the host being `FrameComposer`, which keeps the previous
 frame's envelopes and the counters that go with them, and also does the Reduce
 Motion damping (transients cut to a quarter, the animation clock halved, the
-sustained features smoothed with a 0.4 s one-pole so brightness drifts rather
-than strobes). The important pair is `beatHit`/`trebleHit`: `beat` and
+sustained features smoothed over about 0.4 s so brightness drifts rather than
+strobes). The important pair is `beatHit`/`trebleHit`: `beat` and
 `trebleBeat` are envelopes that decay smoothly, so nothing downstream can tell
 "loud-ish" from "a kick landed on _this_ frame" — and an impulse in a
 simulation has to be applied on exactly one frame. Detecting the rising edge
 needs the previous frame's value, which the host has and a GPU kernel does not.
-`beatCount` and `frame` are free clocks, `reduceMotion` lets an effect with no
-audio feature to damp (a particle sim's turbulence) tone itself down, and
-`intro` ramps 0 → 1 after a visualizer is built so a switch can fade in instead
-of popping.
+`beatCount` and `frame` only count up, so an effect can take a step on every kick or
+look different in every frame. `reduceMotion` lets an effect with no audio feature
+to damp (a particle sim's turbulence) tone itself down, and `intro` ramps 0 → 1
+after a visualizer is built so a switch can fade in instead of popping.
 
 Bulk data rides alongside the uniforms the same way: the 64-float band array
 and the 256-float waveform are passed with `setFragmentBytes` / `setBytes`,
 Metal's no-ceremony path for small per-draw data (< 4 KB).
 
+A number that both sides build on, such as the size of a grid, is written down on
+both and pinned by a test. Spectrum Tunnel has nine of them that only make sense
+together, so it hands them over as **function constants** when it makes its pipelines
+(`TunnelVisualizer.layout`). Function constants are numbered across the whole of
+`Shaders.metal`, and 0 to 8 are the tunnel's. A function that uses any has to be made
+with `makeFunction(name:constantValues:)`, which the shared pipeline makers don't do.
+
 ## GPU compute: simulation without the CPU
 
-Most of the visualizers only ever draw. Nebula also **simulates**, and it does
-that in a compute pass — a shader that runs over a grid of threads instead of
-over triangles and pixels, reading and writing GPU memory. `Visualizer.draw`
-receives the `MTLCommandBuffer` itself, so a compute pass is just one more
-encoder in the same frame; `makeComputePipeline` builds the pipeline exactly as
-`makeRenderPipeline` builds a render one.
+A compute pass is a shader that runs over a grid of threads instead of over
+triangles and pixels, reading and writing GPU memory. `Visualizer.draw` receives
+the `MTLCommandBuffer` itself, so a compute pass is just one more encoder in the
+same frame; `makeComputePipeline` builds the pipeline exactly as
+`makeRenderPipeline` builds a render one. Spectrum Tunnel, Aurora and Holidays
+use one to fill textures that the drawing then reads. Nebula also **simulates**.
 
-`GPUParticleSystem` (`ParticleSystem.swift`) is the reusable half: it owns the
-buffers, the ping-pong, the dispatch sizing and the binding convention, while
-the visualizer owns the state layout and the two kernels. A flocking or fluid
-visualizer would supply a different layout and different kernels and reuse the
-rest.
+`GPUParticleSystem` (`ParticleSystem.swift`) is the reusable half of a
+simulation: it owns the buffers, the ping-pong, the dispatch sizing and the
+binding convention, while the visualizer owns the state layout and the two
+kernels. A flocking or fluid visualizer would supply a different layout and
+different kernels and reuse the rest.
 
 ```mermaid
 flowchart LR
     subgraph GPU["one command buffer"]
-        SEED["nebulaSeed<br>(once, over the whole capacity)"]
-        STEP["nebulaStep<br>one thread per particle"]
-        SCENE["background + instanced sprite quads<br>→ float16 HDR target"]
-        MIPS["blit: generateMipmaps"]
-        BLOOM["blur a coarse level<br>→ 1/8-resolution target"]
-        TONE["tonemap → drawable"]
-        SEED --> STEP --> SCENE --> MIPS --> BLOOM --> TONE
+        SEED["seed kernel<br>(first frame, over the whole capacity)"]
+        STEP["step kernel<br>one thread per particle"]
+        DRAW["render pass<br>one instanced quad per particle"]
+        SEED --> STEP --> DRAW
     end
     A[("state buffer A")] -- read --> STEP
     STEP -- write --> B[("state buffer B")]
-    B -- "swap; vertex stage reads" --> SCENE
+    STEP -- "write, if there are any" --> R[("sprite records")]
+    R -- "vertex stage reads" --> DRAW
 ```
 
 What it buys, and why the CPU version couldn't:
 
-- **~100k particles instead of ~4k.** The old simulation was a serial Swift
-  loop on the render thread; every particle cost main-thread time _inside_ the
-  frame. 100k particles are 100k independent GPU threads and cost the render
-  thread one dispatch.
+- **Particles cost the CPU nothing.** The old simulation was a serial Swift loop
+  on the render thread: every particle cost main-thread time _inside_ the frame,
+  and about 4,000 was the limit. On the GPU each is a thread of its own, and all
+  of them together cost the render thread one dispatch.
 - **Device-private memory.** With no CPU writes the buffers can be
-  `.storageModePrivate` — the fastest memory the GPU has, and unreachable from
-  the CPU by construction. The old shared buffers had to be triple-buffered
-  behind a semaphore so the CPU couldn't overwrite a frame the GPU was still
-  reading; all of that is gone.
+  `.storageModePrivate`, memory that only the GPU can reach. The old ones were
+  shared with the CPU, so there had to be three sets of them that took turns, or
+  the CPU would have overwritten one the GPU was still reading.
 - **No CPU mirrors.** Nebula's body-orbit function used to exist in both Swift
-  and MSL with a "keep these in sync" comment. The kernel and the background
-  shader now call the same MSL function.
+  and MSL with a "keep these in sync" comment. The simulation and the sky now
+  call the same MSL function.
 
 Two conventions worth knowing:
 
 - **Buffer indices are fixed**, so different visualizers' kernels read the same
   way and the scaffolding can bind the shared ones itself:
   `0` state in (read-only), `1` state out, `2` `VizUniforms`, `3` bands,
-  `4` waveform, `5`+ the visualizer's own. See `GPUParticleSystem.Binding`.
+  `4` waveform, `5` sprite records, `6`+ the visualizer's own. See
+  `GPUParticleSystem.Binding`. Shaders outside a simulation find the uniforms at
+  `0`, the bands at `1` and the waveform at `2` (`setInputs`, `setVertexInputs` and
+  `setFragmentInputs` in `RenderPasses.swift`).
 - **The step kernel reads one buffer and writes the other**, then they swap.
-  Nebula's particles only read their own slot, so it could update in place — but
-  read-only-in/write-only-out is the shape any neighbor-reading kernel
-  (flocking, SPH) requires, and it costs one extra buffer. Both are seeded over
-  the full capacity on the first step, so every slot holds valid state even
-  before the Density control reaches it.
+  Any kernel in which particles look at one another needs that (flocking, SPH,
+  and Nebula's heaviest particles), and it costs one extra buffer. Both are
+  seeded over the full capacity on the first step, so every slot holds valid
+  state even before a density control reaches it.
 
-Dispatch uses `dispatchThreads` rather than `dispatchThreadgroups`, which lets
-Metal size the ragged last threadgroup itself — so the kernel needs no bounds
-check and never runs on a particle that doesn't exist.
+The GPU runs a kernel in groups of threads, and the number of particles is rarely a
+multiple of a group. `dispatchThreads` lets Metal cut the last group short, so the
+kernel needs no bounds check and never runs on a particle that doesn't exist.
 
 ## Drawing techniques used
 
@@ -233,53 +294,110 @@ These are the graphics idioms you'll meet in the shaders, all standard:
   so no vertex buffer exists at all.
 - **Cosine palettes** (`cosPalette`): `a + b·cos(2π(c·t + d))` per RGB
   channel turns one scalar into a smooth, cyclic gradient from four
-  coefficient vectors. The five palettes are just five coefficient sets,
-  mirrored on the CPU in `Palettes.color` for CPU-colored particles and the
-  options-panel swatches — keep the two in sync.
+  coefficient vectors. The five palettes are just five coefficient sets (`c` is
+  1 in all of them, so the shader leaves it out), mirrored on the CPU in
+  `Palettes.color` for the palette swatches, the artwork tile and the light that
+  Bars' columns throw on the desk. Keep the two in sync.
 - **Value noise / fBm** (`vnoise`, `fbm`): smoothly interpolated random
   values, then several octaves of it summed. The standard recipe for smoke,
   haze, and clouds.
-- **Instanced sprite quads** (Nebula): one four-vertex quad per particle,
-  corners generated from the vertex index, positioned by the vertex shader
-  reading the simulation buffer directly — no vertex buffer, no per-particle
-  draw call. Metal _can_ rasterize a single vertex as a screen-aligned square
-  (`point_size`, which is what Nebula used to do), but a point sprite is always
-  axis-aligned and capped at a device-dependent size; a quad can be scaled and
-  **oriented**, which is what lets a particle stretch along its own velocity
-  into a motion-blur streak.
-- **Additive blending** (Nebula's particles): fragments are _added_ to the
-  framebuffer instead of replacing it, so overlapping particles brighten
-  like overlapping lights. Configured in `makeRenderPipeline`.
+- **Signed-distance fields** (`sdRoundBox`, `sdSegment`): a function that returns
+  how far a point is from the edge of a shape, negative inside it. Compared with
+  the size of a pixel (`aaFill`), that gives an edge that is smooth at any
+  resolution. Bars' widgets and the room in Holidays are drawn this way.
+- **Instanced quads**: one draw call for many four-vertex quads, the corners
+  generated from the vertex index and the place worked out from the instance
+  index — no vertex buffer, no draw call per quad. Nebula's particles, every lit
+  LED in Bars and the sparks in Holidays are drawn this way. Metal _can_
+  rasterize a single vertex as a screen-aligned square (`point_size`, which
+  Aurora's stars use), but such a sprite is always axis-aligned. A quad can be
+  **oriented**, which is what lets a particle stretch along its own velocity into a
+  motion-blur streak.
+- **Blending** (`Blend`, passed to `makeRenderPipeline`): how a fragment is
+  combined with what is already there. Added on (`.additive`), overlapping
+  particles brighten like overlapping lights. Two visualizers use blending to add
+  light to pixels that are already tone-mapped, where a plain sum would be wrong:
+  - Holidays finishes with `1 - exp(-light)`. Exponentials multiply, so a blend that
+    computes `new + (1 - new) * old` (the factors `.one` and `.oneMinusSourceColor`)
+    adds light to a finished pixel exactly as if it had been there before the curve.
+  - Aurora's curve has no such rule. Its shaders work out what share of the way to
+    white the light covers, and the blend goes that far:
+    `old + share * (1 - old)`.
 - **Divergence-free flow** (Nebula's turbulence): each component of the field
   depends only on the _other_ two axes, which makes its divergence exactly zero
   (the Arnold–Beltrami–Childress family). Incompressibility is the point — a
   field with sinks vacuums the whole cloud into a few knots within seconds,
   while this one shears it into filaments and keeps them moving, for a dozen
   sin/cos rather than the two dozen noise fetches a curl-of-noise field costs.
-- **Bloom off the mip chain** (Nebula): `generateMipmaps` is a blit, and a mip
-  chain is most of a bloom pyramid — but only the downsample half. Sampling a
-  coarse level and stretching it back to full screen shows the level's own
-  bilinear tent as 128-pixel blocks, and hiding that with a few offset taps just
-  makes the taps visible as crosses (both were built and thrown away). The fix
-  is to **blur in coarse space**: one pass takes a 5×5 Gaussian of level 4 into
-  a 1/8-resolution target, and the tonemap samples _that_ bilinearly. A smooth
-  image stays smooth at any magnification.
-- **Reinhard tone mapping** (`c/(1+c)`): all that additive glow can exceed
-  1.0; this rolls it smoothly back into displayable range instead of
-  clipping to flat white.
+- **Bloom without a blur** (Nebula): blurring the picture means storing it and
+  reading it back several times. But what gets blurred is fewer than two
+  thousand soft dots, and the blur of a dot is another, wider dot. So every mote
+  brings its own glow, a wide faint sprite with the profile the blur would have
+  given it, drawn into a texture a sixth as wide and as tall as the canvas.
+- **Tone mapping**: all that light can add up to more than 1.0. Reinhard
+  (`c/(1+c)`) with an S-curve (a smoothstep, which darkens the dark half and
+  brightens the bright one) rolls it smoothly back into displayable range in
+  Nebula, Spectrum Tunnel and Aurora; Bars and Holidays, which are lit scenes and
+  not glows on black, use `1 - exp(-c)`, which leaves the dark end alone.
+- **Dither**: smooth gradients near black show their 8-bit steps. A little fixed
+  noise, less than one step, hides them.
+
+## Keeping it cheap
+
+An Apple GPU works through a frame one small tile at a time, in fast memory of
+its own, and works out which triangle is in front at each pixel _before_ it
+shades any. What follows is what turned out to matter on it, with the most
+useful first:
+
+- **Bake what doesn't move.** Bars' console and the room in Holidays are drawn
+  into a texture when the window or a setting changes, and read back one texel to
+  a pixel after that. What they store is not the finished color but the light,
+  or what the surface does with it, so moving light still falls on them.
+- **Compute smooth things small.** An aurora's glow, a flame and a haze have no
+  fine detail, so a small grid stretched over the canvas looks the same as
+  computing them for every pixel. Aurora's has 512 × 320 cells. Only what is sharp
+  is drawn at full size on top.
+- **Work on the surface, not on the screen.** Spectrum Tunnel used to march up to 60
+  steps through the cave for every pixel. Its wall now unrolls into a texture, kernels
+  light the texels of that, and a mesh puts them on screen. The kernels cost the same
+  however large the canvas is.
+- **Let the corners of triangles do it.** Light that changes slowly across a room
+  is worked out at the vertices of a mesh, and the GPU interpolates it for free.
+- **Draw opaque where you can.** Nothing hidden by something opaque is ever
+  shaded, so overlapping costs nothing, and Bars can lay a quad with its own small
+  shader over everything that moves. Blending and `discard_fragment` give that up.
+- **Stay in the tile.** Nebula adds up its light in a target with 16-bit floats per
+  channel, which can go past 1.0, and which never reaches memory (`.memoryless`):
+  the last draw of the same pass reads it back and writes the finished color. A
+  full-size target that one pass stores and another reads costs more than most of
+  what the shaders do with it.
+- **Give each kind of thing its own small shader.** Code that a pixel skips still
+  slows it down, because the GPU sets registers aside for the longest path.
+- **Use `half`** for colors and masks. Positions, distances and clocks need the
+  precision of `float`.
+
+Two traps when measuring:
+
+- **GPU time in the running app says little.** macOS lowers the GPU's clock until
+  even a light load fills most of the refresh, so half the work can measure the
+  same. Render many frames back to back into a texture instead, with nothing else
+  using the GPU.
+- **Look at the picture in motion.** Every shortcut above can leave something
+  that a still frame hides: a shimmer on an edge, a glow that jumps from texel to
+  texel, a bake that is one option behind.
 
 ## Where the pixels come from, per visualizer
 
-| Visualizer      | CPU work per frame              | GPU passes                                                                                     |
-| --------------- | ------------------------------- | ---------------------------------------------------------------------------------------------- |
-| Spectrum Tunnel | none (just uniforms)            | 1 fullscreen fragment shader                                                                   |
-| Aurora          | none (just uniforms)            | 1 fullscreen fragment shader                                                                   |
-| Nebula          | none (encode a dispatch)        | compute step (≤ 131072 particles) → HDR background + instanced sprites → mips → blur → tonemap |
-| Bars            | console ballistics → one buffer | 1 fullscreen fragment shader                                                                   |
-| Holidays        | fuel history → one buffer       | 1 fullscreen fragment shader + 232 additive spark quads, in one pass                           |
+| Visualizer      | CPU work per frame              | When something changes                                    | GPU passes, every frame                                                                                                   |
+| --------------- | ------------------------------- | --------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
+| Nebula          | none (encode dispatches)        | how many particles each mote stands for, on a new Density | compute (simulation, sky) → haze, a sixth as wide and as tall → sharp light at full size, tone-mapped in the same pass    |
+| Spectrum Tunnel | the flight and the camera       | the rock, a stretch ahead of the flight                   | compute (the wall and the steam, then the light on every texel of it) → a mesh of the wall, with a depth buffer           |
+| Aurora          | none (just uniforms)            | more stars, on a canvas wider than any before             | compute (512 × 320 grid) → that grid over the canvas, a crest strip per ribbon, a sprite per star                         |
+| Bars            | console ballistics → one buffer | the unlit console, on a new size, palette or option       | that texture over the canvas, then an opaque quad per lit thing                                                           |
+| Holidays        | fuel history → one buffer       | the room and the wood, on a new size or Decorations       | compute (three sheets of flame) → meshes that light the bakes, then candles, bulbs and up to 232 sparks blended over them |
 
-Measured on an M5, 2560×1600 drawable with ~81k particles: Nebula holds 60 fps
-at 11.7 ms of GPU time and full render scale — cheaper _per pixel_ than the
-tunnel, which is the one visualizer that routinely sits at half scale.
+On an M5 at 2880 × 1800 a frame takes the GPU 0.11 to 0.19 ms, and filling the canvas
+with one flat color already takes 0.09. Before the work described under "Keeping it
+cheap" it took 1.6 ms (Bars) to 24 ms (Spectrum Tunnel).
 
 See [Visualizers](visualizers.md) for how each one turns audio into imagery.

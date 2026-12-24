@@ -27,8 +27,11 @@ import MetalKit
 /// shader has no memory, which is why that half is simulated on the CPU, the
 /// same split `BarsVisualizer` makes for its meter ballistics.
 ///
-/// Two draws in one pass: `holidaysFragment` paints the room, the logs and the
-/// flames, then the sparks go over it as additive instanced quads.
+/// The room never moves, so it is painted into textures when the canvas changes
+/// size or the decorations are switched, as what each pixel does with the light
+/// that falls on it. On every frame a compute pass works out the flames at low
+/// resolution, and one pass over the drawable lights the room and puts the two
+/// together. The Holidays section of Shaders.metal goes through it part by part.
 final class HolidaysVisualizer: Visualizer {
     /// Shader slots for this visualizer's options, mirroring the `kHolidays…`
     /// constants in Shaders.metal. `optionSlotsMatchTheShaderConstants` pins
@@ -72,19 +75,104 @@ final class HolidaysVisualizer: Visualizer {
         ],
         make: { try HolidaysVisualizer(device: $0, library: $1, pixelFormat: $2) })
 
-    private let hearthPipeline: MTLRenderPipelineState
-    private let sparkPipeline: MTLRenderPipelineState
+    private let device: MTLDevice
+    // The pipelines, in the order they run.
+    private let noiseBake, roomBake, woodBake: MTLRenderPipelineState
+    private let flames: MTLComputePipelineState
+    private let wall, plaster, slab, box, wood: MTLRenderPipelineState
+    private let arch, stocking, wax, candle, bulb, spark: MTLRenderPipelineState
+
+    private let noiseTile, roomTarget, woodLit, woodGlow: OffscreenTarget
+    /// The sheets of flame, in two textures that take turns, so that one frame's
+    /// can be worked out while the last frame's are still being drawn.
+    private var sheets: [MTLTexture?] = [nil, nil]
+    private var turn = 0
+
+    /// What the room and the wood depend on. Everything else only changes the
+    /// light on them.
+    struct Bake: Equatable {
+        let width: Int
+        let height: Int
+        let decorations: Bool
+
+        init(_ u: VizUniforms) {
+            width = max(Int(u.resolution.x), 1)
+            height = max(Int(u.resolution.y), 1)
+            decorations = u[parameter: Opt.decorations] > 0.5
+        }
+    }
+    private var baked: Bake?
+    private var noiseBaked = false
     private var fire = HearthFire()
 
-    init(device: MTLDevice, library: MTLLibrary, pixelFormat: MTLPixelFormat) throws {
-        hearthPipeline = try makeRenderPipeline(
-            device: device, library: library,
-            vertex: "fullscreenVertex", fragment: "holidaysFragment",
-            pixelFormat: pixelFormat)
-        sparkPipeline = try makeRenderPipeline(
-            device: device, library: library,
-            vertex: "holidaysSparkVertex", fragment: "holidaysSparkFragment",
-            pixelFormat: pixelFormat, additiveBlending: true)
+    nonisolated init(device: MTLDevice, library: MTLLibrary, pixelFormat: MTLPixelFormat) throws {
+        self.device = device
+        func offscreen(_ fragment: String, _ formats: [MTLPixelFormat]) throws -> MTLRenderPipelineState {
+            try makeRenderPipeline(
+                device: device, library: library, vertex: "fullscreenVertex", fragment: fragment,
+                pixelFormats: formats)
+        }
+        func opaque(_ vertex: String, _ fragment: String) throws -> MTLRenderPipelineState {
+            try makeRenderPipeline(
+                device: device, library: library, vertex: vertex, fragment: fragment,
+                pixelFormat: pixelFormat)
+        }
+        // For something drawn over the finished picture, with the share of the
+        // picture that stays: all of it for a spark, `oneMinusSourceAlpha` for
+        // an edge, `oneMinusSourceColor` for light (`hearthDark` in
+        // Shaders.metal), and `oneMinusSource1Color` for a shader that works it
+        // out per color.
+        func blended(
+            _ vertex: String, _ fragment: String, over share: MTLBlendFactor
+        ) throws -> MTLRenderPipelineState {
+            try makeRenderPipeline(
+                device: device, library: library, vertex: vertex, fragment: fragment,
+                pixelFormat: pixelFormat, blend: Blend(source: .one, destination: share))
+        }
+
+        noiseBake = try offscreen("holidaysNoiseBake", [.rgba16Snorm])
+        roomBake = try offscreen("holidaysRoomBake", [.rgba8Unorm_srgb])
+        woodBake = try offscreen("holidaysWoodBake", [.rgba8Unorm_srgb, .rgba8Unorm])
+        flames = try makeComputePipeline(device: device, library: library, function: "holidaysFlames")
+        wall = try opaque("holidaysWallVertex", "holidaysWallFragment")
+        plaster = try opaque("holidaysPlasterVertex", "holidaysPlasterFragment")
+        slab = try opaque("holidaysSlabVertex", "holidaysSlabFragment")
+        box = try opaque("holidaysBoxVertex", "holidaysBoxFragment")
+        wood = try opaque("holidaysWoodVertex", "holidaysWoodFragment")
+        stocking = try blended(
+            "holidaysStockingVertex", "holidaysStockingFragment", over: .oneMinusSourceAlpha)
+        arch = try blended("holidaysBoxVertex", "holidaysArchFragment", over: .oneMinusSourceAlpha)
+        wax = try blended("holidaysWaxVertex", "holidaysWaxFragment", over: .oneMinusSourceColor)
+        candle = try blended("holidaysCandleVertex", "holidaysCandleFragment", over: .oneMinusSourceColor)
+        bulb = try blended("holidaysBulbVertex", "holidaysBulbFragment", over: .oneMinusSource1Color)
+        spark = try blended("holidaysSparkVertex", "holidaysSparkFragment", over: .one)
+
+        noiseTile = OffscreenTarget(device: device, format: .rgba16Snorm, label: "hearth noise")
+        roomTarget = OffscreenTarget(device: device, format: .rgba8Unorm_srgb, label: "hearth room")
+        woodLit = OffscreenTarget(device: device, format: .rgba8Unorm_srgb, label: "hearth wood")
+        woodGlow = OffscreenTarget(device: device, format: .rgba8Unorm, label: "hearth embers")
+    }
+
+    /// The texture for this frame's flames, at this size. Its four slices are
+    /// what `holidaysFlames` writes, in 16 bits to a channel: drawn out over many
+    /// pixels, the steps of 8 would show in the dark above a low fire.
+    private func nextSheets(_ size: (width: Int, height: Int)) -> MTLTexture? {
+        turn = (turn + 1) % sheets.count
+        if let texture = sheets[turn], texture.width == size.width, texture.height == size.height {
+            return texture
+        }
+        let descriptor = MTLTextureDescriptor()
+        descriptor.textureType = .type3D
+        descriptor.pixelFormat = .rgba16Float
+        descriptor.width = size.width
+        descriptor.height = size.height
+        descriptor.depth = 4
+        descriptor.usage = [.shaderRead, .shaderWrite]
+        descriptor.storageMode = .private
+        let texture = device.makeTexture(descriptor: descriptor)
+        texture?.label = "hearth flames"
+        sheets[turn] = texture
+        return texture
     }
 
     func draw(
@@ -93,38 +181,173 @@ final class HolidaysVisualizer: Visualizer {
         uniforms: VizUniforms,
         snapshot: AudioSnapshot
     ) {
-        // Simulate before touching the drawable: `currentRenderPassDescriptor`
-        // blocks until Core Animation hands one over.
         fire.advance(uniforms: uniforms, snapshot: snapshot)
 
-        guard let pass = view.currentRenderPassDescriptor,
-            let encoder = commandBuffer.makeRenderCommandEncoder(descriptor: pass)
+        let wanted = Bake(uniforms)
+        let layout = HearthLayout(width: wanted.width, height: wanted.height)
+        // Before the targets change size: a new texture is empty, and if one of
+        // them can't be had, the others must not pass for baked later on.
+        if baked != wanted { baked = nil }
+        guard let noiseTexture = noiseTile.sized(HearthLayout.noiseSize, HearthLayout.noiseSize),
+            let roomTexture = roomTarget.sized(wanted.width, wanted.height),
+            let woodTexture = woodLit.sized(layout.woodSize.width, layout.woodSize.height),
+            let glowTexture = woodGlow.sized(layout.woodSize.width, layout.woodSize.height),
+            let sheetTexture = nextSheets(layout.sheetSize)
         else { return }
-        var u = uniforms
-        encoder.setRenderPipelineState(hearthPipeline)
-        encoder.setFragmentBytes(&u, length: MemoryLayout<VizUniforms>.stride, index: 0)
-        // The bands go to the string lights; the fire itself reads `state`.
-        snapshot.bands.withUnsafeBytes {
-            encoder.setFragmentBytes($0.baseAddress!, length: $0.count, index: 1)
-        }
-        fire.state.withUnsafeBytes {
-            encoder.setFragmentBytes($0.baseAddress!, length: $0.count, index: 3)
-        }
-        encoder.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
 
-        // At zero the quads would all be degenerate, so don't draw them.
-        if u[parameter: Opt.sparks] > 0.01 {
-            encoder.setRenderPipelineState(sparkPipeline)
-            encoder.setVertexBytes(&u, length: MemoryLayout<VizUniforms>.stride, index: 0)
-            encoder.setFragmentBytes(&u, length: MemoryLayout<VizUniforms>.stride, index: 0)
-            fire.state.withUnsafeBytes {
-                encoder.setVertexBytes($0.baseAddress!, length: $0.count, index: 3)
-            }
-            encoder.drawPrimitives(
-                type: .triangleStrip, vertexStart: 0, vertexCount: 4,
-                instanceCount: HearthFire.sparkCount)
+        func bake(_ pipeline: MTLRenderPipelineState, into targets: [MTLTexture]) -> Bool {
+            guard let encoder = commandBuffer.makeRenderCommandEncoder(descriptor: .offscreen(targets))
+            else { return false }
+            encoder.setFragmentInputs(uniforms, snapshot)
+            encoder.setFragmentBytes(of: layout.shader, index: 4)
+            encoder.drawFullscreen(pipeline)
+            encoder.endEncoding()
+            return true
         }
+        if !noiseBaked { noiseBaked = bake(noiseBake, into: [noiseTexture]) }
+        if baked == nil, bake(roomBake, into: [roomTexture]),
+            bake(woodBake, into: [woodTexture, glowTexture])
+        {
+            baked = wanted
+        }
+
+        guard noiseBaked, baked != nil, let compute = commandBuffer.makeComputeCommandEncoder()
+        else { return }
+        compute.setInputs(uniforms, snapshot)
+        compute.setBytes(of: fire.state, index: 3)
+        compute.setBytes(of: layout.shader, index: 4)
+        compute.setTextures([noiseTexture, sheetTexture], range: 0..<2)
+        compute.dispatch(flames, width: layout.sheetSize.width, height: layout.sheetSize.height)
+        compute.endEncoding()
+
+        // The drawable comes last, because `currentRenderPassDescriptor` blocks
+        // until Core Animation hands one over.
+        guard let target = view.currentRenderPassDescriptor,
+            let encoder = commandBuffer.makeRenderCommandEncoder(descriptor: target)
+        else { return }
+        encoder.setVertexInputs(uniforms, snapshot)
+        encoder.setVertexBytes(of: fire.state, index: 3)
+        encoder.setVertexBytes(of: layout.shader, index: 4)
+        encoder.setFragmentInputs(uniforms, snapshot)
+        encoder.setFragmentBytes(of: fire.state, index: 3)
+        encoder.setFragmentBytes(of: layout.shader, index: 4)
+        let textures = [roomTexture, sheetTexture, woodTexture, glowTexture]
+        encoder.setFragmentTextures(textures, range: 0..<textures.count)
+
+        // Every part of the picture is a grid, drawn a strip to an instance.
+        func mesh(_ pipeline: MTLRenderPipelineState, columns: Int, rows: Int, from first: Int = 0) {
+            encoder.setRenderPipelineState(pipeline)
+            encoder.drawPrimitives(
+                type: .triangleStrip, vertexStart: 0, vertexCount: 2 * (columns + 1),
+                instanceCount: rows, baseInstance: first)
+        }
+        func quads(_ pipeline: MTLRenderPipelineState, _ count: Int) {
+            mesh(pipeline, columns: 1, rows: count)
+        }
+        mesh(wall, columns: layout.columns, rows: HearthLayout.wallRows)
+        mesh(plaster, columns: layout.columns, rows: HearthLayout.plasterRows)
+        mesh(slab, columns: layout.columns, rows: HearthLayout.slabRows)
+        mesh(box, columns: HearthLayout.boxColumns, rows: HearthLayout.boxRows)
+        mesh(wood, columns: HearthLayout.woodColumns, rows: HearthLayout.woodRows)
+        mesh(arch, columns: HearthLayout.boxColumns, rows: 1, from: HearthLayout.boxRows)
+        if wanted.decorations {
+            mesh(
+                stocking, columns: HearthLayout.stockingColumns,
+                rows: layout.stockings * HearthLayout.stockingRows)
+            quads(wax, HearthLayout.candles)
+            quads(candle, HearthLayout.candles)
+            mesh(bulb, columns: 3, rows: layout.bulbs)
+        }
+        // At zero the quads would all be degenerate, so don't draw them.
+        if uniforms[parameter: Opt.sparks] > 0.01 { quads(spark, HearthFire.sparkCount) }
         encoder.endEncoding()
+    }
+}
+
+/// Where the fireplace lands on a canvas, and how finely everything is cut up.
+///
+/// The edges of the opening and of the slab are moved to the edges of pixels, so
+/// that a baked texel and the triangles that read it can't disagree about which
+/// side it is on. Even ones, counted from the top left, because the GPU shades
+/// pixels in blocks of 2×2 and shades a block twice if an edge cuts it.
+struct HearthLayout {
+    /// What the shaders need of it. Must match `HearthLayout` in Shaders.metal.
+    struct Shader {
+        /// The canvas pixel at the top left of the wood bake.
+        var woodOrigin: SIMD2<Float>
+        /// Half the width of the opening, in screen heights.
+        var halfWidth: Float
+        /// Height of the line between the slab and the wall.
+        var floorY: Float
+        /// Height of the line on the lip of the mantel where the candles' light
+        /// begins.
+        var shelfY: Float
+        var columns: Float
+        /// How far apart the stockings hang, and the string lights.
+        var hookSpacing: Float = 0.20
+        var bulbSpacing: Float = 0.0575
+    }
+    let shader: Shader
+    /// Pixels the wood bake covers: the opening, from the slab to just above
+    /// the andirons.
+    let woodSize: (width: Int, height: Int)
+    /// Texels in each of the flames' textures. Flames are drawn out upward, so
+    /// they need fewer rows than columns.
+    let sheetSize: (width: Int, height: Int)
+    /// Cells across the room.
+    let columns: Int
+    /// Enough of each to fill the canvas; the shaders drop what falls outside.
+    let stockings: Int
+    let bulbs: Int
+
+    // How the meshes are cut up, mirroring the `kHearth…Rows` and `…Columns`
+    // constants in Shaders.metal.
+    static let wallRows = 17
+    static let plasterRows = 8
+    static let slabRows = 16
+    static let boxColumns = 32
+    static let boxRows = 8
+    static let woodColumns = 64
+    static let woodRows = 8
+    static let stockingColumns = 4
+    static let stockingRows = 8
+    static let candles = 6
+    // Heights in the design. The first three mirror `kHearthFloor`,
+    // `kHearthWoodTop` and `kHearthTop`.
+    static let floorLine: Float = 0.155
+    static let woodTop: Float = 0.394
+    static let archTop: Float = 0.69
+    static let shelfLine: Float = 0.863
+    /// Texels along each side of the tile of noise the flames are cut from. It
+    /// holds 32 cells of noise each way, and hardware filtering needs a good
+    /// number of texels to a cell.
+    static let noiseSize = 512
+
+    init(width: Int, height: Int) {
+        let w = Float(max(width, 1))
+        let h = Float(max(height, 1))
+        let aspect = w / h
+        func even(_ pixels: Float) -> Float { 2 * (pixels / 2).rounded() }
+        // The opening shrinks to fit a tall window.
+        let right = even(w / 2 + min(max(0.5 * aspect - 0.045, 0.12), 0.50) * h)
+        let slab = h - even(h - Self.floorLine * h)
+        let woodTop = (Self.woodTop * h).rounded(.up) + 2
+        columns = Int((aspect / 0.0178).rounded(.up))
+        shader = Shader(
+            woodOrigin: SIMD2(w - right, h - woodTop), halfWidth: (right - w / 2) / h, floorY: slab / h,
+            shelfY: 1 - even(h - Self.shelfLine * h) / h, columns: Float(columns))
+        woodSize = (max(Int(2 * right - w), 1), max(Int(woodTop - slab), 1))
+        // Texels to a screen height: `fewest`, or more on a canvas so tall that one
+        // would be drawn out over more than `stretch` pixels, because then the
+        // outlines of the flames show steps. Never more of them than pixels, nor
+        // than the 2048 that fit in a 3D texture.
+        func texels(_ fewest: Float, stretch: Float) -> Float { min(max(fewest, h / stretch), h, 2048) }
+        sheetSize = (
+            max(Int((2 * shader.halfWidth * texels(450, stretch: 4)).rounded(.up)), 1),
+            max(Int(((Self.archTop - shader.floorY) * texels(360, stretch: 5)).rounded(.up)), 1)
+        )
+        stockings = 2 * (Int(max(aspect / 2 - shader.halfWidth, 0) / shader.hookSpacing) + 1)
+        bulbs = Int((aspect / shader.bulbSpacing).rounded(.up)) + 4
     }
 }
 
@@ -133,12 +356,12 @@ final class HolidaysVisualizer: Visualizer {
 ///
 /// A plain value that takes its clock from `VizUniforms.dt`, so the tests can
 /// run it without a GPU.
-struct HearthFire {
+nonisolated struct HearthFire {
     /// Strips across the fire, left to right.
     static let laneCount = 16
     /// Samples of fuel history kept per strip, and how far apart they are:
     /// 48 at 60 Hz is 0.8 s, a little longer than the tallest flame takes to
-    /// climb at normal speed (`hearthFlame` floors the climb rate so that it
+    /// climb at normal speed (`holidaysFlames` floors the climb rate so that it
     /// still about covers the flame at the slowest). Sampled on a fixed tick
     /// rather than once per frame, or the music would climb twice as fast on a
     /// 120 Hz display.
@@ -159,10 +382,10 @@ struct HearthFire {
     static let sparksPerCrackle = 10
     static let sparkCount = ambientSparks + burstsPerKind * (sparksPerKick + sparksPerCrackle)
 
-    /// The clock wraps here. The flame noise repeats every 256 cells and every
-    /// scroll rate in the shader is a multiple of 0.25, so 1024 is a whole
-    /// number of repeats for all of them and the wrap is invisible. Without it
-    /// a fire left burning all evening would run the noise out of float
+    /// The clock wraps here. The shaders' noise repeats every 256 cells, and every
+    /// 32 in the tile the flames are cut from. Everything scrolls through it at a
+    /// rate that makes 1024 a whole number of repeats, so the wrap is invisible.
+    /// Without it a fire left burning all evening would run the noise out of float
     /// precision and turn to static — and a Yule log is exactly the thing that
     /// gets left burning all evening.
     static let clockPeriod: Float = 1024

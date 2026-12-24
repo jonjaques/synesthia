@@ -15,7 +15,7 @@ import simd
 
 /// The per-frame constants handed to every shader ("uniforms" in graphics
 /// jargon: values that are the same for every pixel/vertex of a draw call).
-/// Built fresh each frame by `MetalVisualizerView` from the clock, the latest
+/// Built fresh each frame by `FrameComposer` from the clock, the latest
 /// `AudioSnapshot`, and the user's tuning, then copied verbatim into GPU
 /// memory — which is why the Swift struct and the MSL struct must stay
 /// byte-identical: the GPU just reinterprets these bytes as its own struct.
@@ -48,7 +48,7 @@ struct VizUniforms {
     /// Palette index as a float (uniform blocks hold floats; the shader
     /// rounds it back to an int).
     var palette: Float = 0
-    // The visualizer's own options, in declaration order — 16 consecutive
+    // The visualizer's own options, each in the slot it names — 16 consecutive
     // floats, which is byte-identical to the `float p[16]` the shaders index.
     // Read them through `subscript(parameter:)` rather than by name.
     var p0: Float = 0
@@ -101,7 +101,7 @@ struct VizUniforms {
     /// half of beat-synced scene changes.
     var intro: Float = 1
 
-    /// The option slots in descriptor order. They are stored properties
+    /// The option slots, by number. They are stored properties
     /// rather than a Swift array because the layout has to match MSL's
     /// `float p[16]` byte for byte, and this table is how the host fills them
     /// without a sixteen-case switch.
@@ -130,18 +130,21 @@ struct VizUniforms {
 
 // MARK: - Plugin model
 //
-// Synesthia visualizers are plugins. To add one:
-//   1. Create a class conforming to `Visualizer` with a static `descriptor`.
-//   2. Add its shader functions to Shaders.metal (compiled into the app's
+// Synesthia visualizers are plugins. To add one (docs/visualizers.md goes
+// through it step by step):
+//   1. Add its shader functions to Shaders.metal (compiled into the app's
 //      default library at build time).
-//   3. Append the descriptor to `VisualizerRegistry.builtIn`, or call
+//   2. Write its `VisualizerDescriptor`. If one fragment function is all there
+//      is, `make` returns a `FullscreenShaderVisualizer`. Otherwise it returns a
+//      class of your own that conforms to `Visualizer`.
+//   3. Append the descriptor to `VisualizerRegistry.all`, or call
 //      `VisualizerRegistry.register(_:)` at startup (e.g. from a loaded bundle).
-// Options declared in the descriptor automatically appear in the Options UI
-// and arrive in `VizUniforms.p0...p15` in declaration order.
+// Options declared in the descriptor automatically appear in the Options UI, and
+// each arrives in the shader's `p` array at the slot it names.
 
 /// One user-tunable control: `range` bounds it, `defaultValue` is where reset
 /// puts it. A visualizer may declare at most `VizUniforms.parameterCount` of
-/// them (they map onto the shader's `p` array in declaration order).
+/// them (each lands in the slot of the shader's `p` array that it names).
 ///
 /// A toggle is not a separate kind of thing — it is an option whose value is
 /// 0 or 1, drawn as a switch instead of a slider. Storing it as a `Double`
@@ -210,7 +213,8 @@ struct VisualizerOption: Identifiable {
 /// Static description of a visualizer: identity, UI strings, options, and a
 /// factory closure. Descriptors are cheap values that exist even when their
 /// visualizer isn't instantiated; the class itself (pipelines, buffers) is
-/// only built via `make` when the user actually selects it.
+/// built via `make` when the user selects it, and once after launch to fill
+/// macOS's shader cache (see `VisualizerWorkshop`).
 struct VisualizerDescriptor: Identifiable {
     let id: String
     let name: String
@@ -218,7 +222,12 @@ struct VisualizerDescriptor: Identifiable {
     let options: [VisualizerOption]
     /// Builds the visualizer: (GPU device, compiled shader library, pixel
     /// format of the view it will draw into) → instance.
-    let make: (MTLDevice, MTLLibrary, MTLPixelFormat) throws -> any Visualizer
+    ///
+    /// Runs off the main thread, because compiling pipelines the first time
+    /// takes up to half a second (see `VisualizerWorkshop`). So a
+    /// visualizer's `init` is `nonisolated`, and everything it calls has to be.
+    let make: Make
+    typealias Make = @Sendable (MTLDevice, MTLLibrary, MTLPixelFormat) throws -> any Visualizer
 
     /// Written out rather than synthesized so the option cap is checked at
     /// the one place descriptors are built. The host silently drops options
@@ -227,7 +236,7 @@ struct VisualizerDescriptor: Identifiable {
     /// built-in.
     init(
         id: String, name: String, tagline: String, options: [VisualizerOption],
-        make: @escaping (MTLDevice, MTLLibrary, MTLPixelFormat) throws -> any Visualizer
+        make: @escaping Make
     ) {
         assert(
             options.count <= VizUniforms.parameterCount,
@@ -252,7 +261,7 @@ struct VisualizerDescriptor: Identifiable {
 /// given command buffer. `uniforms` is prepared by the host; `snapshot`
 /// additionally offers the full 64-band array and waveform for visualizers
 /// that want more than the scalar features.
-protocol Visualizer: AnyObject {
+protocol Visualizer: AnyObject, Sendable {
     func draw(
         in view: MTKView,
         commandBuffer: MTLCommandBuffer,
@@ -289,9 +298,9 @@ enum VisualizerRegistry {
 enum Palettes {
     static let names = ["Prism", "Ember", "Ocean", "Violet", "Mono"]
 
-    /// CPU mirror of `cosPalette` in Shaders.metal, for CPU-colored
-    /// particles and the palette swatches in the options UI. Keep the
-    /// coefficients in sync with the shader.
+    /// CPU mirror of `cosPalette` in Shaders.metal, for the palette swatches in
+    /// the options UI, the artwork tile and the light that Bars' columns throw on
+    /// the desk. Keep the coefficients in sync with the shader.
     static func color(_ t: Float, palette: Int) -> SIMD3<Float> {
         let a: SIMD3<Float>, b: SIMD3<Float>, c: SIMD3<Float>, d: SIMD3<Float>
         switch palette {
@@ -477,10 +486,9 @@ final class VisualizerSettings {
 // MARK: - Pipeline helpers
 
 /// What a visualizer's `init` can fail with. Every case names the thing that
-/// was missing, because these surface as a silent fall-through in the host
-/// (`try? descriptor.make(...)`) and the message in the log is all there is
-/// to go on.
-enum VisualizerError: LocalizedError {
+/// was missing, because the canvas just keeps the old visualizer and the
+/// message in the log is all there is to go on.
+nonisolated enum VisualizerError: LocalizedError {
     /// No such function in the shader library — almost always a typo in a
     /// function name, or a `.metal` file that didn't make it into the target.
     case missingFunction(String)
@@ -497,22 +505,48 @@ enum VisualizerError: LocalizedError {
     }
 }
 
+/// How the color a fragment function returns (the *source*) is combined with
+/// the one already in the framebuffer (the *destination*): each is multiplied
+/// by its factor, and the two are added up. Alpha goes by the same factors.
+nonisolated struct Blend {
+    var source: MTLBlendFactor
+    var destination: MTLBlendFactor
+
+    /// Overlapping translucent things accumulate brightness the way overlapping
+    /// lights do. That's the standard look for glowing particles.
+    static let additive = Blend(source: .one, destination: .one)
+}
+
 /// Builds a Metal render pipeline state: the pre-validated, GPU-compiled
 /// combination of one vertex function + one fragment function + output
 /// format. Creating these is expensive, so visualizers build theirs once in
 /// `init` and reuse them every frame.
 ///
-/// With `additiveBlending`, each drawn fragment is *added* to what's already
-/// in the framebuffer instead of replacing it — overlapping translucent
-/// things accumulate brightness the way overlapping lights do. That's the
-/// standard look for glowing particles.
-func makeRenderPipeline(
+/// Without a `blend`, a drawn fragment replaces what was there. That is the
+/// cheaper of the two by more than the arithmetic: an Apple GPU never shades
+/// what something opaque will hide.
+nonisolated func makeRenderPipeline(
     device: MTLDevice,
     library: MTLLibrary,
     vertex: String,
     fragment: String,
     pixelFormat: MTLPixelFormat,
-    additiveBlending: Bool = false
+    blend: Blend? = nil
+) throws -> MTLRenderPipelineState {
+    try makeRenderPipeline(
+        device: device, library: library, vertex: vertex, fragment: fragment,
+        pixelFormats: [pixelFormat], blend: blend)
+}
+
+/// The same for a fragment function that writes several targets at once
+/// (`[[color(0)]]`, `[[color(1)]]`, …), in attachment order.
+nonisolated func makeRenderPipeline(
+    device: MTLDevice,
+    library: MTLLibrary,
+    vertex: String,
+    fragment: String,
+    pixelFormats: [MTLPixelFormat],
+    blend: Blend? = nil
 ) throws -> MTLRenderPipelineState {
     guard let vertexFunction = library.makeFunction(name: vertex) else {
         throw VisualizerError.missingFunction(vertex)
@@ -521,18 +555,18 @@ func makeRenderPipeline(
         throw VisualizerError.missingFunction(fragment)
     }
     let descriptor = MTLRenderPipelineDescriptor()
+    descriptor.label = fragment
     descriptor.vertexFunction = vertexFunction
     descriptor.fragmentFunction = fragmentFunction
-    let attachment = descriptor.colorAttachments[0]!
-    attachment.pixelFormat = pixelFormat
-    if additiveBlending {
+    for (index, format) in pixelFormats.enumerated() {
+        let attachment = descriptor.colorAttachments[index]!
+        attachment.pixelFormat = format
+        guard let blend else { continue }
         attachment.isBlendingEnabled = true
-        attachment.rgbBlendOperation = .add
-        attachment.alphaBlendOperation = .add
-        attachment.sourceRGBBlendFactor = .one
-        attachment.destinationRGBBlendFactor = .one
-        attachment.sourceAlphaBlendFactor = .one
-        attachment.destinationAlphaBlendFactor = .one
+        attachment.sourceRGBBlendFactor = blend.source
+        attachment.destinationRGBBlendFactor = blend.destination
+        attachment.sourceAlphaBlendFactor = blend.source
+        attachment.destinationAlphaBlendFactor = blend.destination
     }
     return try device.makeRenderPipelineState(descriptor: descriptor)
 }
@@ -545,7 +579,7 @@ func makeRenderPipeline(
 /// simulation: 100k particles are 100k independent threads reading and writing
 /// GPU memory, with no drawing involved. See `GPUParticleSystem` for the
 /// dispatch and buffer plumbing built on top of this.
-func makeComputePipeline(
+nonisolated func makeComputePipeline(
     device: MTLDevice,
     library: MTLLibrary,
     function: String

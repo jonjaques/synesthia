@@ -4,9 +4,9 @@
 
 Audio arrives from one of four sources on background audio threads and is
 funneled into a single analyzer, which continuously distills it into a small
-value-type summary (`AudioSnapshot`). Sixty times a second, the render loop
+value-type summary (`AudioSnapshot`). Once a frame, the render loop
 _pulls_ the latest snapshot and hands it to the currently selected
-visualizer, which draws a frame on the GPU. A thin SwiftUI layer floats on
+visualizer, which draws it on the GPU. A thin SwiftUI layer floats on
 top for controls, coordinated by one observable `AppState` object. The two
 halves — audio→graphics and UI — touch only at well-defined points.
 
@@ -25,7 +25,7 @@ flowchart LR
         SNAP[("AudioSnapshot<br>(value type)")]
     end
 
-    subgraph render["Render loop (main thread, 60 fps)"]
+    subgraph render["Render loop (main thread, every frame)"]
         MVV["MetalVisualizerView<br>(MTKView host)"]
         VIZ["Active Visualizer<br>(Nebula / Tunnel / Aurora / Bars / Holidays)"]
         GPU[["GPU"]]
@@ -53,7 +53,7 @@ flowchart LR
 The key asymmetry: **control flows down** (AppState starts and stops
 engines), but **audio data is never pushed up**. The analyzer doesn't notify
 anyone when new audio arrives; consumers come and get it. This is what keeps
-the audio threads cheap and the UI free of 90-times-a-second updates.
+the audio threads cheap and the UI free of 47-times-a-second updates.
 
 ## The main data types
 
@@ -86,7 +86,8 @@ flowchart TD
     DRAW -- "copy newest snapshot" --> LOCK
 ```
 
-- **`AudioAnalyzer`** is the only object shared across threads. It is
+- **`AudioAnalyzer`** is the only object the audio threads share with the rest
+  of the app. It is
   `nonisolated` (excluded from the project's main-actor default) and guards
   all its state with one `NSLock`. Both sides hold the lock only briefly;
   the FFT itself (~a few hundred microseconds) runs under it, which is fine
@@ -94,7 +95,12 @@ flowchart TD
 - **Everything else is main-actor.** The Xcode project sets
   `SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor`, so every type that doesn't
   opt out runs on the main thread. Background work has to opt out explicitly
-  (`nonisolated`), which the capture callbacks in `AudioSources.swift` do.
+  (`nonisolated`), which the capture callbacks in `AudioSources.swift` and the
+  visualizers' `init`s do.
+- **Visualizers are built on a background queue.** The first build after an
+  update compiles shaders for up to half a second, so
+  `VisualizerWorkshop` runs each visualizer's `init` there and hands the
+  finished object to the main thread, the only one that ever draws with it.
 - **The render loop is also on the main thread**: `MTKView` invokes its
   delegate's `draw(in:)` on the main run loop at display cadence. Drawing is
   cheap for the CPU — it just encodes commands; the GPU does the pixel work
@@ -143,7 +149,7 @@ sequenceDiagram
     Note over CV: MetalVisualizerView is already drawing —<br>black/quiet until audio flows
 ```
 
-The visualizer never waits for audio: it renders from frame one, and the
+The visualizer never waits for audio: it renders as soon as it is built, and the
 analyzer's snapshot simply stays near zero (and decays toward silence)
 until samples arrive.
 
