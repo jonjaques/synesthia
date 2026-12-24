@@ -34,7 +34,7 @@ _Avoid_: capturing, capture active, recording, running (at app level — see Sou
 
 **Analyzer**:
 The single funnel every Source ends in. Runs the FFT and publishes Snapshots. The only object
-shared across threads.
+the audio threads share with the rest of the app.
 _Avoid_: DSP, processor, engine
 
 **Snapshot**:
@@ -63,7 +63,7 @@ _Avoid_: AGC, auto-gain, leveling
 ### Rendering
 
 **Visualizer**:
-A live GPU object that draws one frame when asked. Only the selected one exists; switching
+A live GPU object that draws one frame when asked. Only the selected one is kept; switching
 tears the old one down.
 _Avoid_: effect, scene, mode, renderer
 
@@ -100,8 +100,8 @@ Tuning, and the state the host derives so no Visualizer has to keep it itself.
 One of the colour schemes. A Palette belongs to a Visualizer's Tuning, not to the app.
 
 **Render Scale**:
-The fraction of native resolution the drawable is rendered at. Steps down when the GPU can't
-hold the frame budget and back up when it can, rather than dropping frames.
+The fraction of the panel's own resolution the drawable is rendered at. Steps down when the
+GPU loses frames, and tries the next size up again after a calm spell.
 
 ### Media players
 

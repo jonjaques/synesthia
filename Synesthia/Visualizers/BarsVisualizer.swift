@@ -18,13 +18,13 @@ import MetalKit
 /// between frames: attack/release ballistics per column, peak-hold caps that
 /// hang and then accelerate downward, fader smoothing, slow knob drift, and
 /// the second-order spring that gives the VU needles their overshoot and
-/// bounce. `state` is the result — one small float buffer handed to
-/// `barsFragment` each frame, which does nothing but draw it.
+/// bounce. `state` is the result — one small float buffer handed to the
+/// shaders each frame, which do little but draw it.
 ///
-/// The shader is a single fullscreen pass; the console is composed from
-/// signed-distance fields, so it costs a handful of SDF evaluations per pixel
-/// (each pixel only evaluates the widgets of the zone it lands in) rather
-/// than the raymarch the tunnel does.
+/// Nearly all of the console is furniture, so it is drawn once: `barsBakeFragment`
+/// renders everything that never moves into `baked`, which stays good until the
+/// window, the palette or an option changes. A frame is one pass that reads it back
+/// and lays opaque quads over the places where something is moving.
 final class BarsVisualizer: Visualizer {
     /// Shader slots for this visualizer's options, mirroring the `kBarsOpt…`
     /// constants in Shaders.metal. Same idea as `Slot` below, applied to the
@@ -72,7 +72,7 @@ final class BarsVisualizer: Visualizer {
 
     /// Offsets into `state`, in floats. Mirrored by the `kBars…` constants in
     /// Shaders.metal — the two must stay in sync.
-    private enum Slot {
+    nonisolated enum Slot {
         /// 64 column heights after attack/release ballistics, 0…1.
         static let heights = 0
         /// 64 peak-hold caps, 0…1.
@@ -85,12 +85,76 @@ final class BarsVisualizer: Visualizer {
         static let vu = 160
         /// Console lamp brightness (a smoothed kick), 0…1.
         static let lamp = 162
-        static let count = 163
+        /// 64 colors as r, g, b: the light each column throws onto the desk.
+        static let spill = 163
+        static let count = 355
     }
 
     static let maxChannels = 16
 
-    private let pipeline: MTLRenderPipelineState
+    /// How the quads of a frame are dealt out, as ranges of instances of the
+    /// vertex function that places them. Mirrored by how the vertex functions in
+    /// Shaders.metal split up the instance index, and by their `kBarsSweepStrips`,
+    /// `kBarsTubeRows` and `kBarsCapRows`.
+    struct Quads {
+        static let sweepStrips = 16
+        static let tubeRows = 40
+        static let capRows = 3
+
+        /// Strips across the metal, then the floor on both sides of the desk and
+        /// one wedge of desk per column.
+        let console: Range<Int>
+        /// `barsStripVertex` places these: the fader of every channel strip, then
+        /// the other end, with the knob and the lamp.
+        let faders: Range<Int>
+        let knobs: Range<Int>
+        /// `barsBayVertex` places these: two VU meters and their cards, two
+        /// needles, two clusters of indicators, the scope, and the bay as a whole.
+        let meters = 0..<4
+        let needles = 4..<6
+        let clusters = 6..<8
+        let scope = 8..<9
+        let bay = 9..<10
+        /// `barsLedVertex` places these: a row per LED segment, or slice of an
+        /// unsegmented tube, then a row of over-lamps and the LEDs behind the peak
+        /// caps, then the rows the gloss shelf reflects. At its shortest the
+        /// ladder is a little over three shelves tall.
+        let leds: Range<Int>
+        let lamps: Range<Int>
+        let reflection: Range<Int>
+
+        init(columns: Int, segments: Int, channels: Int) {
+            let rows = segments >= 2 ? segments : Self.tubeRows
+            console = 0..<(Self.sweepStrips + columns + 2)
+            faders = 0..<channels
+            knobs = channels..<(2 * channels)
+            leds = 0..<(columns * rows)
+            lamps = leds.upperBound..<(leds.upperBound + columns * (1 + Self.capRows))
+            reflection = lamps.upperBound..<(lamps.upperBound + columns * (rows / 3 + 1))
+        }
+    }
+
+    private let bakePipeline: MTLRenderPipelineState
+    // One per kind of quad: a fragment function that knows only what can show
+    // up in it is a good deal faster than one that knows the whole console.
+    private let consolePipeline: MTLRenderPipelineState
+    private let faderPipeline: MTLRenderPipelineState
+    private let knobPipeline: MTLRenderPipelineState
+    private let meterPipeline: MTLRenderPipelineState
+    private let needlePipeline: MTLRenderPipelineState
+    private let clusterPipeline: MTLRenderPipelineState
+    private let scopePipeline: MTLRenderPipelineState
+    private let bayPipeline: MTLRenderPipelineState
+    private let ledPipeline: MTLRenderPipelineState
+    private let tubePipeline: MTLRenderPipelineState
+    private let lampPipeline: MTLRenderPipelineState
+    private let mirrorPipeline: MTLRenderPipelineState
+    /// The console with everything on it switched off, as linear light. The sRGB
+    /// format spends its eight bits the way the exposure curve will, so the dark
+    /// panel doesn't band; `a` is a mask (see the shader section's header).
+    private let baked: OffscreenTarget
+    /// What `baked` was drawn for.
+    private var bakedFor: Furniture?
     /// The whole per-frame simulation result; copied to the GPU as one small
     /// constant buffer (well under the 4 KB `setFragmentBytes` limit).
     private var state = [Float](repeating: 0, count: Slot.count)
@@ -106,11 +170,44 @@ final class BarsVisualizer: Visualizer {
     private var columnCount = 0
     private var channelCount = 0
 
-    init(device: MTLDevice, library: MTLLibrary, pixelFormat: MTLPixelFormat) throws {
-        pipeline = try makeRenderPipeline(
+    /// Everything the parts that don't move depend on. All of the options, not
+    /// just the ones the bake reads today: redrawing it is cheap enough to do on
+    /// every frame of a drag, while a missed option is a picture that stays wrong.
+    struct Furniture: Equatable {
+        let resolution: SIMD2<Float>
+        let palette: Float
+        let options: [Float]
+
+        init(_ u: VizUniforms) {
+            resolution = u.resolution
+            palette = u.palette
+            options = (0..<VizUniforms.parameterCount).map { u[parameter: $0] }
+        }
+    }
+
+    nonisolated init(device: MTLDevice, library: MTLLibrary, pixelFormat: MTLPixelFormat) throws {
+        func pipeline(_ vertex: String, _ fragment: String) throws -> MTLRenderPipelineState {
+            try makeRenderPipeline(
+                device: device, library: library,
+                vertex: vertex, fragment: fragment, pixelFormat: pixelFormat)
+        }
+        consolePipeline = try pipeline("barsConsoleVertex", "barsConsoleFragment")
+        faderPipeline = try pipeline("barsStripVertex", "barsFaderFragment")
+        knobPipeline = try pipeline("barsStripVertex", "barsKnobFragment")
+        meterPipeline = try pipeline("barsBayVertex", "barsMeterFragment")
+        needlePipeline = try pipeline("barsBayVertex", "barsNeedleFragment")
+        clusterPipeline = try pipeline("barsBayVertex", "barsClusterFragment")
+        scopePipeline = try pipeline("barsBayVertex", "barsScopeFragment")
+        bayPipeline = try pipeline("barsBayVertex", "barsBayFragment")
+        ledPipeline = try pipeline("barsLedVertex", "barsLedFragment")
+        tubePipeline = try pipeline("barsLedVertex", "barsTubeFragment")
+        lampPipeline = try pipeline("barsLedVertex", "barsLampFragment")
+        mirrorPipeline = try pipeline("barsLedVertex", "barsMirrorFragment")
+        let format = MTLPixelFormat.bgra8Unorm_srgb
+        bakePipeline = try makeRenderPipeline(
             device: device, library: library,
-            vertex: "fullscreenVertex", fragment: "barsFragment",
-            pixelFormat: pixelFormat)
+            vertex: "fullscreenVertex", fragment: "barsBakeFragment", pixelFormat: format)
+        baked = OffscreenTarget(device: device, format: format, label: "Bars furniture")
     }
 
     func draw(
@@ -119,28 +216,63 @@ final class BarsVisualizer: Visualizer {
         uniforms: VizUniforms,
         snapshot: AudioSnapshot
     ) {
-        // Simulate before touching the drawable: `currentRenderPassDescriptor`
-        // blocks until Core Animation hands one over, so the scarce drawable
-        // is held only for encode-and-commit.
         update(uniforms: uniforms, snapshot: snapshot)
+        guard let furniture = bakeIfStale(uniforms: uniforms, commandBuffer: commandBuffer) else { return }
 
+        // Last, because this blocks until Core Animation hands a drawable over.
         guard let pass = view.currentRenderPassDescriptor,
             let encoder = commandBuffer.makeRenderCommandEncoder(descriptor: pass)
         else { return }
-        var u = uniforms
-        encoder.setRenderPipelineState(pipeline)
-        encoder.setFragmentBytes(&u, length: MemoryLayout<VizUniforms>.stride, index: 0)
-        // No band array at index 1: the shader reads its columns from `state`,
-        // already aggregated and shaped by the ballistics above. The waveform
-        // keeps index 2 so it means the same thing in every visualizer.
-        snapshot.waveform.withUnsafeBytes {
-            encoder.setFragmentBytes($0.baseAddress!, length: $0.count, index: 2)
+        encoder.setVertexInputs(uniforms, snapshot)
+        encoder.setVertexBytes(of: state, index: 3)
+        encoder.setFragmentInputs(uniforms, snapshot)
+        encoder.setFragmentBytes(of: state, index: 3)
+        encoder.setFragmentTexture(furniture, index: 0)
+
+        func draw(_ quads: Range<Int>, with pipeline: MTLRenderPipelineState) {
+            encoder.setRenderPipelineState(pipeline)
+            encoder.drawPrimitives(
+                type: .triangleStrip, vertexStart: 0, vertexCount: 4,
+                instanceCount: quads.count, baseInstance: quads.lowerBound)
         }
-        state.withUnsafeBytes {
-            encoder.setFragmentBytes($0.baseAddress!, length: $0.count, index: 3)
-        }
-        encoder.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
+        // Back to front. Every quad is opaque, so where two overlap an Apple GPU
+        // shades only the later one.
+        let segments = Self.segments(uniforms)
+        let quads = Quads(columns: columnCount, segments: segments, channels: channelCount)
+        draw(quads.console, with: consolePipeline)
+        draw(quads.faders, with: faderPipeline)
+        draw(quads.knobs, with: knobPipeline)
+        draw(quads.meters, with: meterPipeline)
+        draw(quads.needles, with: needlePipeline)
+        draw(quads.clusters, with: clusterPipeline)
+        draw(quads.scope, with: scopePipeline)
+        draw(quads.bay, with: bayPipeline)
+        draw(quads.leds, with: segments >= 2 ? ledPipeline : tubePipeline)
+        draw(quads.lamps, with: lampPipeline)
+        draw(quads.reflection, with: mirrorPipeline)
         encoder.endEncoding()
+    }
+
+    /// The baked console, redrawn first if the window, the palette or an option
+    /// changed. Nil only if the texture can't be allocated.
+    private func bakeIfStale(uniforms: VizUniforms, commandBuffer: MTLCommandBuffer) -> MTLTexture? {
+        let wanted = Furniture(uniforms)
+        guard bakedFor != wanted else { return baked.texture }
+        // Forgotten before anything can fail, because a new size throws the old
+        // picture away even when there is no new one to follow it.
+        bakedFor = nil
+        guard let texture = baked.sized(Int(uniforms.resolution.x), Int(uniforms.resolution.y)),
+            let encoder = commandBuffer.makeRenderCommandEncoder(descriptor: .offscreen([texture]))
+        else { return nil }
+        encoder.setFragmentBytes(of: uniforms, index: 0)
+        encoder.drawFullscreen(bakePipeline)
+        encoder.endEncoding()
+        bakedFor = wanted
+        return texture
+    }
+
+    static func segments(_ u: VizUniforms) -> Int {
+        Int(u[parameter: Opt.segments] + 0.5)
     }
 
     static func columns(_ u: VizUniforms) -> Int {
@@ -219,6 +351,11 @@ final class BarsVisualizer: Visualizer {
                 cap = max(height, cap - fallSpeed[column] * dt)
             }
             state[Slot.peaks + column] = cap
+
+            let across = (Float(column) + 0.5) / Float(cols)
+            let hue = Palettes.color(0.17 + 0.48 * across + 0.16 * u.centroid, palette: Int(u.palette + 0.5))
+            let spill = hue * height * 0.30 * u[parameter: Opt.glow]
+            for channel in 0..<3 { state[Slot.spill + 3 * column + channel] = spill[channel] }
         }
 
         // Channel strips: faders ride their slice of the spectrum with the

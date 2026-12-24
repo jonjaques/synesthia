@@ -85,7 +85,9 @@ third-party screen saver story on macOS 26 is in bad shape.
 - **GPU-compute particle systems** — shipped, and Nebula was rewritten onto
   it. The assessment below was right that the plumbing was friendly: the kernel
   is one more encoder in the same command buffer, and the ~4k CPU ceiling became
-  ~131k particles. Five things it did not anticipate:
+  ~131k particles. (Only 1,794 of those turned out to differ from one another, so
+  that is how many are simulated now; [visualizers.md](visualizers.md) has the
+  story.) Five things it did not anticipate:
 
   - **The reusable half is worth separating.** `GPUParticleSystem`
     (`ParticleSystem.swift`) owns the device-private ping-pong buffers, the
@@ -116,10 +118,7 @@ third-party screen saver story on macOS 26 is in bad shape.
     white disc; point sprites had to become instanced quads (orientable, so a
     particle stretches along its own velocity); and bloom had to be done
     properly — two cheaper approximations off the mip chain both read as
-    blocks.
-
-  Measured on an M5 at 2560×1600 with ~81k particles: 60 fps, 11.7 ms of GPU
-  time, at full render scale — cheaper per pixel than the tunnel.
+    blocks. (Now every light draws its own glow, and nothing is blurred.)
 
 ## High-leverage next steps
 
@@ -141,15 +140,17 @@ detects the `beat` rising edge itself and publishes a running `beatCount` in
 frame of a hit), so "every N beats" is a subtraction. Three caveats from the
 code:
 
-- A switch builds the new visualizer's pipelines **on the render thread
-  inside `draw`** — a one-frame hitch. There is still no crossfade, but the
+- A switch builds the new visualizer **in the background** and swaps it in when
+  it is ready: a millisecond or two later, but up to half a second the
+  first time after an update. A rotation that has to land on a beat should ask
+  ahead of it. There is still no crossfade, but the
   entrance half now exists: `VizUniforms.intro` ramps 0 → 1 over 0.7 s after a
   visualizer is built, and Nebula fades the whole frame up with it. A true
   crossfade means keeping two visualizers alive at once and blending their
   targets, which is the polish half of this feature.
 - `AppState.visualizerID` persists to `UserDefaults` in its `didSet`, so a
   rotate churns the stored value on every scene change.
-- Reduce Motion must gate the whole feature. `MetalVisualizerView` documents
+- Reduce Motion must gate the whole feature. `FrameComposer` documents
   a photosensitivity rationale for its existing damping; auto-rotating on
   beats is exactly the kind of flashing behavior that rationale covers.
 
@@ -209,11 +210,10 @@ already exists (nothing calls it), the `Visualizer` protocol is a single
 `Shaders.metal` and [rendering.md](rendering.md). The practical flavor is
 **data-only** plugins: a manifest (id, name, options, entry points) plus MSL
 fragment source, executed by a generic host visualizer doing the standard
-fullscreen-triangle encode — three of the five built-ins already share that
-exact encode, so the host is ~30 lines. One piece of that landed with the
-compute work: options reach the shader as an indexable `float p[16]`, so a host
-can map a manifest's declared options onto slots without knowing their names,
-which is exactly what it could not do against named `p0…p7` fields. Data-only plugins are sandbox- and
+fullscreen-triangle encode. That host exists: it is `FullscreenShaderVisualizer`,
+which new built-ins start from too. The other piece is there as well: options reach
+the shader as an indexable `float p[16]`, so a host can map a manifest's declared
+options onto slots without knowing their names. Data-only plugins are sandbox- and
 App-Store-safe. Loading native `.bundle`s (the README's original phrasing)
 is not: library validation, code-signing, and review risk. Ranked below the
 items above only because demand is unproven until there's an audience asking
@@ -249,9 +249,10 @@ The same itch is better scratched by an in-app **ambient mode** (fullscreen
   compute work: `VizUniformsTests` pins the 168-byte contract field by field,
   the contiguity of the option block, the parameter mapping, and that every
   registered descriptor fits the slot count (with a `static_assert` doing the
-  same on the MSL side). What is left is Bars' fader-desk simulation, the one
-  remaining CPU-side visualizer state machine — Nebula's band-to-particle
-  mapping moved into a kernel and is no longer reachable from a test. Rendering
+  same on the MSL side). The CPU half of every visualizer now has tests of its
+  own: how many of Nebula's particles are alike, the tunnel's flight, its rock
+  and its mesh, Aurora's stars, when Bars has to redraw its console, Holidays' fire and
+  the layout of its room. What is left is Bars' fader-desk simulation. Rendering
   itself stays untested; that's fine.
 
 ## Sources (July 2026)

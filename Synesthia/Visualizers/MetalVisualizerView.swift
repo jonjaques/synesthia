@@ -49,7 +49,7 @@ struct MetalVisualizerView: NSViewRepresentable {
         let view = MTKView()
         view.device = coordinator.context.device
         view.delegate = coordinator
-        view.colorPixelFormat = .bgra8Unorm
+        view.colorPixelFormat = Coordinator.pixelFormat
         view.clearColor = MTLClearColor(red: 0, green: 0, blue: 0, alpha: 1)
         // Drive continuously from an internal display link rather than on
         // demand — the visuals animate even when SwiftUI has nothing to update.
@@ -59,8 +59,8 @@ struct MetalVisualizerView: NSViewRepresentable {
         // memoryless/optimized storage for it.
         view.framebufferOnly = true
         // The coordinator owns the drawable size (see updateDrawableSize):
-        // it renders at a fraction of native resolution when the GPU can't
-        // hold the frame budget, and the layer scales the result up.
+        // no more pixels than the panel has, fewer when the GPU can't hold
+        // the frame rate, and the layer scales the result to fit.
         view.autoResizeDrawable = false
         view.layer?.backgroundColor = .black
         coordinator.attach(to: view)
@@ -73,11 +73,29 @@ struct MetalVisualizerView: NSViewRepresentable {
         let appState: AppState
         let context: MetalRenderContext
 
+        /// The canvas's format, which visualizers build their last pass for.
+        static let pixelFormat = MTLPixelFormat.bgra8Unorm
+
+        /// Command buffers at or past this status are done, well or badly.
+        private static let finished = MTLCommandBufferStatus.completed.rawValue
+
         private weak var view: MTKView?
+        /// What is on the canvas, and which visualizer that is.
         private var visualizer: (any Visualizer)?
         private var visualizerID: String?
+        /// The one being built to take its place. When that fails it stays set
+        /// for another second, so a failure isn't retried on every frame.
+        private var pendingID: String?
+        /// Lets a build that somebody has since switched away from notice.
+        private var buildCount = 0
+        private lazy var workshop = VisualizerWorkshop(
+            device: context.device, library: context.library, pixelFormat: Coordinator.pixelFormat)
         private let startTime = CACurrentMediaTime()
         private var lastFrameTime = CACurrentMediaTime()
+        /// The last refresh that `pace` let through, whether or not a frame was
+        /// drawn for it, and how long that took.
+        private var lastRefresh = CACurrentMediaTime()
+        private var lastDraw = 0.0
 
         /// Cached because it is read every frame; refreshed from the workspace
         /// accessibility notification.
@@ -89,13 +107,33 @@ struct MetalVisualizerView: NSViewRepresentable {
         /// When the current visualizer was built, for the `intro` ramp.
         private var visualizerBuiltAt = CACurrentMediaTime()
 
-        /// How much of native resolution to render at (see `adaptResolution`).
-        private var ladder = RenderScaleLadder()
-        /// Measured GPU time per frame, fed by command-buffer completion
-        /// handlers on Metal's completion thread and drained on the main
-        /// thread every adjustment window.
-        private let gpuTimer = GPUFrameTimer()
+        /// How much of the display's resolution to render at (see
+        /// `adaptResolution`), by frame rate.
+        private var ladders: [Int: RenderScaleLadder] = [:]
+        /// Keeps frames from queueing up in front of the display.
+        private var backlog = FrameBacklog()
+        /// Keeps the canvas from drawing more frames than the display takes.
+        private var pace = DisplayPace()
+        /// What that number can depend on. It is found out anew when any of it
+        /// changes.
+        private var paceSetting = (rate: 0, isLowPower: false, size: CGSize.zero)
+        /// The frames the GPU hadn't finished when last asked, oldest first.
+        private var unfinished: [any MTLCommandBuffer] = []
+        /// Whether one of them was lost since the visualizer was built, and when
+        /// that was last put right.
+        private var hasLostFrame = false
+        private var lastRepair = 0.0
         private var lastScaleCheck = CACurrentMediaTime()
+
+        /// The panel's pixels per backing pixel (see `PanelPixels`). Asking
+        /// means listing every display mode, so it is kept until the window
+        /// changes screen or the screens themselves change.
+        private var panelScale: CGFloat?
+
+        /// The display MTKView's timer runs on: whichever was the main one
+        /// when the view was made. It doesn't follow the window to another.
+        private let timerDisplay = CGMainDisplayID()
+        private var timerRate: Double?
 
         init(appState: AppState, context: MetalRenderContext) {
             self.appState = appState
@@ -120,6 +158,14 @@ struct MetalVisualizerView: NSViewRepresentable {
                     self, selector: #selector(pacingChanged),
                     name: name, object: nil)
             }
+            for name in [
+                NSWindow.didChangeScreenNotification,
+                NSApplication.didChangeScreenParametersNotification,
+            ] {
+                center.addObserver(
+                    self, selector: #selector(screenChanged),
+                    name: name, object: nil)
+            }
             NSWorkspace.shared.notificationCenter.addObserver(
                 self, selector: #selector(accessibilityChanged),
                 name: NSWorkspace.accessibilityDisplayOptionsDidChangeNotification,
@@ -133,6 +179,12 @@ struct MetalVisualizerView: NSViewRepresentable {
             updatePauseState()
         }
 
+        @objc private func screenChanged(_ note: Notification) {
+            panelScale = nil
+            timerRate = nil
+            pace = DisplayPace()
+        }
+
         @objc private func accessibilityChanged(_ note: Notification) {
             reduceMotion = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
         }
@@ -143,47 +195,46 @@ struct MetalVisualizerView: NSViewRepresentable {
         private func updatePauseState() {
             guard let view, let window = view.window else { return }
             let visible = window.occlusionState.contains(.visible)
-            view.isPaused = !visible || window.isMiniaturized
+            let isPaused = !visible || window.isMiniaturized
+            if view.isPaused, !isPaused { pace = DisplayPace() }
+            view.isPaused = isPaused
         }
 
         func mtkView(_ view: MTKView, drawableSizeWillChange size: CGSize) {}
 
-        /// Called by the MTKView once per display refresh. Each frame:
-        /// (re)build the visualizer if the selection changed, gather the
-        /// audio snapshot + tuning into a `VizUniforms`, let the visualizer
+        /// Called by the MTKView once per display refresh. Each frame: ask for
+        /// a new visualizer if the selection changed, gather the audio
+        /// snapshot + tuning into a `VizUniforms`, let the current visualizer
         /// encode its drawing, then present.
         func draw(in view: MTKView) {
+            let now = CACurrentMediaTime()
             updateFrameRate(view)
+            let tick = refreshPeriod(of: view)
+            guard pace.takes(tickAt: now, every: tick) else { return }
+            let interval = now - lastRefresh
+            lastRefresh = now
+            defer { lastDraw = CACurrentMediaTime() - now }
+            if backlog.takeSkip() { return }
+
             adaptResolution(view)
             updateDrawableSize(view)
             guard view.drawableSize.width > 0, view.drawableSize.height > 0 else { return }
 
-            // Visualizers are built lazily and torn down on switch; only the
-            // selected one holds GPU resources.
-            let wantedID = appState.visualizerID
-            if visualizerID != wantedID || visualizer == nil {
-                guard let descriptor = VisualizerRegistry.descriptor(id: wantedID) else { return }
-                visualizer = try? descriptor.make(context.device, context.library, view.colorPixelFormat)
-                visualizerID = wantedID
-                ladder.reset()
-                gpuTimer.reset()
-                composer.visualizerChanged()
-                visualizerBuiltAt = CACurrentMediaTime()
-            }
-            guard let visualizer,
-                let descriptor = VisualizerRegistry.descriptor(id: wantedID)
+            rebuildAfterLostFrame(now)
+            switchVisualizerIfNeeded()
+            guard let visualizer, let visualizerID,
+                let descriptor = VisualizerRegistry.descriptor(id: visualizerID)
             else { return }
 
             // Frame delta, clamped so a hiccup (debugger pause, window drag)
             // doesn't produce one giant simulation step.
-            let now = CACurrentMediaTime()
             let dt = Float(min(max(now - lastFrameTime, 0), 0.1))
             lastFrameTime = now
 
             let snapshot = appState.analyzer.latest()
             let uniforms = composer.compose(
                 snapshot: snapshot,
-                tuning: appState.settings.tuning(for: wantedID),
+                tuning: appState.settings.tuning(for: visualizerID),
                 descriptor: descriptor,
                 resolution: SIMD2(
                     Float(view.drawableSize.width),
@@ -198,17 +249,77 @@ struct MetalVisualizerView: NSViewRepresentable {
             // and commit. `commit` is asynchronous — the CPU moves on while
             // the GPU renders.
             guard let commandBuffer = context.queue.makeCommandBuffer() else { return }
-            let timer = gpuTimer
-            commandBuffer.addCompletedHandler { @Sendable buffer in
-                timer.record(buffer.gpuEndTime - buffer.gpuStartTime)
-            }
             visualizer.draw(
                 in: view, commandBuffer: commandBuffer,
                 uniforms: uniforms, snapshot: snapshot)
-            if let drawable = view.currentDrawable {
-                commandBuffer.present(drawable)
+            let drawable = view.currentDrawable
+            if let drawable { commandBuffer.present(drawable) }
+            // Asked only now, because getting a drawable can take most of a
+            // refresh, and that time counts toward finishing the last frame.
+            let late = unfinished.last.map { $0.status.rawValue < Self.finished } ?? false
+            unfinished.append(commandBuffer)
+            let ready = CACurrentMediaTime()
+            let period = tick * Double(pace.ticks)
+            ladders[view.preferredFramesPerSecond, default: RenderScaleLadder()]
+                .record(interval: interval, lastDraw: lastDraw, late: late, period: period)
+            // Waiting for a drawable that never came says nothing about the display.
+            if drawable != nil {
+                backlog.record(waited: ready - now, late: late, period: period)
+                pace.record(at: ready, waited: ready - now, late: late, tick: tick)
             }
             commandBuffer.commit()
+        }
+
+        /// When the GPU hangs, macOS throws away the frames it was given, and
+        /// the hang can be another app's doing. A lost frame may have held a
+        /// texture that is drawn once, or a simulation's first state. Nothing
+        /// would draw those again, so the visualizer is built anew.
+        private func rebuildAfterLostFrame(_ now: Double) {
+            // All of them, and not just the last: a hang takes seconds to end,
+            // and until then its frames look like any that are still waiting.
+            let done = Array(unfinished.prefix { $0.status.rawValue >= Self.finished })
+            unfinished.removeFirst(done.count)
+            if done.contains(where: { $0.status == .error }) { hasLostFrame = true }
+            // At most once a second, because after too many hangs macOS turns
+            // down every frame of an app.
+            guard hasLostFrame, now - lastRepair > 1 else { return }
+            lastRepair = now
+            visualizerID = nil
+        }
+
+        /// Visualizers are built lazily and torn down on switch; only the
+        /// selected one holds GPU resources. The old one keeps drawing until
+        /// the new one is ready.
+        private func switchVisualizerIfNeeded() {
+            let wantedID = appState.visualizerID
+            guard wantedID != visualizerID else {
+                // Picked and then un-picked while it was still being built.
+                pendingID = nil
+                return
+            }
+            guard wantedID != pendingID, let descriptor = VisualizerRegistry.descriptor(id: wantedID)
+            else { return }
+            pendingID = wantedID
+            buildCount += 1
+            let build = buildCount
+            Task {
+                let built = await workshop.build(descriptor.make)
+                if built == nil { try? await Task.sleep(for: .seconds(1)) }
+                guard pendingID == wantedID, build == buildCount else { return }
+                pendingID = nil
+                guard let built else { return }
+                let isFirst = visualizer == nil
+                visualizer = built
+                visualizerID = wantedID
+                hasLostFrame = false
+                // Every visualizer has its own cost, so each starts at full size.
+                ladders = [:]
+                composer.visualizerChanged()
+                visualizerBuiltAt = CACurrentMediaTime()
+                if isFirst {
+                    workshop.warmUp(VisualizerRegistry.all.filter { $0.id != wantedID }.map(\.make))
+                }
+            }
         }
 
         /// Match the display — including 120 Hz ProMotion panels — while audio
@@ -216,39 +327,46 @@ struct MetalVisualizerView: NSViewRepresentable {
         /// backgrounded window has nothing to say at 120 fps.
         private func updateFrameRate(_ view: MTKView) {
             let displayMax = view.window?.screen?.maximumFramesPerSecond ?? 60
-            let wanted: Int
-            if !NSApp.isActive {
-                wanted = min(30, displayMax)
-            } else if !appState.isLive {
-                wanted = min(30, displayMax)
-            } else {
-                wanted = displayMax
-            }
+            let wanted = NSApp.isActive && appState.isLive ? displayMax : min(30, displayMax)
             if view.preferredFramesPerSecond != wanted {
                 view.preferredFramesPerSecond = wanted
+                // The GPU's clock takes a moment to follow, so the first
+                // window at a new rate is a whole one.
+                lastScaleCheck = CACurrentMediaTime()
+            }
+            let setting = (wanted, ProcessInfo.processInfo.isLowPowerModeEnabled, view.bounds.size)
+            if setting != paceSetting {
+                paceSetting = setting
+                pace = DisplayPace()
             }
         }
 
-        /// Feeds the adaptive-resolution ladder, once every half second: the
-        /// average measured GPU time since the last window against the current
-        /// frame budget (1 / `preferredFramesPerSecond`). The decision itself
-        /// is `RenderScaleLadder`.
-        ///
-        /// The window guard comes *before* the drain because draining starts a
-        /// fresh average — checking every frame would leave the ladder acting
-        /// on ten frames of evidence instead of half a second's.
+        /// Lets the adaptive-resolution ladder act on the frames since it last
+        /// did, once every half second. The decision itself is
+        /// `RenderScaleLadder`.
         private func adaptResolution(_ view: MTKView) {
             let now = CACurrentMediaTime()
             guard now - lastScaleCheck >= 0.5 else { return }
             lastScaleCheck = now
-            guard let average = gpuTimer.drain(minimumSamples: 10) else { return }
-            ladder.adjust(
-                averageGPUTime: average,
-                budget: 1.0 / Double(max(view.preferredFramesPerSecond, 1)))
+            ladders[view.preferredFramesPerSecond]?.adjust()
         }
 
-        /// Keeps the drawable at (view bounds × backing scale × render
-        /// scale). `autoResizeDrawable` is off, so nothing else writes
+        /// Seconds between the frames MTKView asks for, which is a whole number
+        /// of its timer's ticks.
+        private func refreshPeriod(of view: MTKView) -> Double {
+            if timerRate == nil {
+                let key = NSDeviceDescriptionKey("NSScreenNumber")
+                let screen = NSScreen.screens.first {
+                    $0.deviceDescription[key] as? CGDirectDisplayID == timerDisplay
+                }
+                timerRate = Double((screen ?? view.window?.screen)?.maximumFramesPerSecond ?? 60)
+            }
+            let rate = timerRate ?? 60
+            return (rate / Double(max(view.preferredFramesPerSecond, 1))).rounded(.up) / rate
+        }
+
+        /// Keeps the drawable at (view bounds × backing scale × panel scale ×
+        /// render scale). `autoResizeDrawable` is off, so nothing else writes
         /// `drawableSize`; run every frame, this also covers live resize and
         /// the window moving to a display with a different backing scale.
         /// The shaders need no cooperation — `uniforms.resolution` is derived
@@ -256,7 +374,11 @@ struct MetalVisualizerView: NSViewRepresentable {
         private func updateDrawableSize(_ view: MTKView) {
             let backingScale =
                 view.window?.backingScaleFactor ?? NSScreen.main?.backingScaleFactor ?? 2
-            let scale = backingScale * ladder.scale
+            if panelScale == nil, let screen = view.window?.screen {
+                panelScale = PanelPixels.scale(of: screen)
+            }
+            let renderScale = ladders[view.preferredFramesPerSecond]?.scale ?? 1
+            let scale = backingScale * (panelScale ?? 1) * renderScale
             let target = CGSize(
                 width: (view.bounds.width * scale).rounded(),
                 height: (view.bounds.height * scale).rounded())

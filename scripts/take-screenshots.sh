@@ -17,7 +17,9 @@
 # is asserted to be alpha-free, because a stray alpha channel is a rejection that
 # nothing else here would catch. The windowed size defaults to the largest 16:10
 # box that fits the display, capped at 1440x900 points, which is 2880x1800 pixels
-# at 2x: the largest accepted size, reached with no rescaling at all.
+# at 2x: the largest accepted size, reached with no rescaling at all. On a scaled
+# display the canvas inside the window is the exception: it is drawn at the
+# panel's own resolution and stretched a little (PanelPixels.swift).
 #
 # The app is relaunched once per visualizer with `-visualizerID` in its
 # argument domain (NSUserDefaults reads `-key value` pairs out of argv at the

@@ -72,7 +72,7 @@ nonisolated struct AudioSnapshot: Sendable {
 ///    (~43 ms at 48 kHz). Every 1024 new samples (the "hop") it runs one
 ///    analysis pass: Hann window → FFT → 64 log-spaced bands → auto-gain
 ///    dB mapping → smoothing → derived features (beat, flux, centroid, …).
-/// 3. The render loop (display thread, 60 fps) calls `latest()` each frame
+/// 3. The render loop (main thread) calls `latest()` each frame
 ///    and gets a value-type copy of the newest snapshot.
 ///
 /// ### Threading model

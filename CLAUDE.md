@@ -58,17 +58,33 @@ Synesthia/
     ├── Shaders.metal             ALL shader functions incl. compute kernels, compiled at
     │                             build time (see below)
     ├── MetalVisualizerView.swift MetalRenderContext (optional), MTKView host, the frame loop:
-    │                             visualizer rebuild, occlusion pausing, frame rate, drawable
+    │                             visualizer switch, occlusion pausing, frame rate, drawable
     │                             size, command buffer
+    ├── VisualizerWorkshop.swift  Builds visualizers off the main thread, then warms the shader
+    │                             cache for the rest
     ├── FrameComposer.swift       Snapshot + Tuning → VizUniforms, plus the state that takes
     │                             (hit edges, counters, Reduce Motion smoother). Takes the
     │                             clock as values, so it is deterministic and testable
-    ├── RenderScaleLadder.swift   The adaptive-resolution decision + GPUFrameTimer
+    ├── RenderScaleLadder.swift   The adaptive-resolution decision, from lost refreshes and
+    │                             late frames, never GPU time
+    ├── FrameBacklog.swift        Leaves a frame out when finished ones queue up, so the main
+    │                             thread doesn't wait for drawables
+    ├── DisplayPace.swift         Finds out how many frames the display takes, and draws no more
+    ├── PanelPixels.swift         Caps the canvas at the panel's real pixels on scaled displays
+    ├── RenderPasses.swift        Offscreen targets and one-line encoder helpers for
+    │                             visualizers that need more than one pass
+    ├── FullscreenShaderVisualizer.swift
+    │                             Host for a visualizer that is one fragment function;
+    │                             where a new one starts
+    ├── NebulaCloud.swift         Which of Nebula's particles differ, and how many are alike
     └── {Nebula,Tunnel,Aurora,Bars,Holidays}Visualizer.swift
 
 SynesthiaTests/                   Swift Testing bundle; AudioAnalyzer DSP, VizUniforms layout,
                                   now-playing parsing/arbitration, the audio-source contract,
-                                  PlaybackPolicy, FrameComposer, RenderScaleLadder, HearthFire
+                                  PlaybackPolicy, FrameComposer, RenderScaleLadder, FrameBacklog,
+                                  DisplayPace, PanelPixels, and the CPU half of each visualizer
+                                  (NebulaCloud, TunnelFlight, AuroraStar, Bars, HearthFire
+                                  and HearthLayout)
 Makefile                          Single entry point for every command (see below)
 VERSION                           "<marketing> (<build>)" — a mirror of project.pbxproj,
                                   rewritten and re-asserted by bump-version.sh
@@ -88,7 +104,7 @@ web/functions/                    Pages Functions: /appcast.xml, /download, /dow
 
 Data flow: audio threads → `AudioAnalyzer.appendMono` (NSLock) → render loop pulls `analyzer.latest()` each frame. Audio never publishes into SwiftUI; only `NowPlayingObserver`/`PlayerRemote`/`AppState` are observable.
 
-**Plugin contract**: a visualizer = class conforming to `Visualizer` + static `VisualizerDescriptor` (≤16 options, surfaced automatically in the UI, each delivered to the `p[16]` slot it declares via `VisualizerOption.slot`) + shader functions in `Shaders.metal`. Register in `VisualizerRegistry`. A visualizer may encode compute passes as well as render passes — `GPUParticleSystem` is the reusable scaffolding for GPU-resident simulations (Nebula runs ~100k particles on it).
+**Plugin contract**: a visualizer = class conforming to `Visualizer` + static `VisualizerDescriptor` (≤16 options, surfaced automatically in the UI, each delivered to the `p[16]` slot it declares via `VisualizerOption.slot`) + shader functions in `Shaders.metal`. Register in `VisualizerRegistry`. A visualizer may encode compute passes as well as render passes — `GPUParticleSystem` is the reusable scaffolding for GPU-resident simulations (Nebula runs on it), and `RenderPasses.swift` has the plumbing for everything else. Before writing a per-pixel effect, read "Keeping it cheap" in `docs/rendering.md`.
 
 `VizUniforms` in VisualizerCore.swift and the struct in Shaders.metal must stay
 byte-identical (currently 42 floats / 168 bytes). **Both sides now assert it** —
@@ -169,7 +185,7 @@ Swift is formatted by **swift-format**, which ships inside the Xcode toolchain (
 `.swift-format` at the repo root is the config, and Xcode's own _Editor ▸ Structure ▸ Format File with swift-format_ picks up the same file. Where it deviates from swift-format's defaults, it does so to match the code that was already here:
 
 - **4-space indentation** (the default is 2) and a **110-column line length** (default 100).
-- **`DoNotUseSemicolons` and `OneVariableDeclarationPerLine` are off.** Both are on by default and both would explode the tabular literal blocks — `a = […]; b = […]; c = […]` in `Palette.color`, `let a: SIMD3<Float>, b: …` — into one statement per line, which is strictly worse to read for a lookup table. Turn them back on only if you also want that rewrite.
+- **`DoNotUseSemicolons` and `OneVariableDeclarationPerLine` are off.** Both are on by default and both would explode the tabular literal blocks — `a = […]; b = […]; c = […]` in `Palettes.color`, `let a: SIMD3<Float>, b: …` — into one statement per line, which is strictly worse to read for a lookup table. Turn them back on only if you also want that rewrite.
 - **`UseSynthesizedInitializer` is off** (memberwise initializers here are written out deliberately) and `reflowMultilineStringLiterals` stays at `never`, so the embedded AppleScript in `PlayerRemote.swift` is never rewrapped. swift-format does still re-indent multiline string _literals_ and hoist them onto their own argument line; that is expected and harmless.
 
 `Shaders.metal` is not Swift and no formatter touches it — keep it tidy by hand.
@@ -188,7 +204,7 @@ Two things the runner needs that a developer's machine already has:
 `make screenshots` (`scripts/take-screenshots.sh` + `scripts/shotkit.swift`, a Swift helper compiled on demand) relaunches the app once per registered visualizer, sizes the window, captures it, then repeats fullscreen. Notes for changing it:
 
 - **Every run writes into its own folder** — `web/src/assets/screenshots/<UTC stamp to the second>/<id>-<windowed|fullscreen>.png` — so nothing is overwritten and two takes can be compared side by side, and the names inside stay clean. `--run NAME` overrides the folder; `--run ''` writes bare `<id>-<mode>.png` names into the output directory itself, which is what the site imports and therefore how those committed assets get refreshed. A `manifest.txt` beside the images records the window size, the App Store canvas, and which track is in each shot. Note the stamp can't be generated with `tr -dc … </dev/urandom | head -c 4`: `head` closing the pipe kills `tr`, and `set -o pipefail` turns that into a failed run.
-- **App Store Connect takes a Mac screenshot only at 1280×800, 1440×900, 2560×1600 or 2880×1800, and rejects any alpha channel** — which a window capture has, because `screencapture -o` leaves the rounded corners transparent. Every shot therefore also gets an `app-store/` copy, redrawn by `shotkit compose` onto an opaque canvas of exactly the target size (scaled to fit, never cropped, so no chrome is lost) with the result asserted alpha-free by `sips -g hasAlpha`; nothing else in the pipeline would notice a stray alpha channel, and the upload is where you'd find out. `compose` keeps the capture's Display P3 profile rather than flattening to sRGB, so the shaders' saturated output isn't clipped. The default window size is the largest 16:10 box that fits the display capped at **1440×900 points — 2880×1800 at 2x**, so the windowed shot lands on the largest accepted size with no rescaling at all; the fullscreen shot comes off a display that isn't exactly 16:10 and picks up a few pixels of letterboxing, which the log reports rather than hides.
+- **App Store Connect takes a Mac screenshot only at 1280×800, 1440×900, 2560×1600 or 2880×1800, and rejects any alpha channel** — which a window capture has, because `screencapture -o` leaves the rounded corners transparent. Every shot therefore also gets an `app-store/` copy, redrawn by `shotkit compose` onto an opaque canvas of exactly the target size (scaled to fit, never cropped, so no chrome is lost) with the result asserted alpha-free by `sips -g hasAlpha`; nothing else in the pipeline would notice a stray alpha channel, and the upload is where you'd find out. `compose` keeps the capture's Display P3 profile rather than flattening to sRGB, so the shaders' saturated output isn't clipped. The default window size is the largest 16:10 box that fits the display capped at **1440×900 points — 2880×1800 at 2x**, so the windowed shot lands on the largest accepted size with no rescaling at all (on a scaled display the canvas inside it is drawn at the panel's resolution and stretched a little, see `PanelPixels`); the fullscreen shot comes off a display that isn't exactly 16:10 and picks up a few pixels of letterboxing, which the log reports rather than hides.
 - **Music.app is driven over Apple Events** (`--music next|play|off`, `--playlist`) so a run isn't eight shots of the same song: playback starts before the first capture and advances one track per visualizer. The advance happens _after_ the app is up, so the badge fills from the distributed notification rather than a launch-time poll — the only path the App Store build has, since `#if MUSIC_APP_SOURCE` strips `PlayerRemote` out of it. This adds a third permission the invoking terminal needs (Automation › Music, alongside Accessibility and Screen Recording); all three are preflighted, and a refused Apple Event is detected by matching `-1743` against a captured variable rather than piping into `grep -q`.
 - **Visualizers are discovered from source**, not hardcoded: the registry order is parsed out of `VisualizerCore.swift` and each id out of its own `*Visualizer.swift`. A new visualizer is picked up for free.
 - **State is injected through the argument domain**, not `defaults write`: `open -a … --args -visualizerID nebula -sourceKind systemAudio -hasSeenWelcome YES`. `NSUserDefaults` reads `-key value` pairs out of `argv` at highest priority, which works for a _sandboxed_ app (whose prefs live in its container, so `defaults write com.jonjaques.Synesthia` would go to the wrong plist) and leaves nothing behind in the user's real preferences.

@@ -61,7 +61,7 @@ table row in `NowPlayingObserver.swift` — see
 
 | Name                | Idea                                                                                               | Options                     |
 | ------------------- | -------------------------------------------------------------------------------------------------- | --------------------------- |
-| **Nebula**          | ~100k GPU-simulated particles orbiting a bass core, galaxy disc, and comet halo                    | Density, Trails, Turbulence |
+| **Nebula**          | A GPU-simulated particle cloud orbiting a bass core, galaxy disc, and comet halo                   | Density, Trails, Turbulence |
 | **Spectrum Tunnel** | Flight through a tube whose angular slices are the live spectrum                                   | Twist, Glow                 |
 | **Aurora**          | Layered ribbons riding the waveform, each glowing with its slice of the spectrum                   | Ribbons, Wave height        |
 | **Bars**            | A studio console: LED spectrum wall with peak holds, analog VU meters, and a desk of moving faders | Columns, Segments, Desk     |
@@ -287,7 +287,7 @@ string for any player, and **no Sparkle** — the store build must not ship an u
 ```
 SystemAudioCapture (ScreenCaptureKit)  ─┐
 InputDeviceCapture (AVAudioEngine tap) ─┼─▶ AudioAnalyzer ──▶ AudioSnapshot ──▶ MetalVisualizerView ──▶ active Visualizer
-FileSource (AVAudioEngine + tap)       ─┘    (vDSP FFT)       (lock-guarded)      (MTKView, 60 fps)      (Metal pipelines)
+FileSource (AVAudioEngine + tap)       ─┘    (vDSP FFT)       (lock-guarded)      (MTKView)              (Metal pipelines)
 
 NowPlayingObserver (distributed notifications, no permission) ──▶ title/artist/album/state
 PlayerRemote (Apple Events, opt-in, direct build)            ──▶ transport + cover art

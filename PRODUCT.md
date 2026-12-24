@@ -67,7 +67,8 @@ same work:
   first launch; permissions are opt-in, per source, explained before they're
   requested. This is for review/testing purposes.
 - **Real GPU residency.** Compute kernels and device-private ping-pong buffers,
-  ~100k simulated particles in Nebula, occlusion pausing, adaptive render scale.
+  a particle cloud in Nebula simulated entirely on the GPU, occlusion pausing,
+  adaptive render scale.
 
 ## Operating Context
 
@@ -121,8 +122,8 @@ same work:
   built archive that no automation entitlement, no `tell application "…"`
   string, and no Sparkle leaked into it.
 - **Plugin contract**: a visualizer is a `Visualizer` class + descriptor +
-  shader functions, options capped at 16 and delivered to the shader as `p` in
-  declaration order. New UI is generated from descriptors, so a visualizer's
+  shader functions, options capped at 16 and delivered to the shader as `p`, each
+  at the slot it declares. New UI is generated from descriptors, so a visualizer's
   controls are not hand-designed per visualizer.
 - **Audio never publishes into SwiftUI.** The render loop pulls snapshots; only
   now-playing and app state are observable. Anything touching the audio thread
@@ -198,7 +199,7 @@ later`, `Apple silicon or Intel`, DMG size. Read them from there; they are
 user or download counts, no awards, no benchmark numbers beyond what the code
 demonstrably does, no customer logos. There is no App Store rating because there
 is no listing. Performance claims are limited to what is implemented (64 bands,
-2048-point FFT, ~100k particles, display-rate rendering).
+2048-point FFT, display-rate rendering).
 
 ## Product Principles
 
