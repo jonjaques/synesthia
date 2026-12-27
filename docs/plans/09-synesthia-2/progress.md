@@ -4,7 +4,8 @@ The state of [the run](../09-synesthia-2.md#the-run) that builds 2.0. Whoever wo
 true with every commit, so that the next session can go on from here.
 
 **Now:** packages 0 to 7, 9, 10, 12, 13, 14 and 17 and Night Drive are done, but the flash check of 5 is
-still open (see there). That and 15 are being built. The other visualizers follow when both are in.
+still open (see there). What is missing there and 15 are built and wait for their reviews, on the local
+branches `2.0/flash` and `2.0/choosing` on the mini. The other visualizers follow when both are in.
 
 On December 27, 2026, Jon wrote: "Keep in mind that you are smarter and better than those who
 implemented 1.4 and its priors. Pay no mind to them, evolve the product as you see fit." So the five
@@ -30,7 +31,7 @@ plan, the lines under "Done when" and people's stored settings stay.
 |      12 | Hearing only the Players                             | done        | see below               |
 |      13 | Song memory                                          | done        | see below               |
 |      14 | The Director                                         | done        | see below               |
-|      15 | Choosing                                             | being built |                         |
+|      15 | Choosing                                             | in review   |                         |
 |      16 | Marbling, Murmuration, Cathedral, Lissajous, Rain    | not started |                         |
 |      17 | Demo Track                                           | done        | see below               |
 |       0 | Probes                                               | done        | see below               |
