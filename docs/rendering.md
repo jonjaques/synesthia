@@ -551,7 +551,7 @@ canvas itself:
 flowchart LR
     SCENE["scene<br>rgba16Float, as large as the canvas"] --> D1["shrink<br>1/2"] --> D2["1/4"] --> D3["… 1/64"]
     D3 --> U2["widen, added onto<br>the size above"] --> U1["… 1/2"]
-    SCENE --> F["finish: scene + glow<br>→ film curve → sRGB → dither"]
+    SCENE --> F["finish: scene + glow<br>→ film curve → sRGB → mild red → dither"]
     U1 --> F --> CANVAS["canvas<br>bgra8Unorm"]
 ```
 
@@ -565,6 +565,8 @@ flowchart LR
 - **sRGB**: the canvas is `bgra8Unorm`, so nobody else turns light into what a display expects. `displayed` does
   it, and adds the dither. The five older visualizers add up light too, but their own tone curves go straight to the
   bytes of the canvas, without this step. So a shader of theirs that is moved into `scene` comes out too bright.
+- **No red is a pure one**, because that flashes sooner than any other color. `mildRed` from `MildRed.h` turns one a
+  little toward orange or pink, whichever it leans to, and `Look.mildness` switches it off.
 - **It costs** 48 MB at 2880 × 1800 and about two fifths of the 1.3 ms that the GPU needs for a frame of Night
   Drive there. Only a visualizer that makes one pays for it.
 

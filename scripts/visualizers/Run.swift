@@ -83,15 +83,17 @@ struct Run {
             commit: Self.commit(), began: .now)
         let leftOut = Kind.allCases.filter { !command.kinds.contains($0) }.map(\.rawValue)
         if !leftOut.isEmpty {
-            report.notChecked.append("\(leftOut.joined(separator: ", ")), left out by `--only`")
+            let why = command.isDraft ? "`--only` or `--draft`" : "`--only`"
+            report.notChecked.append("\(leftOut.joined(separator: ", ")), left out by \(why)")
         }
+        if command.isDraft { report.notChecked.append("what macOS's detector says, left out by `--draft`") }
         for gap in Kind.allCases.filter(command.kinds.contains).flatMap(\.gaps)
         where !report.notChecked.contains(gap) {
             report.notChecked.append(gap)
         }
         var isToldToWait = false
         for descriptor in command.visualizers {
-            if !isToldToWait, MachineLock.isTaken() {
+            if !command.isDraft, !isToldToWait, MachineLock.isTaken() {
                 Voice.say(MachineLock.taken)
                 isToldToWait = true
             }
@@ -122,7 +124,7 @@ struct Run {
             [
                 "--child", descriptor.id, place.path,
                 Kind.allCases.filter(command.kinds.contains).map(\.rawValue).joined(separator: ","),
-            ] + (command.takesThumbnails ? ["--thumbnails"] : [])
+            ] + (command.takesThumbnails ? ["--thumbnails"] : []) + (command.isDraft ? ["--draft"] : [])
         // Nothing is ever written to it. See `Child.endWithParent`.
         let lifeline = Pipe()
         child.standardInput = lifeline
@@ -227,6 +229,7 @@ struct Child {
     private let folder: URL
     private let kinds: [Kind]
     private let takesThumbnail: Bool
+    private let isDraft: Bool
 
     init(_ arguments: [String]) throws {
         guard arguments.count >= 4, let descriptor = VisualizerRegistry.shared.descriptor(id: arguments[1])
@@ -237,6 +240,7 @@ struct Child {
         folder = URL(filePath: arguments[2])
         kinds = arguments[3].split(separator: ",").compactMap { Kind(rawValue: String($0)) }
         takesThumbnail = arguments.contains("--thumbnails")
+        isDraft = arguments.contains("--draft")
     }
 
     static let log = "log.txt"
@@ -256,10 +260,10 @@ struct Child {
     func run() throws {
         Self.endWithParent()
         Voice.quietOthers(to: folder.appending(path: Self.log))
-        try MachineLock.take()
+        if !isDraft { try MachineLock.take() }
         var findings = Findings(id: descriptor.id, name: descriptor.name)
         let studio = try Studio()
-        let examiner = Examiner(descriptor, studio: studio) { check in
+        let examiner = Examiner(descriptor, studio: studio, detects: !isDraft) { check in
             findings.checks.append(check)
             let verdict = check.verdict.padding(toLength: 8, withPad: " ", startingAt: 0)
             let what = check.what.padding(toLength: 56, withPad: " ", startingAt: 0)

@@ -498,7 +498,8 @@ What was decided along the way, and where it is in the code.
 - `toDrop` jumps on the frame of a Drop. Bright lines that sweep the picture while the camera bounces count
   as flashing.
 - Colors that are normalized to their strongest channel flash in Mono, Ocean and Cover. Limit the luminance.
-- With Ember up to 44% of Night Drive is saturated red. Watch it with the stricter count.
+- `HDRFinish` takes the purity out of every red (`MildRed.h`), so a picture that ends with it can't flash in red.
+- `make visualizers ARGS="<id> --draft"` doesn't wait for other runs and leaves out GPU time and macOS's detector.
 - A test should lay a struct that Swift and a shader share out field by field, as
   `NightRideTests.theFrameIsLaidOutLikeTheShaders` does.
 - App Store Connect takes ten pictures, and `make screenshots` makes two per visualizer.

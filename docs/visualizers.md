@@ -893,9 +893,13 @@ textures, then the picture into `scene`, then the finish.
 - **Strong isn't the same as colorful.** Everything far above 1 comes out white. A line that should be pink
   stays at 1 or so in its strongest channel and gets its strength from the glow around it. Keep the
   hot white for the one thing that deserves it.
+- **A pure red comes out as orange or pink**, or it would flash long before any other color does. `HDRFinish` sees to
+  that with `mildRed` from `MildRed.h`, whatever the Palette and the sliders are. `Look(mildness: 0)` keeps it red. That is
+  for red lights that are small or stay on, and has to be measured in every Palette.
 - **A picture on paper**, with ink and not with light, needs neither glow nor curve. It works in light all
   the same, draws straight into `frame.target`, and ends its fragment function with
-  `return float4(displayed(color, in.position.xy), 1)`.
+  `return float4(displayed(color, in.position.xy), 1)`. Where much of it comes and goes in any color, take the
+  two halves of `displayed` apart, and put `mildRed` between `encoded` and `dithered`.
 - **For depths or several samples** make an `OffscreenTarget` with `format: .depth32Float` or
   `samples: 4`. Those stay in the GPU's tile memory and cost next to nothing. Resolve the samples into `scene`
   (`storeAction = .multisampleResolve`), and tell every pipeline of the pass the same `depthFormat` and
@@ -941,6 +945,7 @@ make visualizers ARGS=ripple                         # every check there is
 make visualizers ARGS="ripple --only beat,small"     # beat and flashing again
 make visualizers ARGS="ripple --only palettes"       # flashing in the other Palettes
 make visualizers ARGS="ripple --only sliders"        # … and with every slider at its ends
+make visualizers ARGS="ripple --only beat --draft"   # a number while working, without waiting
 make visualizers ARGS="ripple --only entry --thumbnails"
 make visualizers ARGS=--help
 ```
@@ -979,6 +984,10 @@ make visualizers ARGS=--help
 - **`--compare previous`** says how far the pictures are from those of the last run that has them.
   Two runs of the same code draw the same pixels. After a change that shouldn't be seen, that proves
   it. With `--strict` a picture that only one of the two runs has counts as a difference.
+
+- **`--draft` is for working on one.** It leaves out GPU time and macOS's detector, which say something else while
+  the Mac is busy. So it needn't wait until other checkouts have measured, and several can run at once. All the
+  other numbers are the same. The last run has to be a whole one.
 
 Everything lands in `build/visualizers/runs/`, a folder per run and about 55 MB per visualizer.
 `build/visualizers/latest` is the last one. Costs only compare on one Mac, and while it has nothing

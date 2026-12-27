@@ -1,6 +1,7 @@
 // The glow, the film curve and the last pass of a picture that is made of light. See
 // HDRFinish.swift for when to use it, and "The finish" in Shared.h for the curve.
 
+#include "MildRed.h"
 #include "Shared.h"
 
 // Mirrored by HDRFinish.Look.
@@ -8,6 +9,7 @@ struct HDRLook {
     float exposure;
     float bloom;     // for one of its sizes
     float vignette;
+    float mildness;  // 1 or 0
 };
 
 // Half the size, through a tent that is wide enough for a bright pixel to glow the same wherever
@@ -50,5 +52,9 @@ fragment float4 hdrFinishFragment(FSQuadOut in [[stage_in]],
     float3 light = scene.sample(smooth, uv).rgb + glow.sample(smooth, uv).rgb * look.bloom;
     float2 fromMiddle = uv - 0.5;
     light *= look.exposure * (1.0 - 2.0 * look.vignette * dot(fromMiddle, fromMiddle));
-    return float4(displayed(filmed(light), in.position.xy), 1.0);
+    float3 film = filmed(light);
+    float3 color = encoded(film);
+    half3 red = half3(color);
+    color += look.mildness * float3(mildRed(red, half3(light)) - red);
+    return float4(color + dithered(in.position.xy), 1.0);
 }

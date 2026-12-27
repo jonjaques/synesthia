@@ -42,6 +42,8 @@ struct Command {
     private(set) var comparison: String?
     private(set) var takesThumbnails = false
     private(set) var isStrict = false
+    /// Without what other work on the Mac disturbs, so it needn't wait for any.
+    private(set) var isDraft = false
     private(set) var checksItself = false
     private(set) var wantsHelp = false
 
@@ -58,6 +60,7 @@ struct Command {
             case "--help", "-h": wantsHelp = true
             case "--self-test": checksItself = true
             case "--strict": isStrict = true
+            case "--draft": isDraft = true
             case "--thumbnails": takesThumbnails = true
             case "--compare": comparison = try value(of: argument)
             case "--only":
@@ -79,13 +82,17 @@ struct Command {
                 visualizers.append(descriptor)
             }
         }
+        if isDraft { kinds.remove(.cost) }
+        guard !kinds.isEmpty else {
+            throw Complaint("A draft leaves out what it costs, and that is all there was.")
+        }
         if visualizers.isEmpty { visualizers = VisualizerRegistry.shared.all }
     }
 
     static var help: String {
         """
         make visualizers ARGS="[<visualizer> …] [--only <kind>,…] [--compare <run>]
-                               [--thumbnails] [--strict]"
+                               [--thumbnails] [--strict] [--draft]"
         make visualizers ARGS=--self-test
 
         Draws visualizers from the app's own sources and measures them, one after another. Without a
@@ -98,6 +105,8 @@ struct Command {
         --thumbnails  also writes Synesthia/Resources/Thumbnails/<visualizer>.jpg
         --strict      fails if any number misses its limit, or if any picture is off or has none to be
                       compared with. A visualizer that breaks fails the run without it too.
+        --draft       leaves out GPU time and macOS's detector, which are off while the Mac is busy. So it
+                      doesn't wait for other runs, and is the one to work with. The last run is a whole one.
         --self-test   checks the checks, with strobes that have to fail and pulses that have to pass
 
         The kinds, with their points in "When one is done" (docs/plans/09-synesthia-2/visualizers.md):
@@ -109,7 +118,7 @@ struct Command {
         passage in which it flashes most, and where: yellow is close to too often, and red is too often.
         The pictures of a run take 55 MB for each visualizer, so throw old ones away. A run measures
         what was compiled when it began, so you can go on editing. Only one visualizer at a time is
-        measured on this Mac, so two runs take turns, and each takes about twice as long.
+        measured on this Mac, so two runs take turns, and each takes about twice as long. Drafts don't wait.
 
         A frame is about the sound of the moment at which it is drawn, as if the display and the speakers
         took no time. In the app it is about what will be heard when it is seen.

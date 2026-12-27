@@ -1,7 +1,7 @@
 import Metal
 
 /// The end of a picture that is made of light: whatever is bright glows, a film curve brings
-/// all of it into the range of a display, and the last pass writes it into the canvas.
+/// all of it into the range of a display, no red stays a pure one, and the last pass writes it into the canvas.
 ///
 /// A visualizer that wants this draws into `scene` instead of the canvas. There a color is an
 /// amount of light: twice as much is twice as bright, and it may go far past 1. That is how lines
@@ -37,6 +37,10 @@ final class HDRFinish {
         var bloom: Float = 0.27
         /// How much darker the corners are.
         var vignette: Float = 0.28
+        /// 1 takes the purity out of a red, so that nothing here can flash in red, whatever the Palette and the sliders
+        /// are. See MildRed.h. 0 leaves it as it is. That is for red lights that are small or stay on, and has to be
+        /// measured.
+        var mildness: Float = 1
     }
 
     nonisolated struct Pipelines: Sendable {

@@ -28,9 +28,11 @@ nonisolated private final class Meters: @unchecked Sendable {
     private(set) var flashes = FlashMeter()
     private(set) var beat = BeatMeter()
     private(set) var brightness: [Float] = []
-    let detector: MacDetector
+    let detector: MacDetector?
 
-    init(width: Int, height: Int) { detector = MacDetector(width: width, height: height) }
+    init(width: Int, height: Int, detects: Bool) {
+        detector = detects ? MacDetector(width: width, height: height) : nil
+    }
 
     func add(_ bytes: [UInt8], width: Int, height: Int, beat now: Double, sinceDrop: Double) {
         DispatchQueue.concurrentPerform(iterations: 4) { meter in
@@ -38,7 +40,7 @@ nonisolated private final class Meters: @unchecked Sendable {
             case 0: flashes.add(bytes, width: width, height: height)
             case 1: beat.add(bytes, width: width, height: height, beat: now, sinceDrop: Float(sinceDrop))
             case 2: brightness.append(BeatMeter.brightness(bytes, width: width, height: height))
-            default: detector.add(bytes)
+            default: detector?.add(bytes)
             }
         }
     }
@@ -79,7 +81,7 @@ struct Impression {
     let lag: Double
     /// The share of the worst 10° of the view, by each count.
     let flashing: [FlashCount: Double]
-    /// Of 100, by macOS's detector.
+    /// Of 100, by macOS's detector. 0 in a draft, which doesn't ask it.
     let detected: Double
     let brightness: Double
     /// Where it flashes most, for the picture of it.
@@ -106,14 +108,18 @@ final class Examiner {
 
     private let studio: Studio
     private let descriptor: VisualizerDescriptor
+    private let detects: Bool
     private let found: (Check) -> Void
     private var songs: [String: TestSong] = [:]
     /// The worst second of what was watched, for `flashes.jpg`: of every passage, or of all five together where
     /// something is set differently.
     private(set) var flashes: [(name: String, worst: FlashMeter.Worst)] = []
 
-    init(_ descriptor: VisualizerDescriptor, studio: Studio, found: @escaping (Check) -> Void) {
-        (self.descriptor, self.studio, self.found) = (descriptor, studio, found)
+    init(
+        _ descriptor: VisualizerDescriptor, studio: Studio, detects: Bool = true,
+        found: @escaping (Check) -> Void
+    ) {
+        (self.descriptor, self.studio, self.detects, self.found) = (descriptor, studio, detects, found)
     }
 
     func song(_ name: String) throws -> TestSong {
@@ -188,6 +194,7 @@ final class Examiner {
     private func report(_ seen: [(String, Impression)], at size: String) {
         let flashing = seen.map { ("\($0), \($1.worst.count.rawValue)", $1.worst.share) }
         found(Check(2, "Flashing at \(size)", worstOf: flashing, .percent, .atMost(Self.flashing)))
+        guard detects else { return }
         let detected = seen.map { ($0, $1.detected) }
         found(
             Check(2, "macOS's detector at \(size)", worstOf: detected, .ofHundred, .atMost(Self.detected)))
@@ -236,15 +243,15 @@ final class Examiner {
                 if time > passage.start - 0.001 { look(try stage.picture(), time) }
             }
         }
-        let meters = Meters(width: width, height: height)
+        let meters = Meters(width: width, height: height, detects: detects)
         try draw { bytes, time in
             meters.add(
                 bytes, width: width, height: height, beat: song.beat(at: time),
                 sinceDrop: song.sinceDrop(at: time))
         }
         // macOS's detector sometimes says no on a busy Mac and yes the next time. Two out of three count.
-        var detected = [Double(meters.detector.strongest)]
-        while detected[0] > Self.detected, detected.count < 3 {
+        var detected = meters.detector.map { [Double($0.strongest)] } ?? []
+        while let first = detected.first, first > Self.detected, detected.count < 3 {
             let detector = MacDetector(width: width, height: height)
             try draw { bytes, _ in detector.add(bytes) }
             detected.append(Double(detector.strongest))
@@ -257,7 +264,7 @@ final class Examiner {
         let share = meters.beat.share()
         return Impression(
             share: share.beat, wrongShare: share.wrong, lag: meters.beat.lag(period: song.period),
-            flashing: flashing, detected: detected.sorted()[detected.count / 2],
+            flashing: flashing, detected: detects ? detected.sorted()[detected.count / 2] : 0,
             brightness: Double(meters.brightness.reduce(0, +)) / Double(meters.brightness.count),
             flashes: patches.worst)
     }

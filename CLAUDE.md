@@ -182,6 +182,8 @@ Synesthia/
     │                             visualizers that need more than one pass
     ├── HDRFinish.{swift,metal}   Glow, film curve, sRGB and dither, for pictures made of light. The
     │                             last passes of whoever draws in half floats
+    ├── MildRed.h                 Takes the purity out of a red, which flashes sooner than any other
+    │                             color. HDRFinish does it to everything
     ├── FullscreenShaderVisualizer.swift
     │                             Host for a visualizer that is one fragment function;
     │                             where a new one starts
@@ -369,7 +371,7 @@ Two things the runner needs that a developer's machine already has:
 
 ### Checking visualizers
 
-**After any change to a visualizer or a shader, run `make visualizers ARGS=<id>` and look at `build/visualizers/latest/<id>/sheet.jpg`.** The tool compiles the app's own sources, draws three test songs frame by frame and puts every number next to its limit in `report.md`. It is deterministic: `--compare previous` proves that a change meant to be invisible is. Beat and flashing are measured with the Beat Clock and by the Hits alone, and `flashes.jpg` shows where in the picture it flashes. The numbers depend on the Mac, so CI only compiles it (`make healthcheck`). One visualizer at a time is measured on the whole Mac, so runs from several checkouts take turns and each takes longer. A run measures what was compiled when it began, so go on editing meanwhile. `docs/visualizers.md` explains how to read it. Things to know before changing it:
+**After any change to a visualizer or a shader, run `make visualizers ARGS=<id>` and look at `build/visualizers/latest/<id>/sheet.jpg`.** The tool compiles the app's own sources, draws three test songs frame by frame and puts every number next to its limit in `report.md`. It is deterministic: `--compare previous` proves that a change meant to be invisible is. Beat and flashing are measured with the Beat Clock and by the Hits alone, and `flashes.jpg` shows where in the picture it flashes. The numbers depend on the Mac, so CI only compiles it (`make healthcheck`). One visualizer at a time is measured on the whole Mac, so runs from several checkouts take turns and each takes longer. `--draft` doesn't wait: it leaves out GPU time and macOS's detector and is the one to iterate with. A run measures what was compiled when it began, so go on editing meanwhile. `docs/visualizers.md` explains how to read it. Things to know before changing it:
 
 - **The clock is given and the songs are files, so nothing may depend on what time it is.** The Analyzer is told the time of every block and of every question, and fades when a quarter of a second between them had no sound. `Hearing` runs a whole song through it before anything is drawn and keeps what it said.
 - **Apple's AAC decoder doesn't always return the same samples.** The last bit of half of them depends on how the stack is aligned, so on the environment and the arguments. Nebula and the Tunnel make 46 of 255 out of that. `TestSong` decodes on a thread of its own, where the stack always begins in the same place, and `--compare` says so if two runs heard different sounds after all.

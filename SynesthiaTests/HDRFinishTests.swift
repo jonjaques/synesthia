@@ -99,6 +99,24 @@ struct HDRFinishTests {
         #expect(canvas[0, 80] > canvas[0, 0] + 5)
     }
 
+    /// WCAG calls a red saturated when it has 80% of the light, and one that comes and goes flashes sooner than anything
+    /// else. So there is none, unless somebody asks for it, and other colors stay as they are.
+    @Test(arguments: [0.05, 0.4, 3])
+    func noRedIsAPureOne(light: Double) throws {
+        func share(of tint: SIMD3<Double>, mildness: Float) throws -> Double {
+            let look = HDRFinish.Look(exposure: 1, bloom: 0, vignette: 0, mildness: mildness)
+            let canvas = try finished(look, around: light, tint: tint, hasSquare: false)
+            // On average, because the noise can put a single pixel a step over it.
+            let colors = (0..<100).map { Self.light(canvas.color($0, 20)) }.reduce(SIMD3(), +)
+            return colors.x / colors.sum()
+        }
+        #expect(try share(of: [1, 0.02, 0], mildness: 1) < 0.8)
+        #expect(try share(of: [1, 0, 0.02], mildness: 1) < 0.8)
+        #expect(try share(of: [1, 0.02, 0], mildness: 0) > 0.9)
+        let gold = SIMD3(1, 0.6, 0.1)
+        #expect(try share(of: gold, mildness: 1) == share(of: gold, mildness: 0))
+    }
+
     /// A picture fades in with it.
     @Test func withoutExposureItIsBlack() throws {
         let canvas = try finished(HDRFinish.Look(exposure: 0, bloom: 1, vignette: 0))
@@ -127,12 +145,24 @@ struct HDRFinishTests {
         let bytes: [UInt8]
         /// Green, because everything here is gray.
         subscript(x: Int, y: Int) -> Int { Int(bytes[(y * 256 + x) * 4 + 1]) }
+        func color(_ x: Int, _ y: Int) -> SIMD3<Double> {
+            let at = (y * 256 + x) * 4
+            return SIMD3(Double(bytes[at + 2]), Double(bytes[at + 1]), Double(bytes[at])) / 255
+        }
     }
 
     /// The byte that an amount of light ends up as, on film and in sRGB.
     private static func byte(_ light: Double) -> Double {
         let filmed = light * (2.51 * light + 0.03) / (light * (2.43 * light + 0.59) + 0.14)
         return 255 * (1.055 * pow(filmed, 1 / 2.4) - 0.055)
+    }
+
+    /// What a display makes of a color from the canvas.
+    private static func light(_ color: SIMD3<Double>) -> SIMD3<Double> {
+        func light(_ value: Double) -> Double {
+            value <= 0.04045 ? value / 12.92 : pow((value + 0.055) / 1.055, 2.4)
+        }
+        return SIMD3(light(color.x), light(color.y), light(color.z))
     }
 
     private static func texture(_ device: MTLDevice, _ width: Int, _ height: Int) throws -> any MTLTexture {
@@ -143,9 +173,10 @@ struct HDRFinishTests {
         return try #require(device.makeTexture(descriptor: size))
     }
 
-    /// 256 × 160 with a square of 8 × 8 in the middle, sixteen times as bright as white, and gray around it.
+    /// 256 × 160 with a square of 8 × 8 in the middle, sixteen times as bright as white, and gray around it, or
+    /// another color.
     private func finished(
-        _ look: HDRFinish.Look, around gray: Double = 0, hasSquare: Bool = true
+        _ look: HDRFinish.Look, around gray: Double = 0, tint: SIMD3<Double> = .one, hasSquare: Bool = true
     ) throws -> Canvas {
         let context = try #require(MetalRenderContext.shared)
         let canvas = try Self.texture(context.device, 256, 160)
@@ -162,7 +193,8 @@ struct HDRFinishTests {
             context.device.makeBuffer(
                 bytes: [Float16](repeating: hasSquare ? 16 : Float16(gray), count: 8 * 8 * 4),
                 length: 8 * 8 * 8))
-        let clear = MTLClearColor(red: gray, green: gray, blue: gray, alpha: 1)
+        let around = gray * tint
+        let clear = MTLClearColor(red: around.x, green: around.y, blue: around.z, alpha: 1)
         try #require(commands.makeRenderCommandEncoder(descriptor: .offscreen([scene], clear: clear)))
             .endEncoding()
         let blit = try #require(commands.makeBlitCommandEncoder())

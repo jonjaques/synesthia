@@ -359,11 +359,20 @@ static inline float3 filmed(float3 light) {
     return saturate((light * (2.51 * light + 0.03)) / (light * (2.43 * light + 0.59) + 0.14));
 }
 
-// Light in 0...1 as the bytes that a canvas wants, which are sRGB, for the pixel at `position`.
-// It comes with noise of the size of one step. Without that a dark sky has stairs in it.
-static inline float3 displayed(float3 light, float2 position) {
+// Light in 0...1 as the bytes that a canvas wants, which are sRGB.
+static inline float3 encoded(float3 light) {
     light = saturate(light);
-    float3 encoded = select(1.055 * pow(light, 1.0 / 2.4) - 0.055, light * 12.92, light <= 0.0031308);
+    return select(1.055 * pow(light, 1.0 / 2.4) - 0.055, light * 12.92, light <= 0.0031308);
+}
+
+// Noise of the size of one such step, for the pixel at `position`. Without it a dark sky has
+// stairs in it.
+static inline float dithered(float2 position) {
     int2 pixel = int2(position);
-    return encoded + (scatter(pixel) + scatter(pixel + int2(7919, 104729)) - 1.0) / 255.0;
+    return (scatter(pixel) + scatter(pixel + int2(7919, 104729)) - 1.0) / 255.0;
+}
+
+// Both, for a picture that needs nothing in between.
+static inline float3 displayed(float3 light, float2 position) {
+    return encoded(light) + dithered(position);
 }
