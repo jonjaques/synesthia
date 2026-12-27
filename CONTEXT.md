@@ -133,13 +133,21 @@ What the badge shows — the Track from the winning Player when there is one, or
 Track's own details. Knowing this costs no Permission.
 
 **Player Control**:
-The opt-in layer that adds transport buttons and real cover art by driving a Player
-directly. Everything else about Now Playing works without it.
+The opt-in layer that drives a Player directly. It adds transport buttons, the position in
+the song and, where there is one to be had, the real cover. Each Player is Connected by
+itself, and everything else about Now Playing works without it.
 _Avoid_: automation, remote, Apple Events (those are how it works, not what it is)
 
+**Connected**:
+A Player that the user has allowed Synesthia to control, with a click on "Connect Music" or
+"Connect Spotify". It stays connected when it quits. It ends when the user says no, to macOS
+or in Settings, and when macOS has forgotten the permission. Only then does the badge offer it
+again.
+_Avoid_: linked, authorized, opted in, signed in (there is no account)
+
 **Artwork Tile**:
-The square at the leading edge of the badge. Real cover art when a Player handed over the
-bytes; otherwise a gradient sampled from the current Palette at an offset derived from the
+The square at the leading edge of the badge. Real cover art when a Connected Player has it
+to give; otherwise a gradient sampled from the current Palette at an offset derived from the
 album, with the Player's icon in the corner. The gradient is the designed answer, not a
 placeholder.
 

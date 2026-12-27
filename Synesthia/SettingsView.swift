@@ -19,12 +19,58 @@ struct SettingsView: View {
                 .toggleStyle(.switch)
             }
 
+            #if MUSIC_APP_SOURCE
+            PlayerControlSection(remote: appState.remote, connect: { appState.connect($0) })
+            #endif
+
             AutomaticSwitchSection(settings: appState.automaticSwitch, reduceMotion: appState.reduceMotion)
         }
         .formStyle(.grouped)
         .frame(width: 420)
     }
 }
+
+#if MUSIC_APP_SOURCE
+/// A switch per player that Synesthia can control. The only place to turn one off, and
+/// where to turn one back on that the badge no longer offers.
+private struct PlayerControlSection: View {
+    let remote: PlayerRemote
+    let connect: (MediaPlayer) -> Void
+
+    var body: some View {
+        Section {
+            ForEach(MediaPlayer.all.filter(\.isScriptable)) { player in
+                let connection = remote.connection(to: player)
+                // macOS can't ask about a player that isn't running.
+                let canConnect = remote.running.contains(player.id)
+                Toggle(isOn: isConnected(player)) {
+                    Text(player.name)
+                    if connection != .connected, !canConnect {
+                        Text("Open \(player.name) to connect it.")
+                    } else if remote.hasCovers(player) {
+                        Text("Play, pause and skip from the canvas, and see the cover of the song.")
+                    } else {
+                        Text("Play, pause and skip from the canvas.")
+                    }
+                    if let note = remote.note(for: player) { Text(note) }
+                }
+                .toggleStyle(.switch)
+                .disabled(connection == .asking || (connection != .connected && !canConnect))
+            }
+        } header: {
+            Text("Player Control")
+        } footer: {
+            Text("macOS asks once for each. Synesthia shows what is playing without it.")
+        }
+    }
+
+    private func isConnected(_ player: MediaPlayer) -> Binding<Bool> {
+        Binding(
+            get: { [.connected, .asking].contains(remote.connection(to: player)) },
+            set: { $0 ? connect(player) : remote.disconnect(player) })
+    }
+}
+#endif
 
 /// When the canvas moves on to another visualizer by itself, and between which.
 private struct AutomaticSwitchSection: View {

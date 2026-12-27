@@ -32,8 +32,11 @@
 # so the badge is filled by the distributed notification Synesthia listens for
 # rather than by a launch-time poll — which is the only path the App Store build
 # has, since `#if MUSIC_APP_SOURCE` strips PlayerRemote out of it. The default
-# source is `systemAudio`, and `-playerControlEnabled YES` lets the Direct build
-# also fetch cover art.
+# source is `systemAudio`, and `-playerControl.<id> YES` counts a Player as
+# connected, so that the badge has its buttons and the cover. That only works if
+# "Connect Music" was clicked once in a build signed the same way. macOS has to
+# allow it, and the app doesn't ask because of a setting. Otherwise the badge in
+# the picture says "Connect Music".
 #
 # Requires the invoking terminal to hold three permissions (System Settings ›
 # Privacy & Security): Screen & System Audio Recording, for `screencapture`;
@@ -195,7 +198,7 @@ warn() { printf '    \033[33mwarning:\033[0m %s\n' "$*" >&2; }
 # so a caller can report the real message.
 #
 # Note every script below compares against `player state` rather than coercing
-# it — `player state as text` is not reliable across constants (CLAUDE.md), and
+# it. An AppleScript constant isn't text, so `player state as text` can throw, and
 # from the shell a thrown script is indistinguishable from "nothing playing".
 music_tell() {
     local script=(-e 'tell application "Music"') line
@@ -441,7 +444,8 @@ launch_app() {
         -hasSeenWelcome YES \
         -SUEnableAutomaticChecks NO \
         -sourceKind "$SOURCE_KIND" \
-        -playerControlEnabled YES \
+        -playerControl.music YES \
+        -playerControl.spotify YES \
         -automaticSwitch NO \
         -visualizerID "$visualizer"
     for _ in $(seq 1 60); do

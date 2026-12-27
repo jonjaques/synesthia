@@ -68,13 +68,13 @@ enum AudioSourceKind: String, CaseIterable, Identifiable, Codable {
     }
 }
 
-/// The privacy permissions Synesthia can ask for, with the System Settings
-/// pane each one lives in. `x-apple.systempreferences:` URLs open Settings
+/// The privacy permissions a source can need, with the System Settings
+/// pane each one lives in. Controlling a player needs one as well, but no source
+/// depends on it (see `PlayerRemote`). `x-apple.systempreferences:` URLs open Settings
 /// directly at the relevant pane, which is far kinder than describing a path.
 enum PrivacyPermission: String, Identifiable, CaseIterable {
     /// Sound only, for `SystemAudioTap`.
     case systemAudio
-    case automation
     case microphone
 
     var id: String { rawValue }
@@ -84,7 +84,6 @@ enum PrivacyPermission: String, Identifiable, CaseIterable {
     var title: String {
         switch self {
         case .systemAudio: "System Audio Recording"
-        case .automation: "Automation"
         case .microphone: "Microphone"
         }
     }
@@ -94,7 +93,6 @@ enum PrivacyPermission: String, Identifiable, CaseIterable {
     var actionTitle: String {
         switch self {
         case .systemAudio: "Allow System Audio Recording"
-        case .automation: "Allow Control of Music"
         case .microphone: "Allow Microphone Access"
         }
     }
@@ -104,8 +102,6 @@ enum PrivacyPermission: String, Identifiable, CaseIterable {
         case .systemAudio:
             // It can't say that the permission is missing, because macOS doesn't.
             "Synesthia isn't hearing anything from the other apps on your Mac. If music is playing, turn Synesthia on in System Settings, in the list called System Audio Recording Only. The sound is drawn as it arrives and never recorded."
-        case .automation:
-            "Optional. Synesthia already knows what's playing without this. Granting it adds play, pause, and skip buttons for your music player, and pulls in real album artwork. Nothing is written back to your library."
         case .microphone:
             "Lets Synesthia listen to a microphone, line-in, or instrument interface. The sound drives the visuals as it arrives and is never recorded."
         }
@@ -114,7 +110,6 @@ enum PrivacyPermission: String, Identifiable, CaseIterable {
     var symbol: String {
         switch self {
         case .systemAudio: "speaker.wave.3"
-        case .automation: "gearshape.2"
         case .microphone: "mic"
         }
     }
@@ -124,7 +119,6 @@ enum PrivacyPermission: String, Identifiable, CaseIterable {
         let anchor =
             switch self {
             case .systemAudio: "Privacy_AudioCapture"
-            case .automation: "Privacy_Automation"
             case .microphone: "Privacy_Microphone"
             }
         return URL(string: "x-apple.systempreferences:com.apple.preference.security?\(anchor)")

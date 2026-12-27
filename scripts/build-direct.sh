@@ -2,8 +2,8 @@
 #
 # Build, sign, notarize, staple and package the direct-download build of
 # Synesthia — the notarized copy served from synesthia.app, not the Mac App
-# Store one. Uses the `Direct` configuration, which includes the Music.app
-# source and its Apple Events entitlements.
+# Store one. Uses the `Direct` configuration, which can control Music and
+# Spotify and has the Apple Events entitlements for it.
 #
 #   ./scripts/build-direct.sh                 # full run, including notarization
 #   ./scripts/build-direct.sh --skip-notarize # build + sign + DMG only
@@ -101,7 +101,8 @@ echo "Signature OK"
 
 step "Checking what is in it"
 # What every pull request is checked for too: the macOS and the processor it
-# needs, and that nothing is in there that only local builds may have.
+# needs, the Players it may control, and that nothing is in there that only local
+# builds may have.
 ./scripts/check-build.sh "$APP" "$CONFIGURATION" \
 	|| fail "the app is not what a $CONFIGURATION build has to be"
 

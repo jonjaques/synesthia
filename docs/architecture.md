@@ -125,7 +125,8 @@ keeping audio data out of the observation system entirely:
 Only `AppState`, `NowPlayingObserver`, `PlayerRemote`, `VisualizerSettings` and
 `AutomaticSwitchSettings` are `@Observable`, and they hold _control_ state, which changes at human speed.
 Now-playing is event-driven rather than polled, so it invalidates views once
-per track change — a handful of times an hour, not per frame.
+per track change — a handful of times an hour, not per frame. The position in the
+song is the exception: `PlayerRemote` reads it once a second, while something needs it.
 
 ## Startup sequence
 
@@ -146,7 +147,7 @@ sequenceDiagram
         AS->>AS: startDemo()  — needs no permission at all
     else source == System audio
         AS->>SC: start()  (may trigger permission prompt)
-        Note over AS: if the user opted into player control,<br>also seeds state over Apple Events, because<br>a broadcast only fires on a transition
+        Note over AS: also asks the connected players what is on,<br>over Apple Events and off the main thread, because<br>a broadcast only fires on a transition
     end
     Note over CV: MetalVisualizerView is already drawing —<br>black/quiet until audio flows
 ```

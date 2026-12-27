@@ -397,7 +397,7 @@
 				INFOPLIST_FILE = "Synesthia-Info.plist";
 				INFOPLIST_KEY_ITSAppUsesNonExemptEncryption = NO;
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.music";
-				INFOPLIST_KEY_NSAppleEventsUsageDescription = "Synesthia controls the Music app to play, pause, and show the current track.";
+				INFOPLIST_KEY_NSAppleEventsUsageDescription = "Synesthia controls Music and Spotify to play, pause and skip songs, and to show what is playing.";
 				INFOPLIST_KEY_NSHumanReadableCopyright = "Copyright © 2026 Jon Jaques. MIT licensed.";
 				INFOPLIST_KEY_NSMicrophoneUsageDescription = "Synesthia listens to the selected audio input to drive the visualizer.";
 				LD_RUNPATH_SEARCH_PATHS = (
@@ -544,7 +544,7 @@
 				REGISTER_APP_GROUPS = YES;
 				STRING_CATALOG_GENERATE_SYMBOLS = YES;
 				SWIFT_APPROACHABLE_CONCURRENCY = YES;
-				INFOPLIST_KEY_NSAppleEventsUsageDescription = "Synesthia controls the Music app to play, pause, and show the current track.";
+				INFOPLIST_KEY_NSAppleEventsUsageDescription = "Synesthia controls Music and Spotify to play, pause and skip songs, and to show what is playing.";
 				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "$(inherited) MUSIC_APP_SOURCE";
 				SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor;
 				SWIFT_EMIT_LOC_STRINGS = YES;
@@ -570,7 +570,7 @@
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_KEY_ITSAppUsesNonExemptEncryption = NO;
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.music";
-				INFOPLIST_KEY_NSAppleEventsUsageDescription = "Synesthia controls the Music app to play, pause, and show the current track.";
+				INFOPLIST_KEY_NSAppleEventsUsageDescription = "Synesthia controls Music and Spotify to play, pause and skip songs, and to show what is playing.";
 				INFOPLIST_KEY_NSHumanReadableCopyright = "Copyright © 2026 Jon Jaques. MIT licensed.";
 				INFOPLIST_KEY_NSMicrophoneUsageDescription = "Synesthia listens to the selected audio input to drive the visualizer.";
 				INFOPLIST_FILE = "Synesthia-Direct-Info.plist";
@@ -610,7 +610,7 @@
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_KEY_ITSAppUsesNonExemptEncryption = NO;
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.music";
-				INFOPLIST_KEY_NSAppleEventsUsageDescription = "Synesthia controls the Music app to play, pause, and show the current track.";
+				INFOPLIST_KEY_NSAppleEventsUsageDescription = "Synesthia controls Music and Spotify to play, pause and skip songs, and to show what is playing.";
 				INFOPLIST_KEY_NSHumanReadableCopyright = "Copyright © 2026 Jon Jaques. MIT licensed.";
 				INFOPLIST_KEY_NSMicrophoneUsageDescription = "Synesthia listens to the selected audio input to drive the visualizer.";
 				INFOPLIST_FILE = "Synesthia-Direct-Info.plist";
@@ -650,7 +650,7 @@
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_KEY_ITSAppUsesNonExemptEncryption = NO;
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.music";
-				INFOPLIST_KEY_NSAppleEventsUsageDescription = "Synesthia controls the Music app to play, pause, and show the current track.";
+				INFOPLIST_KEY_NSAppleEventsUsageDescription = "Synesthia controls Music and Spotify to play, pause and skip songs, and to show what is playing.";
 				INFOPLIST_KEY_NSHumanReadableCopyright = "Copyright © 2026 Jon Jaques. MIT licensed.";
 				INFOPLIST_KEY_NSMicrophoneUsageDescription = "Synesthia listens to the selected audio input to drive the visualizer.";
 				INFOPLIST_FILE = "Synesthia-Direct-Info.plist";
@@ -725,6 +725,7 @@
 				MARKETING_VERSION = 1.4.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.jonjaques.SynesthiaTests;
 				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "$(inherited) MUSIC_APP_SOURCE";
 				SWIFT_APPROACHABLE_CONCURRENCY = YES;
 				SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor;
 				SWIFT_EMIT_LOC_STRINGS = NO;

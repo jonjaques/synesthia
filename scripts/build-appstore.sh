@@ -2,8 +2,8 @@
 #
 # Build and validate the Mac App Store submission of Synesthia.
 #
-# Uses the `Release` configuration, which compiles out the Music.app source
-# (no MUSIC_APP_SOURCE) and signs with Synesthia.entitlements — no Apple
+# Uses the `Release` configuration, which compiles out the control of Music and
+# Spotify (no MUSIC_APP_SOURCE) and signs with Synesthia.entitlements — no Apple
 # Events entitlements at all. See docs/app-store-launch-plan.md §B5.
 #
 #   ./scripts/build-appstore.sh            # archive, export, validate
@@ -52,7 +52,8 @@ ARCHIVED_APP="$ARCHIVE/Products/Applications/$APP_NAME.app"
 
 step "Pre-flight checks on the archive"
 # What every pull request is checked for too: the macOS and the processor it
-# needs, and that nothing is in there that only local builds may have.
+# needs, that it can't send an Apple Event to anybody and isn't entitled to, and
+# that nothing is in there that only local builds may have.
 ./scripts/check-build.sh "$ARCHIVED_APP" "$CONFIGURATION" \
 	|| fail "the archive is not what a $CONFIGURATION build has to be"
 
@@ -65,28 +66,12 @@ step "Pre-flight checks on the archive"
 # the moment something had leaked. Same trap that broke the hardened-runtime
 # check in build-direct.sh.
 ARCHIVE_ENTS=$(codesign -d --entitlements - --xml "$ARCHIVED_APP" 2>/dev/null || true)
-ARCHIVE_STRINGS=$(strings "$ARCHIVED_APP/Contents/MacOS/$APP_NAME" || true)
 ARCHIVE_LIBS=$(otool -L "$ARCHIVED_APP/Contents/MacOS/$APP_NAME" || true)
 
 if grep -q "get-task-allow" <<<"$ARCHIVE_ENTS"; then
 	fail "com.apple.security.get-task-allow survived into the archive"
 fi
 echo "  get-task-allow       : absent"
-
-if grep -q "apple-events" <<<"$ARCHIVE_ENTS"; then
-	fail "Apple Events entitlements are present — this must be the Direct config, not Release"
-fi
-echo "  apple-events         : absent (correct for the App Store build)"
-
-# Matches ANY scriptable player, not just Music: PlayerRemote carries a dialect
-# per player (Music, Spotify, …) and a new one must not be able to slip past an
-# assertion that only knew about the first. This is why Scripts.swift spells out
-# each script as a complete literal instead of interpolating the app name in —
-# interpolation would erase the very string being looked for.
-if grep -q 'tell application "' <<<"$ARCHIVE_STRINGS"; then
-	fail "AppleScript source is compiled in — MUSIC_APP_SOURCE leaked into Release"
-fi
-echo "  AppleScript          : absent (no 'tell application' string for any player)"
 
 # Sparkle is linked by the `Synesthia Direct` target only. If it ever shows up
 # here, the wrong target was archived — and an App Store app that bundles its

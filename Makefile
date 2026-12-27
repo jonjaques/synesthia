@@ -110,15 +110,17 @@ install: ## Install npm dependencies: root formatting tools
 # compiles without MUSIC_APP_SOURCE. Then `check-build` looks into those two and
 # into the Debug app that `make test` left behind.
 #
-# The last step gives it that Debug app as a Direct one. It has to object, and to
-# the flag, or it is looking in the wrong place and would pass anything.
+# The last step gives it that Debug app as a Direct one. It has to object, to the flag
+# and to the way the app gets at the Players, or it is looking in the wrong place and
+# would pass anything.
 healthcheck: metal-toolchain lint test ## Everything a PR has to pass: toolchain, lint, tests, both apps as they ship
 	$(MAKE) build check-build CONFIGURATION=Release
 	$(MAKE) build-direct check-build CONFIGURATION=Direct
 	$(MAKE) check-build CONFIGURATION=Debug
 	@app=$$($(MAKE) -s --no-print-directory app-path CONFIGURATION=Debug); \
 	out=$$(./scripts/check-build.sh "$$app" Direct 2>&1 || true); \
-	if ! grep -q 'FAIL.*PLAYER_INTEGRATION' <<<"$$out"; then \
+	if ! grep -q 'FAIL.*PLAYER_INTEGRATION' <<<"$$out" \
+	    || ! grep -q 'FAIL.*scripting-targets' <<<"$$out"; then \
 		echo "$$out" >&2; \
 		echo "error: check-build.sh took a local build for one that ships" >&2; \
 		exit 1; \

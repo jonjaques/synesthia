@@ -11,9 +11,9 @@ struct NowPlayingInfo {
     var title: String
     var artist: String
     var album: String
-    /// Real cover art, only when a player handed over the actual bytes. Nil
-    /// otherwise, and the badge draws a palette tile in its place rather than
-    /// an empty square.
+    /// Real cover art, when a connected player has it to give. Nil otherwise,
+    /// and the badge draws a palette tile in its place rather than an empty
+    /// square.
     var artwork: NSImage?
     /// The player this came from, when it came from one. Drives whether
     /// transport and click-through-to-the-player are on offer.
@@ -27,6 +27,17 @@ struct NowPlayingInfo {
     /// Stable string the tile's gradient is derived from. The album where
     /// there is one, so a whole record shares a colour.
     var seed: String
+    /// The button that connects the player, as long as the user hasn't said yes or no.
+    var offer: PlayerOffer?
+}
+
+/// The offer to control a player, for the badge and the menus.
+struct PlayerOffer {
+    let player: MediaPlayer
+    /// Somebody has clicked it, and macOS or the player hasn't answered yet.
+    let isConnecting: Bool
+    /// What connecting this player means besides its buttons, where there is more to it.
+    let note: LocalizedStringResource?
 }
 
 /// Central app state: which audio source is active, which visualizer is
@@ -47,8 +58,8 @@ final class AppState {
     /// playing. Runs in every build; see `NowPlayingObserver`.
     let nowPlayingObserver = NowPlayingObserver()
     #if MUSIC_APP_SOURCE
-    /// The opt-in Apple Events layer: transport control and real cover art.
-    let remote = PlayerRemote()
+    /// The opt-in Apple Events layer: transport control, position and cover art.
+    let remote: PlayerRemote
     #endif
     let settings: VisualizerSettings
     let automaticSwitch: AutomaticSwitchSettings
@@ -156,12 +167,6 @@ final class AppState {
     /// than a status banner.
     private(set) var blockedPermission: PrivacyPermission?
 
-    #if MUSIC_APP_SOURCE
-    /// Whether the user has opted into driving their player over Apple Events.
-    /// Persisted, because the macOS Automation grant persists too — asking
-    /// again on every launch would be worse than remembering the answer.
-    private(set) var playerControlEnabled: Bool
-    #endif
     private var statusClearTask: Task<Void, Never>?
     /// Held while there is something to watch, so the display doesn't sleep
     /// mid-song.
@@ -186,7 +191,6 @@ final class AppState {
     private static let welcomeKey = "hasSeenWelcome"
     private static let bookmarkKey = "audioFileBookmark"
     private static let loudnessKey = "loudnessNormalization"
-    private static let playerControlKey = "playerControlEnabled"
     private static let heardSystemAudioKey = "hasHeardSystemAudio"
     private static let systemAudioScopeKey = "systemAudioScope"
 
@@ -207,6 +211,11 @@ final class AppState {
         inputCapture = InputDeviceCapture(analyzer: AudioAnalyzer.shared)
         fileSource = FileSource(analyzer: AudioAnalyzer.shared)
         demoSource = FileSource(analyzer: AudioAnalyzer.shared)
+        #if MUSIC_APP_SOURCE
+        remote = PlayerRemote(
+            observer: nowPlayingObserver, linkedCovers: .spotify(isOn: PlayerIntegration.isOn),
+            defaults: defaults)
+        #endif
         // First launch defaults to the bundled demo: it needs no permission,
         // so the canvas is alive before anything can be denied.
         let stored = defaults.string(forKey: Self.sourceKindKey) ?? ""
@@ -221,9 +230,6 @@ final class AppState {
             ? true
             : defaults.bool(forKey: Self.loudnessKey)
         showsWelcome = !defaults.bool(forKey: Self.welcomeKey)
-        #if MUSIC_APP_SOURCE
-        playerControlEnabled = defaults.bool(forKey: Self.playerControlKey)
-        #endif
         // Reads two stored properties, so it can only run once they all are.
         firstRunDemoPending = showsWelcome && sourceKind == .demo
         fileURL = resolveBookmarkedFile()
@@ -335,12 +341,20 @@ final class AppState {
         refreshInputDevices()
         // Detection runs regardless of source and costs nothing — no
         // permission, no polling, one callback per track change.
-        nowPlayingObserver.onTrackChange = { [weak self] player, track in
-            self?.handleTrackChange(player: player, track: track)
+        nowPlayingObserver.onTrackChange = { [weak self] _, track in
+            #if MUSIC_APP_SOURCE
+            self?.remote.trackChanged()
+            #endif
             if track.isPlaying { self?.systemCapture.recheck() }
         }
         nowPlayingObserver.start()
-        seedConnectedPlayers()
+        #if MUSIC_APP_SOURCE
+        remote.start()
+        remote.askConnectedPlayers()
+        // `-logPosition YES` puts the Player's position in the log once a second, to compare
+        // with the Player itself (docs/macos-integration.md, "Player Control").
+        if defaults.bool(forKey: "logPosition") { Task { await remote.followPosition() } }
+        #endif
         // First run: the canvas stays quiet until the welcome sheet is
         // answered (`.waitForWelcome`). `completeWelcome` and `selectSource`
         // pick this up again.
@@ -394,27 +408,38 @@ final class AppState {
         return nowPlayingObserver.current?.track
     }
 
-    /// Whether prev/play/next are on offer — i.e. we found a player we know how
-    /// to drive *and* the user has opted into letting us drive it.
+    /// Whether prev/play/next are on offer — i.e. the user has connected the player
+    /// in the badge.
     var showsTransport: Bool {
         #if MUSIC_APP_SOURCE
-        playerControlEnabled && detectedPlayer?.isScriptable == true
+        detectedPlayer.map { remote.connection(to: $0) == .connected } ?? false
         #else
         false
         #endif
     }
 
-    /// The player to offer control of, when there is one and the user hasn't
-    /// taken us up on it yet. Nil in the App Store build, which sends no Apple
-    /// Events at all, so the offer never appears there.
-    var playerControlOffer: MediaPlayer? {
+    /// The offer to connect the player in the badge, for the menus. Those go on making it
+    /// after a no. Nil in the App Store build, which sends no Apple Events at all.
+    var playerOffer: PlayerOffer? {
         #if MUSIC_APP_SOURCE
-        guard !playerControlEnabled, let player = detectedPlayer, player.isScriptable else {
-            return nil
-        }
-        return player
+        guard let player = detectedPlayer, player.isScriptable else { return nil }
+        let connection = remote.connection(to: player)
+        guard connection != .connected else { return nil }
+        return PlayerOffer(
+            player: player, isConnecting: connection == .asking, note: remote.note(for: player))
         #else
-        nil
+        return nil
+        #endif
+    }
+
+    /// The same for the badge, which stops once the user has said no. It is over the
+    /// picture whenever the pointer moves, and would be nagging.
+    private var badgeOffer: PlayerOffer? {
+        #if MUSIC_APP_SOURCE
+        guard let offer = playerOffer, remote.connection(to: offer.player) != .declined else { return nil }
+        return offer
+        #else
+        return nil
         #endif
     }
 
@@ -439,7 +464,7 @@ final class AppState {
                 artwork: artwork(for: track), player: player,
                 playerIcon: nowPlayingObserver.playerIcon,
                 isPlaying: track.isPlaying, symbol: "music.note",
-                seed: track.paletteSeed)
+                seed: track.paletteSeed, offer: badgeOffer)
         }
         if sourceKind == .demo {
             return NowPlayingInfo(
@@ -455,8 +480,7 @@ final class AppState {
     /// fetch some *and* it belongs to this track rather than the last one.
     private func artwork(for track: NowPlayingTrack) -> NSImage? {
         #if MUSIC_APP_SOURCE
-        guard remote.artworkIdentity == track.artworkKey else { return nil }
-        return remote.artwork
+        return remote.artwork(for: track)
         #else
         return nil
         #endif
@@ -476,12 +500,13 @@ final class AppState {
             // Starting playback with no capture attached would leave the canvas
             // dead, so latch on as well. Not before: a start can wait a minute for
             // the answer to a permission prompt, and a toggle sent after that
-            // pauses what the user has started in the meantime.
+            // pauses what the user has started in the meantime. `immediate` sends it
+            // now, and the start doesn't have to wait for the Player's answer.
             let attaches = !(detectedTrack?.isPlaying ?? false) && !isLive
-            let result = remote.togglePlayPause(player)
+            let toggle = Task.immediate { await remote.playPause(player) }
             if attaches { await startCapture() }
             // Last, because a start that succeeds clears the banner.
-            report(result)
+            report(await toggle.value)
             return
         }
         #endif
@@ -519,7 +544,7 @@ final class AppState {
     func nextTrack() {
         #if MUSIC_APP_SOURCE
         if showsTransport, let player = detectedPlayer {
-            report(remote.nextTrack(player))
+            Task { report(await remote.nextTrack(player)) }
             return
         }
         #endif
@@ -529,7 +554,7 @@ final class AppState {
     func previousTrack() {
         #if MUSIC_APP_SOURCE
         if showsTransport, let player = detectedPlayer {
-            report(remote.previousTrack(player))
+            Task { report(await remote.previousTrack(player)) }
             return
         }
         #endif
@@ -545,95 +570,24 @@ final class AppState {
 
     // MARK: - Player control (opt-in Apple Events)
 
-    /// Turns on the Apple Events layer for the detected player.
-    ///
-    /// This is the *only* thing that can send a first Apple Event, and it runs
-    /// solely from an explicit menu command. That ordering is the whole point:
-    /// macOS raises its Automation prompt on that first event, and a prompt the
-    /// user asked for one click earlier is a very different experience from one
-    /// that ambushes them at launch. Everything up to here — title, artist,
-    /// album, play state — already worked with no permission at all.
-    func connectPlayerControl() {
+    /// Connects a player, because the user clicked on it. Nothing else leads here, and
+    /// nothing else brings up macOS's question: one that was asked for a click earlier is
+    /// a very different experience from one that ambushes somebody at launch. Up to here
+    /// title, artist, album and play state already worked without any permission.
+    func connect(_ player: MediaPlayer) {
         #if MUSIC_APP_SOURCE
-        guard let player = playerControlOffer else { return }
-        setPlayerControlEnabled(true)
-        // The seed doubles as the permission probe: it either comes back with
-        // what's playing, or tells us why it couldn't.
-        switch remote.seed(player) {
-        case .success(let update):
-            if let update { nowPlayingObserver.ingest(update, from: player) }
-            if let track = nowPlayingObserver.current?.track {
-                handleTrackChange(player: player, track: track)
-            }
-        case .failure(let error):
-            // Any failure rolls the opt-in back — the menu should offer it
-            // again rather than leave the app claiming control it doesn't
-            // have — but only the message says *why*, so "Music isn't running"
-            // no longer sends the user to a permission they already granted.
-            setPlayerControlEnabled(false)
-            setStatus(error.message)
-        }
+        Task { report(await remote.connect(player)) }
         #endif
     }
 
     #if MUSIC_APP_SOURCE
-    private func setPlayerControlEnabled(_ enabled: Bool) {
-        playerControlEnabled = enabled
-        defaults.set(enabled, forKey: Self.playerControlKey)
-        if !enabled { remote.clearArtwork() }
-    }
-
     /// Surfaces a failed Apple Event once, as a banner. Deliberately *not* a
     /// `blockedPermission` card: control is an enhancement, and the canvas is
-    /// still perfectly alive without it.
-    ///
-    /// Replaces the call-then-check convention, where every transport call had
-    /// to be followed by a second line nothing enforced — forget it and the
-    /// failure was silent. The result carries the answer, so there is no
-    /// second line to forget.
-    private func report(_ result: Result<some Any, PlayerRemoteError>) {
-        guard case .failure(let error) = result else { return }
-        setStatus(error.message)
-        // Only a real refusal rolls the opt-in back. A player that isn't
-        // running, or a script that threw, leaves the grant alone.
-        if error.revokesPlayerControl { setPlayerControlEnabled(false) }
+    /// still perfectly alive without it. What it means for the connection
+    /// `PlayerRemote` has already settled.
+    private func report(_ result: Result<Void, PlayerRemoteError>) {
+        if case .failure(let error) = result { setStatus(error.message) }
     }
-
-    /// Asks every running scriptable player what it's playing. Only runs when
-    /// the user already opted in, so it never triggers the prompt itself; it
-    /// exists to close the "launched into already-playing music" gap that a
-    /// broadcast-only route cannot close on its own.
-    private func seedConnectedPlayers() {
-        guard playerControlEnabled else { return }
-        for player in MediaPlayer.all where player.isScriptable && player.isRunning {
-            // Best-effort: a player that has since quit, or one we were
-            // refused, shouldn't raise a banner during a background sweep the
-            // user didn't ask for.
-            if case .success(let update) = remote.seed(player), let update {
-                nowPlayingObserver.ingest(update, from: player)
-            }
-        }
-    }
-
-    /// A new track arrived, so chase its cover art. Artwork lags a track change
-    /// — noticeably so when streaming — hence the couple of retries on top of
-    /// the immediate attempt.
-    private func handleTrackChange(player: MediaPlayer, track: NowPlayingTrack) {
-        guard playerControlEnabled, player.isScriptable else { return }
-        let key = track.artworkKey
-        remote.beginArtwork(for: player, identity: key)
-        Task { [weak self] in
-            for delay in [0.7, 1.6] {
-                try? await Task.sleep(for: .seconds(delay))
-                guard let self else { return }
-                self.remote.refreshArtwork(for: player, identity: key)
-            }
-        }
-    }
-    #else
-    private func seedConnectedPlayers() {}
-
-    private func handleTrackChange(player: MediaPlayer, track: NowPlayingTrack) {}
     #endif
 
     // MARK: - First run
@@ -914,13 +868,15 @@ final class AppState {
 
             switch policy.bringUpAction() {
             case .start:
+                #if MUSIC_APP_SOURCE
                 if sourceKind == .systemAudio {
                     // Detection keeps running across source changes, but a
                     // Player that has been sitting paused since before the
                     // switch will not re-announce itself, so ask. Scoped to
                     // this source because asking means an Apple Event.
-                    seedConnectedPlayers()
+                    remote.askConnectedPlayers()
                 }
+                #endif
                 await startActiveSource()
             case .refreshDevices:
                 refreshInputDevices()

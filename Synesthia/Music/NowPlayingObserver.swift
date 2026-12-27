@@ -11,9 +11,14 @@ import Observation
 ///
 /// Apart from that the table is the whole integration surface: adding a player is one
 /// row, because every field here is data. `notificationNames` are the
-/// distributed notifications the player broadcasts; `isScriptable` says
-/// whether `PlayerRemote` also has an AppleScript dialect for it (transport
-/// and cover art), which only exists in builds defining `MUSIC_APP_SOURCE`.
+/// distributed notifications the player broadcasts.
+///
+/// **`isScriptable` is the one place that says which Players a build may
+/// control.** Builds that define `MUSIC_APP_SOURCE` need more for such a row: its
+/// `PlayerDialect`, its bundle ID in the entitlements of the Direct build and of
+/// local ones, and its name in `NSAppleEventsUsageDescription`. A test and
+/// `scripts/check-build.sh`, which reads this table, fail when one is missing. So
+/// keep a row in the shape the two below have.
 ///
 /// **Verifying a new player** before adding a row: run a tiny listener that
 /// registers for `nil`-named distributed notifications (or the candidate name)
@@ -22,7 +27,10 @@ import Observation
 /// nothing but the row. A player whose keys don't match simply never produces
 /// a parseable report, so a wrong guess is inert rather than harmful; it is
 /// still not worth shipping one unverified.
-struct MediaPlayer: Identifiable, Hashable, Sendable {
+///
+/// `nonisolated`, because Apple Events are built and sent away from the main
+/// thread.
+nonisolated struct MediaPlayer: Identifiable, Hashable, Sendable {
     let id: String
     /// Shown in the UI ("Playing in Spotify"), so it is the player's own name.
     let name: String
@@ -73,13 +81,15 @@ struct MediaPlayer: Identifiable, Hashable, Sendable {
 // MARK: - Track
 
 /// One player's report of what it is playing.
-struct NowPlayingTrack: Equatable, Sendable {
+nonisolated struct NowPlayingTrack: Equatable, Sendable {
     var title: String
     var artist: String
     var album: String
     /// The player's own stable id for the track (`PersistentID` in Music, a
     /// `spotify:track:…` URI in Spotify), when it sends one. Only used to tell
     /// two tracks apart that share a title, so an empty value is fine.
+    /// `PlayerRemote` asks for the same id, so that what it learns and what the
+    /// player broadcasts are the same track.
     var identity: String
     var isPlaying: Bool
 
@@ -103,7 +113,7 @@ struct NowPlayingTrack: Equatable, Sendable {
 /// from a paused track: a player posts it with no metadata when playback ends
 /// altogether, and it means "there is nothing playing" — the badge should go
 /// away rather than freeze on the last song.
-enum PlayerUpdate: Equatable, Sendable {
+nonisolated enum PlayerUpdate: Equatable, Sendable {
     case track(NowPlayingTrack)
     case stopped
 }
@@ -128,8 +138,8 @@ enum PlayerUpdate: Equatable, Sendable {
 ///   builds with `MUSIC_APP_SOURCE` fetch the real thing over Apple Events.
 /// - **No state until something changes.** A player only posts on a
 ///   transition, so launching Synesthia into already-playing music shows no
-///   badge until the next track or play/pause. `PlayerRemote.seed` closes that
-///   gap where it exists; in the App Store build the badge simply arrives a
+///   badge until the next track or play/pause. `PlayerRemote` closes that gap
+///   for a connected player; in the App Store build the badge simply arrives a
 ///   song late, which is why nothing else in the UI depends on it.
 @Observable
 final class NowPlayingObserver {

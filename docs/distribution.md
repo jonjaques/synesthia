@@ -14,33 +14,36 @@ configurations**. Understanding that split is the key to everything else here.
 | `MUSIC_APP_SOURCE`                 | **off**                            | on                                        | on                             |
 | `PLAYER_INTEGRATION`               | **off**                            | **off**                                   | on                             |
 | Now-playing badge                  | yes (no permission)                | yes                                       | yes                            |
-| Transport control + cover art      | absent                             | opt-in                                    | opt-in                         |
+| Buttons and position in the Player | absent                             | opt-in                                    | opt-in                         |
+| Covers                             | absent                             | from Music, opt-in                        | from both, opt-in              |
 | Apple Events code compiled in      | **none**                           | yes                                       | yes                            |
 | Sparkle linked                     | **never**                          | yes                                       | Direct target only             |
 | Entitlements file                  | `Synesthia.entitlements`           | `Synesthia-Direct.entitlements`           | `Synesthia-Debug.entitlements` |
 | `automation.apple-events`          | **no**                             | yes                                       | yes                            |
-| `temporary-exception.apple-events` | **no**                             | yes                                       | yes                            |
+| `temporary-exception.apple-events` | **no**                             | yes                                       | **no**                         |
+| `scripting-targets`                | **no**                             | **no**                                    | yes                            |
 | `network.client`                   | **no**                             | yes (Sparkle)                             | yes                            |
 | `Info.plist` file                  | `Synesthia-Info.plist` + generated | `Synesthia-Direct-Info.plist` + generated | the target's                   |
 | Build script                       | `scripts/build-appstore.sh`        | `scripts/build-direct.sh`                 | Xcode                          |
 
 Two separate reasons drive the split, and they cut the same way.
 
-**Apple Events.** `com.apple.security.temporary-exception.apple-events` →
-`com.apple.Music` / `com.spotify.client` is the single largest Mac App Store
-review risk this project has; neither app publishes a scripting-targets group,
-so that exception is the only way to drive them. Outside the store it carries
-no risk at all. Rather than choose, the App Store build simply doesn't contain
-the feature — `#if MUSIC_APP_SOURCE` removes `PlayerRemote` and every Apple
-Event with it.
+**Apple Events.** Asking to control other apps is the single largest Mac App Store
+review risk this project has, and `com.apple.security.temporary-exception.apple-events`
+for `com.apple.Music` and `com.spotify.client`, which 1.4 has, is the hardest way to
+ask for it. Outside the store it carries no risk at all. Rather than choose, the App
+Store build simply doesn't contain the feature — `#if MUSIC_APP_SOURCE` removes
+`PlayerRemote` and every Apple Event with it. Music and Spotify also declare access
+groups, which need no exception. Local builds try those out first
+([macOS integration](macos-integration.md#sandbox-and-entitlements)).
 
 What that costs is much less than it used to. Knowing _what is playing_ needs
 no permission at all — players broadcast it as distributed notifications — so
-the flag now gates only transport control and cover art, and the store build
-shows the same now-playing badge as the direct one. See
+the flag now gates only the buttons, the position and the covers, and the store
+build shows the same now-playing badge as the direct one. See
 [macOS integration](macos-integration.md#now-playing-three-layers) for the
 three layers, and [the roadmap](roadmap.md#apple-events-in-the-mac-app-store-build)
-for why asking review for the exception later is a better bet than asking now.
+for why asking review for it later is a better bet than asking now.
 
 **Sparkle.** Mac App Store apps must not ship their own updater — the store
 does that job, and bundling one (along with an XPC service whose whole purpose
@@ -68,8 +71,12 @@ says whether it is what that configuration is meant to be:
 - it needs macOS 27.0 and is built for arm64 alone
 - every library it brings along is in the bundle
 - what `EXPECTATIONS`, a table at the top of the script, says about strings in the code,
-  linked libraries, entitlements and Info.plist keys, with a yes, no or any for each
-  configuration
+  linked libraries, functions of the system that the code calls, entitlements and
+  Info.plist keys, with a yes, no or any for each configuration
+- the entitlements for Apple Events name exactly the Players with `isScriptable` in
+  `MediaPlayer`, and in the way that configuration does it, and the sentence in macOS's
+  dialog names them too. The script reads that table in the source, so there is no second
+  list to keep
 
 `make healthcheck` builds `Release` and `Direct` and runs it on both, so a pull request that
 lets something slip doesn't get in. Both release scripts run it on the archive again. It
@@ -167,10 +174,9 @@ make appstore-upload   # …and upload
 The script archives the `Synesthia` target in `Release` and then asserts,
 against the actual archive:
 
-- everything [`check-build.sh`](#what-check-buildsh-looks-at) looks at
+- everything [`check-build.sh`](#what-check-buildsh-looks-at) looks at, among it that
+  the app calls nothing that sends an Apple Event and has no entitlement for it
 - `com.apple.security.get-task-allow` did not survive
-- no `apple-events` entitlement is present
-- no `tell application "Music"` string is compiled in
 - **no Sparkle** — not the framework, not the link, not `SUFeedURL`
 - `PrivacyInfo.xcprivacy` is in `Contents/Resources`
 - `DemoLoop.m4a` is in `Contents/Resources` — without it the zero-permission

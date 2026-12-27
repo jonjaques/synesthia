@@ -52,7 +52,8 @@ The test target has to define the condition too. If it didn't, a test inside
 `#if` compares what the tests were built with to what the app says.
 
 `Debug` signs with an entitlements file of its own, so what gets tried out there can't end up
-in a build that ships.
+in a build that ships. The first thing in it is the access groups that Music and Spotify
+declare, in place of the exception that the Direct build has.
 
 Lifting the flag means defining it in `Direct`, and `Release` when its turn comes, and
 changing the rows in the script. What else has to be settled first is under "Lifting the

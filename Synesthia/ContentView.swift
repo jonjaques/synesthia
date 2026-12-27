@@ -221,7 +221,8 @@ struct ContentView: View {
             NowPlayingBadge(
                 info: info,
                 paletteIndex: appState.settings.tuning(for: appState.visualizerID).paletteIndex,
-                compact: layout == .compact
+                compact: layout == .compact,
+                connect: { appState.connect($0) }
             )
             .frame(maxWidth: badgeMaxWidth, alignment: .leading)
             // A track that arrives mid-session shouldn't just pop into
@@ -247,7 +248,9 @@ struct ContentView: View {
     /// finite cap lets the frame shrink to the badge and the stack center it.
     private var badgeMaxWidth: CGFloat {
         switch layout {
-        case .wide: max(220, (viewportWidth - 400) / 2 - 28)
+        // Without the transport buttons the pod in the middle is 140 points narrower,
+        // which the button to connect the player needs.
+        case .wide: max(220, (viewportWidth - (appState.showsTransport ? 400 : 260)) / 2 - 28)
         case .medium: 420
         case .compact: max(240, viewportWidth - 40)
         }
@@ -381,6 +384,41 @@ struct ChromeIconButtonStyle: ButtonStyle {
     }
 }
 
+/// The press-and-hover treatment for a button with words on it. Unlike the glyphs it has a
+/// surface at rest, because it is there to be found and not to be remembered.
+struct ChromeLabelButtonStyle: ButtonStyle {
+    let height: CGFloat
+    let cornerRadius: CGFloat
+
+    func makeBody(configuration: Configuration) -> some View {
+        Surface(configuration: configuration, height: height, shape: .rect(cornerRadius: cornerRadius))
+    }
+
+    private struct Surface: View {
+        let configuration: ButtonStyleConfiguration
+        let height: CGFloat
+        let shape: RoundedRectangle
+        @Environment(\.isEnabled) private var isEnabled
+        @State private var hovering = false
+
+        var body: some View {
+            let fill = !isEnabled ? 0.08 : configuration.isPressed ? 0.32 : hovering ? 0.24 : 0.16
+
+            configuration.label
+                .fixedSize()
+                .padding(.horizontal, 12)
+                .frame(height: height)
+                .background(.white.opacity(fill), in: shape)
+                .opacity(isEnabled ? 1 : 0.62)
+                .scaleEffect(configuration.isPressed ? 0.97 : 1)
+                .contentShape(shape)
+                .onHover { hovering = $0 }
+                .animation(.easeOut(duration: 0.12), value: hovering)
+                .animation(.easeOut(duration: 0.1), value: configuration.isPressed)
+        }
+    }
+}
+
 // MARK: - Chrome material
 
 extension View {
@@ -448,17 +486,56 @@ struct NowPlayingBadge: View {
     let paletteIndex: Int
     /// Drops the album from the subtitle when horizontal room is tight.
     var compact = false
+    /// Connects the player that `info.offer` is about.
+    var connect: (MediaPlayer) -> Void = { _ in }
 
     /// The badge's own corner, and the inset its artwork sits at. The artwork's
     /// radius is the difference between them, so the two curves stay concentric
     /// — the same rule the system uses for anything nested in a rounded window.
     private static let cornerRadius: CGFloat = 16
     private static let inset: CGFloat = 6
+    /// The same for the button that connects the player, at the other end.
+    private static let buttonInset: CGFloat = 10
 
     private var artSize: CGFloat { chromePodHeight - Self.inset * 2 }
 
     var body: some View {
-        let content = HStack(spacing: 10) {
+        HStack(spacing: 0) {
+            // Clicking through to the player is the shortcut you reach for the
+            // moment you want to change what's on — far quicker than hunting for
+            // the app in the Dock. Only offered when there's somewhere to go.
+            if let player = info.player {
+                Button {
+                    NSRunningApplication.runningApplications(withBundleIdentifier: player.bundleID)
+                        .first?
+                        .activate()
+                } label: {
+                    content
+                }
+                .buttonStyle(.plain)
+                .help("Show in \(player.name)")
+                .accessibilityLabel("\(info.title) by \(info.artist) in \(player.name)")
+                .accessibilityHint("Brings \(player.name) to the front")
+            } else {
+                content
+            }
+            if let offer = info.offer {
+                ConnectPlayerButton(offer: offer, connect: connect)
+                    .buttonStyle(
+                        ChromeLabelButtonStyle(
+                            height: chromePodHeight - Self.buttonInset * 2,
+                            cornerRadius: Self.cornerRadius - Self.buttonInset)
+                    )
+                    .padding(.trailing, Self.buttonInset)
+                    .layoutPriority(1)
+            }
+        }
+        .frame(height: chromePodHeight)
+        .chromeGlass(in: .rect(cornerRadius: Self.cornerRadius), interactive: info.player != nil)
+    }
+
+    private var content: some View {
+        HStack(spacing: 10) {
             ArtworkTile(
                 info: info, paletteIndex: paletteIndex,
                 size: artSize, cornerRadius: Self.cornerRadius - Self.inset)
@@ -477,28 +554,8 @@ struct NowPlayingBadge: View {
         .animation(.easeInOut(duration: 0.25), value: info.isPlaying)
         .chromeForeground()
         .padding(Self.inset)
-        .frame(height: chromePodHeight)
-
-        // Clicking through to the player is the shortcut you reach for the
-        // moment you want to change what's on — far quicker than hunting for
-        // the app in the Dock. Only offered when there's somewhere to go.
-        if let player = info.player {
-            Button {
-                NSRunningApplication.runningApplications(withBundleIdentifier: player.bundleID)
-                    .first?
-                    .activate()
-            } label: {
-                content
-            }
-            .buttonStyle(.plain)
-            .chromeGlass(in: .rect(cornerRadius: Self.cornerRadius), interactive: true)
-            .help("Show in \(player.name)")
-            .accessibilityLabel("\(info.title) by \(info.artist) in \(player.name)")
-            .accessibilityHint("Brings \(player.name) to the front")
-        } else {
-            content
-                .chromeGlass(in: .rect(cornerRadius: Self.cornerRadius))
-        }
+        // Not only where something is drawn, or a click between the lines goes through.
+        .contentShape(.rect)
     }
 
     /// Artist and album share one line — three stacked lines no longer fit the
@@ -512,7 +569,8 @@ struct NowPlayingBadge: View {
                     .foregroundStyle(.white.opacity(0.82))
                     .layoutPriority(1)
             }
-            if !compact, !info.album.isEmpty {
+            // The button to connect the player takes the album's room.
+            if !compact, info.offer == nil, !info.album.isEmpty {
                 if !info.artist.isEmpty {
                     Text(verbatim: "·").foregroundStyle(.white.opacity(0.4))
                 }
@@ -523,10 +581,61 @@ struct NowPlayingBadge: View {
     }
 }
 
+/// The button in the badge that connects the player, until the user has said yes or no.
+/// Nothing asks for the permission before somebody clicks here.
+private struct ConnectPlayerButton: View {
+    let offer: PlayerOffer
+    let connect: (MediaPlayer) -> Void
+
+    var body: some View {
+        Button {
+            connect(offer.player)
+        } label: {
+            VStack(spacing: 0) {
+                Group {
+                    if offer.isConnecting {
+                        Text("Connecting…")
+                    } else {
+                        Text("Connect \(offer.player.name)")
+                    }
+                }
+                .font(.callout.weight(.medium))
+                if let note = offer.note {
+                    Text(note)
+                        .font(.system(size: 10))
+                        .foregroundStyle(.white.opacity(0.72))
+                }
+            }
+        }
+        .chromeForeground()
+        .disabled(offer.isConnecting)
+        .help("Adds play, pause and skip for \(offer.player.name). macOS asks you first.")
+        .accessibilityHint("Adds play, pause and skip. macOS asks you first.")
+    }
+}
+
+/// The same offer for a menu, where it is still made after a no.
+struct ConnectPlayerMenuItem: View {
+    let appState: AppState
+
+    var body: some View {
+        if let offer = appState.playerOffer {
+            Divider()
+            Button {
+                appState.connect(offer.player)
+            } label: {
+                Text("Connect \(offer.player.name)…")
+                if let note = offer.note { Text(note) }
+            }
+            .disabled(offer.isConnecting)
+        }
+    }
+}
+
 /// The square at the leading edge of the now-playing badge.
 ///
 /// Real cover art when there is any. When there isn't — which is always in the
-/// Mac App Store build, and always for Spotify — this is a gradient sampled
+/// Mac App Store build, and for Spotify in every build that ships — this is a gradient sampled
 /// from the current visualizer's palette at an offset derived from the album
 /// name, with the reporting player's icon in the corner.
 ///
@@ -658,14 +767,7 @@ struct ControlsPod: View {
                     }
                 }
 
-                // Offered only once a player has actually been detected, so the
-                // Automation prompt it raises has an obvious cause. Absent
-                // entirely from the App Store build, which sends no Apple
-                // Events — see AppState.connectPlayerControl.
-                if let offer = appState.playerControlOffer {
-                    Divider()
-                    Button("Control \(offer.name)…") { appState.connectPlayerControl() }
-                }
+                ConnectPlayerMenuItem(appState: appState)
 
                 if state.sourceKind == .systemAudio {
                     Divider()

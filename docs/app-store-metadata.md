@@ -4,7 +4,7 @@ Drafts for every text field in the listing, plus the review notes. Character
 limits are enforced by `scripts/check-metadata.py`; run it after editing.
 
 Applies to the **`Release`** configuration only — the Mac App Store build,
-which has no Music.app source and sends no Apple Events. Nothing here should
+which can't control Music or Spotify and sends no Apple Events. Nothing here should
 describe a feature that build does not have.
 
 ---
@@ -194,7 +194,7 @@ music library. No private frameworks are used; MediaRemote is not linked.
 THIS BUILD DOES NOT CONTROL ANY MUSIC PLAYER
 
 Synesthia sends no Apple Events. It has no automation entitlement and no
-temporary exception; every line of AppleScript is compiled out of this build,
+temporary exception; the code that would send them is compiled out of this build,
 which the release script verifies against the built archive. Playback control
 and album artwork are absent here by design, and nothing in the app asks for
 them.

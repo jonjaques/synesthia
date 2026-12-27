@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 #
 # Look into a built Synesthia.app and say whether it is what its configuration
-# is meant to be: the macOS and the processor it runs on, and that nothing of
-# what only local builds have is in an app that ships.
+# is meant to be: the macOS and the processor it runs on, the Players it may
+# control, and that nothing of what only local builds have is in an app that ships.
 #
 #   ./scripts/check-build.sh <Synesthia.app> <Debug|Release|Direct>
 #
@@ -16,6 +16,7 @@ set -euo pipefail
 #
 #   string       text in the app's own code
 #   link         a framework or library the app's own code links
+#   symbol       a function of the system that the app's own code calls
 #   entitlement  a key it is signed with
 #   plist        a key in its Info.plist
 #
@@ -29,15 +30,28 @@ set -euo pipefail
 # NSAudioCaptureUsageDescription macOS never asks for the permission, and system
 # audio is silence. Xcode drops it from the build settings without a warning, so
 # it comes from the two Info.plist files.
+#
+# AESendMessage is how PlayerRemote sends every Apple Event, whichever Player it is
+# for, so it stands for all of MUSIC_APP_SOURCE. "Covers come from i.scdn.co" is the
+# note under "Connect Spotify", which can't be there without the code that loads them.
+# Which Players the entitlements name is compared further down.
 EXPECTATIONS='
 # kind       | what                                 | Debug | Release | Direct
 string       | PLAYER_INTEGRATION is built in       | yes   | no      | no
+string       | Covers come from i.scdn.co           | yes   | no      | no
 link         | Sparkle.framework                    | any   | no      | yes
+symbol       | AESendMessage                        | yes   | no      | yes
 entitlement  | com.apple.security.app-sandbox       | yes   | yes     | yes
+entitlement  | com.apple.security.automation.apple-events | yes | no  | yes
+plist        | NSAppleEventsUsageDescription        | yes   | no      | yes
 plist        | NSAudioCaptureUsageDescription       | yes   | yes     | yes
 '
 FLOOR="27.0"
 ARCHITECTURE="arm64"
+
+# The Players a build may control are the ones with `isScriptable: true` in this table,
+# and there is no second list of them here.
+PLAYER_TABLE="$(dirname "$0")/../Synesthia/Music/NowPlayingObserver.swift"
 
 usage() {
 	echo "usage: $0 <Synesthia.app> <Debug|Release|Direct>" >&2
@@ -70,9 +84,12 @@ printf 'Checking %s as %s\n' "$APP" "$CONFIGURATION"
 # own code. The tests that `make test` leaves in Contents/PlugIns don't.
 STRINGS=""
 LINKS=""
+SYMBOLS=""
 for file in "$APP/Contents/MacOS/"*; do
 	STRINGS+=$(strings -a "$file")$'\n'
 	LINKS+=$(otool -L "$file")$'\n'
+	# It says "no symbols" about the stub for previews in a Debug build, which is fine.
+	SYMBOLS+=$(nm -u "$file" 2>/dev/null)$'\n'
 
 	name=$(basename "$file")
 	archs=$(lipo -archs "$file")
@@ -132,6 +149,7 @@ while IFS='|' read -r kind what debug release direct; do
 	case "$kind" in
 		string) haystack="$STRINGS" needle="$what" ;;
 		link) haystack="$LINKS" needle="/$what" ;;
+		symbol) haystack="$SYMBOLS" needle="_$what" ;;
 		entitlement) haystack="$ENTITLEMENTS" needle="<key>$what</key>" ;;
 		plist) haystack="$PLIST" needle="<key>$what</key>" ;;
 		*) echo "error: a row of an unknown kind: $kind" >&2; exit 2 ;;
@@ -150,6 +168,76 @@ while IFS='|' read -r kind what debug release direct; do
 		echo "        $MIXED"
 	fi
 done <<<"$EXPECTATIONS"
+
+# Apple Events need the same Players named in three more places, which nothing in the
+# build compares: the way macOS lets this build reach them, and the sentence in its
+# dialog. A Player missing from an entitlement refuses every command with an error that
+# reads as if the user had said no.
+#
+# Every `MediaPlayer(…)` with `isScriptable: true`, as "<bundle ID> <name>".
+SCRIPTABLE=$(awk '
+	/MediaPlayer\($/ { row = ""; inside = 1; next }
+	inside { row = row $0 }
+	inside && /\)$/ {
+		inside = 0
+		if (row !~ /isScriptable: true/) next
+		id = row; sub(/.*bundleID: "/, "", id); sub(/".*/, "", id)
+		name = row; sub(/.*[^A-Za-z]name: "/, "", name); sub(/".*/, "", name)
+		print id, name
+	}' "$PLAYER_TABLE" | sort)
+# Written some other way, a Player would be missing from the list, and an app that can't
+# control it would pass.
+if [[ -z "$SCRIPTABLE" || $(wc -l <<<"$SCRIPTABLE") -ne $(grep -c 'isScriptable: true' "$PLAYER_TABLE") ]]; then
+	echo "error: can't read the Players out of $PLAYER_TABLE, got \"$SCRIPTABLE\"" >&2
+	exit 2
+fi
+SCRIPTABLE_IDS=$(awk '{ print $1 }' <<<"$SCRIPTABLE")
+
+# Debug asks for the access groups that the Players declare, and Direct has the exception
+# (docs/macos-integration.md, "Entitlements").
+case "$CONFIGURATION" in
+	Debug) targets="$SCRIPTABLE_IDS" exception="" ;;
+	Release) targets="" exception="" ;;
+	Direct) targets="" exception="$SCRIPTABLE_IDS" ;;
+esac
+
+# An entitlement as sorted lines: the keys of a dictionary, or the strings of an array.
+entitlement() {
+	local key="${1//./\\.}" value
+	value=$(plutil -extract "$key" xml1 -o - - <<<"$ENTITLEMENTS" 2>/dev/null) || return 0
+	if grep -q '<dict>' <<<"$value"; then
+		value=$(plutil -extract "$key" raw -o - - <<<"$ENTITLEMENTS")
+	else
+		value=$(sed -n 's/.*<string>\(.*\)<\/string>.*/\1/p' <<<"$value")
+	fi
+	sort <<<"$value"
+}
+
+compare_players() {
+	local what="$1" expected="$2" found
+	found=$(entitlement "$what")
+	# On one line each, for the report.
+	found="${found//$'\n'/, }"
+	expected="${expected//$'\n'/, }"
+	if [[ "$found" == "$expected" ]]; then
+		good "$what: ${found:-nobody}"
+	else
+		bad "$what is for ${found:-nobody}, and in a $CONFIGURATION build it has to be for ${expected:-nobody}"
+	fi
+}
+compare_players com.apple.security.scripting-targets "$targets"
+compare_players com.apple.security.temporary-exception.apple-events "$exception"
+
+if [[ "$CONFIGURATION" != Release ]]; then
+	sentence=$(plutil -extract NSAppleEventsUsageDescription raw -o - "$APP/Contents/Info.plist" 2>/dev/null || true)
+	while read -r _ name; do
+		if grep -qF -- "$name" <<<"$sentence"; then
+			good "the dialog about Apple Events names $name"
+		else
+			bad "the dialog about Apple Events doesn't name $name: \"$sentence\""
+		fi
+	done <<<"$SCRIPTABLE"
+fi
 
 if [[ $FAILURES -gt 0 ]]; then
 	printf '%s is not a proper %s build\n' "$APP" "$CONFIGURATION" >&2

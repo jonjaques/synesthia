@@ -21,7 +21,7 @@ Synesthia/
 ├── SynesthiaApp.swift            @main; Settings scene (⌘,) + WindowGroup + Help/Playback/Visualizer
 │                                 menu commands
 ├── AppState.swift                @Observable hub: source switching, transport, permissions status,
-│                                 now-playing merge + the opt-in player-control gate
+│                                 now-playing merge + the offer to connect a Player
 ├── PlaybackPolicy.swift          The decisions AppState makes, as a pure value: how a failed
 │                                 start reads, what launch starts, how the welcome sheet ends
 ├── TransportPresentation.swift   What the menu and chrome *say* about the current source, plus
@@ -30,8 +30,8 @@ Synesthia/
 │                                 `PLAYER_INTEGRATION` (see Build configurations)
 ├── ContentView.swift             Canvas + auto-hiding ControlsBar + NowPlayingBadge/ArtworkTile
 │                                 + OptionsPanel
-├── SettingsView.swift            App-wide Settings window: Normalize Loudness, and the automatic
-│                                 switch
+├── SettingsView.swift            App-wide Settings window: Normalize Loudness, the automatic
+│                                 switch, and a switch for each Player
 ├── WelcomeView.swift             First-run explainer: sources, permissions, System Settings links
 ├── Updater.swift                 Sparkle glue, `#if canImport(Sparkle)`; direct build only
 ├── Icon.icon                     App icon (Icon Composer); Release + Direct
@@ -54,8 +54,14 @@ Synesthia/
 │   ├── NowPlayingObserver.swift  MediaPlayer catalog (Music, Spotify), distributed-notification
 │   │                             observers, userInfo dialect parsing, multi-player arbitration.
 │   │                             ZERO permissions; in both targets
-│   └── PlayerRemote.swift        `#if MUSIC_APP_SOURCE`: Apple Events for transport + cover art,
-│                                 one complete AppleScript literal per player
+│   ├── PlayerRemote.swift        `#if MUSIC_APP_SOURCE`, like the next three: who is connected,
+│   │                             buttons, position, covers. Read "Layer 3" in
+│   │                             docs/macos-integration.md before changing it
+│   ├── PlayerChannel.swift       Apple Events off the main thread, on queues per Player, with a
+│   │                             limit on every wait. PlayerLine is where tests come in
+│   ├── PlayerDialect.swift       Each Player's four-character codes, and how to read its answers
+│   ├── PlayerRemoteError.swift   What the error numbers mean and what the user reads
+│   └── SpotifyCovers.swift       `#if PLAYER_INTEGRATION`: covers from i.scdn.co and nowhere else
 └── Visualizers/
     ├── VisualizerCore.swift      Visualizer protocol, VisualizerDescriptor/Option, registry,
     │                             VizUniforms, palettes, persisted VisualizerSettings,
@@ -94,7 +100,8 @@ Synesthia/
     └── {Nebula,Tunnel,Aurora,Bars,Holidays}Visualizer.swift
 
 SynesthiaTests/                   Swift Testing bundle; AudioAnalyzer DSP, VizUniforms layout,
-                                  now-playing parsing/arbitration, the audio-source contract,
+                                  now-playing parsing/arbitration, PlayerDialect, PlayerRemote
+                                  with made-up Players, SpotifyCovers, the audio-source contract,
                                   PlaybackPolicy, PlayerIntegration, TapFeed, FrameComposer,
                                   SystemAudioTap and TapWatch without a real tap,
                                   RenderScaleLadder, FrameBacklog, DisplayPace, PanelPixels,
@@ -206,7 +213,7 @@ Swift is formatted by **swift-format**, which ships inside the Xcode toolchain (
 
 - **4-space indentation** (the default is 2) and a **110-column line length** (default 100).
 - **`DoNotUseSemicolons` and `OneVariableDeclarationPerLine` are off.** Both are on by default and both would explode the tabular literal blocks — `a = […]; b = […]; c = […]` in `Palettes.color`, `let a: SIMD3<Float>, b: …` — into one statement per line, which is strictly worse to read for a lookup table. Turn them back on only if you also want that rewrite.
-- **`UseSynthesizedInitializer` is off** (memberwise initializers here are written out deliberately) and `reflowMultilineStringLiterals` stays at `never`, so the embedded AppleScript in `PlayerRemote.swift` is never rewrapped. swift-format does still re-indent multiline string _literals_ and hoist them onto their own argument line; that is expected and harmless.
+- **`UseSynthesizedInitializer` is off** (memberwise initializers here are written out deliberately) and `reflowMultilineStringLiterals` stays at `never`. swift-format does still re-indent multiline string _literals_ and hoist them onto their own argument line; that is expected and harmless.
 
 `Shaders.metal` is not Swift and no formatter touches it — keep it tidy by hand.
 
@@ -263,9 +270,9 @@ Capture first, match against the variable: `OUT=$(producer 2>&1 || true)` then `
 
 **The App Sandbox does not strip `userInfo` from distributed notifications you _receive_.** The widely repeated claim that it does describes the opposite direction: a sandboxed app may not _post_ a `userInfo` dictionary. Receiving one is fine — verified on macOS 26.5 with an ad-hoc-signed sandboxed binary (its container was created, so the sandbox was live) watching full `com.apple.Music.playerInfo` payloads arrive. This is the entire foundation of the App Store build's now-playing badge, so don't "fix" it by reaching for an entitlement; there isn't one. And use `suspensionBehavior: .deliverImmediately` — the default coalesces while the app is inactive, which is the normal case when the user is in Spotify and Synesthia is rendering behind it. That argument only exists on the selector-based `addObserver`, which is why `NotificationRelay` exists.
 
-**AppleScript constants don't coerce to text.** `player state as text` throws; `player state is playing` compares fine. Map constants to strings via comparisons inside the script (see `Scripts.nowPlaying` in `PlayerRemote.swift`). This bug is invisible from Swift — the script just returns nil.
+**An Apple Event can hang for as long as the Player likes, and can put up a dialog.** So none is sent from the main thread, each has a limit, and every one but the click on "Connect …" goes out with `kAEDoNotPromptForUserConsent`. `NSAppleScript` runs on the main thread only and always asks; don't go back to it. The error -1743 has two meanings: the user said no, or, with access groups, the Player doesn't let this event through. `PlayerRemote.connect` tells them apart by asking macOS about the permission first.
 
-**Music artwork**: prefer `raw data of artwork 1` (original JPEG/PNG), fall back to `data`; artwork lags track changes so the poll retries up to 3× per track.
+**A Player's codes come from its dictionary, and nothing checks them at build time.** `sdef /System/Applications/Music.app` prints Music's. A wrong one compiles and gets -1728 or -1708. Music's `raw data` of an artwork is the original JPEG or PNG and `data` the fallback, and the cover can come later than the song, so it is tried three times.
 
 **A denied system-audio tap is silent, and there is no safe way to ask.** `SystemAudioTap` needs System Audio Recording, and without it every Core Audio call succeeds and delivers zeros. The first sample that isn't zero is the only proof of the permission. Writing `kAudioTapPropertyDescription` back to a tap looks like a way to check and can freeze the sound of the whole Mac. The same goes for `AudioHardwareTap.setDescription`, so another `SystemAudioScope` is another tap, and a test looks for both in the source. A grant counts only for a tap made after it. `NSAudioCaptureUsageDescription` must be in both `Synesthia-Info.plist` and `Synesthia-Direct-Info.plist`, or macOS never asks at all; `scripts/check-build.sh` asserts it.
 
@@ -283,13 +290,13 @@ Three configurations, two app targets. **`Synesthia`/`Release` is the Mac App St
 | `MUSIC_APP_SOURCE`        | off                       | on                              | on                             |
 | `PLAYER_INTEGRATION`      | off                       | off                             | **on**                         |
 | Now-playing badge         | yes (no permission)       | yes                             | yes                            |
-| Transport + cover art     | no                        | opt-in                          | opt-in                         |
+| Buttons, position, covers | no                        | opt-in, no Spotify covers       | opt-in                         |
 | Sparkle                   | never                     | linked                          | Direct target only             |
 | Entitlements              | `Synesthia.entitlements`  | `Synesthia-Direct.entitlements` | `Synesthia-Debug.entitlements` |
-| Apple Events entitlements | none                      | automation + Music exception    | same                           |
+| Apple Events entitlements | none                      | automation + exception          | automation + access groups     |
 | `network.client`          | no                        | yes (Sparkle)                   | yes                            |
 
-`#if MUSIC_APP_SOURCE` removes the whole of `PlayerRemote.swift` and every Apple Event with it, so the App Store build needs neither `automation.apple-events` nor any `temporary-exception.apple-events` — the single largest review risk this project had. **What it no longer removes is now-playing:** `NowPlayingObserver` reads distributed notifications, which cost no permission, so the store build shows the badge too. The flag now gates only transport control and cover art. Despite the name, there is no longer a `.musicApp` audio source. Likewise `#if canImport(Sparkle)` empties `Updater.swift` in the target that doesn't link it, so `SynesthiaApp.swift` needs no conditional at the call site. `scripts/build-appstore.sh` asserts against the built archive that neither leaked (no Apple Events entitlement, no `tell application "` string for any player, no Sparkle framework/link/`SUFeedURL`). Full rationale in `docs/distribution.md`.
+`#if MUSIC_APP_SOURCE` removes the whole of `PlayerRemote.swift` and every Apple Event with it, so the App Store build needs neither `automation.apple-events` nor any `temporary-exception.apple-events` — the single largest review risk this project had. **What it no longer removes is now-playing:** `NowPlayingObserver` reads distributed notifications, which cost no permission, so the store build shows the badge too. The flag now gates only the buttons, the position and the covers. Despite the name, there is no longer a `.musicApp` audio source. Likewise `#if canImport(Sparkle)` empties `Updater.swift` in the target that doesn't link it, so `SynesthiaApp.swift` needs no conditional at the call site. `scripts/build-appstore.sh` asserts against the built archive that neither leaked (no Apple Events entitlement, no call of `AESendMessage`, no Sparkle framework/link/`SUFeedURL`). **Which Players a build may control is `isScriptable` in the `MediaPlayer` table and nothing else:** `check-build.sh` reads the table and compares the entitlements and the sentence in macOS's dialog with it, and a test fails if `PlayerDialect` lacks a command for one of them. Full rationale in `docs/distribution.md`.
 
 **`PLAYER_INTEGRATION` is for local builds.** What 2.0 adds around Music and Spotify goes behind it until Jon lifts it: the beat clock on system audio, song memory, Shazam and Spotify's covers ([decision record 0005](docs/adr/0005-player-integration-in-local-builds.md)). `SystemAudioScope` isn't behind it, because hearing only the Players only leaves sound out. Ask `PlayerIntegration.isOn` rather than the condition, and hand the answer to whatever decides something, so that tests can try both. Only code that must not be in a shipped app at all stands in `#if PLAYER_INTEGRATION`, and it gets a row in `scripts/check-build.sh`. The launch argument `-playerIntegration NO` makes a local build behave like a shipped one: `open "$(make -s app-path)" --args -playerIntegration NO`. Nothing turns it on where it isn't built in. `SynesthiaTests` defines both conditions in `Debug`, the only configuration it runs in. Without that a test inside `#if` compiles to nothing and passes. Nothing a user reads mentions the flag or what is behind it: not README.md, not the site, not the release notes.
 
@@ -326,7 +333,7 @@ Nothing in the app is wrong and no source change can fix it, which is what makes
 
 **Shared scheme**: `Synesthia.xcodeproj/xcshareddata/xcschemes/Synesthia.xcscheme` is checked in so `xcodebuild -scheme Synesthia` works on a clean clone / in CI without relying on Xcode's implicit scheme autocreation.
 
-**Entitlements**: three files at the repo root (deliberately outside the synced `Synesthia/` folder so they aren't treated as sources/resources), selected per configuration via `CODE_SIGN_ENTITLEMENTS`. All carry sandbox, audio-input, user-selected read-only files, and app-scope bookmarks (the file source persists across launches via a security-scoped bookmark). `Synesthia-Direct.entitlements` adds `automation.apple-events` and a `temporary-exception.apple-events` for `com.apple.Music` — required because Music defines no scripting-targets group. `Synesthia.entitlements` (App Store) has neither. `Synesthia-Debug.entitlements` is for local builds of both targets. It has what the Direct one has, and is a file of its own so that whatever is tried out in it can't reach a build that ships. The unused `assets.music.read-only` was removed: nothing reads the music library. Build-setting entitlements (`ENABLE_APP_SANDBOX` etc.) are merged with the file at signing time. Sandbox is the usual cause of silent failures when reading files outside the container.
+**Entitlements**: three files at the repo root (deliberately outside the synced `Synesthia/` folder so they aren't treated as sources/resources), selected per configuration via `CODE_SIGN_ENTITLEMENTS`. All carry sandbox, audio-input, user-selected read-only files, and app-scope bookmarks (the file source persists across launches via a security-scoped bookmark). `Synesthia-Direct.entitlements` adds `automation.apple-events` and a `temporary-exception.apple-events` for `com.apple.Music` and `com.spotify.client`. `Synesthia.entitlements` (App Store) has neither. `Synesthia-Debug.entitlements` is for local builds of both targets, and a file of its own so that whatever is tried out in it can't reach a build that ships. At the moment that is `scripting-targets` in place of the exception: both Players declare access groups, although this file used to say that they don't. The unused `assets.music.read-only` was removed: nothing reads the music library. Build-setting entitlements (`ENABLE_APP_SANDBOX` etc.) are merged with the file at signing time. Sandbox is the usual cause of silent failures when reading files outside the container.
 
 `ENABLE_USER_SCRIPT_SANDBOXING = YES` — build phase scripts cannot freely touch the filesystem; declare inputs/outputs if you add one.
 

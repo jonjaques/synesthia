@@ -301,6 +301,7 @@ Closing that gap is future work with a real constraint: these controls sit on gl
 
 - **Shape:** 32×32pt circular hit target, semibold SF Symbol at 15pt; the prominent variant (transport play/pause, listen) is a filled disc at `size + 6`.
 - **States:** Hover disc at 10% white, press at 18%, scale 0.92 on press, 0.12s/0.1s ease-out. Prominent variants stay at full white and take no backing disc.
+- **With words:** "Connect Music" in the now-playing badge has a surface at rest, because it has to be found and not remembered: 16% white, 24% on hover, 32% pressed with a scale of 0.97. Its corner is the badge's minus its own inset, 6pt.
 - **Distinctive:** The listen button is the only coloured control in the app — white glyph on a Capture Purple disc with a 6pt glow at 70% when active, matching macOS's own capture chip. It stays lit while its neighbours sit back, because capture is the primary action.
 
 ### Cards / Containers
@@ -332,7 +333,7 @@ Three windowed captures of the same window crossfading in a fixed `4/3` stage at
 
 ### The Artwork Tile (signature component)
 
-The square at the leading edge of the app's now-playing badge, and the system's one piece of generative colour. With real cover art it shows it; without — always in the App Store build, always for Spotify — it draws a two-stop gradient sampled from the _current visualizer's_ palette at an offset derived from the album name via FNV-1a (not `String.hashValue`, which is per-process seeded and would recolour the same album every launch), plus a top-leading highlight at 22% white and the reporting player's icon in the corner over a blurred black scrim. It is a designed answer, not a placeholder: the tile belongs to the same picture as the canvas, is stable per album, and the player icon answers the question real artwork would have.
+The square at the leading edge of the app's now-playing badge, and the system's one piece of generative colour. With real cover art it shows it; without — always in the App Store build, and for Spotify in everything that ships — it draws a two-stop gradient sampled from the _current visualizer's_ palette at an offset derived from the album name via FNV-1a (not `String.hashValue`, which is per-process seeded and would recolour the same album every launch), plus a top-leading highlight at 22% white and the reporting player's icon in the corner over a blurred black scrim. It is a designed answer, not a placeholder: the tile belongs to the same picture as the canvas, is stable per album, and the player icon answers the question real artwork would have.
 
 ### Inputs / Fields
 

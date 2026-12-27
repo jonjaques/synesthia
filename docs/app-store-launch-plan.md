@@ -56,13 +56,13 @@ by construction — the store build does not contain the feature at all.
 
 ### Blockers closed earlier
 
-| Blocker                   | Resolution                                                                                                                                                                                                                                         |
-| ------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **B1** bundle ID          | `jonjaques.Synesthia` → `com.jonjaques.Synesthia`, every configuration                                                                                                                                                                             |
-| **B3** Metal `fatalError` | Optional `MetalRenderContext.shared` + `MetalUnavailableView`; no launch path can crash without a GPU                                                                                                                                              |
-| **B4** dead on arrival    | `.demo` source, default on first launch, 32 s bundled loop, zero permissions; plus first-run `WelcomeView` with System Settings deep links                                                                                                         |
-| **B5** Apple Events       | Feature-flagged behind `MUSIC_APP_SOURCE`; the store build contains no `PlayerRemote`, no AppleScript, neither entitlement — and, since now-playing moved to distributed notifications, no longer loses the feature that motivated the entitlement |
-| **B6** unused entitlement | `com.apple.security.assets.music.read-only` removed                                                                                                                                                                                                |
+| Blocker                   | Resolution                                                                                                                                                                                                                                                            |
+| ------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **B1** bundle ID          | `jonjaques.Synesthia` → `com.jonjaques.Synesthia`, every configuration                                                                                                                                                                                                |
+| **B3** Metal `fatalError` | Optional `MetalRenderContext.shared` + `MetalUnavailableView`; no launch path can crash without a GPU                                                                                                                                                                 |
+| **B4** dead on arrival    | `.demo` source, default on first launch, 32 s bundled loop, zero permissions; plus first-run `WelcomeView` with System Settings deep links                                                                                                                            |
+| **B5** Apple Events       | Feature-flagged behind `MUSIC_APP_SOURCE`; the store build contains no `PlayerRemote`, nothing that sends an Apple Event, neither entitlement — and, since now-playing moved to distributed notifications, no longer loses the feature that motivated the entitlement |
+| **B6** unused entitlement | `com.apple.security.assets.music.read-only` removed                                                                                                                                                                                                                   |
 
 ### App hardening and quality
 

@@ -86,9 +86,9 @@ same work:
   audio is allowed, so the app goes by whether it hears anything; a Debug build
   is a separate TCC subject from a shipped one.
 - **Two channels with different capabilities.** Mac App Store (`Release`) and
-  notarized direct download with Sparkle (`Direct`). Transport control and real
-  album artwork exist only in the direct build, opt-in, and only after the user
-  clicks "Control Music… / Control Spotify…".
+  notarized direct download with Sparkle (`Direct`). Controlling the Player and
+  the covers Music hands over exist only in the direct build, opt-in for each
+  Player, and only after a click on "Connect Music" or "Connect Spotify".
 - **The site's job** is download, screenshots, and support — plus `/appcast.xml`,
   `/download`, `/downloads/*` as live release infrastructure.
 
@@ -131,8 +131,8 @@ same work:
   it only leaves sound out.
 - **App Sandbox** in both targets. The store build carries no Apple Events
   entitlement and no `network.client`; the release script asserts against the
-  built archive that no automation entitlement, no `tell application "…"`
-  string, and no Sparkle leaked into it.
+  built archive that no automation entitlement, no code that sends an Apple
+  Event, and no Sparkle leaked into it.
 - **Plugin contract**: a visualizer is a `Visualizer` class + descriptor +
   shader functions, options capped at 16 and delivered to the shader as `p`, each
   at the slot it declares. New UI is generated from descriptors, so a visualizer's

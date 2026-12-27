@@ -15,16 +15,16 @@ why the app watches for specific error codes and shows hint banners.
 
 Synesthia touches three TCC domains:
 
-| Permission                  | Triggered by                                    | Needed for                   | On denial                                                 |
-| --------------------------- | ----------------------------------------------- | ---------------------------- | --------------------------------------------------------- |
-| System Audio Recording      | `AudioDeviceCreateIOProcID` on the tap's device | System audio source          | **nothing**: only zeros arrive → permission card          |
-| Microphone                  | `AVCaptureDevice.requestAccess`                 | Audio input source           | `microphoneDenied` error → permission card                |
-| Automation → a music player | first Apple Event, sent only on explicit opt-in | transport control, cover art | AppleScript error -1743; `automationDenied` flag → banner |
+| Permission                  | Triggered by                                    | Needed for                | On denial                                          |
+| --------------------------- | ----------------------------------------------- | ------------------------- | -------------------------------------------------- |
+| System Audio Recording      | `AudioDeviceCreateIOProcID` on the tap's device | System audio source       | **nothing**: only zeros arrive → permission card   |
+| Microphone                  | `AVCaptureDevice.requestAccess`                 | Audio input source        | `microphoneDenied` error → permission card         |
+| Automation → Music, Spotify | a click on "Connect …", for each by itself      | buttons, position, covers | error -1743 → banner, and the badge stops offering |
 
 Note what is **not** in that table: knowing what is playing. That needs no
 permission at all — see [Now playing](#now-playing-three-layers) below. The
-Automation row is the only optional one, is never triggered without a direct
-user command, and does not exist in the Mac App Store build.
+Automation row is the only optional one, is never triggered without a click that
+asks for it, and does not exist in the Mac App Store build.
 
 System audio is in the pane _Screen & System Audio Recording_, which has two lists. The
 app is in the lower one, _System Audio Recording Only_. macOS has no call that says
@@ -43,19 +43,26 @@ group doesn't treat it as a resource):
 - `com.apple.security.files.user-selected.read-only` — files chosen in the open panel
 - `com.apple.security.files.bookmarks.app-scope` — so a chosen file survives relaunch
 
-`Synesthia-Direct.entitlements` adds two more, and **only the direct-download
-build has them**:
+Controlling Music and Spotify takes two more. The first is
+`com.apple.security.automation.apple-events`, for sending Apple Events at all. The
+second says to whom, and there are two ways to say it:
 
-- `com.apple.security.automation.apple-events` — sending Apple Events at all
-- `com.apple.security.temporary-exception.apple-events` for `com.apple.Music`
-  and `com.spotify.client` — required because neither declares a
-  scripting-targets group
+| Build                                       | Entitlement                            | What it allows                                                                                                          |
+| ------------------------------------------- | -------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
+| Direct (`Synesthia-Direct.entitlements`)    | `…temporary-exception.apple-events`    | every event, to the bundle IDs in the list                                                                              |
+| local ones (`Synesthia-Debug.entitlements`) | `com.apple.security.scripting-targets` | the access groups named for each: `com.apple.Music.playback` and `.library.read`, `com.spotify.playback` and `.library` |
+| App Store (`Synesthia.entitlements`)        | neither                                | nothing                                                                                                                 |
 
-`Synesthia-Debug.entitlements`, for local builds, has the same as that one for now.
+Both Players do declare access groups in their scripting dictionaries (`sdef
+/System/Applications/Music.app` shows Music's), so the exception isn't needed for lack
+of them. It is there because it is what 1.4 shipped with. Local builds try out the
+groups, which allow less and are what Apple means to be used. With groups a Player can
+turn down an event by itself, with the same -1743 that means the user said no.
+`PlayerRemote.connect` tells the two apart by what macOS says about the permission.
 
-Those two buy transport control and cover art, nothing more. The App Store
-build ships neither, compiles out every line of AppleScript, and still shows
-what you are listening to.
+Which Players are in those lists is decided in one place, `isScriptable` in the
+`MediaPlayer` table. `scripts/check-build.sh` reads the table and compares it with the
+entitlements of the built app, and with the sentence in macOS's dialog.
 
 Sandbox violations are the classic cause of _silent_ failures (e.g. reading
 a file outside the container just fails); check here before debugging logic.
@@ -70,7 +77,7 @@ top layer costs nothing below it.
 | --------------------- | ----------------------------------------- | -------------------- | ----------- |
 | 1. Hearing the audio  | Core Audio tap                            | System audio (above) | both        |
 | 2. Knowing the track  | distributed notifications from the player | **none**             | both        |
-| 3. Driving the player | Apple Events (`NSAppleScript`)            | Automation, opt-in   | Direct only |
+| 3. Driving the player | Apple Events                              | Automation, opt-in   | Direct only |
 
 There is deliberately **no separate "Music app" audio source**. There never
 really was one: Music exposes no audio stream, so that source was already
@@ -121,9 +128,9 @@ Four things worth knowing before touching it:
   rather than visible.
 - **A broadcast only fires on a transition.** Launching into already-playing
   music therefore shows no badge until the next track or play/pause. Layer 3
-  closes that with `PlayerRemote.seed` where it exists; the store build simply
-  picks the badge up a song late, which is why nothing else in the UI depends
-  on it.
+  closes that for connected Players with `PlayerRemote.askConnectedPlayers`; the
+  store build simply picks the badge up a song late, which is why nothing else in
+  the UI depends on it.
 
 `.stopped` is kept distinct from a paused track: players post it when playback
 ends altogether, and it means the badge should _go away_ rather than freeze on
@@ -133,61 +140,97 @@ regardless of who reported last.
 
 ### Layer 3: driving the player (`PlayerRemote`)
 
-Apple Events, macOS's decades-old inter-app scripting mechanism, driven from
-Swift by executing AppleScript snippets via `NSAppleScript`. This is the only
-way to get transport control or cover-art bytes, and it is the only part that
-costs a permission.
+Apple Events, macOS's decades-old inter-app scripting mechanism. This is the only way
+to get at the buttons, the position in the song and the cover, and it is the only part
+that costs a permission. It has five files in `Synesthia/Music/`:
+
+| File                      | What it knows                                                                                                                                                               |
+| ------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `PlayerDialect.swift`     | the four-character codes of each Player's commands and properties, and how to read its answers. Pure values                                                                 |
+| `PlayerChannel.swift`     | how to send an event and wait for the answer: on queues of the Player's own, never the main thread, with a limit. `PlayerLine` is the seam where tests put a made-up Player |
+| `PlayerRemote.swift`      | who is connected, what the buttons do, the position, the cover                                                                                                              |
+| `PlayerRemoteError.swift` | what an error number means for the connection, and what the user reads                                                                                                      |
+| `SpotifyCovers.swift`     | loads a cover from Spotify's server. Only in builds with `PLAYER_INTEGRATION`                                                                                               |
 
 ```mermaid
 sequenceDiagram
     actor U as User
     participant App as Synesthia
+    participant Q as The Player's queue
     participant TCC as macOS (TCC)
     participant P as Music / Spotify
 
-    Note over App: badge is already showing — layer 2 needed no permission
-    U->>App: "Control Spotify…" (source menu or Playback menu)
-    App->>P: first Apple Event (seed: state + track)
-    P->>TCC: is Automation granted?
+    Note over App: badge is already showing, layer 2 needed no permission
+    U->>App: "Connect Spotify" (badge, source menu, Playback menu or Settings)
+    App->>Q: may we? (the only call that may bring up a dialog)
+    Q->>TCC: AEDeterminePermissionToAutomateTarget
     TCC-->>U: permission prompt
     U->>TCC: Allow
-    P-->>App: "playing\nTitle\nArtist\nAlbum\nID"
-    App->>P: fetch cover art (≤ 3 tries — artwork lags track changes)
+    Q->>P: get player state, name, artist, album, ID
+    P-->>App: what is playing
+    App->>P: get the cover (3 tries at most, it can lag behind the song)
     Note over App: transport buttons appear in the control pod
 ```
 
-The ordering is the point. Nothing sends an Apple Event until the user picks
-"Control …" from a menu, so the Automation prompt always arrives one click
-after the user asked for exactly that — never as a launch-time ambush. If it is
-refused, the opt-in rolls back so the menu offers it again instead of leaving
-the app claiming control it does not have. On later launches the opt-in is
-remembered (`playerControlEnabled`), because the macOS grant persists too.
+Codes and no AppleScript, for three reasons. `NSAppleScript` runs on the main thread
+only, so one Player that hangs stops the picture. Its timeouts are whole seconds inside
+the script. And it compiles against the Player's dictionary, which it has to load
+first. The codes come from those dictionaries (`sdef` prints Music's). To support
+another Player, add a row to `MediaPlayer` and one to `PlayerDialect`. A test builds
+every command for every scriptable Player and fails if one is missing.
 
-Quirks encoded in the implementation (all learned the hard way):
+**Permission.** The question always arrives one click after somebody asked for exactly
+that, never at launch. Every other event is sent with `kAEDoNotPromptForUserConsent`, so
+it fails with -1744 instead of asking. Each Player is connected by itself, and the
+answer is remembered under `playerControl.<id>`: true, false, or missing as long as
+nobody has answered. After a no the badge stops offering. The menus and _Settings ▸
+Player Control_ still do, and that is also where a Player is disconnected. 1.4 had one
+switch for both (`playerControlEnabled`). If it was on, each Player that macOS already
+allows is connected without a question the first time it is seen running.
 
-- **AppleScript constants don't coerce to text**: `player state as text`
-  _throws_; the scripts map the constant to a string with `is playing`
-  comparisons instead. From Swift this bug is invisible — the script just
-  returns nil.
-- **Every script is a complete literal per player**, not a template with the
-  app name interpolated in. `scripts/build-appstore.sh` asserts that no
-  `tell application "` string survives into the store binary; building the
-  scripts by interpolation would delete the very string that assertion looks
-  for.
-- **Artwork**: `raw data of artwork 1` returns the original JPEG/PNG; `data` is
-  a fallback. Artwork lags track changes, hence the retries, and it is filed
-  under the track's `artworkKey` so a slow fetch can't land on the next song.
-  **Spotify is deliberately excluded**: it exposes only a remote `artwork url`,
-  and a network request per track is a privacy cost the palette tile avoids.
-- **Scripts are compiled once** and cached per source string.
-- **Error -1743** = automation denied (drives the hint banner); **-600** = app
-  not running. Both are treated as "denied", and `isRunning` is checked first
-  so asking a closed player a question can never launch it.
+**Waiting.** A command gets 3 seconds, a question 2 and a cover 8. After that the app
+goes on, and says so if it was a button. An event that has spent half of that in the
+queue isn't sent any more, or a Player that wakes up would skip through every click that
+was made while it hung. Covers have a queue of their own next to the one for everything
+else. Music may have to load the cover of a streamed song first, and "Next" must not wait in
+line behind that. When the song changes, the cover of the one before is no longer asked for.
+
+**Position.** `followPosition()` keeps `position` up to date for as long as the task that
+calls it runs, and the Player is asked once a second only while there is one. A view
+calls it from `.task`. Between two reads, `PlayerPosition.seconds(at:)` works out where
+the song is, on the clock of `CACurrentMediaTime()`. `jump(to:)` sets it. To compare it
+with the Player, start the app with `-logPosition YES` and watch the log:
+
+```bash
+open "$(make -s app-path)" --args -logPosition YES
+log stream --level debug --predicate 'category == "player-control"'
+```
+
+**Covers.** Music hands over the picture: `raw data` of the first artwork is the original
+JPEG or PNG, and `data` is what it converts to when there is none. It can come later than
+the song does, hence the tries, and it is filed under the track's `artworkKey` so that a
+slow one can't land on the next song. Spotify only has a link. What ships doesn't follow
+it, and shows the palette tile instead. With `PLAYER_INTEGRATION`, `SpotifyCovers` loads
+it, over HTTPS and from `i.scdn.co` alone, without cookies or a cache, and only after a
+click on "Connect Spotify", where the button says so. Somebody who comes from 1.4 already
+connected hasn't seen that, so they get no covers until they turn Spotify off and on again,
+and the row in Settings says so.
+
+What the errors mean (`PlayerRemoteError`):
+
+| Code       | Meaning                                                                 | What the app does                        |
+| ---------- | ----------------------------------------------------------------------- | ---------------------------------------- |
+| -1743      | the user said no, now or in System Settings                             | disconnects, and says where to change it |
+| -1744      | macOS would have to ask                                                 | offers to connect again                  |
+| -600, -609 | the Player isn't running, or quit just now                              | stays connected                          |
+| -1712      | no answer in time                                                       | stays connected                          |
+| -1711      | the app itself lost interest, for example because the song has changed  | nothing                                  |
+| -1728      | there is no such thing, for example a current track while nothing is on | carries on without it                    |
 
 ### The artwork tile
 
-With no cover art — always in the store build, always for Spotify — the badge
-does not draw an empty square. `ArtworkTile` fills it with a gradient sampled
+With no cover art — always in the store build, and for Spotify in everything
+that ships — the badge does not draw an empty square. `ArtworkTile` fills it with a gradient sampled
 from the _current visualizer's palette_, at an offset hashed from the album
 name, with the player's Dock icon in the corner
 (`NSRunningApplication.icon`, which needs no file access and so works in the

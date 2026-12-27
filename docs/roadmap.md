@@ -52,8 +52,7 @@ should wait longest — the third-party screen saver story on macOS 26 is in bad
   - **The Mac App Store build gained the feature outright**, rather than
     shipping without it. `MUSIC_APP_SOURCE` now gates only transport control
     and cover art. No new entitlement was needed anywhere; the store build
-    still contains zero Apple Events, and `build-appstore.sh` still proves it
-    (the assertion was widened from `tell application "Music"` to any player).
+    still contains zero Apple Events, and `build-appstore.sh` still proves it.
   - **A source disappeared instead of one being added.** `.musicApp` was never
     a distinct audio path — Music exposes no stream, so it already went through
     the same capture as System Audio — which meant the picker
@@ -61,18 +60,18 @@ should wait longest — the third-party screen saver story on macOS 26 is in bad
     Now-playing became a _layer_ over System Audio, and the roadmap's
     `NowPlayingSource` protocol was unnecessary: `MediaPlayer` is a table row.
   - **The remaining Apple Events became genuinely optional and opt-in.** The
-    1 Hz poll is gone. Nothing sends an event until the user picks
-    "Control Spotify…" from a menu, so the Automation prompt lands one click
-    after they asked for exactly that, instead of at launch.
+    1 Hz poll is gone. Nothing sends an event until the user clicks
+    "Connect Spotify", so the Automation prompt lands one click after they
+    asked for exactly that, instead of at launch.
   - **Two things a broadcast can't carry**, both anticipated poorly. Cover art
     isn't in the payload, so the badge draws a palette-derived gradient tile
     with the player's icon instead of a grey square — which reads as
     intentional and costs no network request. And a player only posts on a
     _transition_, so launching into already-playing music shows no badge until
-    the next song; `PlayerRemote.seed` closes that where Apple Events exist,
+    the next song; asking the connected players closes that where Apple Events exist,
     and the store build picks the badge up a song late.
   - **Spotify's AppleScript flakiness never came up.** The retry tolerance the
-    assessment recommended is in `seed` (an empty title is discarded rather
+    assessment recommended is in place (an empty title is discarded rather
     than published), but the notification path made it nearly moot.
 
   Still open, and deliberately: only Music and Spotify are in the table. Both
@@ -165,17 +164,16 @@ palette editor is the real work, not the plumbing.
 **Not currently planned, recorded because it is the obvious next question.**
 The store build shows what is playing but cannot pause it or show real cover
 art, because it ships no Apple Events at all. Closing that gap means asking
-App Review for `com.apple.security.automation.apple-events` plus a
-`temporary-exception.apple-events` array for `com.apple.Music` and
-`com.spotify.client`.
+App Review for `com.apple.security.automation.apple-events` plus
+`scripting-targets` with the access groups that Music and Spotify declare. No
+exception is needed for either, which this page used to say. Local builds are
+signed that way already, so by the time anybody asks, it has been tried.
 
 That is a real, granted-in-practice request — apps do ship it — but it is
-deliberately declined for now, on two grounds. It reintroduces the single
-largest review risk the project spent effort removing (see
-[app-store-launch-plan.md](app-store-launch-plan.md) §B5), and it weakens the
-`build-appstore.sh` leak assertions from "no `tell application` string may
-exist" to something conditional, which is a much worse invariant to hold.
-Neither of those is a permanent objection.
+deliberately declined for now. It reintroduces the single largest review risk
+the project spent effort removing (see
+[app-store-launch-plan.md](app-store-launch-plan.md) §B5). That is not a
+permanent objection.
 
 The argument for revisiting it gets stronger with time, not weaker: an app with
 a clean review history asking for a scoped exception, whose whole
@@ -184,10 +182,10 @@ conversation than a first submission asking for the same thing as a
 prerequisite. The order matters — ship layer 2, then ask for layer 3.
 
 If it is ever taken up, the code side is nearly free. `PlayerRemote` is already
-a separate file behind one flag, the scripts are already per-player literals,
-and `AppState.connectPlayerControl` is already the single opt-in gate. The work
-is entirely in the entitlements, the review notes, and rewriting the
-assertions — not in the app.
+behind one flag, `PlayerRemote.connect` is already the single opt-in gate, and
+`check-build.sh` compares the players in the entitlements with the ones in the
+code. The work is in the entitlements, the review notes and a few rows of that
+script — not in the app.
 
 ### True external plugins
 

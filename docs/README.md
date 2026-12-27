@@ -64,8 +64,13 @@ Synesthia/
 ├── Music/
 │   ├── NowPlayingObserver.swift  Reads what Music/Spotify are playing from their
 │   │                             distributed notifications — no permission at all
-│   └── PlayerRemote.swift        Transport + cover art via Apple Events, opt-in
-│                                 (compiled out of the App Store build)
+│   ├── PlayerRemote.swift        Buttons, position and covers via Apple Events, opt-in for
+│   │                             each Player (compiled out of the App Store build, like
+│   │                             the next four)
+│   ├── PlayerChannel.swift       Sends them off the main thread, and stops waiting in time
+│   ├── PlayerDialect.swift       What each Player calls things
+│   ├── PlayerRemoteError.swift   What its errors mean, and what the user reads
+│   └── SpotifyCovers.swift       Covers by link; only with PLAYER_INTEGRATION
 └── Visualizers/
     ├── VisualizerCore.swift      Plugin protocol, registry, palettes, settings
     ├── ParticleSystem.swift      GPU-resident particle simulation scaffolding

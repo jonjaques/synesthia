@@ -1,67 +1,46 @@
-/// Why an Apple Event to a media player didn't work.
-///
-/// Deliberately **outside** `#if MUSIC_APP_SOURCE`. It is a mapping from an OSA
-/// error number to a meaning — it contains no AppleScript, so nothing here can
-/// reach the App Store binary that `build-appstore.sh` greps for.
-///
-/// Not `Equatable`: `MediaPlayer`'s synthesized conformance is main-actor
-/// isolated under `SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor`, so a synthesized
-/// `==` here fails to build. Match on the cases instead.
-enum PlayerRemoteError: Error {
-    /// -1743, `errAEEventNotPermitted`: the user refused the Automation
-    /// prompt, or revoked it in System Settings. The only case that should roll
-    /// the opt-in back.
+#if MUSIC_APP_SOURCE
+
+/// Why something asked of a Player didn't work.
+nonisolated enum PlayerRemoteError: Error, Equatable {
+    /// -1743, `errAEEventNotPermitted`: the user refused, or took the permission
+    /// away in System Settings.
     case notPermitted(MediaPlayer)
-    /// -600, `procNotFound`: the player isn't running. Not a permission
-    /// problem, and sending the user to System Settings for it is a wild goose
-    /// chase — which is exactly what the old single `automationDenied` flag did,
-    /// because it treated this code and -1743 identically.
+    /// -1744, `errAEEventWouldRequireUserConsent`: nobody has answered yet, or macOS
+    /// has forgotten the answer. Everything but a click on "Connect" is sent in a way
+    /// that gets this instead of a dialog.
+    case needsConsent(MediaPlayer)
+    /// -600, `procNotFound`, or -609, `connectionInvalid`, when it quit before it
+    /// answered. Not a permission problem, so nobody is sent to System Settings.
     case notRunning(MediaPlayer)
-    /// Anything else: a dialect that changed under us, a coercion that threw, a
-    /// script that wouldn't compile. Worth a banner, never worth revoking the
-    /// opt-in.
-    case scriptFailed(MediaPlayer, code: Int?)
+    /// -1712, `errAETimeout`: it runs and says nothing.
+    case notAnswering(MediaPlayer)
+    /// Anything else, such as a command it no longer knows.
+    case failed(MediaPlayer, code: Int?)
 
-    init(errorNumber: Int?, player: MediaPlayer) {
-        switch errorNumber {
+    init(code: Int?, player: MediaPlayer) {
+        switch code {
         case -1743: self = .notPermitted(player)
-        case -600: self = .notRunning(player)
-        case let code: self = .scriptFailed(player, code: code)
+        case -1744: self = .needsConsent(player)
+        case -600, -609: self = .notRunning(player)
+        case -1712: self = .notAnswering(player)
+        case let code: self = .failed(player, code: code)
         }
-    }
-
-    /// True only for the case the Automation opt-in should be rolled back for.
-    var revokesPlayerControl: Bool {
-        if case .notPermitted = self { return true }
-        return false
     }
 
     var message: String {
         switch self {
         case .notPermitted(let player):
-            "Synesthia isn't allowed to control \(player.name). Enable it in System Settings › Privacy & Security › Automation."
+            "Synesthia isn't allowed to control \(player.name). Turn it on in System Settings › Privacy & Security › Automation, then connect it again."
+        case .needsConsent(let player):
+            "macOS wants to ask again whether Synesthia may control \(player.name). Connect \(player.name) once more."
         case .notRunning(let player):
             "\(player.name) isn't running."
-        case .scriptFailed(let player, _):
+        case .notAnswering(let player):
+            "\(player.name) isn't answering."
+        case .failed(let player, _):
             "Synesthia couldn't talk to \(player.name)."
         }
     }
 }
 
-/// Which players have refused us.
-///
-/// One `PlayerRemote` serves every player, so a single `Bool` had two ways to
-/// lie: a success against Music cleared a denial recorded against Spotify, and
-/// *any* unrelated script failure cleared a genuine refusal recorded a moment
-/// earlier. Keyed by player, and only `notPermitted` writes to it.
-struct PlayerDenials {
-    private var denied: Set<String> = []
-
-    mutating func record(_ error: PlayerRemoteError, for player: MediaPlayer) {
-        if error.revokesPlayerControl { denied.insert(player.id) }
-    }
-
-    mutating func clear(_ player: MediaPlayer) { denied.remove(player.id) }
-
-    func isDenied(_ player: MediaPlayer) -> Bool { denied.contains(player.id) }
-}
+#endif
