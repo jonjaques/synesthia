@@ -9,6 +9,7 @@ import simd
 /// The parts have tests of their own: the clock, the Pulse, the composer. What a picture shows is what comes out at the
 /// end, and nobody can tell by looking whether a beat lights up 340 or 300 ms after the last one.
 @MainActor
+@Suite(.takesTurns)
 struct FrameClockTests {
     /// How long before its frame a Pulse began, worked out from its float: it has faded by `exp(-7t)` since.
     private func age(_ u: VizUniforms, strength: Float) -> Double { -log(Double(u.beat / strength)) / 7 }

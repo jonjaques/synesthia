@@ -5,6 +5,7 @@ import Testing
 
 /// When the Director brings on another visualizer, and how. Made-up music, but the `Lineup` is the app's own.
 @MainActor
+@Suite(.takesTurns)
 struct DirectorTests {
 
     /// When it brought on whom, in bars from the start, and with a Cut or not.

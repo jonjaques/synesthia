@@ -9,6 +9,7 @@ import Testing
 /// looking, and neither can what it cost when it turned out not to be needed. When
 /// the Director brings one on, and why, is up to `DirectorTests`.
 @MainActor
+@Suite(.takesTurns)
 struct LineupTests {
 
     // MARK: - One that the Director brings on

@@ -5,7 +5,7 @@ import Testing
 
 /// The last 16 seconds, and that every sample in them is where it was played. A beat that is 35 ms off counts as
 /// wrong, so nothing here may add more than a fraction of that.
-struct SongSoundTests {
+nonisolated struct SongSoundTests {
     /// A quiet hum with a click in it every half second, played by a card whose clock is off by `drift`.
     private struct Clicks {
         var rate = 48_000.0

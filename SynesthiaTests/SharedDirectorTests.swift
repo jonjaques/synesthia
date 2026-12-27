@@ -4,6 +4,7 @@ import Testing
 
 /// Two windows with the same visualizer in them. Whatever the Director does with the music has to be seen in both.
 @MainActor
+@Suite(.takesTurns)
 struct SharedDirectorTests {
     private func windows(_ rates: [Double], to music: MadeUpMusic) throws -> [CanvasRehearsal] {
         var dice = Dice(1)

@@ -6,6 +6,7 @@ import Testing
 /// An hour of songs past the Director, some of them known and the others heard for the first time. Everything but the
 /// sound and the visualizers is the app's own.
 @MainActor
+@Suite(.takesTurns)
 struct DirectorHourTests {
 
     // MARK: - The songs
@@ -72,7 +73,7 @@ struct DirectorHourTests {
     @Test(arguments: [(60.0, 3_600.0), (30, 1_200)])
     func anHourOfSongs(fps: Double, seconds: Double) async throws {
         let dice = Dice(UInt64(fps))
-        let (stage, playlist, frames) = try Self.rehearsal(fps: fps, seconds: seconds, dice: dice)
+        let (stage, playlist, frames) = try await Self.rehearsal(fps: fps, seconds: seconds, dice: dice)
         stage.buildTime = 0.5
         try await stage.run(until: Double(frames.count) / fps)
         let tally = try check(stage, frames, of: playlist)
@@ -119,7 +120,7 @@ struct DirectorHourTests {
     /// Whatever comes on does it as it should all the same.
     @Test func withALotInTheWay() async throws {
         var dice = Dice(1)
-        let (stage, playlist, frames) = try Self.rehearsal(fps: 60, seconds: 1_800, dice: dice)
+        let (stage, playlist, frames) = try await Self.rehearsal(fps: 60, seconds: 1_800, dice: dice)
         let end = Double(frames.count) / 60
         while stage.now < end - 60 {
             stage.buildTime = dice.roll() * 14
@@ -135,12 +136,19 @@ struct DirectorHourTests {
         #expect(tally.fades > 15 && tally.cuts > 3 && tally.average < 60)
     }
 
-    private static func rehearsal(
+    /// Not on the main actor, which has enough to do with the canvas.
+    @concurrent private static func playlist(
         fps: Double, seconds: Double, dice: Dice
-    ) throws -> (CanvasRehearsal, Playlist, [Playlist.Frame]) {
+    ) async throws -> (Playlist, [Playlist.Frame], Dice) {
         var dice = dice
         let playlist = Playlist(try songs(seconds: seconds, dice: &dice))
-        let frames = playlist.frames(fps: fps)
+        return (playlist, playlist.frames(fps: fps), dice)
+    }
+
+    private static func rehearsal(
+        fps: Double, seconds: Double, dice: Dice
+    ) async throws -> (CanvasRehearsal, Playlist, [Playlist.Frame]) {
+        var (playlist, frames, dice) = try await playlist(fps: fps, seconds: seconds, dice: dice)
         let stage = try CanvasRehearsal(
             to: { frames[min(Int(($0 * fps).rounded()), frames.count) - 1].moment }, fps: fps,
             dice: { dice.roll() })
@@ -245,7 +253,7 @@ struct DirectorHourTests {
     /// `Playlist` does by hand what the listener does. This is the same song through the listener itself: the same bar
     /// lines, the same Drops, and as much going on.
     @Test(arguments: TestSong.all, [true, false])
-    func aPlaylistIsLikeTheListener(song: TestSong, isKnown: Bool) async throws {
+    @concurrent func aPlaylistIsLikeTheListener(song: TestSong, isKnown: Bool) async throws {
         let (samples, rate) = try song.sound()
         let real = try await SongRehearsal(
             samples, rate: rate, readings: song.readings(), map: isKnown ? song.map() : nil

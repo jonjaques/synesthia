@@ -5,7 +5,7 @@ import Testing
 
 /// The clock and the count that follows it, on Readings of songs and on ones that are made up. Nothing here has any
 /// sound in it, see `SongListenerTests` for that.
-struct BeatClockTests {
+nonisolated struct BeatClockTests {
     /// Readings of a steady song in its first 40 seconds, or longer, and what is wrong with them.
     private struct Song {
         var bpm: Double

@@ -387,8 +387,9 @@ What was decided along the way, and where it is in the code.
 - README.md and `web/` still say "Switch Automatically". Package 18 changes that.
 - When a rule in `SongMapper` changes, count `SongMap.version` up and write bundled maps again. Change
   `first_play.py` before `DropEar` and `FirstPlay`.
-- Suites run on the main actor by default, and a long one there holds up all others. Mark it
-  `nonisolated struct` if it can be.
+- Suites run on the main actor by default, and a long one there holds up all others. On CI that made tests of
+  the Players run into their time limit. Mark a suite `nonisolated struct` if it can be, and
+  `@Suite(.takesTurns)` if it plays songs on the main actor and never sleeps (`TurnTaking.swift`).
 - Music Understanding finds beats in pure silence.
 - Whoever keeps more than 16 seconds of sound has to change the sentence in the welcome sheet and decision
   record 0006.

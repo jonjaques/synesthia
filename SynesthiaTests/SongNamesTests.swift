@@ -786,12 +786,13 @@ struct SongNamesTests {
         #expect(stage.listener.state.clock.grids > 4 && stage.listener.state.song == 0)
         #expect(stage.app.nowPlaying?.title == Self.song.title)
         #expect(stage.app.statusMessage == nil && stage.app.blockedPermission == nil)
-        let lines = try log(since: start).filter { $0.contains(domain) }
+        let lines = try await log(since: start).filter { $0.contains(domain) }
         #expect(lines.count == 1 && lines[0].contains("\(domain) 202, NSURLErrorDomain -1009"), "\(lines)")
     }
 
-    /// Everything that the app's own log has had since then, whoever wrote it.
-    private func log(since start: Date) throws -> [String] {
+    /// Everything that the app's own log has had since then, whoever wrote it. That takes seconds, so the main actor
+    /// doesn't wait for it.
+    @concurrent private func log(since start: Date) async throws -> [String] {
         let store = try OSLogStore(scope: .currentProcessIdentifier)
         return try store.getEntries(at: store.position(date: start)).map(\.composedMessage)
     }
@@ -809,31 +810,31 @@ struct SongNamesTests {
         var settings: [String: Any] { stage.store.persistentDomain(forName: stage.suite) ?? [:] }
         let before = Set(settings.keys)
         #expect(before == ["sourceKind", "asksShazam", "director"])
-        func expectNothing(when: Comment) throws {
+        func expectNothing(when: Comment) async throws {
             #expect(stage.store.synchronize())
             #expect(Set(settings.keys) == before && !"\(settings)".contains(id), when)
             #expect(!"\(UserDefaults.standard.dictionaryRepresentation())".contains(id), when)
-            #expect(try log(since: start).allSatisfy { !$0.contains(id) }, when)
-            #expect(files(with: id, since: start).isEmpty, when)
+            #expect(try await log(since: start).allSatisfy { !$0.contains(id) }, when)
+            #expect(await files(with: id, since: start).isEmpty, when)
         }
 
         await stage.play(200)
         await stage.wait { stage.names.name == song }
         #expect(stage.app.nowPlaying?.title == song.title && !stage.app.windowTitle.contains(id))
-        try expectNothing(when: "while it is shown")
+        try await expectNothing(when: "while it is shown")
         stage.names.isOn = false
         #expect(stage.app.nowPlaying == nil)
-        try expectNothing(when: "after that")
+        try await expectNothing(when: "after that")
 
         // It would have been found.
         let file = FileManager.default.temporaryDirectory.appending(path: "\(UUID().uuidString).txt")
         defer { try? FileManager.default.removeItem(at: file) }
         try song.title.write(to: file, atomically: true, encoding: .utf16LittleEndian)
-        #expect(files(with: id, since: start).map(\.lastPathComponent) == [file.lastPathComponent])
+        #expect(await files(with: id, since: start).map(\.lastPathComponent) == [file.lastPathComponent])
     }
 
     /// The files in the app's container that have changed since then and have that text in them.
-    private func files(with text: String, since start: Date) -> [URL] {
+    @concurrent private func files(with text: String, since start: Date) async -> [URL] {
         let home = URL(filePath: NSHomeDirectory())
         #expect(home.path().contains("/Library/Containers/"))
         let texts = [text.data(using: .utf8)!, text.data(using: .utf16LittleEndian)!]

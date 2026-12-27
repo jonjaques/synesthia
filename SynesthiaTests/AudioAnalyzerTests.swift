@@ -23,7 +23,7 @@ import Testing
 ///   asked for. Time only matters to an analyzer that has run out of sound.
 /// - Phase is carried across passes so the input is a continuous tone rather
 ///   than a series of discontinuities, which would smear energy everywhere.
-struct AudioAnalyzerTests {
+nonisolated struct AudioAnalyzerTests {
 
     // MARK: - Helpers
 
@@ -300,7 +300,7 @@ struct AudioAnalyzerTests {
 
     /// After music, the gain is still up when a microphone hears only the room.
     /// The display would stay on for that, if it went by `level`.
-    @Test func roomNoiseIsNotMistakenForMusic() {
+    @MainActor @Test func roomNoiseIsNotMistakenForMusic() {
         let analyzer = AudioAnalyzer()
         let music = feedNoise(amplitude: 0.05, passes: 400, into: analyzer)
         #expect(CanvasPower.isAudible(music.loudness, from: .inputDevice))
