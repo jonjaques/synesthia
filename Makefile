@@ -44,9 +44,9 @@ BUILT_PRODUCTS_DIR = $(shell xcodebuild -project $(PROJECT) -scheme $(SCHEME) \
 
 # swift-format ships inside the Xcode toolchain (`swift format`, no install
 # step), configured by .swift-format at the repo root. Everything Swift we own
-# — the app, the tests, and the standalone screenshot helper.
+# — the app, the tests, the probes, and the standalone screenshot helper.
 SWIFT_FORMAT  := swift format
-SWIFT_SOURCES := Synesthia SynesthiaTests scripts/shotkit.swift
+SWIFT_SOURCES := Synesthia SynesthiaTests scripts/probes scripts/shotkit.swift
 
 # CI runners have no signing identity and no provisioning profile, so automatic
 # signing fails before a single file compiles. Ad-hoc signing (`-`) still
@@ -58,7 +58,7 @@ endif
 
 .PHONY: help build bump build-direct run test clean app-path \
         install healthcheck check-build metal-toolchain lint format \
-        demo-track screenshots check-metadata \
+        demo-track screenshots probes check-metadata \
         appstore appstore-upload direct direct-fast bump version \
         sparkle-keys appcast publish-release publish-dry-run \
         mirror-release mirror-release-dry-run \
@@ -161,6 +161,11 @@ demo-track: ## Regenerate Synesthia/Resources/DemoLoop.m4a (deterministic)
 
 screenshots: ## Capture every visualizer into web/src/assets/screenshots/<run>, incl. App Store sizes
 	./scripts/take-screenshots.sh $(ARGS)
+
+# ==== Plan 9
+
+probes: ## Build and open the probes of plan 9 (ARGS=events|check|cost|score; scripts/probes/README.md)
+	./scripts/probes/probes.sh $(ARGS)
 
 # ==== Release  (docs/distribution.md)
 
