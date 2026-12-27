@@ -75,8 +75,8 @@ remembers them separately.
 
 FOUR WAYS TO FEED IT
 
-• Demo track — a loop bundled with the app. Works immediately, needs no
-  permission of any kind.
+• Demo track — two minutes of music bundled with the app. Works immediately,
+  needs no permission of any kind.
 • System audio — anything your Mac plays: a browser tab, a streaming app,
   Apple Music, a game.
 • Audio input — a microphone, line-in, or audio interface.
@@ -161,7 +161,8 @@ no permission at all, and the app is fully functional from there.
 
 To verify quickly:
   1. Launch the app. A welcome sheet explains the audio sources.
-  2. Click "Continue". The bundled demo track begins playing.
+  2. Click "Continue". The bundled demo track begins playing. It is two minutes
+     long, builds up for the first 30 seconds, and repeats.
   3. The canvas is animating in time with the audio.
   4. Use the "Visualizer" menu (or Cmd-1 through Cmd-5) to switch between
      Nebula, Spectrum Tunnel, Aurora, Bars, and Holidays. All five react to the

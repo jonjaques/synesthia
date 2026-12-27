@@ -178,8 +178,9 @@ build-visualizers: ## Compile the tool behind `make visualizers`, without runnin
 
 # ==== Assets
 
-demo-track: ## Regenerate Synesthia/Resources/DemoLoop.m4a (deterministic)
+demo-track: ## Regenerate Synesthia/Resources/DemoLoop.m4a and what is known about it, then check it (needs uv)
 	python3 scripts/make_demo_loop.py
+	./scripts/songs/check-demo.sh
 
 test-songs: ## Regenerate the songs in SynesthiaTests/Songs and what is known about them (needs uv)
 	./scripts/songs/make.sh

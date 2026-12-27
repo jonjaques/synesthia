@@ -36,7 +36,7 @@ Synesthia/
 ├── Updater.swift                 Sparkle glue, `#if canImport(Sparkle)`; direct build only
 ├── Icon.icon                     App icon (Icon Composer); Release + Direct
 ├── IconDebug.icon                …same glyph, orange gradient; Debug only, excluded from ship
-├── Resources/DemoLoop.m4a        Generated demo track (scripts/make_demo_loop.py)
+├── Resources/DemoLoop.m4a        The Demo Track, two minutes written by scripts/make_demo_loop.py
 ├── Resources/Thumbnails/         <id>.jpg of every visualizer, 640 × 400, written by
 │                                 `make visualizers ARGS=--thumbnails`. Nothing shows them yet
 ├── Audio/
@@ -122,7 +122,8 @@ SynesthiaTests/                   Swift Testing bundle; AudioAnalyzer DSP, VizUn
                                   HearthFire and HearthLayout)
 SynesthiaTests/Songs/             House, drum and bass and a waltz whose every beat is known, as AAC,
                                   each with its truth, Readings and first play. `TestSong` in
-                                  SongTests.swift reads them; scripts/songs writes them
+                                  SongTests.swift reads them; scripts/songs writes them.
+                                  demo-truth.json is the Demo Track's, for DemoTrackTests
 Makefile                          Single entry point for every command (see below)
 VERSION                           "<marketing> (<build>)" — a mirror of project.pbxproj,
                                   rewritten and re-asserted by bump-version.sh
@@ -138,7 +139,8 @@ scripts/visualizers/              `make visualizers`: draws the app's own visual
                                   and measures them. build.sh compiles it; a file in Visualizers/
                                   that needs the running app goes on its `app_only` list
 scripts/songs/                    Writes SynesthiaTests/Songs, and holds the references for the Beat
-                                  Clock and the first play, in Python (see its README)
+                                  Clock and the first play, in Python (see its README).
+                                  check-demo.sh lets Music Understanding hear the Demo Track
 Synesthia-Info.plist              NSAudioCaptureUsageDescription (App Store target)
 Synesthia-Direct-Info.plist       The same key and Sparkle's 3 (Direct target)
 Synesthia*.entitlements           One file per configuration (see Entitlements)
@@ -205,7 +207,7 @@ make format           # prettier --write, then `swift format --in-place`
 make visualizers      # draw and measure the visualizers; ARGS="nebula --only sheet", ARGS=--help
 make build-visualizers # compile the tool behind it, without running it
 
-make demo-track       # python3 scripts/make_demo_loop.py
+make demo-track       # write the Demo Track and its truth, and check that it is heard that way (needs uv)
 make test-songs       # write SynesthiaTests/Songs again (needs uv; only after changing a song)
 make screenshots      # scripts/take-screenshots.sh → web/src/assets/screenshots/<run>
 make check-metadata   # scripts/check-metadata.py

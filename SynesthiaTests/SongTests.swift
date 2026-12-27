@@ -37,22 +37,11 @@ nonisolated struct TestSong: CustomTestStringConvertible {
     /// Its sound, as one channel. The last bit isn't the same in every run, so compare what comes of it with some
     /// tolerance.
     func sound() throws -> (samples: [Float], rate: Double) {
-        let file = try AVAudioFile(forReading: url("", "m4a"))
-        let buffer = try #require(
-            AVAudioPCMBuffer(pcmFormat: file.processingFormat, frameCapacity: AVAudioFrameCount(file.length)))
-        try file.read(into: buffer)
-        let channels = try #require(buffer.floatChannelData)
-        try #require(file.processingFormat.channelCount == 2)
-        let count = Int(buffer.frameLength)
-        let samples = vDSP.multiply(
-            0.5,
-            vDSP.add(
-                UnsafeBufferPointer(start: channels[0], count: count),
-                UnsafeBufferPointer(start: channels[1], count: count)))
-        return (samples, file.processingFormat.sampleRate)
+        let sound = try StereoSound(contentsOf: url("", "m4a"))
+        return (sound.middle, sound.rate)
     }
 
-    private func decode<Value: Decodable>(_ what: String) throws -> Value {
+    func decode<Value: Decodable>(_ what: String) throws -> Value {
         try JSONDecoder().decode(Value.self, from: Data(contentsOf: url("-\(what)", "json")))
     }
 
@@ -61,6 +50,28 @@ nonisolated struct TestSong: CustomTestStringConvertible {
     }
 
     private final class Here {}
+}
+
+/// A whole file with two channels, read the way the app reads it.
+nonisolated struct StereoSound {
+    let left: [Float]
+    let right: [Float]
+    /// What a mono speaker would play.
+    let middle: [Float]
+    let rate: Double
+
+    init(contentsOf url: URL) throws {
+        let file = try AVAudioFile(forReading: url)
+        let buffer = try #require(
+            AVAudioPCMBuffer(pcmFormat: file.processingFormat, frameCapacity: AVAudioFrameCount(file.length)))
+        try file.read(into: buffer)
+        try #require(file.processingFormat.channelCount == 2)
+        let channels = try #require(buffer.floatChannelData)
+        left = Array(UnsafeBufferPointer(start: channels[0], count: Int(buffer.frameLength)))
+        right = Array(UnsafeBufferPointer(start: channels[1], count: Int(buffer.frameLength)))
+        middle = vDSP.multiply(0.5, vDSP.add(left, right))
+        rate = file.processingFormat.sampleRate
+    }
 }
 
 /// Whether what lies next to each song is still about that song. scripts/songs/make.sh writes all of it at once,

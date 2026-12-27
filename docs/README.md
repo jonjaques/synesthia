@@ -106,7 +106,7 @@ Synesthia/
 SynesthiaTests/                   Swift Testing bundle; audio analysis, now-playing, the
                                   frame loop's decisions, and what the visualizers
                                   share with their shaders
-SynesthiaTests/Songs/             Three test songs, and where their beats are
+SynesthiaTests/Songs/             Three test songs, and where their beats and the Demo Track's are
 Makefile                          Every build/asset/release command in one place
 VERSION                           Current marketing version and build number, at a glance
 scripts/                          Demo-track generator, screenshot capture, release pipelines

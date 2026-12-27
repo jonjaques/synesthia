@@ -5,7 +5,11 @@ Three songs that a script wrote, so that every beat, bar line and Drop in them i
 They are in `SynesthiaTests/Songs`, as AAC, each with what is known about it. The tests and
 `make visualizers` use them.
 
-`make test-songs` writes all of it again, which only a change to a song needs. It wants
+What is known about the Demo Track lies there as well, in `demo-truth.json`. The song itself is
+`Synesthia/Resources/DemoLoop.m4a`. `scripts/make_demo_loop.py` writes both, and `make demo-track`
+then runs `check-demo.sh` on them.
+
+`make test-songs` writes the three again, which only a change to a song needs. It wants
 [uv](https://docs.astral.sh/uv/), which fetches the NumPy. `make.sh` says what each file is.
 
 | File            | What it does                                                                     |
@@ -16,6 +20,7 @@ They are in `SynesthiaTests/Songs`, as AAC, each with what is known about it. Th
 | `first_play.py` | the reference for what a visualizer is told the first time a song plays          |
 | `score.py`      | says how well the clock does on a song whose beats are known                     |
 | `judge.py`      | the rule behind that score. `make healthcheck` tests it, in plain Python         |
+| `check_demo.py` | says whether the Demo Track is heard as it was written                           |
 | `steady.py`     | finds the beats of a song nobody wrote down, if its tempo is steady and known    |
 
 The [measurements](../../docs/plans/09-synesthia-2/measurements.md) for Synesthia 2.0 were made with

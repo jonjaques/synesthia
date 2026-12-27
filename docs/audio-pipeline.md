@@ -28,7 +28,7 @@ ways:
 
 ```mermaid
 flowchart TD
-    DEMO["<b>Demo track</b><br>bundled loop, AVAudioEngine + mixer tap"]
+    DEMO["<b>Demo track</b><br>two bundled minutes, AVAudioEngine + mixer tap"]
     SYS["<b>System audio</b><br>Core Audio tap"]
     INPUT["<b>Audio input</b><br>AVAudioEngine input-node tap"]
     FILEP["<b>Audio file</b><br>AVAudioEngine player + mixer tap"]
@@ -171,6 +171,35 @@ handler schedules the next.
 The mixer's tap hands over 100 ms at a time, 4800 samples at 48 kHz, although 1024 are
 asked for. So the analyzer makes its passes in bursts of four or five here, and a
 frame only ever sees the last of them.
+
+### Demo Track — `FileSource` again
+
+The same engine plays `DemoLoop.m4a` out of the bundle, which takes no permission. It is
+two minutes and two seconds long, 64 bars at 126 BPM in A minor:
+
+| Bar | At   | What happens                                                                 |
+| --- | ---- | ---------------------------------------------------------------------------- |
+| 1   | 0:00 | intro: kick, chords and the hook from far away, then a little bass and claps |
+| 5   | 0:08 | verse: the bass answers the kick, under a low tune that isn't the hook yet   |
+| 13  | 0:23 | Build: no kick and no bass, a climbing figure, a snare roll and a riser      |
+| 17  | 0:30 | **Drop**: everything, and the hook in the open                               |
+| 25  | 0:46 | break: no kick, the hook at half speed on an electric piano, a soft bass     |
+| 33  | 1:01 | Build: as before, twice as long and higher                                   |
+| 41  | 1:16 | **Drop**: the hook over other chords, and from bar 49 with a second voice    |
+| 57  | 1:47 | end: only the first notes of the hook, and the last chord leads to the first |
+
+`scripts/make_demo_loop.py` works out every sound in it, from sines, saws and noise. The
+length is a whole number of bars and every beat falls on a whole sample. What still rings
+at the end is mixed into the beginning, so the loop point is only another bar line.
+`FileSource` schedules the next pass more than half a second before this one has been
+heard to its end, and `AVAudioFile` leaves out the AAC's own padding, so there is no gap
+either.
+
+The script also writes down where the beats, bar lines, Sections and Drops are, in
+`SynesthiaTests/Songs/demo-truth.json`. `DemoTrackTests` finds every kick and the Drops in
+the app's own file and holds them against that. It also listens for a hole or a click at
+the loop point, and looks after the loudness and the two channels. `make demo-track`
+writes both files and then asks Music Understanding, which has to hear the same.
 
 ## Part 2: the analyzer
 

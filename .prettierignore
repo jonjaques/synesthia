@@ -3,5 +3,5 @@ web
 **/*.icon*
 .impeccable/hook.*.json
 
-# Written by scripts/songs/make.sh and read by programs, so without a space too many.
+# Written by scripts and read by programs, so without a space too many.
 SynesthiaTests/Songs

@@ -21,9 +21,10 @@ _Avoid_: source type, mode
 The Source Kinds the picker offers. The Demo Track is deliberately not one of them.
 
 **Demo Track**:
-The bundled loop the app plays itself. It is a full Source — just not a Selectable one,
-because nobody would choose it over their own music. It reaches the user through the welcome
-sheet and the Help menu instead, and it is the only Source that needs no Permission at all.
+The two minutes of music the app brings along and plays itself, over and over. It is a full
+Source — just not a Selectable one, because nobody would choose it over their own music. It
+reaches the user through the welcome sheet and the Help menu instead, and it is the only
+Source that needs no Permission at all.
 _Avoid_: sample track, built-in track, fallback
 
 **Live**:
