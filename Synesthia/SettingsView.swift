@@ -105,7 +105,7 @@ private struct AutomaticSwitchSection: View {
                 }
                 LabeledContent {
                     VStack(alignment: .leading) {
-                        ForEach(VisualizerRegistry.all) { descriptor in
+                        ForEach(VisualizerRegistry.shared.all) { descriptor in
                             Toggle(descriptor.name, isOn: takesPart(descriptor.id))
                         }
                     }

@@ -13,14 +13,14 @@ import simd
 /// Every ribbon's glow reaches every pixel, and almost all of it is smooth. So
 /// a compute pass works out the smooth part of the picture on a small grid, one
 /// fullscreen triangle stretches it over the canvas, and thin strips along the
-/// curves add the sharp crests at full resolution. The Aurora section of
-/// `Shaders.metal` explains how a glow is split so that its parts add up.
+/// curves add the sharp crests at full resolution. The comment at the top of
+/// `Aurora.metal` explains how a glow is split so that its parts add up.
 ///
 /// The stars don't move, so they are placed once, here, instead of being
 /// searched for by every pixel; the GPU only decides how bright each one is.
 final class AuroraVisualizer: Visualizer {
     /// Shader slots for this visualizer's options, mirroring the `kAurora…`
-    /// constants in Shaders.metal. `optionSlotsMatchTheShaderConstants` pins
+    /// constants in Aurora.metal. `optionSlotsMatchTheShaderConstants` pins
     /// the two against each other.
     private enum Opt {
         static let ribbons = 0
@@ -39,57 +39,67 @@ final class AuroraVisualizer: Visualizer {
             VisualizerOption(
                 id: "stars", name: "Stars", range: 0.0...2.0, defaultValue: 1.0, slot: Opt.stars),
         ],
-        make: { try AuroraVisualizer(device: $0, library: $1, pixelFormat: $2) })
+        make: { try Pipelines(device: $0, library: $1, pixelFormat: $2) })
 
     /// Cells of the grid the smooth part is computed on, whatever the size of
     /// the canvas. More rows make the strips shorter and more columns let them
     /// follow a steep ribbon more closely. Beyond this many, the grid costs as
     /// much as the strips save.
-    static let grid = SIMD2<UInt32>(512, 320)
+    nonisolated static let grid = SIMD2<UInt32>(512, 320)
     /// Threads in a group: `kAuroraGroupColumns` × `kAuroraGroupRows` in
-    /// Shaders.metal. A group is as tall as the grid, because every thread
+    /// Aurora.metal. A group is as tall as the grid, because every thread
     /// fills eight rows.
     static let group = MTLSize(width: 8, height: 40, depth: 1)
     /// How many canvas heights of sky get stars at most. No display is this
     /// wide, but a window may pass through any shape on its way to its size,
     /// and the stars for a canvas one pixel high would fill 250 MB.
-    private static let widestSky: Float = 16
+    private nonisolated static let widestSky: Float = 16
 
-    /// `kAuroraMaxRibbons` in Shaders.metal.
+    /// `kAuroraMaxRibbons` in Aurora.metal.
     static let maxRibbons = 8
 
-    private let device: MTLDevice
+    nonisolated struct Pipelines: VisualizerPipelines {
+        fileprivate let field: MTLComputePipelineState
+        fileprivate let sky, crest, star: MTLRenderPipelineState
 
-    private let fieldPipeline: MTLComputePipelineState
-    private let skyPipeline: MTLRenderPipelineState
-    private let crestPipeline: MTLRenderPipelineState
-    private let starPipeline: MTLRenderPipelineState
+        init(device: MTLDevice, library: MTLLibrary, pixelFormat: MTLPixelFormat) throws {
+            field = try makeComputePipeline(device: device, library: library, function: "auroraField")
+            sky = try makeRenderPipeline(
+                device: device, library: library, vertex: "auroraSkyVertex", fragment: "auroraSkyFragment",
+                pixelFormat: pixelFormat)
+            // What `auroraOver` in Aurora.metal returns: the share this takes off
+            // whatever is still missing to white.
+            let light = Blend(source: .oneMinusDestinationColor, destination: .one)
+            crest = try makeRenderPipeline(
+                device: device, library: library, vertex: "auroraRibbonVertex",
+                fragment: "auroraRibbonFragment", pixelFormat: pixelFormat, blend: light)
+            star = try makeRenderPipeline(
+                device: device, library: library, vertex: "auroraStarVertex", fragment: "auroraStarFragment",
+                pixelFormat: pixelFormat, blend: light)
+        }
+
+        func prepare(device: MTLDevice, width: Int, height: Int) throws -> any Visualizer {
+            try AuroraVisualizer(self, device: device, width: width, height: height)
+        }
+    }
+
+    private let device: MTLDevice
+    private let pipelines: Pipelines
 
     private let fieldTarget: OffscreenTarget
 
-    private var starBuffer: MTLBuffer?
-    /// How many canvas heights of sky the stars in the buffer fill.
-    private var starsAcross = 0
+    /// The stars, and how many canvas heights of sky they fill.
+    private nonisolated(unsafe) var starBuffer: MTLBuffer?
+    private var starsAcross: Int
 
-    nonisolated init(device: MTLDevice, library: MTLLibrary, pixelFormat: MTLPixelFormat) throws {
+    private nonisolated init(_ pipelines: Pipelines, device: MTLDevice, width: Int, height: Int) throws {
         self.device = device
-
-        fieldPipeline = try makeComputePipeline(device: device, library: library, function: "auroraField")
-        fieldTarget = OffscreenTarget(
-            device: device, format: .rgba16Float, usage: [.shaderRead, .shaderWrite], label: "Aurora field")
-
-        skyPipeline = try makeRenderPipeline(
-            device: device, library: library, vertex: "auroraSkyVertex", fragment: "auroraSkyFragment",
-            pixelFormat: pixelFormat)
-        // What `auroraOver` in Shaders.metal returns: the share this takes off
-        // whatever is still missing to white.
-        let light = Blend(source: .oneMinusDestinationColor, destination: .one)
-        crestPipeline = try makeRenderPipeline(
-            device: device, library: library, vertex: "auroraRibbonVertex", fragment: "auroraRibbonFragment",
-            pixelFormat: pixelFormat, blend: light)
-        starPipeline = try makeRenderPipeline(
-            device: device, library: library, vertex: "auroraStarVertex", fragment: "auroraStarFragment",
-            pixelFormat: pixelFormat, blend: light)
+        self.pipelines = pipelines
+        fieldTarget = try OffscreenTarget(
+            device: device, format: .rgba16Float, usage: [.shaderRead, .shaderWrite], label: "Aurora field",
+            width: Int(Self.grid.x), height: Int(Self.grid.y))
+        starsAcross = Self.heights(aspect: Float(width) / Float(max(height, 1)))
+        starBuffer = Self.stars(across: starsAcross, device: device)
     }
 
     func draw(
@@ -99,7 +109,7 @@ final class AuroraVisualizer: Visualizer {
         snapshot: AudioSnapshot
     ) {
         let grid = Self.grid
-        // Rounded like `auroraRibbonCount` in Shaders.metal.
+        // Rounded like `auroraRibbonCount` in Aurora.metal.
         let ribbons = min(max(Int(uniforms[parameter: Opt.ribbons] + 0.5), 2), Self.maxRibbons)
 
         guard let field = fieldTarget.sized(Int(grid.x), Int(grid.y)),
@@ -108,7 +118,7 @@ final class AuroraVisualizer: Visualizer {
         compute.setInputs(uniforms, snapshot)
         compute.setBytes(of: grid, index: 4)
         compute.setTexture(field, index: 0)
-        compute.setComputePipelineState(fieldPipeline)
+        compute.setComputePipelineState(pipelines.field)
         compute.dispatchThreadgroups(
             MTLSize(width: Int(grid.x) / Self.group.width, height: 1, depth: 1),
             threadsPerThreadgroup: Self.group)
@@ -122,16 +132,16 @@ final class AuroraVisualizer: Visualizer {
         encoder.setVertexInputs(uniforms, snapshot)
         encoder.setVertexBytes(of: grid, index: 4)
         encoder.setFragmentTexture(field, index: 0)
-        encoder.drawFullscreen(skyPipeline)
+        encoder.drawFullscreen(pipelines.sky)
 
-        encoder.setRenderPipelineState(crestPipeline)
+        encoder.setRenderPipelineState(pipelines.crest)
         encoder.drawPrimitives(
             type: .triangleStrip, vertexStart: 0, vertexCount: Int(grid.x) * 2, instanceCount: ribbons)
 
         let aspect = uniforms.resolution.x / max(uniforms.resolution.y, 1)
-        if uniforms[parameter: Opt.stars] > 0, let stars = stars(aspect: min(aspect, Self.widestSky)) {
+        if uniforms[parameter: Opt.stars] > 0, let stars = stars(aspect: aspect) {
             encoder.setVertexBuffer(stars, offset: 0, index: 1)
-            encoder.setRenderPipelineState(starPipeline)
+            encoder.setRenderPipelineState(pipelines.star)
             encoder.drawPrimitives(
                 type: .point, vertexStart: 0, vertexCount: stars.length / MemoryLayout<Star>.stride)
         }
@@ -147,19 +157,30 @@ final class AuroraVisualizer: Visualizer {
     /// center is just past the right edge still reaches into the picture, and
     /// those farther out cost next to nothing.
     private func stars(aspect: Float) -> MTLBuffer? {
-        if aspect > Float(starsAcross) || starBuffer == nil {
-            starsAcross = max(Int(aspect.rounded(.up)), 4)
-            let stars = Star.field(across: starsAcross)
-            starBuffer = stars.withUnsafeBytes { device.makeBuffer(bytes: $0.baseAddress!, length: $0.count) }
-            starBuffer?.label = "Aurora stars"
+        let wanted = Self.heights(aspect: aspect)
+        if wanted > starsAcross || starBuffer == nil {
+            starsAcross = wanted
+            starBuffer = Self.stars(across: wanted, device: device)
         }
         return starBuffer
+    }
+
+    /// How many canvas heights of sky to fill for a canvas of this shape.
+    private nonisolated static func heights(aspect: Float) -> Int {
+        max(Int(min(aspect, widestSky).rounded(.up)), 4)
+    }
+
+    private nonisolated static func stars(across heights: Int, device: MTLDevice) -> MTLBuffer? {
+        let stars = Star.field(across: heights)
+        let buffer = stars.withUnsafeBytes { device.makeBuffer(bytes: $0.baseAddress!, length: $0.count) }
+        buffer?.label = "Aurora stars"
+        return buffer
     }
 }
 
 extension AuroraVisualizer {
-    /// One star, laid out like `AuroraStar` in Shaders.metal.
-    struct Star {
+    /// One star, laid out like `AuroraStar` in Aurora.metal.
+    nonisolated struct Star {
         /// From the bottom left corner of the canvas, in canvas heights.
         var position: SIMD2<Float>
         /// The star's unit of size, in canvas heights.
@@ -207,7 +228,7 @@ extension AuroraVisualizer {
             return stars
         }
 
-        /// `hash21` from Shaders.metal.
+        /// `hash21` from Shared.h.
         private static func noise(_ point: SIMD2<Float>) -> Float {
             var p = point * SIMD2(123.34, 456.21)
             p -= p.rounded(.down)

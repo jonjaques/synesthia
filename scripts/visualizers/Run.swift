@@ -229,7 +229,8 @@ struct Child {
     private let takesThumbnail: Bool
 
     init(_ arguments: [String]) throws {
-        guard arguments.count >= 4, let descriptor = VisualizerRegistry.descriptor(id: arguments[1]) else {
+        guard arguments.count >= 4, let descriptor = VisualizerRegistry.shared.descriptor(id: arguments[1])
+        else {
             throw Complaint("Only a run starts these.")
         }
         self.descriptor = descriptor

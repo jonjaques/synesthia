@@ -9,7 +9,7 @@ struct HolidaysVisualizerTests {
 
     private typealias Bake = HolidaysVisualizer.Bake
 
-    private let decorations = 5  // `kHolidaysDecor` in Shaders.metal
+    private let decorations = 5  // `kHolidaysDecor` in Holidays.metal
 
     private func window() -> VizUniforms {
         var u = VizUniforms()

@@ -27,7 +27,7 @@ struct TransportPresentationTests {
             isLive: live,
             hasHeardSystemAudio: heard,
             microphoneStatus: mic,
-            visualizerID: VisualizerRegistry.all[0].id)
+            visualizerID: VisualizerRegistry.shared.all[0].id)
     }
 
     // MARK: - Wording

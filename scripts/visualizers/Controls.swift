@@ -23,7 +23,8 @@ struct Control {
     var descriptor: VisualizerDescriptor {
         let fragment = fragment
         return VisualizerDescriptor(id: id, name: id, tagline: "", options: []) {
-            try FullscreenShaderVisualizer(fragment: fragment, device: $0, library: $1, pixelFormat: $2)
+            try FullscreenShaderVisualizer.Pipelines(
+                fragment: fragment, device: $0, library: $1, pixelFormat: $2)
         }
     }
 }

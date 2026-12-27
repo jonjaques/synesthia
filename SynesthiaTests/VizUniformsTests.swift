@@ -20,7 +20,7 @@ struct VizUniformsTests {
     // MARK: - Layout
 
     @Test func structIs42Floats() {
-        // The number quoted in VisualizerCore.swift, Shaders.metal, and
+        // The number quoted in VisualizerCore.swift, Shared.h and
         // docs/rendering.md. `stride` is what gets copied to the GPU.
         #expect(MemoryLayout<VizUniforms>.size == 168)
         #expect(MemoryLayout<VizUniforms>.stride == 168)
@@ -120,35 +120,10 @@ struct VizUniformsTests {
         #expect(uniforms.reduceMotion == 0)
     }
 
-    // MARK: - The registry
-
-    @Test func everyVisualizerFitsTheContract() {
-        var seen = Set<String>()
-        for descriptor in VisualizerRegistry.all {
-            #expect(
-                descriptor.options.count <= VizUniforms.parameterCount,
-                "\(descriptor.id) declares more options than there are slots")
-            #expect(seen.insert(descriptor.id).inserted, "duplicate id \(descriptor.id)")
-            #expect(!descriptor.name.isEmpty)
-            #expect(!descriptor.tagline.isEmpty)
-            for option in descriptor.options {
-                #expect(
-                    option.range.contains(option.defaultValue),
-                    "\(descriptor.id).\(option.id) defaults outside its own range")
-            }
-        }
-    }
-
-    @Test func registerIgnoresDuplicateIDs() {
-        let before = VisualizerRegistry.all.count
-        VisualizerRegistry.register(NebulaVisualizer.descriptor)
-        #expect(VisualizerRegistry.all.count == before)
-    }
-
     // MARK: - The option-slot contract
 
     @Test func everyOptionSlotIsUniqueAndInRange() {
-        for descriptor in VisualizerRegistry.all {
+        for descriptor in VisualizerRegistry.shared.all {
             let slots = descriptor.options.map(\.slot)
             #expect(Set(slots).count == slots.count, "\(descriptor.id) reuses a slot")
             #expect(
@@ -157,14 +132,14 @@ struct VizUniformsTests {
         }
     }
 
-    /// Pins the Swift side against the `constant int k…` tables in
-    /// Shaders.metal. If a descriptor is reordered or a shader constant is
+    /// Pins the Swift side against the `constant int k…` tables in the
+    /// visualizers' `.metal` files. If a descriptor is reordered or a shader constant is
     /// renumbered, exactly one of the two moves and this fails — which is the
     /// whole point of the plan that added `VisualizerOption.slot`.
     ///
-    /// **The table below is hand-transcribed from Shaders.metal on purpose**
+    /// **The table below is hand-transcribed from those files on purpose**
     /// (`kTunnel…`, `kAurora…`, `kNebula…`, `kBarsOpt…` and `kHolidays…`, near the
-    /// top of each section). Do not "simplify" it into
+    /// top of each). Do not "simplify" it into
     /// `descriptor.options.enumerated()` — that would restate the Swift side
     /// against itself and assert nothing at all.
     @Test func optionSlotsMatchTheShaderConstants() {
@@ -184,9 +159,9 @@ struct VizUniformsTests {
                 "firelight": 4, "decorations": 5,
             ],
         ]
-        #expect(Set(expected.keys) == Set(VisualizerRegistry.all.map(\.id)), "a visualizer has no row")
+        #expect(Set(expected.keys) == Set(VisualizerRegistry.shared.all.map(\.id)), "a visualizer has no row")
         for (id, table) in expected {
-            guard let descriptor = VisualizerRegistry.descriptor(id: id) else {
+            guard let descriptor = VisualizerRegistry.shared.descriptor(id: id) else {
                 Issue.record("\(id) is no longer registered")
                 continue
             }
@@ -209,7 +184,7 @@ struct VizUniformsTests {
 
     // MARK: - Numbers that exist twice
 
-    // Hand-transcribed from Shaders.metal, like the option slots above. The
+    // Hand-transcribed from the shaders, like the option slots above. The
     // ones that belong to a type with tests of its own are next to those.
 
     /// `kNebulaScopeSteps`. Fewer on this side would leave a gap in the ring.

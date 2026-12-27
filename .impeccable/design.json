@@ -388,7 +388,7 @@
       },
       {
         "name": "The Palette Coefficients Are Canonical Rule",
-        "body": "The app's five palettes are cosine palettes — a + b·cos(2π(c·t + d)) per channel — defined once in Palettes.color and mirrored in Shaders.metal. Those coefficients are the only source of truth. The five 5-stop swatch strips on the landing page are hand-authored and do not currently match them. This is known drift: regenerate those strips by sampling the coefficients, and never treat the site's hexes as the palette.",
+        "body": "The app's five palettes are cosine palettes — a + b·cos(2π(c·t + d)) per channel — defined once in Palettes.color and mirrored in Shared.h. Those coefficients are the only source of truth. The five 5-stop swatch strips on the landing page are hand-authored and do not currently match them. This is known drift: regenerate those strips by sampling the coefficients, and never treat the site's hexes as the palette.",
         "section": "colors"
       },
       {

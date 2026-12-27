@@ -221,7 +221,8 @@ final class AppState {
         let stored = defaults.string(forKey: Self.sourceKindKey) ?? ""
         sourceKind = AudioSourceKind(rawValue: Self.migrated(stored)) ?? .demo
         let storedViz = defaults.string(forKey: Self.visualizerIDKey) ?? ""
-        visualizerID = VisualizerRegistry.descriptor(id: storedViz)?.id ?? VisualizerRegistry.all[0].id
+        visualizerID =
+            VisualizerRegistry.shared.descriptor(id: storedViz)?.id ?? VisualizerRegistry.shared.all[0].id
         // Default on; read via `bool(forKey:)` (not a plain object cast) so
         // the screenshots-style `-loudnessNormalization NO` argument-domain
         // injection keeps working.

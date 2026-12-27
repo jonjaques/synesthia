@@ -5,10 +5,10 @@ import SwiftUI
 import simd
 
 // MARK: - Shared uniforms
-// Layout must match `VizUniforms` in Shaders.metal exactly
+// Layout must match `VizUniforms` in Shared.h exactly
 // (currently 42 floats / 168 bytes). Both sides now assert it: the test
 // `VizUniformsTests` pins the Swift layout and a `static_assert` in
-// Shaders.metal pins the MSL one, so a one-sided edit fails the build or the
+// Shared.h pins the MSL one, so a one-sided edit fails the build or the
 // test suite instead of silently shifting every field into the wrong shader
 // variable.
 
@@ -109,8 +109,8 @@ struct VizUniforms {
         \.p8, \.p9, \.p10, \.p11, \.p12, \.p13, \.p14, \.p15,
     ]
 
-    /// How many options a visualizer may declare — one number, derived from
-    /// the struct itself, that the host, the docs, and the tests all use.
+    /// How many slots there are — one number, derived from the struct itself, that
+    /// the host, the docs, and the tests all use. A visualizer has fewer options.
     static var parameterCount: Int { parameterKeyPaths.count }
 
     subscript(parameter index: Int) -> Float {
@@ -131,19 +131,21 @@ struct VizUniforms {
 //
 // Synesthia visualizers are plugins. To add one (docs/visualizers.md goes
 // through it step by step):
-//   1. Add its shader functions to Shaders.metal (compiled into the app's
-//      default library at build time).
+//   1. Put its shader functions into a .metal file of its own that includes
+//      Shared.h (compiled into the app's default library at build time).
 //   2. Write its `VisualizerDescriptor`. If one fragment function is all there
-//      is, `make` returns a `FullscreenShaderVisualizer`. Otherwise it returns a
-//      class of your own that conforms to `Visualizer`.
-//   3. Append the descriptor to `VisualizerRegistry.all`, or call
-//      `VisualizerRegistry.register(_:)` at startup (e.g. from a loaded bundle).
+//      is, `make` returns `FullscreenShaderVisualizer.Pipelines`. Otherwise it
+//      returns pipelines of your own, which `prepare` a class of your own.
+//   3. Give the descriptor a line in VisualizerRegistry.swift, or call
+//      `VisualizerRegistry.shared.register(_:)` at startup (e.g. from a loaded
+//      bundle).
 // Options declared in the descriptor automatically appear in the Options UI, and
 // each arrives in the shader's `p` array at the slot it names.
 
 /// One user-tunable control: `range` bounds it, `defaultValue` is where reset
-/// puts it. A visualizer may declare at most `VizUniforms.parameterCount` of
-/// them (each lands in the slot of the shader's `p` array that it names).
+/// puts it, and it lands in the slot of the shader's `p` array that it names. A
+/// visualizer has at most eight, which is as many as anybody looks through. A plugin
+/// loaded at runtime can have one for each slot (`VizUniforms.parameterCount`).
 ///
 /// A toggle is not a separate kind of thing — it is an option whose value is
 /// 0 or 1, drawn as a switch instead of a slider. Storing it as a `Double`
@@ -211,22 +213,19 @@ struct VisualizerOption: Identifiable {
 
 /// Static description of a visualizer: identity, UI strings, options, and a
 /// factory closure. Descriptors are cheap values that exist even when their
-/// visualizer isn't instantiated; the class itself (pipelines, buffers) is
-/// built via `make` when the user selects it, and once after launch to fill
-/// macOS's shader cache (see `VisualizerWorkshop`).
+/// visualizer isn't instantiated. A visualizer is built in two steps when it is
+/// selected, and `make` is the first of them. The first alone also runs once after
+/// launch, to fill macOS's shader cache (see `VisualizerWorkshop`).
 struct VisualizerDescriptor: Identifiable {
     let id: String
     let name: String
     let tagline: String
     let options: [VisualizerOption]
-    /// Builds the visualizer: (GPU device, compiled shader library, pixel
-    /// format of the view it will draw into) → instance.
-    ///
-    /// Runs off the main thread, because compiling pipelines the first time
-    /// takes up to half a second (see `VisualizerWorkshop`). So a
-    /// visualizer's `init` is `nonisolated`, and everything it calls has to be.
+    /// Compiles the visualizer's shaders: (GPU device, compiled shader library,
+    /// pixel format of the view it will draw into) → its pipelines, which can
+    /// `prepare` the visualizer itself.
     let make: Make
-    typealias Make = @Sendable (MTLDevice, MTLLibrary, MTLPixelFormat) throws -> any Visualizer
+    typealias Make = @Sendable (MTLDevice, MTLLibrary, MTLPixelFormat) throws -> any VisualizerPipelines
 
     /// Written out rather than synthesized so the option cap is checked at
     /// the one place descriptors are built. The host silently drops options
@@ -256,39 +255,40 @@ struct VisualizerDescriptor: Identifiable {
     }
 }
 
+/// What a visualizer's shaders come to on this GPU. Building a visualizer takes two
+/// steps, and this is what the first one leaves behind.
+///
+/// 1. **`init` makes pipelines and nothing else.** No texture, no buffer, no state:
+///    after launch that happens for every visualizer there is, only to have their
+///    shaders compiled, and what comes of it is thrown away.
+/// 2. **`prepare` makes the visualizer**, with whatever has a size or a state.
+///
+/// Both run off the main thread (see `VisualizerWorkshop`), because the first can
+/// take half a second and the second may fill tens of megabytes. So the type is
+/// `nonisolated`, and so is the `init` of the visualizer that `prepare` calls.
+nonisolated protocol VisualizerPipelines: Sendable {
+    /// `width` and `height` are the canvas in pixels, as it is now. They are here so
+    /// that the first frame finds its textures made and doesn't allocate them on the
+    /// main thread. The canvas changes its size with the window and with Render Scale,
+    /// so `draw` still goes by the size of its target in every frame.
+    func prepare(device: MTLDevice, width: Int, height: Int) throws -> any Visualizer
+}
+
 /// The whole runtime contract: once per frame, encode your drawing into the
 /// given command buffer, and let its last pass draw into `target`. `uniforms` is
 /// prepared by the host; `snapshot` additionally offers the full 64-band array
 /// and waveform for visualizers that want more than the scalar features.
 ///
-/// `target` is the screen's drawable or, during a crossfade, a texture. Two
-/// visualizers draw in the same frame then, in the same command buffer.
+/// `target` is the screen's drawable, or a texture during a crossfade and for the
+/// few seconds before an automatic switch, when the next visualizer draws along and
+/// nobody sees it. Two visualizers draw in the same frame then, in the same command
+/// buffer.
 protocol Visualizer: AnyObject, Sendable {
     func draw(
         into target: FrameTarget,
         commandBuffer: MTLCommandBuffer,
         uniforms: VizUniforms,
         snapshot: AudioSnapshot)
-}
-
-enum VisualizerRegistry {
-    private(set) static var all: [VisualizerDescriptor] = [
-        NebulaVisualizer.descriptor,
-        TunnelVisualizer.descriptor,
-        AuroraVisualizer.descriptor,
-        BarsVisualizer.descriptor,
-        HolidaysVisualizer.descriptor,
-    ]
-
-    /// Plugin entry point: external code can add visualizers at runtime.
-    static func register(_ descriptor: VisualizerDescriptor) {
-        guard !all.contains(where: { $0.id == descriptor.id }) else { return }
-        all.append(descriptor)
-    }
-
-    static func descriptor(id: String) -> VisualizerDescriptor? {
-        all.first { $0.id == id }
-    }
 }
 
 // MARK: - Palettes
@@ -300,7 +300,7 @@ enum VisualizerRegistry {
 enum Palettes {
     static let names = ["Prism", "Ember", "Ocean", "Violet", "Mono"]
 
-    /// CPU mirror of `cosPalette` in Shaders.metal, for the palette swatches in
+    /// CPU mirror of `cosPalette` in Shared.h, for the palette swatches in
     /// the options UI, the artwork tile and the light that Bars' columns throw on
     /// the desk. Keep the coefficients in sync with the shader.
     static func color(_ t: Float, palette: Int) -> SIMD3<Float> {
@@ -460,7 +460,7 @@ final class VisualizerSettings {
     /// an upgrade doesn't silently reset the user's look.
     ///
     /// FIXME: this iterates the registry once, at construction time, so a
-    /// visualizer added later through `VisualizerRegistry.register` never
+    /// visualizer added later through `VisualizerRegistry.shared.register` never
     /// receives the carry-over. Harmless while everything registers up front;
     /// the fix is to migrate lazily in `tuning(for:)`, which is a behaviour
     /// change and belongs with the external-plugin roadmap item.
@@ -468,7 +468,7 @@ final class VisualizerSettings {
         guard let stored = defaults.dictionary(forKey: legacyKey) else { return [:] }
         let legacyOptions = stored["options"] as? [String: Double] ?? [:]
         var result: [String: VisualizerTuning] = [:]
-        for descriptor in VisualizerRegistry.all {
+        for descriptor in VisualizerRegistry.shared.all {
             var tuning = VisualizerTuning(
                 sensitivity: stored["sensitivity"] as? Double ?? 1.0,
                 speed: stored["speed"] as? Double ?? 1.0,
@@ -487,7 +487,7 @@ final class VisualizerSettings {
 
 // MARK: - Pipeline helpers
 
-/// What a visualizer's `init` can fail with. Every case names the thing that
+/// What building a visualizer can fail with. Every case names the thing that
 /// was missing, because the canvas just keeps the old visualizer and the
 /// message in the log is all there is to go on.
 nonisolated enum VisualizerError: LocalizedError {
@@ -521,8 +521,8 @@ nonisolated struct Blend {
 
 /// Builds a Metal render pipeline state: the pre-validated, GPU-compiled
 /// combination of one vertex function + one fragment function + output
-/// format. Creating these is expensive, so visualizers build theirs once in
-/// `init` and reuse them every frame.
+/// format. Creating these is expensive, so visualizers build theirs once, in the
+/// first of their two steps (see `VisualizerPipelines`), and reuse them every frame.
 ///
 /// Without a `blend`, a drawn fragment replaces what was there. That is the
 /// cheaper of the two by more than the arithmetic: an Apple GPU never shades

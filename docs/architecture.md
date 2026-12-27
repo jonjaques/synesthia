@@ -97,12 +97,12 @@ flowchart TD
 - **Everything else is main-actor.** The Xcode project sets
   `SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor`, so every type that doesn't
   opt out runs on the main thread. Background work has to opt out explicitly
-  (`nonisolated`), which the capture callbacks in `AudioSources.swift` and the
-  visualizers' `init`s do.
-- **Visualizers are built on a background queue.** The first build after an
-  update compiles shaders for up to half a second, so
-  `VisualizerWorkshop` runs each visualizer's `init` there and hands the
-  finished object to the main thread, the only one that ever draws with it.
+  (`nonisolated`), which the capture callbacks in `AudioSources.swift` do, and
+  whatever builds a visualizer.
+- **Visualizers are built on a background queue**, in two steps. The first
+  compiles shaders, which after an update takes up to half a second. The second,
+  `prepare`, makes textures and buffers. `VisualizerWorkshop` runs both there and hands
+  the finished object to the main thread, the only one that ever draws with it.
 - **The render loop is also on the main thread**: `MTKView` invokes its
   delegate's `draw(in:)` on the main run loop at display cadence. Drawing is
   cheap for the CPU — it just encodes commands; the GPU does the pixel work

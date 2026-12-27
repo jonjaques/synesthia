@@ -4,9 +4,10 @@ import Observation
 /// Decides when the canvas moves on to another visualizer by itself, and to which.
 ///
 /// It goes on a kick, once the visualizer has had both its beats and its seconds.
-/// The beats are the kicks the Analyzer hears, not a tempo: there is no tempo
-/// anywhere in the app, and a fill or a break makes the count come out a little
-/// different from what a drummer would say. Music without a kick stays where it is.
+/// The beats are the kicks the Analyzer hears, one by one. A fill or a break makes the
+/// count come out a little different from what a drummer would say, and music without a
+/// kick stays where it is. How fast they come is only used to guess when to get the
+/// next visualizer ready.
 ///
 /// A plain value that is told about each frame, so the tests can run a song past it.
 struct AutomaticSwitch {
@@ -31,18 +32,29 @@ struct AutomaticSwitch {
 
     enum Step: Equatable {
         case stay
-        /// It won't be long, so the next one had better be built: that can take
-        /// half a second, and the switch has to land on a beat.
-        case prepare(String)
+        /// The next one goes on in about this many seconds. It has to be built, which
+        /// can take half a second, and then to draw along for a while (see `Lineup`).
+        /// Once said it is said in every frame until then, but the seconds can go up.
+        case prepare(String, in: Double)
         case go(String)
     }
 
-    /// How long before the switch that is.
-    static let headStart = (beats: 8, seconds: 5.0)
+    /// How many seconds before the switch that begins: what it takes to draw along, and
+    /// some more for building it and for an estimate that is off.
+    static let headStart = Lineup.secondsUnseen + Lineup.margin + 2.5
 
     private var current = ""
     private var beats = 0
     private var seconds = 0.0
+    /// Seconds from kick to kick, once there were two, and since the last one.
+    private var pace: Double?
+    private var sinceBeat = 0.0
+    /// Whether the next one has been asked for.
+    private var hasAsked = false
+
+    /// Whatever goes beyond that is a break in the music, and says nothing about the
+    /// pace after it.
+    private static let longestPace = 3.0
 
     /// One frame, `dt` seconds after the last, with `current` on the canvas. A
     /// different one than last time has its whole time ahead of it, whoever
@@ -57,11 +69,35 @@ struct AutomaticSwitch {
             self.current = current
         }
         seconds += dt
-        if hasBeatHit { beats += 1 }
-        if hasBeatHit, beats >= rules.beats, seconds >= rules.seconds { return .go(next) }
-        let isSoon =
-            beats + Self.headStart.beats >= rules.beats && seconds + Self.headStart.seconds >= rules.seconds
-        return isSoon ? .prepare(next) : .stay
+        sinceBeat += dt
+        if hasBeatHit {
+            if beats > 0 {
+                let gap = min(sinceBeat, Self.longestPace)
+                pace = pace.map { $0 + (gap - $0) * 0.3 } ?? gap
+            }
+            sinceBeat = 0
+            beats += 1
+            if beats >= rules.beats, seconds >= rules.seconds { return .go(next) }
+        }
+        // That isn't taken back when a kick is overdue. In music with few kicks the next
+        // one would be thrown away each time, shortly before the kick it was meant for.
+        let left = secondsLeft(rules)
+        if left <= Self.headStart { hasAsked = true }
+        return hasAsked ? .prepare(next, in: left) : .stay
+    }
+
+    /// Until the switch, if the kicks go on as they have. That is all there is to go by.
+    private func secondsLeft(_ rules: Rules) -> Double {
+        // After one kick there may never be another.
+        guard let pace else { return .infinity }
+        // One that is overdue moves away again, and there is no telling when it comes. So
+        // in a break, and when the music is paused, the next visualizer gets to rest.
+        let toNext = abs(pace - sinceBeat)
+        // A kick that falls right on the last second may count or not. Take it that it
+        // does: better a beat of drawing along too many than one too few.
+        let kicks = ((rules.seconds - seconds - toNext) / pace - 0.1).rounded(.up)
+        let afterThat = max(kicks, Double(rules.beats - beats - 1), 0)
+        return toNext + afterThat * pace
     }
 }
 
@@ -108,7 +144,7 @@ final class AutomaticSwitchSettings {
     }
 
     /// Whether there are two to switch between.
-    var hasEnough: Bool { VisualizerRegistry.all.count { takesPart($0.id) } >= 2 }
+    var hasEnough: Bool { VisualizerRegistry.shared.all.count { takesPart($0.id) } >= 2 }
 
     /// Reduce Motion turns it off whatever the setting says: a canvas that changes
     /// completely every half minute, on its own, is what that setting is there to
@@ -116,6 +152,6 @@ final class AutomaticSwitchSettings {
     func rules(reduceMotion: Bool) -> AutomaticSwitch.Rules {
         AutomaticSwitch.Rules(
             isOn: isOn && !reduceMotion, beats: beats, seconds: Double(seconds),
-            order: VisualizerRegistry.all.map(\.id), excluded: excluded)
+            order: VisualizerRegistry.shared.all.map(\.id), excluded: excluded)
     }
 }

@@ -3,7 +3,7 @@
 This document covers the right half of the system: how an `AudioSnapshot`
 becomes pixels. Code: `Synesthia/Visualizers/`, starting with
 `MetalVisualizerView.swift` (the frame loop), `VisualizerCore.swift` and
-`Shaders.metal`.
+`Shared.h`.
 
 ## A 60-second GPU primer
 
@@ -53,6 +53,7 @@ delegate that owns the Metal objects and drives every frame:
 sequenceDiagram
     participant MTK as MTKView (display timer)
     participant C as Coordinator
+    participant L as Lineup
     participant W as VisualizerWorkshop
     participant AS as AppState
     participant AN as AudioAnalyzer
@@ -64,12 +65,23 @@ sequenceDiagram
     C->>AN: latest()
     AN-->>C: AudioSnapshot (value copy)
     C->>FC: advance(snapshot, clock…)
-    C->>AS: visualizerID changed?
-    opt selection changed
-        C-)W: build the new one off the main thread
-        Note over C,W: the old one keeps drawing until it is ready
+    C->>AS: which visualizer is selected?
+    C->>L: advance(selected, clock, canvas size…)
+    opt no switch is under way, and nobody has the options or a menu open
+        L->>C: what does AutomaticSwitch say?
+        C-->>L: stay, prepare the next one, or go
     end
-    loop the visualizer on the canvas, or both of a crossfade
+    opt one of them has to be built
+        L-)W: build it off the main thread
+        Note over L,W: the old one keeps drawing until it is ready
+    end
+    opt the next one takes over by itself in this frame
+        L-->>C: its id
+        C->>AS: switchAutomatically(to:)
+    end
+    C->>L: draw(into:commandBuffer:)
+    loop the visualizer on the canvas, and a second one now and then
+        L->>C: draw this one, into this target
         C->>FC: uniforms(tuning, descriptor, resolution)
         FC-->>C: VizUniforms
         C->>V: draw(into:commandBuffer:uniforms:snapshot:)
@@ -118,6 +130,11 @@ Details worth knowing:
     between two sizes.
   - **Each frame rate has its own ladder.** In the background the canvas draws
     at 30 fps, where almost any size fits, and that says nothing about 60 or 120.
+  - **Each visualizer starts at full size**, once it has the canvas to itself. While a
+    second one [draws along](#the-next-one-draws-along), the ladder takes in what both
+    cost and steps down if that is too much. What it learns from two says nothing about
+    one, though. If the second one stops again without having come on, `RenderScaleLadders`
+    puts the ladders back to where they were before it.
 - **A backlog of frames is worked off.** Finished frames wait in a short queue for
   the display. It takes one per refresh and the canvas makes one per refresh, so a
   queue that fills during a stall stays full: every frame after it waits most of a
@@ -136,17 +153,21 @@ Details worth knowing:
 - **A lost frame rebuilds the visualizer.** When the GPU hangs, macOS throws away
   the frames it was given, and the hang can be another app's doing. One of them may
   have held a texture that is drawn only once, so the coordinator asks every frame
-  how it ended. It rebuilds at most once a second, because an app that has hung the
-  GPU too often has every frame turned down.
+  how it ended, and `Lineup` builds anew whatever drew. It does so at most once a second,
+  because an app that has hung the GPU too often has every frame turned down.
 - **`dt` is clamped** to 100 ms so a hiccup (debugger pause, window drag)
   doesn't make simulations take one giant step.
 - **Visualizers are lazy.** Only the selected one is kept, apart from the two
-  exceptions under [One visualizer into another](#one-visualizer-into-another). The first
-  build after an update of the app or macOS has to compile the shaders for this
-  GPU, which takes up to half a second, so `VisualizerWorkshop` does it
-  off the main thread. Once the first visualizer is on screen it builds the
-  others too and throws them away: macOS keeps the compiled shaders, and later
-  switches take a millisecond or two.
+  exceptions under [One visualizer into another](#one-visualizer-into-another).
+  Building one takes two steps, and `VisualizerWorkshop` does both off the main thread.
+  The first compiles its shaders for this GPU. After an update of the app or macOS that
+  takes up to half a second. The second makes its textures and buffers for the size of the
+  canvas, 2 to 38 MB of them at 2880 × 1800.
+- **After launch every visualizer goes through the first step.** Once the first one is
+  on screen, the workshop compiles the shaders of the others and throws the pipelines
+  away. macOS keeps the compiled shaders, and later builds take a millisecond or two. No
+  texture and no buffer is made for that, or twenty visualizers would take hundreds of
+  megabytes for a moment. `VisualizerWorkshopTests` watches over it.
 
 ## One visualizer into another
 
@@ -156,13 +177,16 @@ The old picture is bent where the wave passes, a little more for blue than for r
 and what is bright in the new one shows through first. With Reduce Motion there is no
 wave: the old picture dissolves into the new one in 0.9 seconds.
 
+- **`Lineup` decides who draws.** It has the visualizer on the canvas, the one that is
+  leaving and the one that comes next, and gets the clock and the canvas as values, so
+  `LineupTests` run it with made-up visualizers that count their frames.
 - **A visualizer doesn't know where it draws.** It gets a `FrameTarget`, which stands for
-  the screen's drawable nearly always, and for a texture during a crossfade.
-  `CrossfadeRenderer` owns the two textures and `crossfadeFragment` in `Shaders.metal`
-  puts them together. They exist only while something fades, because they take as much
+  the screen's drawable nearly always, and for a texture while two of them draw.
+  `CrossfadeRenderer` owns the two textures and `crossfadeFragment` in `Shared.metal`
+  puts them together. They exist only while two visualizers draw, because they take as much
   memory as two more canvases, and drawing through them all the time would copy the
   whole canvas in every frame.
-- **Never more than two at a time.** Whoever flips through the visualizers with ⌘1 to ⌘5
+- **Never more than two at a time.** Whoever flips through the visualizers with ⌘1 to ⌘9
   gets to see the last one they asked for. The fade under way runs five times as fast
   to its end, and then the next one starts.
 - **The light is mixed as light.** The shader squares both colors before it mixes them
@@ -170,8 +194,7 @@ wave: the old picture dissolves into the new one in 0.9 seconds.
   muddy middle.
 - **It costs less than it sounds.** On an M6 at 1600 × 1000 the frames of a crossfade
   take the GPU 0.6 to 0.8 ms, and the frames before it 0.04 to 0.23. Render Scale
-  doesn't move meanwhile: what two visualizers cost says nothing about one, and the
-  fade is over before a smaller canvas could help it.
+  doesn't move meanwhile, because the fade is over before a smaller canvas could help it.
 
 **The automatic switch** (`AutomaticSwitch`) goes on to the next visualizer in menu order
 by itself. It is off until somebody turns it on, and always off with Reduce Motion.
@@ -179,19 +202,56 @@ by itself. It is off until somebody turns it on, and always off with Reduce Moti
 - It goes **on a kick**, on the very frame it lands, once the visualizer has had its
   number of beats _and_ its number of seconds. Both are needed: 32 kicks are over in
   eleven seconds of drum and bass, and take a minute of a ballad.
-- The beats are the kicks the Analyzer hears. There is no tempo anywhere in the app, so
-  a fill counts for more than a drummer would say, and a break for less. Music without a
-  kick doesn't switch.
-- A visualizer can take half a second to build, so the next one is asked for eight beats
-  and five seconds ahead, and waits.
+- The beats are the kicks the Analyzer hears, one by one, and not a tempo. So a fill
+  counts for more than a drummer would say, and a break for less. Music without a kick
+  doesn't switch.
+- It says what comes next **eight seconds ahead**. A visualizer can take half a second to
+  build, and then it draws along. When that is, it guesses from the pace of the last few
+  kicks. If the next one isn't ready when the kick lands, the switch waits for the one after.
 - It doesn't go while the options or a menu are open, because it would pull the
-  visualizer out from under the slider somebody is moving.
+  visualizer out from under the slider somebody is moving. The next one is let go then, and
+  starts over afterward.
 - What it picks isn't stored. The next launch starts with the visualizer the user picked.
+
+### The next one draws along
+
+A simulation needs a few seconds to look like anything, and so does a picture that feeds on
+its last frame. So for the last five seconds before an automatic switch the next visualizer
+draws too, into the texture that it will fade in from, and nobody sees it. It comes in as if
+it had been on for a while.
+
+- **When the kicks stay away, it rests.** It gets all of its five seconds, goes on for a few
+  more in case the kick is only late, and then stops drawing. It stays as it is, so the
+  first kick can still bring it in. Music with a kick every twelve seconds would
+  never switch otherwise, and none of them draws for nobody through a long break.
+- **When the options or a menu open, or somebody turns the switch off, it is let go.** So is
+  one that may have lost a frame. Later it is built again and gets its five seconds again.
+- **It begins half a second early**, because the moment of the switch is an estimate. In a
+  steady song it draws unseen for five and a half to six seconds.
+- **Whatever somebody picks by hand comes in as soon as it is built.** They are waiting for it.
+  If they pick the one that is drawing along, that is right away.
+- **It costs a second visualizer**, as a crossfade does, and one more canvas of memory. On a
+  Mac where that is too much, Render Scale steps down. Drawn at 2880 × 1800 without a
+  display, an M6 took 0.8 ms for a frame with the next one drawing along and 0.5 ms for
+  one without.
+- **It gets the same music and the same clock** as the one on the canvas, and `intro` is 1,
+  because fading in is its entrance.
+- `Lineup` goes by "this one, in about so many seconds" and doesn't know about beats, so
+  anything that knows what comes next can ask it to.
 
 ## Where shaders live
 
-All shader code is in **`Shaders.metal`**, written in the Metal Shading
-Language (MSL — a C++ dialect). Xcode compiles it at build time into the
+Each visualizer has a **`.metal` file of its own** next to its Swift file, written in the
+Metal Shading Language (MSL — a C++ dialect). What they have in common is in two more:
+
+- **`Shared.h`** has the uniforms, the palettes, the noise and what reads the spectrum and the
+  waveform, for any of them to use, and whatever else more than one of them needs. Every file
+  includes it and gets its own copy of what is in it, so its functions are `static inline`.
+- **`Shared.metal`** has the functions that every pass can use, which are `fullscreenVertex` and the
+  crossfade. The name of a vertex, fragment or kernel function has to be the only one of its
+  kind in the app, so these can't be in a header.
+
+Xcode compiles all of them at build time into the
 app's **default library** (`default.metallib` inside the bundle), which the
 coordinator loads with `device.makeDefaultLibrary()`. Shader errors
 therefore surface as ordinary build errors. What the bundle holds is still
@@ -208,7 +268,7 @@ own MSL source and compile it at load time.
 
 Each frame `FrameComposer` takes in the music and the clock once (`advance`), and then
 packs everything a shader might want into a `VizUniforms` struct for each visualizer it
-draws (`uniforms`), which is one, or two during a crossfade:
+draws (`uniforms`), which is one, or two while a second one draws:
 
 ```mermaid
 flowchart LR
@@ -217,11 +277,11 @@ flowchart LR
     FRAME["derived frame state<br>beatHit, trebleHit, beatCount,<br>frame, reduceMotion, intro"] --> U
     TUNE["VisualizerSettings<br>sensitivity, speed, palette"] --> U
     OPTS["descriptor options → p[0…15]"] --> U
-    U["VizUniforms<br>42 floats / 168 bytes"] -- "raw byte copy<br>(setFragmentBytes / setBytes)" --> MSL["struct VizUniforms<br>in Shaders.metal"]
+    U["VizUniforms<br>42 floats / 168 bytes"] -- "raw byte copy<br>(setFragmentBytes / setBytes)" --> MSL["struct VizUniforms<br>in Shared.h"]
 ```
 
 The struct exists **twice**: once in Swift (`VisualizerCore.swift`) and once
-in MSL (`Shaders.metal`). The GPU receives the Swift struct's raw bytes
+in MSL (`Shared.h`). The GPU receives the Swift struct's raw bytes
 and reinterprets them as the MSL struct, so _the two layouts must stay
 byte-identical_ — same fields, same order, currently 42 floats / 168 bytes.
 A mismatch doesn't crash: it silently shifts every subsequent field into the
@@ -236,13 +296,13 @@ Two rules: **append at the end**, and update the byte count in both files and
 the test. The option block is the exception — it has to stay contiguous,
 because MSL declares it as `float p[16]` and _indexes_ it:
 
-- Sixteen slots rather than eight, because a compute visualizer wants more
-  knobs than a fragment shader does (Nebula uses ten).
+- Sixteen slots, although a visualizer has at most eight options. Nebula had ten
+  before there was a limit, and a plugin loaded at runtime isn't held to it.
 - Indexable rather than named, because a generic host for data-only plugins
   (see [roadmap](roadmap.md)) has to map a manifest's declared options onto
   slots whose meaning it doesn't know. `VizUniforms.parameterCount` is the one
   number the host, the docs, and the tests all read.
-- Each visualizer names its own slots at the top of its shader section
+- Each visualizer names its own slots at the top of its shader file
   (`constant int kNebulaTurbulence = 3;`), so shader bodies say
   `u.p[kNebulaTurbulence]` instead of `u.p[3]` plus a comment.
 
@@ -269,8 +329,8 @@ Metal's no-ceremony path for small per-draw data (< 4 KB).
 A number that both sides build on, such as the size of a grid, is written down on
 both and pinned by a test. Spectrum Tunnel has nine of them that only make sense
 together, so it hands them over as **function constants** when it makes its pipelines
-(`TunnelVisualizer.layout`). Function constants are numbered across the whole of
-`Shaders.metal`, and 0 to 8 are the tunnel's. A function that uses any has to be made
+(`TunnelVisualizer.layout`). Every `.metal` file numbers its function constants from 0
+and doesn't have to care about the others'. A function that uses any has to be made
 with `makeFunction(name:constantValues:)`, which the shared pipeline makers don't do.
 
 ## GPU compute: simulation without the CPU

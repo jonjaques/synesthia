@@ -73,14 +73,14 @@ struct Command {
             case _ where argument.hasPrefix("-"):
                 throw Complaint("\(argument) means nothing here. --help explains.")
             default:
-                guard let descriptor = VisualizerRegistry.descriptor(id: argument) else {
-                    let known = VisualizerRegistry.all.map(\.id).joined(separator: ", ")
+                guard let descriptor = VisualizerRegistry.shared.descriptor(id: argument) else {
+                    let known = VisualizerRegistry.shared.all.map(\.id).joined(separator: ", ")
                     throw Complaint("There is no visualizer called \(argument). There is \(known).")
                 }
                 visualizers.append(descriptor)
             }
         }
-        if visualizers.isEmpty { visualizers = VisualizerRegistry.all }
+        if visualizers.isEmpty { visualizers = VisualizerRegistry.shared.all }
     }
 
     static var help: String {
@@ -90,7 +90,7 @@ struct Command {
         make visualizers ARGS=--self-test
 
         Draws visualizers from the app's own sources and measures them, one after another. Without a
-        name it takes all of them: \(VisualizerRegistry.all.map(\.id).joined(separator: ", ")).
+        name it takes all of them: \(VisualizerRegistry.shared.all.map(\.id).joined(separator: ", ")).
 
         --only        does only this, out of the kinds below
         --compare     holds the pictures against those of an earlier run: a folder's name in

@@ -74,8 +74,8 @@ _Avoid_: effect, scene, mode, renderer
 
 **Descriptor**:
 The static value that describes a Visualizer — its identity, its user-facing name and
-tagline, its Options, and how to build it. Descriptors exist even when their Visualizer does
-not.
+tagline, its Options, and how to build it in two steps: its pipelines, then its textures,
+buffers and state. Descriptors exist even when their Visualizer does not.
 _Avoid_: metadata, config, spec
 
 **Registry**:
@@ -89,7 +89,8 @@ _Avoid_: transition, scene change, cut
 
 **Automatic Switch**:
 Moving on to the next Visualizer on a Hit, without being asked, after a number of beats and a
-minimum time. Off unless the user turns it on.
+minimum time. By then the next one has drawn along unseen for five seconds. Off unless the
+user turns it on.
 _Avoid_: auto-rotate, shuffle, slideshow, scene change
 
 **Option**:

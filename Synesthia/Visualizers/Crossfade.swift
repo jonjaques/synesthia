@@ -3,11 +3,11 @@ import simd
 
 /// How far one visualizer has given way to another.
 ///
-/// It starts when the new one is built, which for an automatic switch is on a
-/// beat, and lasts a second or so. Both visualizers are alive for that long and
-/// draw every frame. Never more than two: if a third is picked in the meantime,
-/// the fade under way is hurried to its end first, so that nothing pops off the
-/// canvas half faded.
+/// It starts when the new one comes on, and lasts a second or so. After a pick by
+/// hand that is as soon as it is built. One that takes over by itself has been ready
+/// for a while and waits for a kick. Both visualizers draw every frame until the fade
+/// is over. Never more than two: if a third is picked in the meantime, the fade under
+/// way is hurried to its end first, so that nothing pops off the canvas half faded.
 ///
 /// A plain value that is told how much time has passed, so the tests can run it.
 struct Crossfade: Equatable {
@@ -40,9 +40,10 @@ struct Crossfade: Equatable {
 }
 
 /// Puts the two pictures of a crossfade together: `crossfadeFragment` in
-/// Shaders.metal, and the textures the two visualizers draw into meanwhile.
+/// Shared.metal, and the textures the two visualizers draw into meanwhile. The one
+/// that is coming in may have drawn into its own for a while, see `Lineup`.
 final class CrossfadeRenderer {
-    /// What the shader is told, mirrored by `CrossfadeFrame` in Shaders.metal.
+    /// What the shader is told, mirrored by `CrossfadeFrame` in Shared.metal.
     struct Frame {
         /// The middle to the right and to the top edge, in units of the middle to
         /// a corner, so that a corner is at distance 1 on any canvas.
@@ -73,10 +74,15 @@ final class CrossfadeRenderer {
     /// Where the two visualizers draw this frame, for a canvas of this size. Nil
     /// only if there is no memory for that.
     func targets(width: Int, height: Int) -> (leaving: FrameTarget, arriving: FrameTarget)? {
-        guard let old = leaving.sized(width, height), let new = arriving.sized(width, height) else {
+        guard let old = leaving.sized(width, height), let new = arriving(width: width, height: height) else {
             return nil
         }
-        return (FrameTarget(old), FrameTarget(new))
+        return (FrameTarget(old), new)
+    }
+
+    /// The second of them alone.
+    func arriving(width: Int, height: Int) -> FrameTarget? {
+        arriving.sized(width, height).map { FrameTarget($0) }
     }
 
     /// Draws the canvas from what the two have drawn.
@@ -93,7 +99,10 @@ final class CrossfadeRenderer {
         encoder.endEncoding()
     }
 
-    /// Lets go of the textures, which are two more canvases' worth of memory. The
+    /// Whether it holds no texture.
+    var isEmpty: Bool { leaving.texture == nil && arriving.texture == nil }
+
+    /// Lets go of the textures, which are up to two more canvases' worth of memory. The
     /// command buffers still drawing with them hold on to them until they are done.
     func release() {
         leaving.release()

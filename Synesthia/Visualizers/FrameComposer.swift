@@ -8,10 +8,10 @@ import simd
 ///
 /// That happens in two steps. `advance` runs once per frame and works out what is
 /// the same for everybody: the music, the clock and the counters. `uniforms` runs
-/// once per visualizer and adds what belongs to that one. During a crossfade two
-/// of them draw in the same frame. Looking for hits once for each would give every
-/// hit to the first and none to the second, and run the clock of the smoother at
-/// double speed.
+/// once per visualizer and adds what belongs to that one, because now and then two
+/// of them draw in the same frame (see `Lineup`). Looking for hits once for each would
+/// give every hit to the first and none to the second, and run the clock of the
+/// smoother at double speed.
 ///
 /// It takes `time`, `dt` and `sinceBuild` as values rather than reading a
 /// clock, which is what makes it deterministic — the `CACurrentMediaTime()`

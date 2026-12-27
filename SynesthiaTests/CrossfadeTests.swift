@@ -56,7 +56,7 @@ struct CrossfadeTests {
         }
     }
 
-    /// `CrossfadeFrame` in Shaders.metal.
+    /// `CrossfadeFrame` in Shared.metal.
     @Test func theFrameMatchesTheShader() {
         #expect(MemoryLayout<CrossfadeRenderer.Frame>.stride == 16)
         #expect(MemoryLayout<CrossfadeRenderer.Frame>.offset(of: \.progress) == 8)

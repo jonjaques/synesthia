@@ -201,7 +201,7 @@ Nearly achromatic, but never neutral: four surfaces and three inks, all rotated 
 
 **The Never-Neutral Rule.** Every grey in this system is rotated toward the icon's indigo. A literal neutral (`#808080`, `#111`, Tailwind's `zinc`) is the failure mode this palette exists to avoid — it makes the room read as an absence rather than a place.
 
-**The Palette Coefficients Are Canonical Rule.** The app's five palettes (Prism, Ember, Ocean, Violet, Mono) are cosine palettes — `a + b·cos(2π(c·t + d))` per channel — defined once in `Palettes.color` and mirrored in `Shaders.metal`. Those coefficients are the only source of truth. The five 5-stop swatch strips on the landing page are hand-authored and **do not currently match them** (the app's Prism runs red → magenta → blue → green → yellow; the site's runs blue → green → yellow → orange → red; the app's Mono is symmetric white → dark → white, the site's is a monotone ramp). This is known drift: regenerate those strips by sampling the coefficients, and never treat the site's hexes as the palette.
+**The Palette Coefficients Are Canonical Rule.** The app's five palettes (Prism, Ember, Ocean, Violet, Mono) are cosine palettes — `a + b·cos(2π(c·t + d))` per channel — defined once in `Palettes.color` and mirrored in `Shared.h`. Those coefficients are the only source of truth. The five 5-stop swatch strips on the landing page are hand-authored and **do not currently match them** (the app's Prism runs red → magenta → blue → green → yellow; the site's runs blue → green → yellow → orange → red; the app's Mono is symmetric white → dark → white, the site's is a monotone ramp). This is known drift: regenerate those strips by sampling the coefficients, and never treat the site's hexes as the palette.
 
 ## Typography
 

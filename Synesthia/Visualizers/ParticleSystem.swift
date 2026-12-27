@@ -9,7 +9,7 @@ import MetalKit
 /// physics — it owns the buffers, the ping-pong, the dispatch sizing, and the
 /// binding convention; the visualizer owns the state layout and the two
 /// kernels. Nebula is the first client (see `NebulaVisualizer` and the
-/// `nebulaSeed`/`nebulaStep` kernels in Shaders.metal); a flocking or fluid
+/// `nebulaSeed`/`nebulaStep` kernels in Nebula.metal); a flocking or fluid
 /// visualizer would supply a different layout and different kernels and reuse
 /// everything here.
 ///
@@ -67,12 +67,26 @@ final class GPUParticleSystem {
         static let custom = 2
     }
 
+    /// The two kernels, which a visualizer makes with its other pipelines.
+    nonisolated struct Kernels: Sendable {
+        fileprivate let seed, step: MTLComputePipelineState
+
+        /// - Parameters:
+        ///   - seed: the kernel that fills a fresh particle at `stateOut`. Runs
+        ///     once, over the whole capacity, into both buffers.
+        ///   - step: the kernel that advances one particle from `stateIn` to
+        ///     `stateOut`.
+        init(device: MTLDevice, library: MTLLibrary, seed: String, step: String) throws {
+            self.seed = try makeComputePipeline(device: device, library: library, function: seed)
+            self.step = try makeComputePipeline(device: device, library: library, function: step)
+        }
+    }
+
     /// How many particles the buffers hold. The count actually simulated is
     /// per-frame (a density control), never more than this.
     let capacity: Int
 
-    private let seedPipeline: MTLComputePipelineState
-    private let stepPipeline: MTLComputePipelineState
+    private let kernels: Kernels
     /// `buffers[0]` is always the most recently simulated state; `buffers[1]`
     /// is the one being written this frame. `step` swaps them. Unsafe only to
     /// the compiler: `init` runs off the main actor, and the SDK doesn't mark
@@ -91,22 +105,15 @@ final class GPUParticleSystem {
     ///     the number tracks the layout.
     ///   - spriteStride: bytes per sprite record, if the step kernel writes
     ///     them.
-    ///   - seedFunction: kernel that fills a fresh particle at `stateOut`.
-    ///     Runs once, over the whole capacity, into both buffers.
-    ///   - stepFunction: kernel that advances one particle from `stateIn` to
-    ///     `stateOut`.
     nonisolated init(
+        _ kernels: Kernels,
         device: MTLDevice,
-        library: MTLLibrary,
         capacity: Int,
         stateStride: Int,
-        spriteStride: Int? = nil,
-        seedFunction: String,
-        stepFunction: String
+        spriteStride: Int? = nil
     ) throws {
+        self.kernels = kernels
         self.capacity = capacity
-        seedPipeline = try makeComputePipeline(device: device, library: library, function: seedFunction)
-        stepPipeline = try makeComputePipeline(device: device, library: library, function: stepFunction)
 
         func allocate(_ stride: Int) throws -> MTLBuffer {
             guard let buffer = device.makeBuffer(length: capacity * stride, options: .storageModePrivate)
@@ -152,20 +159,20 @@ final class GPUParticleSystem {
             // Seed both halves of the ping-pong over the whole capacity, so
             // raising the density control later activates slots that already
             // hold a plausible particle rather than uninitialized memory.
-            encoder.setComputePipelineState(seedPipeline)
+            encoder.setComputePipelineState(kernels.seed)
             for buffer in buffers {
                 encoder.setBuffer(buffer, offset: 0, index: Binding.stateOut)
-                dispatch(seedPipeline, threads: capacity, on: encoder)
+                dispatch(kernels.seed, threads: capacity, on: encoder)
             }
             // Only a concurrent encoder needs telling that the step comes after.
             encoder.memoryBarrier(scope: .buffers)
             needsSeed = false
         }
 
-        encoder.setComputePipelineState(stepPipeline)
+        encoder.setComputePipelineState(kernels.step)
         encoder.setBuffer(buffers[0], offset: 0, index: Binding.stateIn)
         encoder.setBuffer(buffers[1], offset: 0, index: Binding.stateOut)
-        dispatch(stepPipeline, threads: active, on: encoder)
+        dispatch(kernels.step, threads: active, on: encoder)
         buffers.swapAt(0, 1)
     }
 

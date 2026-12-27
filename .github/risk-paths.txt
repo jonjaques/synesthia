@@ -54,8 +54,14 @@ web/wrangler.jsonc
 # VizUniforms and the MSL struct must stay byte-identical, and the option block
 # must stay contiguous. Both sides assert it, but a plausible-looking edit that
 # satisfies both asserts can still shift what a shader reads.
-Synesthia/Visualizers/Shaders.metal
+Synesthia/Visualizers/Shared.h
 Synesthia/Visualizers/VisualizerCore.swift
+
+# ---- What people look at
+# No test can say whether a picture is any good. Which visualizers there are and
+# in which order, and every shader.
+Synesthia/Visualizers/VisualizerRegistry.swift
+Synesthia/*.metal
 
 # ---- The rules themselves
 # An agent that can widen its own permissions has none.

@@ -73,6 +73,7 @@ DO_APPSTORE=1
 BG="000000"
 MUSIC="next"
 PLAYLIST=""
+LIST=0
 
 usage() {
     cat <<'EOF'
@@ -92,6 +93,8 @@ Usage: scripts/take-screenshots.sh [options]
                        (default: systemAudio)
   --settle SECONDS     Wait after launch before capturing (default: 8)
   --only ID[,ID...]    Only these visualizer ids (default: all registered)
+  --list               Print the id of every registered visualizer, in menu
+                       order, and stop. Starts nothing and needs no permission
   --mode window|region Window capture keeps the rounded corners; region captures
                        the raw screen rect (default: window)
   --1x                 Downsample the raw output to the logical point size
@@ -124,6 +127,7 @@ while [[ $# -gt 0 ]]; do
         --source) SOURCE_KIND="$2"; shift 2 ;;
         --settle) SETTLE="$2"; shift 2 ;;
         --only) IFS=, read -r -a ONLY <<< "$2"; shift 2 ;;
+        --list) LIST=1; shift ;;
         --mode) MODE="$2"; shift 2 ;;
         --1x) ONE_X=1; shift ;;
         --appstore-size) APPSTORE_SIZE="$2"; shift 2 ;;
@@ -258,27 +262,43 @@ cue_track() {
 # Resolved before the preflight, so a mistyped --only fails without having asked
 # for a permission or launched Music first.
 #
-# Registry order (which is also the Visualizer menu's Cmd-N order) comes from
-# VisualizerCore.swift; each descriptor's id comes from its own file, so a
-# newly registered visualizer is picked up without touching this script.
+# The order is that of VisualizerRegistry.swift, which is the menu's too. Each
+# id comes from the file named after the class, so a new visualizer is picked up
+# without touching this script. A line it can't follow is an error, because a
+# visualizer that is only missing here is one nobody notices. `make healthcheck`
+# runs --list for that reason.
 registered_visualizers() {
-    local core="$ROOT/Synesthia/Visualizers/VisualizerCore.swift"
-    local type file id
-    while read -r type; do
+    local registry="$ROOT/Synesthia/Visualizers/VisualizerRegistry.swift"
+    local line type file id
+    while read -r line; do
+        case "$line" in
+            'static var shared'*|'])'|'//'*|'') continue ;;
+        esac
+        type="${line%.descriptor,}"
         file="$ROOT/Synesthia/Visualizers/$type.swift"
-        [[ -f "$file" ]] || continue
-        id="$(grep -m1 -oE 'id: "[^"]+"' "$file" | sed -E 's/id: "(.*)"/\1/')"
-        [[ -n "$id" ]] && echo "$id"
-    done < <(sed -n '/static var all/,/^ *\]/p' "$core" \
-             | grep -oE '[A-Za-z]+Visualizer\.descriptor' \
-             | sed 's/\.descriptor//')
+        if [[ "$type" == "$line" || ! -f "$file" ]]; then
+            echo "VisualizerRegistry.swift: expected 'SomethingVisualizer.descriptor,' and a file" \
+                "of that name, found '$line'" >&2
+            return 1
+        fi
+        id="$(awk '/VisualizerDescriptor\(/ { found = 1 }
+            found && match($0, /id: "[^"]+"/) { print substr($0, RSTART + 5, RLENGTH - 6); exit }' "$file")"
+        [[ -n "$id" ]] || { echo "$file: no descriptor with an id" >&2; return 1; }
+        echo "$id"
+    done < <(sed -n '/static var shared/,/^ *\])/p' "$registry")
 }
 
-IFS=$'\n' read -r -d '' -a VISUALIZERS < <(registered_visualizers && printf '\0')
-if [[ ${#VISUALIZERS[@]} -eq 0 ]]; then
-    echo "found no visualizers in VisualizerRegistry" >&2
+REGISTERED="$(registered_visualizers)"
+if [[ -z "$REGISTERED" ]]; then
+    echo "found no visualizers in VisualizerRegistry.swift" >&2
     exit 1
 fi
+if [[ $LIST -eq 1 ]]; then
+    printf '%s\n' "$REGISTERED"
+    exit 0
+fi
+# `read` finds no NUL at the end and says so with its status.
+IFS=$'\n' read -r -d '' -a VISUALIZERS <<<"$REGISTERED" || true
 if [[ ${#ONLY[@]} -gt 0 ]]; then
     # An unregistered id would silently fall back to the first visualizer and
     # be saved under the wrong name, so reject it here instead.

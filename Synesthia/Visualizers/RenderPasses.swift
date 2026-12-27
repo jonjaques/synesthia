@@ -9,15 +9,18 @@ import MetalKit
 /// size it is asked for changes.
 ///
 /// Ask for it every frame. The canvas changes size on every frame of a live
-/// resize and whenever the adaptive-resolution ladder takes a step, so a size
-/// remembered from `init` is wrong within seconds.
+/// resize and whenever the adaptive-resolution ladder takes a step, so the size
+/// it was made with is wrong within seconds.
 final class OffscreenTarget {
     private let device: MTLDevice
     private let format: MTLPixelFormat
     private let usage: MTLTextureUsage
     private let label: String
-    private(set) var texture: MTLTexture?
+    /// Unsafe only to the compiler, which doesn't take `MTLTexture` for `Sendable`:
+    /// `init` runs off the main actor.
+    private(set) nonisolated(unsafe) var texture: MTLTexture?
 
+    /// Without a texture yet.
     nonisolated init(
         device: MTLDevice, format: MTLPixelFormat,
         usage: MTLTextureUsage = [.renderTarget, .shaderRead], label: String
@@ -28,6 +31,17 @@ final class OffscreenTarget {
         self.label = label
     }
 
+    /// With one of this size, for `prepare`, so that the first frame finds it there.
+    nonisolated convenience init(
+        device: MTLDevice, format: MTLPixelFormat,
+        usage: MTLTextureUsage = [.renderTarget, .shaderRead], label: String,
+        width: Int, height: Int
+    ) throws {
+        self.init(device: device, format: format, usage: usage, label: label)
+        texture = made(max(width, 1), max(height, 1))
+        if texture == nil { throw VisualizerError.allocationFailed("\(label), \(width) × \(height)") }
+    }
+
     /// The texture at this size. **A new size means undefined contents**, so
     /// anything drawn once and reused has to count the size among the things
     /// that make it stale.
@@ -35,11 +49,16 @@ final class OffscreenTarget {
         let width = max(width, 1)
         let height = max(height, 1)
         if let texture, texture.width == width, texture.height == height { return texture }
+        texture = made(width, height)
+        return texture
+    }
+
+    private nonisolated func made(_ width: Int, _ height: Int) -> MTLTexture? {
         let descriptor = MTLTextureDescriptor.texture2DDescriptor(
             pixelFormat: format, width: width, height: height, mipmapped: false)
         descriptor.usage = usage
         descriptor.storageMode = .private
-        texture = device.makeTexture(descriptor: descriptor)
+        let texture = device.makeTexture(descriptor: descriptor)
         texture?.label = label
         return texture
     }

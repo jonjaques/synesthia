@@ -99,7 +99,8 @@ same work:
 - Five visualizers: **Nebula**, **Spectrum Tunnel**, **Aurora**, **Bars**,
   **Holidays**.
 - Five palettes (Prism, Ember, Ocean, Violet, Mono); global Sensitivity and
-  Speed; per-visualizer options (≤16 each) that persist per visualizer.
+  Speed; per-visualizer options (at most 8, or 10 for Nebula) that persist per
+  visualizer.
 - Switching visualizers crossfades. The app can also switch by itself (**Switch
   Automatically**, ⇧⌘A, off by default): on a beat, after a number of beats and a
   minimum time that the user sets, between the visualizers they choose. Always off with
@@ -133,10 +134,11 @@ same work:
   entitlement and no `network.client`; the release script asserts against the
   built archive that no automation entitlement, no code that sends an Apple
   Event, and no Sparkle leaked into it.
-- **Plugin contract**: a visualizer is a `Visualizer` class + descriptor +
-  shader functions, options capped at 16 and delivered to the shader as `p`, each
-  at the slot it declares. New UI is generated from descriptors, so a visualizer's
-  controls are not hand-designed per visualizer.
+- **Plugin contract**: a visualizer is a `Visualizer` class + its `Pipelines` +
+  descriptor + shader functions in a `.metal` file of its own. It has at most 8
+  options (10 for Nebula), each delivered to the shader's `p` at the slot it
+  declares. New UI is generated from descriptors, so a visualizer's controls are not
+  hand-designed per visualizer.
 - **Audio never publishes into SwiftUI.** The render loop pulls snapshots; only
   now-playing and app state are observable. Anything touching the audio thread
   or draw callback must be `nonisolated`.

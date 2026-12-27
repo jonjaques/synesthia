@@ -11,7 +11,7 @@ struct NebulaCloudTests {
     private let cloud = NebulaCloud()
 
     /// What the seed hash can tell a particle by. The factor is hand-transcribed
-    /// from `nebulaHash` in Shaders.metal.
+    /// from `nebulaHash` in Nebula.metal.
     private func kind(_ index: Int) -> SIMD2<Float> {
         let product = Float(index) * 443.897
         return SIMD2(Float(index % 64), product - product.rounded(.down))
@@ -24,7 +24,7 @@ struct NebulaCloudTests {
         #expect(cloud.seeds.count * MemoryLayout<UInt16>.stride <= 4_096)
     }
 
-    /// `kNebulaHeavyMotes` in Shaders.metal: the kernel looks for crowds among
+    /// `kNebulaHeavyMotes` in Nebula.metal: the kernel looks for crowds among
     /// the first 64 motes only.
     @Test func theFirst64MotesAreTheHeavyOnes() {
         for band in 0..<64 {

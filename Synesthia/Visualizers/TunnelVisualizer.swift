@@ -19,7 +19,7 @@ import simd
 /// Kernels carve that texture and light every texel of it by marching from the
 /// camera, and then the wall is drawn as an ordinary mesh with a depth buffer.
 /// Only that last step costs more on a larger canvas, and it does little more
-/// per pixel than look up two textures. The section comment in Shaders.metal
+/// per pixel than look up two textures. The comment at the top of Tunnel.metal
 /// walks through the kernels.
 ///
 /// This class owns the passes. `TunnelFlight` knows where the camera is,
@@ -27,7 +27,7 @@ import simd
 /// the triangles.
 final class TunnelVisualizer: Visualizer {
     /// Shader slots for this visualizer's options, mirroring the `kTunnel…`
-    /// constants in Shaders.metal. There is none for Twist, which only
+    /// constants in Tunnel.metal. There is none for Twist, which only
     /// `TunnelFlight` reads.
     enum Opt {
         static let twist = 0
@@ -53,7 +53,7 @@ final class TunnelVisualizer: Visualizer {
                 id: "ripple", name: "Ripple", range: 0.0...2.0, defaultValue: 1.0, slot: Opt.ripple),
             VisualizerOption(id: "fog", name: "Fog", range: 0.0...2.0, defaultValue: 1.0, slot: Opt.fog),
         ],
-        make: { try TunnelVisualizer(device: $0, library: $1, pixelFormat: $2) })
+        make: { try Pipelines(device: $0, library: $1, pixelFormat: $2) })
 
     // MARK: - The wall's layout
 
@@ -70,7 +70,7 @@ final class TunnelVisualizer: Visualizer {
     nonisolated static let breakRow = 560
 
     /// The numbers the wall and the rock are laid out by, for the function
-    /// constants of these names in Shaders.metal.
+    /// constants of these names in Tunnel.metal.
     private nonisolated static let layout: [String: Float] = [
         "kTunnelRowsPerUnit": Float(TunnelFlight.rowsPerUnit), "kTunnelRing": Float(TunnelRock.ring),
         "kTunnelColumns": Float(columns), "kTunnelRows": Float(rows),
@@ -79,13 +79,13 @@ final class TunnelVisualizer: Visualizer {
     ]
 
     /// Depth in rows of rock at a row of the wall, fractions included: the same
-    /// as `tunnelDepth` in Shaders.metal.
+    /// as `tunnelDepth` in Tunnel.metal.
     nonisolated static func depth(atRow row: Double) -> Double {
         row - 0.5 * min(max(row - Double(nearRow), 0), Double(2 * nearDepth)) + max(row - Double(breakRow), 0)
     }
 
     /// One mip level of the wall over the rows that use it. Mirrored by
-    /// `TunnelSection` in Shaders.metal.
+    /// `TunnelSection` in Tunnel.metal.
     nonisolated struct Section {
         /// The mip level; each has half the columns and half the rows.
         var shift: UInt32
@@ -120,7 +120,7 @@ final class TunnelVisualizer: Visualizer {
         return sections
     }()
 
-    /// Bytes per entry of the tables only the GPU sees. Shaders.metal asserts
+    /// Bytes per entry of the tables only the GPU sees. Tunnel.metal asserts
     /// the same sizes for `TunnelLook`, `TunnelColumn` and `TunnelRow`.
     nonisolated static let lookStride = 64
     nonisolated static let columnStride = 32
@@ -141,12 +141,61 @@ final class TunnelVisualizer: Visualizer {
 
     private nonisolated static let depthFormat = MTLPixelFormat.depth32Float
 
+    nonisolated struct Pipelines: VisualizerPipelines {
+        fileprivate let lattice, rock, look, columns, rows, line: MTLComputePipelineState
+        fileprivate let wall, steam, light: MTLComputePipelineState
+        fileprivate let mesh: MTLRenderPipelineState
+        fileprivate let nearest: MTLDepthStencilState
+        fileprivate let pixelFormat: MTLPixelFormat
+
+        init(device: MTLDevice, library: MTLLibrary, pixelFormat: MTLPixelFormat) throws {
+            self.pixelFormat = pixelFormat
+            let constants = MTLFunctionConstantValues()
+            for (name, value) in TunnelVisualizer.layout {
+                withUnsafeBytes(of: value) {
+                    constants.setConstantValue($0.baseAddress!, type: .float, withName: name)
+                }
+            }
+            func function(_ name: String) throws -> MTLFunction {
+                try library.makeFunction(name: name, constantValues: constants)
+            }
+            func kernel(_ name: String) throws -> MTLComputePipelineState {
+                try device.makeComputePipelineState(function: function(name))
+            }
+            lattice = try kernel("tunnelLattice")
+            rock = try kernel("tunnelRock")
+            look = try kernel("tunnelLook")
+            columns = try kernel("tunnelColumns")
+            rows = try kernel("tunnelRows")
+            line = try kernel("tunnelLine")
+            wall = try kernel("tunnelWall")
+            steam = try kernel("tunnelSteam")
+            light = try kernel("tunnelLight")
+
+            let draw = MTLRenderPipelineDescriptor()
+            draw.label = "tunnelFragment"
+            draw.vertexFunction = try function("tunnelVertex")
+            draw.fragmentFunction = try function("tunnelFragment")
+            draw.colorAttachments[0].pixelFormat = pixelFormat
+            draw.depthAttachmentPixelFormat = TunnelVisualizer.depthFormat
+            draw.rasterSampleCount = TunnelVisualizer.samples
+            mesh = try device.makeRenderPipelineState(descriptor: draw)
+            // Nearer is greater, which spreads a float's precision evenly over
+            // the length of the tunnel.
+            let depth = MTLDepthStencilDescriptor()
+            depth.depthCompareFunction = .greater
+            depth.isDepthWriteEnabled = true
+            nearest = try TunnelVisualizer.made(
+                device.makeDepthStencilState(descriptor: depth), "depth state")
+        }
+
+        func prepare(device: MTLDevice, width: Int, height: Int) throws -> any Visualizer {
+            try TunnelVisualizer(self, device: device, width: width, height: height)
+        }
+    }
+
     private let device: MTLDevice
-    private let latticePipeline, rockPipeline: MTLComputePipelineState
-    private let lookPipeline, columnsPipeline, rowsPipeline, linePipeline: MTLComputePipelineState
-    private let wallPipeline, steamPipeline, lightPipeline: MTLComputePipelineState
-    private let meshPipeline: MTLRenderPipelineState
-    private let depthState: MTLDepthStencilState
+    private let pipelines: Pipelines
 
     // Written once.
     private nonisolated(unsafe) let lattice: MTLTexture
@@ -180,57 +229,21 @@ final class TunnelVisualizer: Visualizer {
     private nonisolated static let samples = 2
     /// What the mesh pass draws into, before the samples are averaged onto the
     /// canvas.
-    private var depthTarget, colorTarget: MTLTexture?
+    private nonisolated(unsafe) var depthTarget, colorTarget: MTLTexture?
 
     private var flight = TunnelFlight()
 
-    nonisolated init(device: MTLDevice, library: MTLLibrary, pixelFormat: MTLPixelFormat) throws {
+    private nonisolated static func made<Resource>(_ resource: Resource?, _ what: String) throws -> Resource {
+        guard let resource else { throw VisualizerError.allocationFailed("the tunnel's \(what)") }
+        return resource
+    }
+
+    private nonisolated init(_ pipelines: Pipelines, device: MTLDevice, width: Int, height: Int) throws {
         self.device = device
-
-        let constants = MTLFunctionConstantValues()
-        for (name, value) in Self.layout {
-            withUnsafeBytes(of: value) {
-                constants.setConstantValue($0.baseAddress!, type: .float, withName: name)
-            }
-        }
-        func function(_ name: String) throws -> MTLFunction {
-            try library.makeFunction(name: name, constantValues: constants)
-        }
-        func kernel(_ name: String) throws -> MTLComputePipelineState {
-            try device.makeComputePipelineState(function: function(name))
-        }
-        latticePipeline = try kernel("tunnelLattice")
-        rockPipeline = try kernel("tunnelRock")
-        lookPipeline = try kernel("tunnelLook")
-        columnsPipeline = try kernel("tunnelColumns")
-        rowsPipeline = try kernel("tunnelRows")
-        linePipeline = try kernel("tunnelLine")
-        wallPipeline = try kernel("tunnelWall")
-        steamPipeline = try kernel("tunnelSteam")
-        lightPipeline = try kernel("tunnelLight")
-
-        let draw = MTLRenderPipelineDescriptor()
-        draw.label = "tunnelFragment"
-        draw.vertexFunction = try function("tunnelVertex")
-        draw.fragmentFunction = try function("tunnelFragment")
-        draw.colorAttachments[0].pixelFormat = pixelFormat
-        draw.depthAttachmentPixelFormat = Self.depthFormat
-        draw.rasterSampleCount = Self.samples
-        meshPipeline = try device.makeRenderPipelineState(descriptor: draw)
-        // Nearer is greater, which spreads a float's precision evenly over
-        // the length of the tunnel.
-        let nearest = MTLDepthStencilDescriptor()
-        nearest.depthCompareFunction = .greater
-        nearest.isDepthWriteEnabled = true
-
-        func made<Resource>(_ resource: Resource?, _ what: String) throws -> Resource {
-            guard let resource else { throw VisualizerError.allocationFailed("the tunnel's \(what)") }
-            return resource
-        }
-        depthState = try made(device.makeDepthStencilState(descriptor: nearest), "depth state")
-        shaped = try made(device.makeFence(), "fences")
-        lit = try made(device.makeFence(), "fences")
-        read = try made(device.makeFence(), "fences")
+        self.pipelines = pipelines
+        shaped = try Self.made(device.makeFence(), "fences")
+        lit = try Self.made(device.makeFence(), "fences")
+        read = try Self.made(device.makeFence(), "fences")
 
         func texture(
             _ what: String, _ format: MTLPixelFormat, _ width: Int, _ height: Int, _ depth: Int = 1,
@@ -246,7 +259,7 @@ final class TunnelVisualizer: Visualizer {
             descriptor.usage = [.shaderRead, .shaderWrite]
             descriptor.storageMode = .private
             descriptor.hazardTrackingMode = tracked ? .tracked : .untracked
-            let texture = try made(device.makeTexture(descriptor: descriptor), what)
+            let texture = try Self.made(device.makeTexture(descriptor: descriptor), what)
             texture.label = "Tunnel \(what)"
             return texture
         }
@@ -259,7 +272,7 @@ final class TunnelVisualizer: Visualizer {
         let wall = try texture("wall", .r16Unorm, Self.columns, Self.rows, levels: parts.count)
         self.wall = wall
         wallLevels = try parts.indices.map { level in
-            try made(
+            try Self.made(
                 wall.makeTextureView(
                     pixelFormat: wall.pixelFormat, textureType: .type2D,
                     levels: level..<level + 1, slices: 0..<1), "wall")
@@ -270,7 +283,7 @@ final class TunnelVisualizer: Visualizer {
         steam = try texture("steam", .rg16Unorm, map.columns, Int(map.rows))
 
         func table(_ what: String, _ length: Int) throws -> MTLBuffer {
-            let buffer = try made(
+            let buffer = try Self.made(
                 device.makeBuffer(
                     length: length, options: [.storageModePrivate, .hazardTrackingModeUntracked]), what)
             buffer.label = "Tunnel \(what)"
@@ -279,12 +292,15 @@ final class TunnelVisualizer: Visualizer {
         look = try table("look", Self.lookStride)
         columnTable = try table("columns", (Int(map.column) + map.columns) * Self.columnStride)
         rowTable = try table("rows", Int(map.row + map.rows) * Self.rowStride)
+        depthTarget = Self.attachment(Self.depthFormat, width, height, device)
+        colorTarget = Self.attachment(pipelines.pixelFormat, width, height, device)
+
         let mesh = TunnelMesh()
         draws = mesh.parts
-        grid = try made(
+        grid = try Self.made(
             device.makeBuffer(
                 bytes: mesh.points, length: mesh.points.count * MemoryLayout<SIMD3<UInt16>>.stride), "mesh")
-        indices = try made(
+        indices = try Self.made(
             device.makeBuffer(
                 bytes: mesh.indices, length: mesh.indices.count * MemoryLayout<UInt16>.stride), "mesh")
     }
@@ -320,7 +336,7 @@ final class TunnelVisualizer: Visualizer {
         encoder.label = "Tunnel rock"
         if !hasLattice {
             encoder.setTexture(lattice, index: 0)
-            encoder.setComputePipelineState(latticePipeline)
+            encoder.setComputePipelineState(pipelines.lattice)
             encoder.dispatchThreads(
                 MTLSize(width: lattice.width, height: lattice.height, depth: lattice.depth),
                 threadsPerThreadgroup: MTLSize(width: 8, height: 8, depth: 8))
@@ -330,7 +346,7 @@ final class TunnelVisualizer: Visualizer {
             let level = Int(patch.shift)
             encoder.setBytes(of: patch, index: 0)
             encoder.setTextures([crags[level], strata[level]], range: 0..<2)
-            encoder.dispatch(rockPipeline, width: crags[level].width, height: Int(patch.rows))
+            encoder.dispatch(pipelines.rock, width: crags[level].width, height: Int(patch.rows))
         }
         encoder.endEncoding()
     }
@@ -351,18 +367,18 @@ final class TunnelVisualizer: Visualizer {
         encoder.setBytes(of: Self.sections, index: Binding.sections)
         encoder.setTexture(line, index: 0)
         let map = Self.sections[wallLevels.count]
-        encoder.dispatch(lookPipeline, width: 1)
-        encoder.dispatch(columnsPipeline, width: Int(map.column) + map.columns)
-        encoder.dispatch(rowsPipeline, width: Int(map.row + map.rows))
-        encoder.dispatch(linePipeline, width: line.width)
+        encoder.dispatch(pipelines.look, width: 1)
+        encoder.dispatch(pipelines.columns, width: Int(map.column) + map.columns)
+        encoder.dispatch(pipelines.rows, width: Int(map.row + map.rows))
+        encoder.dispatch(pipelines.line, width: line.width)
         encoder.memoryBarrier(scope: .buffers)
 
-        encoder.setComputePipelineState(wallPipeline)
+        encoder.setComputePipelineState(pipelines.wall)
         for (index, level) in wallLevels.enumerated() {
             encoder.setTextures([crags[index], level], range: 0..<2)
             dispatch(encoder, over: Self.sections[index])
         }
-        encoder.setComputePipelineState(steamPipeline)
+        encoder.setComputePipelineState(pipelines.steam)
         encoder.setTextures([lattice, steam], range: 0..<2)
         dispatch(encoder, over: map)
 
@@ -377,7 +393,7 @@ final class TunnelVisualizer: Visualizer {
         encoder.waitForFence(shaped)
         encoder.waitForFence(lit)
 
-        encoder.setComputePipelineState(lightPipeline)
+        encoder.setComputePipelineState(pipelines.light)
         bindTables(encoder, frame)
         encoder.setTextures([wall, line, lattice, steam], range: 0..<4)
         for (index, level) in strata.enumerated() {
@@ -394,8 +410,10 @@ final class TunnelVisualizer: Visualizer {
         _ commandBuffer: MTLCommandBuffer, _ frame: TunnelFlight.Frame, _ uniforms: VizUniforms,
         into target: MTLTexture
     ) {
-        depthTarget = attachment(depthTarget, Self.depthFormat, matching: target)
-        colorTarget = attachment(colorTarget, target.pixelFormat, matching: target)
+        if depthTarget?.width != target.width || depthTarget?.height != target.height {
+            depthTarget = Self.attachment(Self.depthFormat, target.width, target.height, device)
+            colorTarget = Self.attachment(pipelines.pixelFormat, target.width, target.height, device)
+        }
         guard let depthTarget, let colorTarget else { return }
         let pass = MTLRenderPassDescriptor.offscreen(
             [colorTarget], clear: MTLClearColor(red: 0, green: 0, blue: 0, alpha: 1))
@@ -410,8 +428,8 @@ final class TunnelVisualizer: Visualizer {
         encoder.waitForFence(shaped, before: .vertex)
         encoder.waitForFence(lit, before: .fragment)
 
-        encoder.setRenderPipelineState(meshPipeline)
-        encoder.setDepthStencilState(depthState)
+        encoder.setRenderPipelineState(pipelines.mesh)
+        encoder.setDepthStencilState(pipelines.nearest)
         encoder.setCullMode(.front)
         encoder.setVertexBytes(of: uniforms, index: 0)
         encoder.setVertexBytes(of: frame, index: Binding.frame)
@@ -446,19 +464,17 @@ final class TunnelVisualizer: Visualizer {
             threadsPerThreadgroup: MTLSize(width: 8, height: 8, depth: 1))
     }
 
-    /// A texture for the mesh pass to draw into, `old` if that still has the
-    /// size of the canvas. Nothing reads it once the pass is over, so it stays in
-    /// tile memory. (An `OffscreenTarget` is for keeping.)
-    private func attachment(
-        _ old: MTLTexture?, _ format: MTLPixelFormat, matching target: MTLTexture
+    /// A texture for the mesh pass to draw into. Nothing reads it once the pass is
+    /// over, so it stays in tile memory. (An `OffscreenTarget` is for keeping.)
+    private nonisolated static func attachment(
+        _ format: MTLPixelFormat, _ width: Int, _ height: Int, _ device: MTLDevice
     ) -> MTLTexture? {
-        if let old, old.width == target.width, old.height == target.height { return old }
         let descriptor = MTLTextureDescriptor()
         descriptor.textureType = .type2DMultisample
         descriptor.sampleCount = Self.samples
         descriptor.pixelFormat = format
-        descriptor.width = target.width
-        descriptor.height = target.height
+        descriptor.width = max(width, 1)
+        descriptor.height = max(height, 1)
         descriptor.usage = .renderTarget
         descriptor.storageMode = .memoryless
         let texture = device.makeTexture(descriptor: descriptor)
@@ -539,14 +555,14 @@ nonisolated struct TunnelMesh {
 
 /// Which of the rock there is.
 ///
-/// The rock never ends and never repeats: `tunnelRock` in Shaders.metal can
+/// The rock never ends and never repeats: `tunnelRock` in Tunnel.metal can
 /// carve any row of it from the row's number alone. What exists of it at any
 /// time is what the wall needs to be carved from and a little more, in one
 /// texture per section of the wall. Rows go around in it, so that the flight
 /// writes over the ones it has left behind. This keeps track of which are
 /// there, and says what to carve next.
 nonisolated struct TunnelRock {
-    /// Rows to carve, mirrored by `TunnelPatch` in Shaders.metal.
+    /// Rows to carve, mirrored by `TunnelPatch` in Tunnel.metal.
     struct Patch: Equatable {
         /// The setting of the Ripple slider.
         var ripple: Float
@@ -565,7 +581,7 @@ nonisolated struct TunnelRock {
     private static let stretch = 64
 
     /// The rows that each section of the wall reads, counted at its level from
-    /// the row of rock the wall starts at. `tunnelRows` in Shaders.metal reads
+    /// the row of rock the wall starts at. `tunnelRows` in Tunnel.metal reads
     /// the row above a texel's middle and the one below.
     static let windows: [Range<Int>] = {
         var windows: [Range<Int>] = []
@@ -623,7 +639,7 @@ struct TunnelFlight {
     /// Units flown per second at normal speed.
     private static let cruise = 2.2
     /// How far behind the camera the wall starts, in units, at the least.
-    /// Nothing back there shows (see `kTunnelVignette` in Shaders.metal).
+    /// Nothing back there shows (see `kTunnelVignette` in Tunnel.metal).
     static let behind = 0.025
     /// Rows of rock per unit of depth.
     nonisolated static let rowsPerUnit = 76.8
@@ -631,13 +647,13 @@ struct TunnelFlight {
     /// row of its coarsest level: every texel then stays on one piece of rock
     /// for as long as it is in view.
     static let step = 8.0
-    /// The lattice of noise in Shaders.metal repeats after this many cells.
+    /// The lattice of noise in Tunnel.metal repeats after this many cells.
     private static let lattice = 64.0
     /// Knots of the bore's breathing before it repeats, over an hour of
     /// flight.
     private static let caverns = 512.0
 
-    /// What the shaders are told, mirrored by `TunnelFrame` in Shaders.metal.
+    /// What the shaders are told, mirrored by `TunnelFrame` in Tunnel.metal.
     struct Frame {
         /// The camera's axes, and the centerline where it sits.
         var right = SIMD3<Float>()
@@ -736,7 +752,7 @@ struct TunnelFlight {
         return wrapped < Float(period) ? wrapped : 0
     }
 
-    /// The same curve as `tunnelCenter` in Shaders.metal.
+    /// The same curve as `tunnelCenter` in Tunnel.metal.
     private static func center(_ z: Double, bend: Double) -> SIMD2<Double> {
         SIMD2(
             sin(z * 0.31) + 0.6 * sin(z * 0.17 + 4.0),

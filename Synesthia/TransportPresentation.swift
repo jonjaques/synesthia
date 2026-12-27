@@ -39,7 +39,7 @@ struct TransportPresentation {
     /// The fallback matters: `visualizerID` is restored from `UserDefaults`
     /// and can name a visualizer that no longer exists.
     var visualizerName: String {
-        VisualizerRegistry.descriptor(id: visualizerID)?.name ?? "Visualizer"
+        VisualizerRegistry.shared.descriptor(id: visualizerID)?.name ?? "Visualizer"
     }
 
     // MARK: - Capture control

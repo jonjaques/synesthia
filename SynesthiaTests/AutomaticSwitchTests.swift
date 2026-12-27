@@ -32,7 +32,7 @@ struct AutomaticSwitchTests {
             if hit { beat += 1 }
             switch automatic.advance(current: current, hasBeatHit: hit, dt: 1.0 / 60, rules: rules) {
             case .stay: break
-            case .prepare(let id):
+            case .prepare(let id, _):
                 if preparedAt == nil { preparedAt = time }
                 #expect(id == rules.next(after: current))
             case .go(let id):
@@ -59,15 +59,85 @@ struct AutomaticSwitchTests {
         #expect(first.time <= 10.4 + 1.0 / 60)
     }
 
-    /// The first build after an update takes half a second. Asked for on the beat
-    /// itself, the switch would land well behind it.
-    @Test func theNextOneIsAskedForSecondsAhead() throws {
-        for pace in [0.35, 0.5, 1, 2] {
-            let first = try #require(firstSwitch(rules(beats: 32, seconds: 30), secondsPerBeat: pace))
-            let preparedAt = try #require(first.preparedAt)
-            #expect(first.time - preparedAt > 2, "\(pace) s to a beat")
-            #expect(first.time - preparedAt < 20, "\(pace) s to a beat: a second visualizer for too long")
+    /// The first build after an update takes half a second, and then the next one has
+    /// five seconds to draw along.
+    @Test(arguments: [0.35, 0.47, 1, 2])
+    func theNextOneIsAskedForEightSecondsAhead(pace: Double) throws {
+        let first = try #require(firstSwitch(rules(beats: 32, seconds: 30), secondsPerBeat: pace))
+        let preparedAt = try #require(first.preparedAt)
+        #expect(abs(first.time - preparedAt - AutomaticSwitch.headStart) < 0.05)
+    }
+
+    /// How long it still takes, by what it said in every frame of the last eight
+    /// seconds. The kicks come a little early and late, as they do. None is due close to
+    /// the last second, see the next test.
+    @Test(arguments: [
+        (pace: 0.4, beats: 32, seconds: 10.0), (pace: 0.6, beats: 8, seconds: 30.3),
+        (pace: 0.7, beats: 16, seconds: 0), (pace: 1.7, beats: 8, seconds: 10),
+    ])
+    func itKnowsWhenThatWillBe(pace: Double, beats: Int, seconds: Double) throws {
+        var automatic = AutomaticSwitch()
+        let rules = rules(beats: beats, seconds: seconds)
+        var said: [(at: Double, left: Double)] = []
+        var kicks = 0
+        var switched: Double?
+        for frame in 1...(60 * 60) where switched == nil {
+            let time = Double(frame) / 60
+            let kick = Double(kicks + 1) * pace + (kicks.isMultiple(of: 2) ? 0.02 : -0.02)
+            if time >= kick { kicks += 1 }
+            switch automatic.advance(current: "a", hasBeatHit: time >= kick, dt: 1.0 / 60, rules: rules) {
+            case .stay: break
+            case .prepare(_, let left): said.append((time, left))
+            case .go: switched = time
+            }
         }
+        let time = try #require(switched)
+        #expect(said.count > 300)
+        let worst = said.map { abs($0.at + $0.left - time) }.max() ?? .infinity
+        #expect(worst < 0.4)
+    }
+
+    /// Ten seconds at 120 to the minute end right on a kick, and which side of it is up
+    /// to rounding. If it says anything wrong, then too soon.
+    @Test func aTieIsTakenForTheEarlierKick() throws {
+        var automatic = AutomaticSwitch()
+        var said: [(at: Double, left: Double)] = []
+        for frame in 1...(20 * 60) {
+            let time = Double(frame) / 60
+            let step = automatic.advance(
+                current: "a", hasBeatHit: frame.isMultiple(of: 30), dt: 1.0 / 60, rules: rules())
+            if case .prepare(_, let left) = step { said.append((time, left)) }
+            if case .go = step {
+                #expect(said.count > 300)
+                #expect(said.allSatisfy { $0.at + $0.left < time + 0.05 })
+                #expect(said.allSatisfy { $0.at + $0.left > time - 0.55 })
+                return
+            }
+        }
+        Issue.record("it never switched")
+    }
+
+    /// In a break the moment moves away, and closer again when the music goes on. The next
+    /// one stays asked for all the while: whoever was built for it is still needed.
+    @Test func aBreakPutsItOff() throws {
+        var automatic = AutomaticSwitch()
+        let rules = rules(beats: 16, seconds: 0)
+        for frame in 1...(7 * 60) {
+            _ = automatic.advance(current: "a", hasBeatHit: frame % 30 == 0, dt: 1.0 / 60, rules: rules)
+        }
+        var left: [Double] = []
+        for frame in 1...(21 * 60) {
+            let step = automatic.advance(
+                current: "a", hasBeatHit: frame == 21 * 60, dt: 1.0 / 60, rules: rules)
+            guard case .prepare("b", let seconds) = step else {
+                Issue.record("\(step) in frame \(frame)")
+                return
+            }
+            left.append(seconds)
+        }
+        #expect(try #require(left.first) < 1.5)
+        #expect(left[20 * 60 - 1] > 20)
+        #expect(try #require(left.last) < 3)
     }
 
     @Test func musicWithoutABeatStaysWhereItIs() {
@@ -80,7 +150,8 @@ struct AutomaticSwitchTests {
         let rules = rules(beats: 2, seconds: 0)
         _ = automatic.advance(current: "a", hasBeatHit: true, dt: 1, rules: rules)
         #expect(automatic.advance(current: "a", hasBeatHit: true, dt: 1, rules: rules) == .go("b"))
-        #expect(automatic.advance(current: "a", hasBeatHit: false, dt: 1, rules: rules) == .prepare("b"))
+        let step = automatic.advance(current: "a", hasBeatHit: false, dt: 1, rules: rules)
+        #expect(step == .prepare("b", in: 0), "a kick is due right now")
         #expect(automatic.advance(current: "a", hasBeatHit: true, dt: 1, rules: rules) == .go("b"))
     }
 
@@ -91,7 +162,7 @@ struct AutomaticSwitchTests {
         for _ in 0..<19 { _ = automatic.advance(current: "a", hasBeatHit: true, dt: 1, rules: rules) }
         for beat in 1...19 {
             let step = automatic.advance(current: "c", hasBeatHit: true, dt: 1, rules: rules)
-            #expect(step == (beat < 15 ? .stay : .prepare("d")), "beat \(beat)")
+            #expect(step == (beat < 12 ? .stay : .prepare("d", in: Double(20 - beat))), "beat \(beat)")
         }
         #expect(automatic.advance(current: "c", hasBeatHit: true, dt: 1, rules: rules) == .go("d"))
     }
@@ -163,7 +234,7 @@ struct AutomaticSwitchTests {
         #expect(rules.beats == 64)
         #expect(rules.seconds == 120)
         #expect(rules.excluded == ["holidays"])
-        #expect(rules.order == VisualizerRegistry.all.map(\.id))
+        #expect(rules.order == VisualizerRegistry.shared.all.map(\.id))
     }
 
     /// A pop-up menu without a matching entry is blank.

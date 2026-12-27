@@ -74,10 +74,14 @@ Synesthia/
 │   ├── PlayerRemoteError.swift   What its errors mean, and what the user reads
 │   └── SpotifyCovers.swift       Covers by link; only with PLAYER_INTEGRATION
 └── Visualizers/
-    ├── VisualizerCore.swift      Plugin protocol, registry, palettes, settings
+    ├── VisualizerCore.swift      Plugin protocol, uniforms, palettes, settings
+    ├── VisualizerRegistry.swift  The list of visualizers, in menu order
     ├── ParticleSystem.swift      GPU-resident particle simulation scaffolding
-    ├── Shaders.metal             All GPU shader code (build-time compiled)
+    ├── Shared.h                  What all shaders have in common (build-time compiled)
+    ├── Shared.metal              The functions every pass can use
+    ├── {Nebula,Tunnel,Aurora,Bars,Holidays}.metal
     ├── MetalVisualizerView.swift The render loop host
+    ├── Lineup.swift              Which visualizers are alive, and which of them draw
     ├── FrameTarget.swift         What a visualizer draws into: the screen, or a texture
     ├── FrameComposer.swift       Snapshot + tuning → VizUniforms, deterministic
     ├── Crossfade.swift           One visualizer giving way to another

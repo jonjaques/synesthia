@@ -58,7 +58,7 @@ SIGNING := CODE_SIGN_STYLE=Manual CODE_SIGN_IDENTITY=- DEVELOPMENT_TEAM= PROVISI
 endif
 
 .PHONY: help build bump build-direct run test clean app-path \
-        install healthcheck check-build check-judge metal-toolchain lint format \
+        install healthcheck check-build check-judge check-registry metal-toolchain lint format \
         visualizers build-visualizers probes \
         demo-track test-songs screenshots check-metadata \
         appstore appstore-upload direct direct-fast bump version \
@@ -118,7 +118,7 @@ install: ## Install npm dependencies: root formatting tools
 # The last step gives it that Debug app as a Direct one. It has to object, to the flag
 # and to the way the app gets at the Players, or it is looking in the wrong place and
 # would pass anything.
-healthcheck: metal-toolchain lint check-judge build-visualizers test ## Everything a PR has to pass: toolchain, lint, tests, both apps as they ship
+healthcheck: metal-toolchain lint check-judge check-registry build-visualizers test ## Everything a PR has to pass: toolchain, lint, tests, both apps as they ship
 	$(MAKE) build check-build CONFIGURATION=Release
 	$(MAKE) build-direct check-build CONFIGURATION=Direct
 	$(MAKE) check-build CONFIGURATION=Debug
@@ -140,8 +140,12 @@ check-build: ## Check the built app: macOS, processor, and nothing in it that on
 check-judge: ## Check the judge of the Beat Clock with clocks whose score is known
 	python3 scripts/songs/test_judge.py
 
-# Shaders.metal compiles at build time, and without the Metal Toolchain the
-# build fails on it with nothing to say the toolchain is the cause; it reads as
+# The script reads the registry's source, and nothing else notices when it no longer can.
+check-registry: ## Check that `make screenshots` finds every visualizer, without starting anything
+	./scripts/take-screenshots.sh --list
+
+# The shaders compile at build time, and without the Metal Toolchain the
+# build fails on them with nothing to say the toolchain is the cause; it reads as
 # a shader bug. The component is a separate download per Xcode release, so a
 # fresh Xcode always starts without it. Checked rather than downloaded here: the
 # download is large and the machine's owner decides when to take it (CI does it

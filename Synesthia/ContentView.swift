@@ -894,7 +894,7 @@ struct VisualizerPod: View {
         HStack(spacing: 8) {
             Menu {
                 Picker("Visualizer", selection: selection) {
-                    ForEach(VisualizerRegistry.all) { descriptor in
+                    ForEach(VisualizerRegistry.shared.all) { descriptor in
                         Text(descriptor.name).tag(descriptor.id)
                     }
                 }
@@ -965,7 +965,7 @@ struct OptionsPanel: View {
 
     var body: some View {
         let settings = appState.settings
-        let descriptor = VisualizerRegistry.descriptor(id: appState.visualizerID)
+        let descriptor = VisualizerRegistry.shared.descriptor(id: appState.visualizerID)
 
         VStack(alignment: .leading, spacing: 0) {
             if let descriptor {

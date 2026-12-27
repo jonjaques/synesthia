@@ -17,7 +17,7 @@ struct HearthLayoutTests {
 
     // MARK: - The shader's half
 
-    /// Hand-transcribed from `HearthLayout` in Shaders.metal, which asserts the
+    /// Hand-transcribed from `HearthLayout` in Holidays.metal, which asserts the
     /// same size.
     @Test func layoutMatchesTheShaderStruct() {
         #expect(MemoryLayout<HearthLayout.Shader>.size == 32)

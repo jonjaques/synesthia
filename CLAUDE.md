@@ -65,20 +65,28 @@ Synesthia/
 │   ├── PlayerRemoteError.swift   What the error numbers mean and what the user reads
 │   └── SpotifyCovers.swift       `#if PLAYER_INTEGRATION`: covers from i.scdn.co and nowhere else
 └── Visualizers/
-    ├── VisualizerCore.swift      Visualizer protocol, VisualizerDescriptor/Option, registry,
-    │                             VizUniforms, palettes, persisted VisualizerSettings,
-    │                             makeRenderPipeline/makeComputePipeline
+    ├── VisualizerCore.swift      Visualizer and VisualizerPipelines protocols,
+    │                             VisualizerDescriptor/Option, VizUniforms, palettes, persisted
+    │                             VisualizerSettings, makeRenderPipeline/makeComputePipeline
+    ├── VisualizerRegistry.swift  The visualizers in menu order, one line each, and their
+    │                             shortcuts. take-screenshots.sh reads it
     ├── ParticleSystem.swift      GPUParticleSystem: device-private ping-pong particle
     │                             buffers, GPU seed/step kernels, instanced sprite draw
-    ├── Shaders.metal             ALL shader functions incl. compute kernels, compiled at
-    │                             build time (see below)
+    ├── Shared.h                  MSL's VizUniforms, palettes, noise, bandAt and waveAt for any
+    │                             visualizer, and what else more than one uses. `static inline`,
+    │                             no entry points
+    ├── Shared.metal              Entry points every pass can use: fullscreenVertex, the crossfade
+    ├── {Nebula,Tunnel,Aurora,Bars,Holidays}.metal
+    │                             Each visualizer's own shaders and kernels
     ├── MetalVisualizerView.swift MetalRenderContext (optional), MTKView host, the frame loop:
-    │                             visualizer switch, crossfade, occlusion pausing, drawable
-    │                             size, command buffer
+    │                             occlusion pausing, drawable size, command buffer
+    ├── Lineup.swift              Which visualizers are alive and which draw: the one on the canvas,
+    │                             a crossfade, and the next one drawing along unseen before an
+    │                             automatic switch. Testable, takes clock and canvas as values
     ├── VisualizerWorkshop.swift  Builds visualizers off the main thread, then warms the shader
     │                             cache for the rest
-    ├── FrameTarget.swift         What a visualizer draws into: the drawable, or a texture during
-    │                             a crossfade. Ask it for its pass last
+    ├── FrameTarget.swift         What a visualizer draws into: the drawable, or a texture while
+    │                             two of them draw. Ask it for its pass last
     ├── Crossfade.swift           How far one visualizer has given way to another, and the pass
     │                             that puts their two pictures together
     ├── AutomaticSwitch.swift     When the canvas moves on by itself, and the settings for it
@@ -88,7 +96,8 @@ Synesthia/
     │                             (hit edges, counters, Reduce Motion smoother). Takes the
     │                             clock as values, so it is deterministic and testable
     ├── RenderScaleLadder.swift   The adaptive-resolution decision, from lost refreshes and
-    │                             late frames, never GPU time
+    │                             late frames, never GPU time; and what happens to it while two
+    │                             visualizers draw
     ├── FrameBacklog.swift        Leaves a frame out when finished ones queue up, so the main
     │                             thread doesn't wait for drawables
     ├── DisplayPace.swift         Finds out how many frames the display takes, and draws no more
@@ -107,7 +116,8 @@ SynesthiaTests/                   Swift Testing bundle; AudioAnalyzer DSP, VizUn
                                   PlaybackPolicy, PlayerIntegration, TapFeed, FrameComposer,
                                   SystemAudioTap and TapWatch without a real tap,
                                   RenderScaleLadder, FrameBacklog, DisplayPace, PanelPixels,
-                                  Crossfade, AutomaticSwitch, CanvasPower, and the CPU half of
+                                  Crossfade, AutomaticSwitch, Lineup, VisualizerWorkshop,
+                                  VisualizerRegistry, CanvasPower, and the CPU half of
                                   each visualizer (NebulaCloud, TunnelFlight, AuroraStar, Bars,
                                   HearthFire and HearthLayout)
 SynesthiaTests/Songs/             House, drum and bass and a waltz whose every beat is known, as AAC,
@@ -140,17 +150,17 @@ web/functions/                    Pages Functions: /appcast.xml, /download, /dow
 
 Data flow: audio threads → `AudioAnalyzer.appendMono` (NSLock; the system-audio tap goes through `TapFeed`'s lock-free ring and a queue first) → render loop pulls `analyzer.latest()` each frame. Audio never publishes into SwiftUI; only `NowPlayingObserver`/`PlayerRemote`/`AppState` are observable.
 
-**Plugin contract**: a visualizer = class conforming to `Visualizer` + static `VisualizerDescriptor` (≤16 options, surfaced automatically in the UI, each delivered to the `p[16]` slot it declares via `VisualizerOption.slot`) + shader functions in `Shaders.metal`. Register in `VisualizerRegistry`. A visualizer may encode compute passes as well as render passes — `GPUParticleSystem` is the reusable scaffolding for GPU-resident simulations (Nebula runs on it), and `RenderPasses.swift` has the plumbing for everything else. Before writing a per-pixel effect, read "Keeping it cheap" in `docs/rendering.md`.
+**Plugin contract**: a visualizer = class conforming to `Visualizer` + its `Pipelines` + static `VisualizerDescriptor` (at most 8 options, 10 for Nebula, surfaced automatically in the UI, each delivered to the `p[16]` slot it declares via `VisualizerOption.slot`) + shader functions in a `.metal` file of its own that includes `Shared.h`. Give it a line in `VisualizerRegistry.swift`, a row in `VizUniformsTests` and a thumbnail. **It is built in two steps**, both `nonisolated` and off the main thread: `make` compiles pipelines and nothing else, because that runs for every visualizer after launch, and `Pipelines.prepare(device:width:height:)` makes the textures, the buffers and the state. A test fails if the first step makes a texture or a buffer. A visualizer may encode compute passes as well as render passes — `GPUParticleSystem` is the reusable scaffolding for GPU-resident simulations (Nebula runs on it), and `RenderPasses.swift` has the plumbing for everything else. Before writing a per-pixel effect, read "Keeping it cheap" in `docs/rendering.md`.
 
-`VizUniforms` in VisualizerCore.swift and the struct in Shaders.metal must stay
+`VizUniforms` in VisualizerCore.swift and the struct in Shared.h must stay
 byte-identical (currently 42 floats / 168 bytes). **Both sides now assert it** —
-`static_assert(sizeof(VizUniforms) == 168)` in Shaders.metal and
+`static_assert(sizeof(VizUniforms) == 168)` in Shared.h and
 `VizUniformsTests` on the Swift side — so a one-sided edit fails the build or the
 test suite instead of silently shifting every later field into the wrong shader
 variable. Append new fields at the end; the option block is the exception, and
 must stay contiguous because MSL declares it as `float p[16]` and indexes it.
-Options are capped at `VizUniforms.parameterCount` (16), and each visualizer
-names its slots with `constant int k…` in Shaders.metal rather than writing
+There are `VizUniforms.parameterCount` (16) slots, and each visualizer
+names its own with `constant int k…` in its `.metal` file rather than writing
 `u.p[6]` inline.
 
 ## Working here as an agent
@@ -184,10 +194,11 @@ make clean            # xcodebuild clean + rm -rf build/
 make app-path         # print the built .app path for CONFIGURATION
 
 make install          # npm install at the root (Prettier only; web/ installs itself)
-make healthcheck      # the PR gate: metal-toolchain + lint + check-judge + build-visualizers + test,
-                      # then Release and Direct + check-build
+make healthcheck      # the PR gate: metal-toolchain + lint + check-judge + check-registry +
+                      # build-visualizers + test, then Release and Direct + check-build
 make check-build      # scripts/check-build.sh: is the built app what CONFIGURATION is meant to be?
 make check-judge      # does the score of the Beat Clock tell a good clock from a bad one?
+make check-registry   # does `make screenshots` find every visualizer? (take-screenshots.sh --list)
 make lint             # prettier --check, then `swift format lint --strict`
 make format           # prettier --write, then `swift format --in-place`
 
@@ -233,7 +244,7 @@ Swift is formatted by **swift-format**, which ships inside the Xcode toolchain (
 - **`DoNotUseSemicolons` and `OneVariableDeclarationPerLine` are off.** Both are on by default and both would explode the tabular literal blocks — `a = […]; b = […]; c = […]` in `Palettes.color`, `let a: SIMD3<Float>, b: …` — into one statement per line, which is strictly worse to read for a lookup table. Turn them back on only if you also want that rewrite.
 - **`UseSynthesizedInitializer` is off** (memberwise initializers here are written out deliberately) and `reflowMultilineStringLiterals` stays at `never`. swift-format does still re-indent multiline string _literals_ and hoist them onto their own argument line; that is expected and harmless.
 
-`Shaders.metal` is not Swift and no formatter touches it — keep it tidy by hand.
+The `.metal` files and `Shared.h` are not Swift and no formatter touches them — keep them tidy by hand.
 
 ### CI
 
@@ -244,7 +255,7 @@ After the tests, `make healthcheck` builds the two apps as they ship: `Synesthia
 Two things the runner needs that a developer's machine already has:
 
 - **No signing identity.** `CODE_SIGN_STYLE=Automatic` + `DEVELOPMENT_TEAM` fails on a runner with no certificate or profile, so the Makefile appends `$(SIGNING)` — ad-hoc signing (`CODE_SIGN_IDENTITY=-`) — to `build`, `build-direct` and `test` whenever `CI` is set, which Actions does. Ad-hoc is enough for the sandbox to launch the test host; it disables the hardened runtime, which is why the real releases still go through `scripts/build-direct.sh` on a machine with the certificates.
-- **The Metal toolchain**, since `Shaders.metal` compiles at build time. The workflow runs `xcodebuild -downloadComponent MetalToolchain` before building, and `make healthcheck` opens with a `metal-toolchain` preflight that asserts `xcodebuild -showComponent MetalToolchain` reports `Status: installed`, so a missing toolchain fails first and names its cause, on CI and locally alike, instead of surfacing later as a `Shaders.metal` error; drop the download step if the runner images start shipping it.
+- **The Metal toolchain**, since the shaders compile at build time. The workflow runs `xcodebuild -downloadComponent MetalToolchain` before building, and `make healthcheck` opens with a `metal-toolchain` preflight that asserts `xcodebuild -showComponent MetalToolchain` reports `Status: installed`, so a missing toolchain fails first and names its cause, on CI and locally alike, instead of surfacing later as an error in a shader; drop the download step if the runner images start shipping it.
 
 ### Checking visualizers
 
@@ -262,7 +273,7 @@ Two things the runner needs that a developer's machine already has:
 - **Every run writes into its own folder** — `web/src/assets/screenshots/<UTC stamp to the second>/<id>-<windowed|fullscreen>.png` — so nothing is overwritten and two takes can be compared side by side, and the names inside stay clean. `--run NAME` overrides the folder; `--run ''` writes bare `<id>-<mode>.png` names into the output directory itself, which is what the site imports and therefore how those committed assets get refreshed. A `manifest.txt` beside the images records the window size, the App Store canvas, and which track is in each shot. Note the stamp can't be generated with `tr -dc … </dev/urandom | head -c 4`: `head` closing the pipe kills `tr`, and `set -o pipefail` turns that into a failed run.
 - **App Store Connect takes a Mac screenshot only at 1280×800, 1440×900, 2560×1600 or 2880×1800, and rejects any alpha channel** — which a window capture has, because `screencapture -o` leaves the rounded corners transparent. Every shot therefore also gets an `app-store/` copy, redrawn by `shotkit compose` onto an opaque canvas of exactly the target size (scaled to fit, never cropped, so no chrome is lost) with the result asserted alpha-free by `sips -g hasAlpha`; nothing else in the pipeline would notice a stray alpha channel, and the upload is where you'd find out. `compose` keeps the capture's Display P3 profile rather than flattening to sRGB, so the shaders' saturated output isn't clipped. The default window size is the largest 16:10 box that fits the display capped at **1440×900 points — 2880×1800 at 2x**, so the windowed shot lands on the largest accepted size with no rescaling at all (on a scaled display the canvas inside it is drawn at the panel's resolution and stretched a little, see `PanelPixels`); the fullscreen shot comes off a display that isn't exactly 16:10 and picks up a few pixels of letterboxing, which the log reports rather than hides.
 - **Music.app is driven over Apple Events** (`--music next|play|off`, `--playlist`) so a run isn't eight shots of the same song: playback starts before the first capture and advances one track per visualizer. The advance happens _after_ the app is up, so the badge fills from the distributed notification rather than a launch-time poll — the only path the App Store build has, since `#if MUSIC_APP_SOURCE` strips `PlayerRemote` out of it. This adds a third permission the invoking terminal needs (Automation › Music, alongside Accessibility and Screen Recording); all three are preflighted, and a refused Apple Event is detected by matching `-1743` against a captured variable rather than piping into `grep -q`.
-- **Visualizers are discovered from source**, not hardcoded: the registry order is parsed out of `VisualizerCore.swift` and each id out of its own `*Visualizer.swift`. A new visualizer is picked up for free.
+- **Visualizers are discovered from source**, not hardcoded: the order is parsed out of `VisualizerRegistry.swift` and each id out of its own `*Visualizer.swift`. A new visualizer is picked up for free. `--list` prints them without starting anything, and `make healthcheck` runs it, because a line of the registry that the script can't follow is an error.
 - **State is injected through the argument domain**, not `defaults write`: `open -a … --args -visualizerID nebula -sourceKind systemAudio -hasSeenWelcome YES`. `NSUserDefaults` reads `-key value` pairs out of `argv` at highest priority, which works for a _sandboxed_ app (whose prefs live in its container, so `defaults write com.jonjaques.Synesthia` would go to the wrong plist) and leaves nothing behind in the user's real preferences.
 - **The bottom chrome auto-hides after 3 s of pointer stillness**, so every capture is preceded by a synthetic two-step pointer move inside the window plus 0.6 s for the 0.35 s fade-in. One warp is not enough — `onContinuousHover` only reacts to a _change_ in position.
 - **It needs Accessibility, Screen & System Audio Recording and Automation › Music on the invoking terminal**, and preflights all three. Nothing in the app was changed to support it; it drives the shipping UI.
@@ -276,7 +287,7 @@ Two things the runner needs that a developer's machine already has:
 
 **Nothing plays until the welcome sheet is answered.** `AppState.onAppear` returns early while `showsWelcome` is true, and `completeWelcome()` starts the demo only when `firstRunDemoPending` is still set — i.e. only when the user clicked Continue without choosing a source. So the App Review path ("grants nothing, must still see it work") is Continue, not launch; `docs/app-store-metadata.md` says so and must stay in step. `WelcomeView.SourceRow` therefore calls `selectSource` **before** `completeWelcome`: the reverse order starts the demo and then immediately tears it down to switch sources.
 
-**Shaders compile at build time.** The Metal Toolchain is a separate download **per Xcode release** — it was installed for 26.6 in 2026-07 and had to be fetched again for 27.1 and for 27.3 (`xcodebuild -downloadComponent MetalToolchain`; `-showComponent MetalToolchain` reports `Status: uninstalled` until then, and the build fails on `Shaders.metal` with nothing else wrong). Once it is present, `.metal` files build normally. All shader source lives in `Synesthia/Visualizers/Shaders.metal`, compiled into the app's default library and loaded via `device.makeDefaultLibrary()`. (Historical: the toolchain used to be missing, so shaders lived in a `ShaderSource.swift` string compiled at launch — don't resurrect that for built-ins; `makeLibrary(source:)` remains the intended path only for future external plugin bundles.)
+**Shaders compile at build time.** The Metal Toolchain is a separate download **per Xcode release** — it was installed for 26.6 in 2026-07 and had to be fetched again for 27.1 and for 27.3 (`xcodebuild -downloadComponent MetalToolchain`; `-showComponent MetalToolchain` reports `Status: uninstalled` until then, and the build fails on the `.metal` files with nothing else wrong). Once it is present, they build normally. All shader source lives in `Synesthia/Visualizers/`, a file per visualizer plus `Shared.h` and `Shared.metal`, compiled into the app's default library and loaded via `device.makeDefaultLibrary()`. (Historical: the toolchain used to be missing, so shaders lived in a `ShaderSource.swift` string compiled at launch — don't resurrect that for built-ins; `makeLibrary(source:)` remains the intended path only for future external plugin bundles.)
 
 **AVFAudio callbacks must be built in a `nonisolated` context, or they trap.** `SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor` means a closure written inline inside a main-actor method is _itself_ inferred main-actor. AVAudioEngine calls tap blocks and `scheduleFile` completion handlers on a realtime audio thread, so Swift 6's isolation check fires and the app dies with `EXC_BREAKPOINT` in `swift_task_checkIsolatedSwift` — on the very first buffer, with a stack that blames AVFAudio rather than the closure. Build these blocks from a `nonisolated` factory (`makeAnalyzerTap`, `FileSource.loopCompletion()`), never inline. Wrapping the body in `Task { @MainActor in … }` does **not** help: the trap happens on entry, before the `Task` is ever reached. Spell the return type `@Sendable () -> Void`; the `AVAudioNodeCompletionHandler` typealias isn't marked `@Sendable` and the call site warns.
 

@@ -26,7 +26,7 @@ import Metal
 /// and lays opaque quads over the places where something is moving.
 final class BarsVisualizer: Visualizer {
     /// Shader slots for this visualizer's options, mirroring the `kBarsOpt…`
-    /// constants in Shaders.metal. Same idea as `Slot` below, applied to the
+    /// constants in Bars.metal. Same idea as `Slot` below, applied to the
     /// option block instead of the state buffer — and the reason the descriptor
     /// declares `slot:` by name rather than relying on the array's order.
     /// `optionSlotsMatchTheShaderConstants` pins these against the MSL table.
@@ -67,10 +67,10 @@ final class BarsVisualizer: Visualizer {
                 id: "meters", name: "Meters", range: 0.0...2.0, defaultValue: 1.0,
                 slot: Opt.meters),
         ],
-        make: { try BarsVisualizer(device: $0, library: $1, pixelFormat: $2) })
+        make: { try Pipelines(device: $0, library: $1, pixelFormat: $2) })
 
     /// Offsets into `state`, in floats. Mirrored by the `kBars…` constants in
-    /// Shaders.metal — the two must stay in sync.
+    /// Bars.metal — the two must stay in sync.
     nonisolated enum Slot {
         /// 64 column heights after attack/release ballistics, 0…1.
         static let heights = 0
@@ -93,7 +93,7 @@ final class BarsVisualizer: Visualizer {
 
     /// How the quads of a frame are dealt out, as ranges of instances of the
     /// vertex function that places them. Mirrored by how the vertex functions in
-    /// Shaders.metal split up the instance index, and by their `kBarsSweepStrips`,
+    /// Bars.metal split up the instance index, and by their `kBarsSweepStrips`,
     /// `kBarsTubeRows` and `kBarsCapRows`.
     struct Quads {
         static let sweepStrips = 16
@@ -133,24 +133,48 @@ final class BarsVisualizer: Visualizer {
         }
     }
 
-    private let bakePipeline: MTLRenderPipelineState
-    // One per kind of quad: a fragment function that knows only what can show
-    // up in it is a good deal faster than one that knows the whole console.
-    private let consolePipeline: MTLRenderPipelineState
-    private let faderPipeline: MTLRenderPipelineState
-    private let knobPipeline: MTLRenderPipelineState
-    private let meterPipeline: MTLRenderPipelineState
-    private let needlePipeline: MTLRenderPipelineState
-    private let clusterPipeline: MTLRenderPipelineState
-    private let scopePipeline: MTLRenderPipelineState
-    private let bayPipeline: MTLRenderPipelineState
-    private let ledPipeline: MTLRenderPipelineState
-    private let tubePipeline: MTLRenderPipelineState
-    private let lampPipeline: MTLRenderPipelineState
-    private let mirrorPipeline: MTLRenderPipelineState
+    nonisolated struct Pipelines: VisualizerPipelines {
+        fileprivate let bake: MTLRenderPipelineState
+        // One per kind of quad: a fragment function that knows only what can show
+        // up in it is a good deal faster than one that knows the whole console.
+        fileprivate let console, fader, knob, meter, needle, cluster: MTLRenderPipelineState
+        fileprivate let scope, bay, led, tube, lamp, mirror: MTLRenderPipelineState
+
+        init(device: MTLDevice, library: MTLLibrary, pixelFormat: MTLPixelFormat) throws {
+            func pipeline(_ vertex: String, _ fragment: String) throws -> MTLRenderPipelineState {
+                try makeRenderPipeline(
+                    device: device, library: library,
+                    vertex: vertex, fragment: fragment, pixelFormat: pixelFormat)
+            }
+            console = try pipeline("barsConsoleVertex", "barsConsoleFragment")
+            fader = try pipeline("barsStripVertex", "barsFaderFragment")
+            knob = try pipeline("barsStripVertex", "barsKnobFragment")
+            meter = try pipeline("barsBayVertex", "barsMeterFragment")
+            needle = try pipeline("barsBayVertex", "barsNeedleFragment")
+            cluster = try pipeline("barsBayVertex", "barsClusterFragment")
+            scope = try pipeline("barsBayVertex", "barsScopeFragment")
+            bay = try pipeline("barsBayVertex", "barsBayFragment")
+            led = try pipeline("barsLedVertex", "barsLedFragment")
+            tube = try pipeline("barsLedVertex", "barsTubeFragment")
+            lamp = try pipeline("barsLedVertex", "barsLampFragment")
+            mirror = try pipeline("barsLedVertex", "barsMirrorFragment")
+            bake = try makeRenderPipeline(
+                device: device, library: library,
+                vertex: "fullscreenVertex", fragment: "barsBakeFragment",
+                pixelFormat: BarsVisualizer.bakedFormat)
+        }
+
+        func prepare(device: MTLDevice, width: Int, height: Int) throws -> any Visualizer {
+            try BarsVisualizer(self, device: device, width: width, height: height)
+        }
+    }
+
+    private nonisolated static let bakedFormat = MTLPixelFormat.bgra8Unorm_srgb
+
+    private let pipelines: Pipelines
     /// The console with everything on it switched off, as linear light. The sRGB
     /// format spends its eight bits the way the exposure curve will, so the dark
-    /// panel doesn't band; `a` is a mask (see the shader section's header).
+    /// panel doesn't band; `a` is a mask (see the comment at the top of Bars.metal).
     private let baked: OffscreenTarget
     /// What `baked` was drawn for.
     private var bakedFor: Furniture?
@@ -184,29 +208,10 @@ final class BarsVisualizer: Visualizer {
         }
     }
 
-    nonisolated init(device: MTLDevice, library: MTLLibrary, pixelFormat: MTLPixelFormat) throws {
-        func pipeline(_ vertex: String, _ fragment: String) throws -> MTLRenderPipelineState {
-            try makeRenderPipeline(
-                device: device, library: library,
-                vertex: vertex, fragment: fragment, pixelFormat: pixelFormat)
-        }
-        consolePipeline = try pipeline("barsConsoleVertex", "barsConsoleFragment")
-        faderPipeline = try pipeline("barsStripVertex", "barsFaderFragment")
-        knobPipeline = try pipeline("barsStripVertex", "barsKnobFragment")
-        meterPipeline = try pipeline("barsBayVertex", "barsMeterFragment")
-        needlePipeline = try pipeline("barsBayVertex", "barsNeedleFragment")
-        clusterPipeline = try pipeline("barsBayVertex", "barsClusterFragment")
-        scopePipeline = try pipeline("barsBayVertex", "barsScopeFragment")
-        bayPipeline = try pipeline("barsBayVertex", "barsBayFragment")
-        ledPipeline = try pipeline("barsLedVertex", "barsLedFragment")
-        tubePipeline = try pipeline("barsLedVertex", "barsTubeFragment")
-        lampPipeline = try pipeline("barsLedVertex", "barsLampFragment")
-        mirrorPipeline = try pipeline("barsLedVertex", "barsMirrorFragment")
-        let format = MTLPixelFormat.bgra8Unorm_srgb
-        bakePipeline = try makeRenderPipeline(
-            device: device, library: library,
-            vertex: "fullscreenVertex", fragment: "barsBakeFragment", pixelFormat: format)
-        baked = OffscreenTarget(device: device, format: format, label: "Bars furniture")
+    private nonisolated init(_ pipelines: Pipelines, device: MTLDevice, width: Int, height: Int) throws {
+        self.pipelines = pipelines
+        baked = try OffscreenTarget(
+            device: device, format: Self.bakedFormat, label: "Bars furniture", width: width, height: height)
     }
 
     func draw(
@@ -238,17 +243,17 @@ final class BarsVisualizer: Visualizer {
         // shades only the later one.
         let segments = Self.segments(uniforms)
         let quads = Quads(columns: columnCount, segments: segments, channels: channelCount)
-        draw(quads.console, with: consolePipeline)
-        draw(quads.faders, with: faderPipeline)
-        draw(quads.knobs, with: knobPipeline)
-        draw(quads.meters, with: meterPipeline)
-        draw(quads.needles, with: needlePipeline)
-        draw(quads.clusters, with: clusterPipeline)
-        draw(quads.scope, with: scopePipeline)
-        draw(quads.bay, with: bayPipeline)
-        draw(quads.leds, with: segments >= 2 ? ledPipeline : tubePipeline)
-        draw(quads.lamps, with: lampPipeline)
-        draw(quads.reflection, with: mirrorPipeline)
+        draw(quads.console, with: pipelines.console)
+        draw(quads.faders, with: pipelines.fader)
+        draw(quads.knobs, with: pipelines.knob)
+        draw(quads.meters, with: pipelines.meter)
+        draw(quads.needles, with: pipelines.needle)
+        draw(quads.clusters, with: pipelines.cluster)
+        draw(quads.scope, with: pipelines.scope)
+        draw(quads.bay, with: pipelines.bay)
+        draw(quads.leds, with: segments >= 2 ? pipelines.led : pipelines.tube)
+        draw(quads.lamps, with: pipelines.lamp)
+        draw(quads.reflection, with: pipelines.mirror)
         encoder.endEncoding()
     }
 
@@ -264,7 +269,7 @@ final class BarsVisualizer: Visualizer {
             let encoder = commandBuffer.makeRenderCommandEncoder(descriptor: .offscreen([texture]))
         else { return nil }
         encoder.setFragmentBytes(of: uniforms, index: 0)
-        encoder.drawFullscreen(bakePipeline)
+        encoder.drawFullscreen(pipelines.bake)
         encoder.endEncoding()
         bakedFor = wanted
         return texture

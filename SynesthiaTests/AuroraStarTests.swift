@@ -8,7 +8,7 @@ import Testing
 struct AuroraStarTests {
     private typealias Star = AuroraVisualizer.Star
 
-    /// Hand-transcribed from `AuroraStar` in Shaders.metal. The shader asserts
+    /// Hand-transcribed from `AuroraStar` in Aurora.metal. The shader asserts
     /// the size; two fields that trade places would still get past that.
     @Test func layoutMatchesTheShader() {
         #expect(MemoryLayout<Star>.stride == 32)

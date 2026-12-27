@@ -18,7 +18,11 @@ classDiagram
         +name: String
         +tagline: String
         +options: [VisualizerOption]
-        +make(device, library, pixelFormat) Visualizer
+        +make(device, library, pixelFormat) VisualizerPipelines
+    }
+    class VisualizerPipelines {
+        <<protocol>>
+        +prepare(device, width, height) Visualizer
     }
     class VisualizerOption {
         +id: String
@@ -32,6 +36,7 @@ classDiagram
         +all: [VisualizerDescriptor]
         +register(descriptor)
         +descriptor(id)
+        +shortcut(for id) KeyboardShortcut?
     }
     class GPUParticleSystem {
         +capacity: Int
@@ -42,8 +47,9 @@ classDiagram
         +tuning(for id) VisualizerTuning
     }
     VisualizerRegistry o-- VisualizerDescriptor
-    VisualizerDescriptor o-- "0..16" VisualizerOption
-    VisualizerDescriptor ..> Visualizer : make() creates
+    VisualizerDescriptor o-- "0..10" VisualizerOption
+    VisualizerDescriptor ..> VisualizerPipelines : make() compiles
+    VisualizerPipelines ..> Visualizer : prepare() creates
     NebulaVisualizer --> GPUParticleSystem : simulates on
     NebulaVisualizer --> NebulaCloud : counts its motes with
     TunnelVisualizer --> TunnelFlight : steers by
@@ -61,19 +67,29 @@ classDiagram
 Two pieces, deliberately separated:
 
 - **`VisualizerDescriptor`** — a cheap static _value_: identity, UI strings,
-  up to sixteen options, and a factory closure. Descriptors for every
-  visualizer exist all the time (they populate menus).
+  at most eight options (Nebula has ten, and there are sixteen slots), and a factory
+  closure. Descriptors for every visualizer exist all the time (they populate menus).
 - **The `Visualizer` class** — the expensive _instance_ holding GPU
-  pipelines and buffers. Only the selected one is kept: `descriptor.make` builds
-  it when it is chosen, or a few seconds before an automatic switch chooses it, and
-  it goes away once the next one has faded in over it.
+  pipelines, textures and buffers. Only the selected one is kept. It is built when it
+  is chosen, or a few seconds before an automatic switch chooses it, and it goes away
+  once the next one has faded in over it.
 
-`make` also runs once shortly after launch for every other visualizer. Those
-instances are thrown away; by then macOS has compiled their shaders, so picking
-one later is instant. It runs off the main thread, which is why a visualizer's
-`init` is `nonisolated`, and `init` should build pipelines and buffers and do
-nothing else. Everything after that, `draw` included, is on the main thread as
-usual.
+**Building one takes two steps**, and the type in between keeps them apart:
+
+1. `make` compiles the shaders into pipelines and does nothing else. It returns a
+   `VisualizerPipelines`, usually a struct called `Pipelines` inside the class.
+2. `prepare` makes the visualizer from those: every texture and buffer, and whatever
+   state it begins with. It gets the size of the canvas, so that the first frame finds
+   its textures there.
+
+Only the first step runs for every visualizer there is, once shortly after launch. What
+it makes is thrown away, but by then macOS has compiled the shaders, so picking one later
+is instant. A texture made in that step would be made for all of them at once.
+`VisualizerWorkshopTests` puts a stand-in in the place of the GPU and finds it.
+
+Both steps run off the main thread. That is why the pipelines are a `nonisolated` type,
+and why the `init` that `prepare` calls is `nonisolated` too. Everything after that,
+`draw` included, is on the main thread as usual.
 
 The runtime contract is a single method: once per frame,
 
@@ -84,7 +100,8 @@ func draw(into target: FrameTarget, commandBuffer: MTLCommandBuffer,
 
 encode whatever GPU work you like into `commandBuffer`, and finish with a picture in
 `target`. That is the screen, or a texture while one visualizer
-[fades into another](rendering.md#one-visualizer-into-another), and you can't tell which.
+[fades into another](rendering.md#one-visualizer-into-another) and in the seconds before
+an automatic switch, and you can't tell which.
 Two can be alive at once, so keep state in the object and not in statics. The host has already
 assembled `uniforms` (audio features + clock + user tuning + your option
 values in `p[0…15]`) and hands you the full `snapshot` for bulk data (64-band
@@ -102,7 +119,7 @@ index of the chosen name, which the shader rounds back to an int. That index is
 what gets persisted, so once a list has shipped, only ever append to it.
 
 There are `VizUniforms.parameterCount` (16) slots, and **every option declares
-which one it lands in**. Name the same numbers at the top of your shader section
+which one it lands in**. Name the same numbers at the top of your shader file
 rather than indexing by hand:
 
 ```metal
@@ -119,7 +136,7 @@ one — the compiler asks. It used to be inferred from the option's position in
 the array, which meant reordering the popover remapped every shader constant for
 that visualizer with no build error and no test failure. Two tests in
 `VizUniformsTests` now pin the Swift slots against the MSL table; the table in
-`optionSlotsMatchTheShaderConstants` is hand-transcribed from `Shaders.metal` on
+`optionSlotsMatchTheShaderConstants` is hand-transcribed from the shaders on
 purpose, so don't rewrite it in terms of the descriptors.
 
 The uniform block also carries **per-frame state the host derives once**, so no
@@ -336,7 +353,7 @@ Three things make it different from the three above:
   damped-spring integration that gives the VU needles their overshoot (the
   left needle is a true ~300 ms VU ballistic, the right a 50 ms peak meter
   with a slow return). The result is one small float array — see
-  `BarsVisualizer.Slot`, mirrored by the `kBars…` constants in Shaders.metal —
+  `BarsVisualizer.Slot`, mirrored by the `kBars…` constants in Bars.metal —
   bound at `buffer(3)`. The shaders draw that state and read hardly any audio
   themselves: the scope shows the waveform, the indicators next to it show the
   sub-bands, and the spectral centroid shifts the hue of whatever is lit.
@@ -409,12 +426,14 @@ it is a lit room, not a glow on black.
 
 ## Adding a visualizer, step by step
 
-1. **Write the shader(s).** Add your MSL functions to `Shaders.metal`
-   (compiled at build time, so errors surface in the build log). A
-   Shadertoy-style visualizer is a single fragment function, and this is all of
-   one:
+1. **Write the shader(s).** Give your visualizer a `.metal` file of its own next to the
+   others, called `Ripple.metal` here (compiled at build time, so errors surface in the
+   build log). A Shadertoy-style visualizer is a single fragment function, and this is all
+   of one:
 
    ```metal
+   #include "Shared.h"
+
    constant int kRippleCount = 0;  // the slot of the option in step 2
 
    fragment float4 rippleFragment(FSQuadOut in [[stage_in]],
@@ -431,10 +450,12 @@ it is a lit room, not a glow on black.
    }
    ```
 
-   `fullscreenVertex`, which is already there, draws the triangle and hands your
-   function an `FSQuadOut`. `bandAt` reads the spectrum at an x from 0 to 1. The
-   waveform is at `buffer(2)` for a shader that wants it, and `waveAt` reads that.
-   Both are at the top of the file, next to the noise helpers.
+   `Shared.h` has what every visualizer can use: the uniforms, the palettes and the
+   noise, `bandAt`, which reads the spectrum at an x from 0 to 1, and `waveAt` for the
+   waveform, which is at `buffer(2)`. `fullscreenVertex` in `Shared.metal` draws the
+   triangle and hands your function an `FSQuadOut`. All `.metal` files end up in one
+   library, so a function's name has to be the only one of its kind. Start it with the name
+   of your visualizer, and make helpers `static`, which keeps them in their file.
 
    For a simulation, write a `kernel` pair instead and read
    `nebulaSeed`/`nebulaStep` first: `GPUParticleSystem` will run them for you,
@@ -445,7 +466,7 @@ it is a lit room, not a glow on black.
    shader, which is the way to start, you write no Swift class at all.
    `FullscreenShaderVisualizer` is the host: name your function and it builds the
    pipeline and encodes the pass, binding uniforms at 0, the bands at 1, and the
-   waveform at 2.
+   waveform at 2. The file is called `RippleVisualizer.swift`, like the type in it.
 
    ```swift
    enum RippleVisualizer {
@@ -459,7 +480,7 @@ it is a lit room, not a glow on black.
                    slot: 0)  // arrives as u.p[0]
            ],
            make: {
-               try FullscreenShaderVisualizer(
+               try FullscreenShaderVisualizer.Pipelines(
                    fragment: "rippleFragment", device: $0, library: $1, pixelFormat: $2)
            })
    }
@@ -477,28 +498,32 @@ it is a lit room, not a glow on black.
    that carries the light. [Keeping it cheap](rendering.md#keeping-it-cheap) lists
    what to look for, and `RenderPasses.swift` has the plumbing: `OffscreenTarget`
    for a texture that follows the canvas size, `setFragmentInputs`,
-   `setVertexInputs` and `setInputs` for the three standard bindings. Build the
-   pipelines in a `nonisolated init`, encode in
-   `draw(into:commandBuffer:uniforms:snapshot:)`, and keep one rule that the host
-   can't keep for you: do the CPU and compute work first, and take
-   `target.pass()` as late as possible, because it blocks until Core Animation hands
-   over a drawable. `AuroraVisualizer` is the shortest one to
-   read.
+   `setVertexInputs` and `setInputs` for the three standard bindings.
 
-3. **Register it.** Add `RippleVisualizer.descriptor` to the array in
-   `VisualizerRegistry.all` (or call `VisualizerRegistry.register(_:)` at
-   startup — the hook a future external-bundle loader would use). Then give it a
+   It has three parts. The pipelines are compiled in the `init` of a
+   `nonisolated struct Pipelines: VisualizerPipelines`. The textures, buffers and
+   state are made in a `nonisolated init` of the class, which `Pipelines.prepare` calls
+   with the size of the canvas. And `draw(into:commandBuffer:uniforms:snapshot:)` encodes
+   a frame. One rule there is yours to keep, because the host can't: do the CPU and compute
+   work first, and take `target.pass()` as late as possible, because it blocks until Core
+   Animation hands over a drawable. `AuroraVisualizer` is the shortest one to read.
+
+3. **Register it.** Give `RippleVisualizer.descriptor` a line in
+   `VisualizerRegistry.swift` (or call `VisualizerRegistry.shared.register(_:)` at
+   startup — the hook a future external-bundle loader would use). `make screenshots`
+   reads that file too, which is why it is one line per visualizer. Then give it a
    row in the table of `optionSlotsMatchTheShaderConstants` in `VizUniformsTests`.
    That test compares its slots with the row, so copy the numbers from the constants
-   in `Shaders.metal`. It fails until the row is there.
+   in your `.metal` file. It fails until the row is there.
 
 4. **Check it.** `make visualizers ARGS=ripple` draws it to three test songs, without the
-   app, and measures it. See [Checking a visualizer](#checking-a-visualizer).
+   app, and measures it. See [Checking a visualizer](#checking-a-visualizer). With
+   `--thumbnails` it makes the picture that `VisualizerRegistryTests` asks for.
 
-That's the whole job: create the file anywhere under `Synesthia/` (the Xcode
-project auto-includes it — don't edit `project.pbxproj`), and the picker
-menu, ⌘-number shortcut, options UI, and settings persistence all follow
-from the descriptor.
+That's the whole job. The Xcode project includes every file under `Synesthia/` by itself
+(don't edit `project.pbxproj`), and the picker menu, options UI, and settings persistence
+all follow from the descriptor. So does a shortcut, for the first nine in the registry:
+⌘1 to ⌘9, and there is no ⌘10.
 
 ### Checking a visualizer
 
@@ -541,9 +566,10 @@ else to do.
 
 ### Ground rules
 
-- **≤ `VizUniforms.parameterCount` options** (16) — only those slots reach the
-  shader, and a descriptor that declares more silently loses the extras (there
-  is a debug assertion, and a test that every registered visualizer fits).
+- **At most eight options.** Nobody looks through more, and `VisualizerRegistryTests`
+  holds every visualizer to it, except for Nebula, which had ten before there was a limit.
+  `VizUniforms.parameterCount` slots (16) reach the shader, so a loaded plugin that
+  declares more than that silently loses the extras.
 - **Every option names its `slot`, and no two share one.** Both are debug
   assertions in `VisualizerDescriptor.init` and tests in `VizUniformsTests`.
   Never renumber a slot to tidy things up: tunings persist by option _id_, so
@@ -562,10 +588,16 @@ else to do.
 - **End fullscreen shaders with tone mapping** (`col / (1.0 + col)`) if you
   accumulate brightness additively.
 - **Keep `draw` allocation-light** — it runs once per refresh, up to 120 times a
-  second, on the main thread. Build pipelines and buffers of a fixed size in
-  `init`. A texture that follows the canvas can't be made there: create an
-  `OffscreenTarget` in `init` and ask it for `sized(width, height)` in every frame.
-  It allocates only when the size changes.
+  second, on the main thread. Pipelines are made in the first step and everything else
+  in the second. A texture that follows the canvas is made in `prepare` like the rest,
+  and then has to follow it: use an `OffscreenTarget`, and ask it for
+  `sized(width, height)` in every frame. It allocates only when the size changes.
+- **Look right from the first frame, or within five seconds.** Before an automatic switch
+  a visualizer draws for five seconds unseen, and a simulation has run up by then. When
+  somebody picks it, it comes in on its first frame, and people watch it grow.
+- **Move on by `dt`, and never by the difference between two `time`s.** There can be a gap
+  between two frames: while the window is hidden, or while the next visualizer rests
+  because the music has stopped. `time` jumps then, and `dt` never exceeds 100 ms.
 - **Simulate on the GPU, not in `draw`.** Anything per-element and parallel
   belongs in a compute kernel; `GPUParticleSystem` already has the buffers, the
   ping-pong, and the dispatch. A CPU loop in `draw` spends main-thread time

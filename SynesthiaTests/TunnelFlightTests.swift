@@ -58,7 +58,7 @@ struct TunnelFlightTests {
     ]
 
     /// How open the bore is where the camera is, the way `tunnelRows` in
-    /// Shaders.metal reads it off the knots.
+    /// Tunnel.metal reads it off the knots.
     private func breathing(_ frame: TunnelFlight.Frame) -> Float {
         let knot = Int(frame.cavernPhase)
         let along = frame.cavernPhase - Float(knot)
@@ -125,7 +125,7 @@ struct TunnelFlightTests {
         #expect(abs(place(next) - place(after) - 3 * 2.2 / 60) < 1e-5)
     }
 
-    /// The bore bends along `tunnelCenter` in Shaders.metal, transcribed here by
+    /// The bore bends along `tunnelCenter` in Tunnel.metal, transcribed here by
     /// hand, and the camera flies along `TunnelFlight.center`. If the two came
     /// apart, it would fly off center or through the rock.
     @Test(arguments: [0, 1, 2] as [Float])
@@ -175,7 +175,7 @@ struct TunnelFlightTests {
     /// been carved for the current Ripple by then, and not been written over
     /// since. This plays the textures and leaves it to `TunnelRock` to fill them.
     @Test func theRockIsThereWhenTheWallNeedsIt() {
-        // The rows `tunnelRows` in Shaders.metal reads at each mip level,
+        // The rows `tunnelRows` in Tunnel.metal reads at each mip level,
         // transcribed by hand and counted from the row the wall starts at.
         let reads = TunnelVisualizer.sections.dropLast().map { section in
             let texel = Double(1 << section.shift)
@@ -239,7 +239,7 @@ struct TunnelFlightTests {
 
     // MARK: - Layout
 
-    /// Hand-transcribed from the structs of the same names in Shaders.metal,
+    /// Hand-transcribed from the structs of the same names in Tunnel.metal,
     /// for the same reason as `optionSlotsMatchTheShaderConstants`: restating
     /// the Swift side against itself would assert nothing.
     @Test func layoutsMatchTheShaderStructs() {

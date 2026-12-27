@@ -2,7 +2,7 @@ import Metal
 import MetalKit
 
 /// Where a visualizer puts its picture: the screen's drawable nearly always, and
-/// a texture while one visualizer fades into another (see `Crossfade`).
+/// a texture while two of them draw (see `Lineup`).
 ///
 /// A visualizer can't tell which it got, and doesn't have to. Drawing straight to
 /// the drawable whenever nothing is fading is what keeps a crossfade free for the

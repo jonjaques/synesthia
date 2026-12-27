@@ -117,11 +117,11 @@ struct SynesthiaApp: App {
             }
 
             CommandMenu("Visualizer") {
-                ForEach(Array(VisualizerRegistry.all.enumerated()), id: \.element.id) { index, descriptor in
+                ForEach(VisualizerRegistry.shared.all, id: \.id) { descriptor in
                     Button(descriptor.name) {
                         appState.chooseVisualizer(descriptor.id)
                     }
-                    .keyboardShortcut(KeyEquivalent(Character("\(index + 1)")), modifiers: [.command])
+                    .keyboardShortcut(VisualizerRegistry.shared.shortcut(for: descriptor.id))
                 }
 
                 Divider()
@@ -140,7 +140,7 @@ struct SynesthiaApp: App {
                 }
 
                 // The one in the title, whatever is on the canvas by the time of the click.
-                let current = VisualizerRegistry.descriptor(id: appState.visualizerID)
+                let current = VisualizerRegistry.shared.descriptor(id: appState.visualizerID)
                 Button("Reset \(appState.transport.visualizerName)") {
                     if let current { appState.settings.reset(current) }
                 }

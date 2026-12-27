@@ -266,7 +266,7 @@ pins the chrome visible).
 Settings that shape how you _work_ on this codebase — violating these is the
 fastest way to break the build (details and history in `CLAUDE.md`):
 
-- **Shader source lives in `Shaders.metal`**, compiled at build time now
+- **Shader source lives in `.metal` files**, compiled at build time now
   that the Metal Toolchain component is installed — a separate download
   for each Xcode release. (It previously had
   to be a Swift string compiled at launch because the toolchain was missing;

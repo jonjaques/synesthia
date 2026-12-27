@@ -40,7 +40,7 @@ struct HearthFireTests {
 
     // MARK: - Layout
 
-    /// Hand-transcribed from the `kHearth…` constants in Shaders.metal, for the
+    /// Hand-transcribed from the `kHearth…` constants in Holidays.metal, for the
     /// same reason as `optionSlotsMatchTheShaderConstants`: restating the Swift
     /// side against itself would assert nothing.
     @Test func stateLayoutMatchesTheShaderConstants() {

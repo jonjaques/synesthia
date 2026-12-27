@@ -81,7 +81,7 @@ struct VisualizerSettingsTests {
             forKey: "VisualizerSettings")
 
         let settings = VisualizerSettings(defaults: store)
-        for descriptor in VisualizerRegistry.all {
+        for descriptor in VisualizerRegistry.shared.all {
             #expect(settings.tuning(for: descriptor.id).sensitivity == 1.8)
             #expect(settings.tuning(for: descriptor.id).speed == 0.5)
             #expect(settings.tuning(for: descriptor.id).paletteIndex == 2)
@@ -112,10 +112,10 @@ struct VisualizerSettingsTests {
     /// The registry is iterated *inside* the test rather than through
     /// `@Test(arguments:)`, so a new visualizer is covered for free. The
     /// parameterized form can't be used: the arguments expression is evaluated
-    /// outside the test's isolation, and `VisualizerRegistry.all` is
+    /// outside the test's isolation, and `VisualizerRegistry.shared.all` is
     /// main-actor isolated like everything else here.
     @Test func resetReturnsToDefaultForEveryVisualizer() {
-        for descriptor in VisualizerRegistry.all {
+        for descriptor in VisualizerRegistry.shared.all {
             let id = descriptor.id
             let store = makeStore("\(#function).\(id)")
             let settings = VisualizerSettings(defaults: store)
@@ -131,7 +131,7 @@ struct VisualizerSettingsTests {
     @Test func anUnsetOptionReadsAsItsDeclaredDefault() {
         let store = makeStore()
         let settings = VisualizerSettings(defaults: store)
-        guard let bars = VisualizerRegistry.descriptor(id: "bars"),
+        guard let bars = VisualizerRegistry.shared.descriptor(id: "bars"),
             let columns = bars.options.first(where: { $0.id == "columns" })
         else {
             Issue.record("bars/columns is the fixture these tests are written against")

@@ -46,6 +46,7 @@ final class Stage {
         (self.studio, self.descriptor, self.width, self.height) = (studio, descriptor, width, height)
         let library = Controls.all.contains { $0.id == descriptor.id } ? studio.controls : studio.library
         visualizer = try descriptor.make(studio.device, library, Self.format)
+            .prepare(device: studio.device, width: width, height: height)
         let size = MTLTextureDescriptor.texture2DDescriptor(
             pixelFormat: Self.format, width: width, height: height, mipmapped: false)
         size.usage = [.renderTarget, .shaderRead]

@@ -30,10 +30,10 @@ import Metal
 /// size or the decorations are switched, as what each pixel does with the light
 /// that falls on it. On every frame a compute pass works out the flames at low
 /// resolution, and one pass over the drawable lights the room and puts the two
-/// together. The Holidays section of Shaders.metal goes through it part by part.
+/// together. Holidays.metal goes through it part by part.
 final class HolidaysVisualizer: Visualizer {
     /// Shader slots for this visualizer's options, mirroring the `kHolidays…`
-    /// constants in Shaders.metal. `optionSlotsMatchTheShaderConstants` pins
+    /// constants in Holidays.metal. `optionSlotsMatchTheShaderConstants` pins
     /// the two against each other.
     private enum Opt {
         static let flameColor = 0
@@ -44,7 +44,7 @@ final class HolidaysVisualizer: Visualizer {
         static let decorations = 5
     }
 
-    /// The fires on offer, in the order `hearthHue` in Shaders.metal switches
+    /// The fires on offer, in the order `hearthHue` in Holidays.metal switches
     /// on. **Append only**: a tuning persists the index, so reordering these
     /// would change the color of somebody's fire on their next launch.
     static let flameColors = [
@@ -72,19 +72,69 @@ final class HolidaysVisualizer: Visualizer {
             .toggle(
                 id: "decorations", name: "Decorations", defaultOn: true, slot: Opt.decorations),
         ],
-        make: { try HolidaysVisualizer(device: $0, library: $1, pixelFormat: $2) })
+        make: { try Pipelines(device: $0, library: $1, pixelFormat: $2) })
+
+    nonisolated struct Pipelines: VisualizerPipelines {
+        // In the order they run.
+        fileprivate let noiseBake, roomBake, woodBake: MTLRenderPipelineState
+        fileprivate let flames: MTLComputePipelineState
+        fileprivate let wall, plaster, slab, box, wood: MTLRenderPipelineState
+        fileprivate let arch, stocking, wax, candle, bulb, spark: MTLRenderPipelineState
+
+        init(device: MTLDevice, library: MTLLibrary, pixelFormat: MTLPixelFormat) throws {
+            func offscreen(_ fragment: String, _ formats: [MTLPixelFormat]) throws -> MTLRenderPipelineState {
+                try makeRenderPipeline(
+                    device: device, library: library, vertex: "fullscreenVertex", fragment: fragment,
+                    pixelFormats: formats)
+            }
+            func opaque(_ vertex: String, _ fragment: String) throws -> MTLRenderPipelineState {
+                try makeRenderPipeline(
+                    device: device, library: library, vertex: vertex, fragment: fragment,
+                    pixelFormat: pixelFormat)
+            }
+            // For something drawn over the finished picture, with the share of the
+            // picture that stays: all of it for a spark, `oneMinusSourceAlpha` for
+            // an edge, `oneMinusSourceColor` for light (`hearthDark` in
+            // Holidays.metal), and `oneMinusSource1Color` for a shader that works
+            // it out per color.
+            func blended(
+                _ vertex: String, _ fragment: String, over share: MTLBlendFactor
+            ) throws -> MTLRenderPipelineState {
+                try makeRenderPipeline(
+                    device: device, library: library, vertex: vertex, fragment: fragment,
+                    pixelFormat: pixelFormat, blend: Blend(source: .one, destination: share))
+            }
+
+            noiseBake = try offscreen("holidaysNoiseBake", [.rgba16Snorm])
+            roomBake = try offscreen("holidaysRoomBake", [.rgba8Unorm_srgb])
+            woodBake = try offscreen("holidaysWoodBake", [.rgba8Unorm_srgb, .rgba8Unorm])
+            flames = try makeComputePipeline(device: device, library: library, function: "holidaysFlames")
+            wall = try opaque("holidaysWallVertex", "holidaysWallFragment")
+            plaster = try opaque("holidaysPlasterVertex", "holidaysPlasterFragment")
+            slab = try opaque("holidaysSlabVertex", "holidaysSlabFragment")
+            box = try opaque("holidaysBoxVertex", "holidaysBoxFragment")
+            wood = try opaque("holidaysWoodVertex", "holidaysWoodFragment")
+            stocking = try blended(
+                "holidaysStockingVertex", "holidaysStockingFragment", over: .oneMinusSourceAlpha)
+            arch = try blended("holidaysBoxVertex", "holidaysArchFragment", over: .oneMinusSourceAlpha)
+            wax = try blended("holidaysWaxVertex", "holidaysWaxFragment", over: .oneMinusSourceColor)
+            candle = try blended("holidaysCandleVertex", "holidaysCandleFragment", over: .oneMinusSourceColor)
+            bulb = try blended("holidaysBulbVertex", "holidaysBulbFragment", over: .oneMinusSource1Color)
+            spark = try blended("holidaysSparkVertex", "holidaysSparkFragment", over: .one)
+        }
+
+        func prepare(device: MTLDevice, width: Int, height: Int) throws -> any Visualizer {
+            try HolidaysVisualizer(self, device: device, width: width, height: height)
+        }
+    }
 
     private let device: MTLDevice
-    // The pipelines, in the order they run.
-    private let noiseBake, roomBake, woodBake: MTLRenderPipelineState
-    private let flames: MTLComputePipelineState
-    private let wall, plaster, slab, box, wood: MTLRenderPipelineState
-    private let arch, stocking, wax, candle, bulb, spark: MTLRenderPipelineState
+    private let pipelines: Pipelines
 
     private let noiseTile, roomTarget, woodLit, woodGlow: OffscreenTarget
     /// The sheets of flame, in two textures that take turns, so that one frame's
     /// can be worked out while the last frame's are still being drawn.
-    private var sheets: [MTLTexture?] = [nil, nil]
+    private nonisolated(unsafe) var sheets: [MTLTexture?]
     private var turn = 0
 
     /// What the room and the wood depend on. Everything else only changes the
@@ -104,52 +154,24 @@ final class HolidaysVisualizer: Visualizer {
     private var noiseBaked = false
     private var fire = HearthFire()
 
-    nonisolated init(device: MTLDevice, library: MTLLibrary, pixelFormat: MTLPixelFormat) throws {
+    private nonisolated init(_ pipelines: Pipelines, device: MTLDevice, width: Int, height: Int) throws {
         self.device = device
-        func offscreen(_ fragment: String, _ formats: [MTLPixelFormat]) throws -> MTLRenderPipelineState {
-            try makeRenderPipeline(
-                device: device, library: library, vertex: "fullscreenVertex", fragment: fragment,
-                pixelFormats: formats)
+        self.pipelines = pipelines
+        let layout = HearthLayout(width: width, height: height)
+        func target(
+            _ label: String, _ format: MTLPixelFormat, _ width: Int, _ height: Int
+        ) throws
+            -> OffscreenTarget
+        {
+            try OffscreenTarget(device: device, format: format, label: label, width: width, height: height)
         }
-        func opaque(_ vertex: String, _ fragment: String) throws -> MTLRenderPipelineState {
-            try makeRenderPipeline(
-                device: device, library: library, vertex: vertex, fragment: fragment,
-                pixelFormat: pixelFormat)
-        }
-        // For something drawn over the finished picture, with the share of the
-        // picture that stays: all of it for a spark, `oneMinusSourceAlpha` for
-        // an edge, `oneMinusSourceColor` for light (`hearthDark` in
-        // Shaders.metal), and `oneMinusSource1Color` for a shader that works it
-        // out per color.
-        func blended(
-            _ vertex: String, _ fragment: String, over share: MTLBlendFactor
-        ) throws -> MTLRenderPipelineState {
-            try makeRenderPipeline(
-                device: device, library: library, vertex: vertex, fragment: fragment,
-                pixelFormat: pixelFormat, blend: Blend(source: .one, destination: share))
-        }
-
-        noiseBake = try offscreen("holidaysNoiseBake", [.rgba16Snorm])
-        roomBake = try offscreen("holidaysRoomBake", [.rgba8Unorm_srgb])
-        woodBake = try offscreen("holidaysWoodBake", [.rgba8Unorm_srgb, .rgba8Unorm])
-        flames = try makeComputePipeline(device: device, library: library, function: "holidaysFlames")
-        wall = try opaque("holidaysWallVertex", "holidaysWallFragment")
-        plaster = try opaque("holidaysPlasterVertex", "holidaysPlasterFragment")
-        slab = try opaque("holidaysSlabVertex", "holidaysSlabFragment")
-        box = try opaque("holidaysBoxVertex", "holidaysBoxFragment")
-        wood = try opaque("holidaysWoodVertex", "holidaysWoodFragment")
-        stocking = try blended(
-            "holidaysStockingVertex", "holidaysStockingFragment", over: .oneMinusSourceAlpha)
-        arch = try blended("holidaysBoxVertex", "holidaysArchFragment", over: .oneMinusSourceAlpha)
-        wax = try blended("holidaysWaxVertex", "holidaysWaxFragment", over: .oneMinusSourceColor)
-        candle = try blended("holidaysCandleVertex", "holidaysCandleFragment", over: .oneMinusSourceColor)
-        bulb = try blended("holidaysBulbVertex", "holidaysBulbFragment", over: .oneMinusSource1Color)
-        spark = try blended("holidaysSparkVertex", "holidaysSparkFragment", over: .one)
-
-        noiseTile = OffscreenTarget(device: device, format: .rgba16Snorm, label: "hearth noise")
-        roomTarget = OffscreenTarget(device: device, format: .rgba8Unorm_srgb, label: "hearth room")
-        woodLit = OffscreenTarget(device: device, format: .rgba8Unorm_srgb, label: "hearth wood")
-        woodGlow = OffscreenTarget(device: device, format: .rgba8Unorm, label: "hearth embers")
+        noiseTile = try target(
+            "hearth noise", .rgba16Snorm, HearthLayout.noiseSize, HearthLayout.noiseSize)
+        roomTarget = try target("hearth room", .rgba8Unorm_srgb, width, height)
+        woodLit = try target(
+            "hearth wood", .rgba8Unorm_srgb, layout.woodSize.width, layout.woodSize.height)
+        woodGlow = try target("hearth embers", .rgba8Unorm, layout.woodSize.width, layout.woodSize.height)
+        sheets = (0..<2).map { _ in Self.sheet(layout.sheetSize, device) }
     }
 
     /// The texture for this frame's flames, at this size. Its four slices are
@@ -160,6 +182,13 @@ final class HolidaysVisualizer: Visualizer {
         if let texture = sheets[turn], texture.width == size.width, texture.height == size.height {
             return texture
         }
+        sheets[turn] = Self.sheet(size, device)
+        return sheets[turn]
+    }
+
+    private nonisolated static func sheet(
+        _ size: (width: Int, height: Int), _ device: MTLDevice
+    ) -> MTLTexture? {
         let descriptor = MTLTextureDescriptor()
         descriptor.textureType = .type3D
         descriptor.pixelFormat = .rgba16Float
@@ -170,7 +199,6 @@ final class HolidaysVisualizer: Visualizer {
         descriptor.storageMode = .private
         let texture = device.makeTexture(descriptor: descriptor)
         texture?.label = "hearth flames"
-        sheets[turn] = texture
         return texture
     }
 
@@ -203,9 +231,9 @@ final class HolidaysVisualizer: Visualizer {
             encoder.endEncoding()
             return true
         }
-        if !noiseBaked { noiseBaked = bake(noiseBake, into: [noiseTexture]) }
-        if baked == nil, bake(roomBake, into: [roomTexture]),
-            bake(woodBake, into: [woodTexture, glowTexture])
+        if !noiseBaked { noiseBaked = bake(pipelines.noiseBake, into: [noiseTexture]) }
+        if baked == nil, bake(pipelines.roomBake, into: [roomTexture]),
+            bake(pipelines.woodBake, into: [woodTexture, glowTexture])
         {
             baked = wanted
         }
@@ -216,7 +244,7 @@ final class HolidaysVisualizer: Visualizer {
         compute.setBytes(of: fire.state, index: 3)
         compute.setBytes(of: layout.shader, index: 4)
         compute.setTextures([noiseTexture, sheetTexture], range: 0..<2)
-        compute.dispatch(flames, width: layout.sheetSize.width, height: layout.sheetSize.height)
+        compute.dispatch(pipelines.flames, width: layout.sheetSize.width, height: layout.sheetSize.height)
         compute.endEncoding()
 
         // The target comes last, because asking for it can block until Core
@@ -243,22 +271,22 @@ final class HolidaysVisualizer: Visualizer {
         func quads(_ pipeline: MTLRenderPipelineState, _ count: Int) {
             mesh(pipeline, columns: 1, rows: count)
         }
-        mesh(wall, columns: layout.columns, rows: HearthLayout.wallRows)
-        mesh(plaster, columns: layout.columns, rows: HearthLayout.plasterRows)
-        mesh(slab, columns: layout.columns, rows: HearthLayout.slabRows)
-        mesh(box, columns: HearthLayout.boxColumns, rows: HearthLayout.boxRows)
-        mesh(wood, columns: HearthLayout.woodColumns, rows: HearthLayout.woodRows)
-        mesh(arch, columns: HearthLayout.boxColumns, rows: 1, from: HearthLayout.boxRows)
+        mesh(pipelines.wall, columns: layout.columns, rows: HearthLayout.wallRows)
+        mesh(pipelines.plaster, columns: layout.columns, rows: HearthLayout.plasterRows)
+        mesh(pipelines.slab, columns: layout.columns, rows: HearthLayout.slabRows)
+        mesh(pipelines.box, columns: HearthLayout.boxColumns, rows: HearthLayout.boxRows)
+        mesh(pipelines.wood, columns: HearthLayout.woodColumns, rows: HearthLayout.woodRows)
+        mesh(pipelines.arch, columns: HearthLayout.boxColumns, rows: 1, from: HearthLayout.boxRows)
         if wanted.decorations {
             mesh(
-                stocking, columns: HearthLayout.stockingColumns,
+                pipelines.stocking, columns: HearthLayout.stockingColumns,
                 rows: layout.stockings * HearthLayout.stockingRows)
-            quads(wax, HearthLayout.candles)
-            quads(candle, HearthLayout.candles)
-            mesh(bulb, columns: 3, rows: layout.bulbs)
+            quads(pipelines.wax, HearthLayout.candles)
+            quads(pipelines.candle, HearthLayout.candles)
+            mesh(pipelines.bulb, columns: 3, rows: layout.bulbs)
         }
         // At zero the quads would all be degenerate, so don't draw them.
-        if uniforms[parameter: Opt.sparks] > 0.01 { quads(spark, HearthFire.sparkCount) }
+        if uniforms[parameter: Opt.sparks] > 0.01 { quads(pipelines.spark, HearthFire.sparkCount) }
         encoder.endEncoding()
     }
 }
@@ -269,8 +297,8 @@ final class HolidaysVisualizer: Visualizer {
 /// that a baked texel and the triangles that read it can't disagree about which
 /// side it is on. Even ones, counted from the top left, because the GPU shades
 /// pixels in blocks of 2×2 and shades a block twice if an edge cuts it.
-struct HearthLayout {
-    /// What the shaders need of it. Must match `HearthLayout` in Shaders.metal.
+nonisolated struct HearthLayout {
+    /// What the shaders need of it. Must match `HearthLayout` in Holidays.metal.
     struct Shader {
         /// The canvas pixel at the top left of the wood bake.
         var woodOrigin: SIMD2<Float>
@@ -300,7 +328,7 @@ struct HearthLayout {
     let bulbs: Int
 
     // How the meshes are cut up, mirroring the `kHearth…Rows` and `…Columns`
-    // constants in Shaders.metal.
+    // constants in Holidays.metal.
     static let wallRows = 17
     static let plasterRows = 8
     static let slabRows = 16
@@ -375,7 +403,7 @@ nonisolated struct HearthFire {
     /// bright, and every spark in it blinks out at once.
     static let slowestShower: Float = 0.5
     /// Sparks per kind. Mirrored by the `kHearthSparks…` constants in
-    /// Shaders.metal, which split the instance index up the same way.
+    /// Holidays.metal, which split the instance index up the same way.
     static let ambientSparks = 48
     static let sparksPerKick = 36
     static let sparksPerCrackle = 10
@@ -390,7 +418,7 @@ nonisolated struct HearthFire {
     static let clockPeriod: Float = 1024
 
     /// Offsets into `state`, in floats. Mirrored by the `kHearth…` constants in
-    /// Shaders.metal — the two must stay in sync.
+    /// Holidays.metal — the two must stay in sync.
     enum Slot {
         /// `historySteps` rows of `laneCount` strips, newest row first.
         static let fuel = 0

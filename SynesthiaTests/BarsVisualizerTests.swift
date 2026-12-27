@@ -13,7 +13,7 @@ struct BarsVisualizerTests {
 
     // MARK: - The state
 
-    /// Hand-transcribed from the `kBars…` offsets in Shaders.metal. Every value
+    /// Hand-transcribed from the `kBars…` offsets in Bars.metal. Every value
     /// after one that moved would drive the wrong piece of the console.
     @Test func stateLayoutMatchesTheShaderConstants() {
         #expect(BarsVisualizer.Slot.heights == 0)
@@ -30,7 +30,7 @@ struct BarsVisualizerTests {
 
     // MARK: - Quads
 
-    /// Hand-transcribed from Shaders.metal (`kBarsSweepStrips`, `kBarsTubeRows`,
+    /// Hand-transcribed from Bars.metal (`kBarsSweepStrips`, `kBarsTubeRows`,
     /// `kBarsCapRows`, and the vertex functions that take the instance index
     /// apart), for the same reason as `optionSlotsMatchTheShaderConstants`. Too
     /// few quads leave a hole, and shifted ones draw the wrong thing.

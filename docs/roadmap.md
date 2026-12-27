@@ -126,9 +126,9 @@ should wait longest — the third-party screen saver story on macOS 26 is in bad
   [rendering.md](rendering.md#one-visualizer-into-another) describes both. How the
   assessment held up:
 
-  - **"Every N beats with a minimum-interval floor" was the right v1.** There is still
-    no tempo estimator, and nobody has to know what a bar is. Without the floor a fast
-    song would change the canvas every few seconds.
+  - **"Every N beats with a minimum-interval floor" was the right v1.** It counts kicks
+    and no tempo, and nobody has to know what a bar is. Without the floor a fast song
+    would change the canvas every few seconds.
   - **Asking ahead of the beat** works as predicted: the next visualizer is built in the
     background a few seconds early, and the switch then happens on the frame the kick
     lands on.
@@ -147,7 +147,7 @@ should wait longest — the third-party screen saver story on macOS 26 is in bad
 
 The five palettes are Inigo Quilez cosine palettes whose coefficient vectors
 are hardcoded **twice** — `Palettes.color` in `VisualizerCore.swift` and
-`cosPalette` in `Shaders.metal` — and the shader selects one by the single
+`cosPalette` in `Shared.h` — and the shader selects one by the single
 float `VizUniforms.palette`. User palettes mean shipping four `float3`
 coefficient vectors to the GPU instead of an index: either extend the
 168-byte `VizUniforms` contract (touch both struct declarations; shader
@@ -189,11 +189,11 @@ script — not in the app.
 
 ### True external plugins
 
-More ready than the roadmap implies: `VisualizerRegistry.register(_:)`
+More ready than the roadmap implies: `VisualizerRegistry.shared.register(_:)`
 already exists (nothing calls it), the `Visualizer` protocol is a single
 `draw` method, and shipping MSL source compiled at load with
 `MTLDevice.makeLibrary(source:)` is the documented intent in
-`Shaders.metal` and [rendering.md](rendering.md). The practical flavor is
+`Shared.h` and [rendering.md](rendering.md). The practical flavor is
 **data-only** plugins: a manifest (id, name, options, entry points) plus MSL
 fragment source, executed by a generic host visualizer doing the standard
 fullscreen-triangle encode. That host exists: it is `FullscreenShaderVisualizer`,
