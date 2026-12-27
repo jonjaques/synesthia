@@ -40,12 +40,12 @@ if __name__ == "__main__":
         print(f"whole song: {len(heard)} {name} heard, {len(truth[name])} true")
 
     drops = [drop[0] for _, _, drop in listen(Sound(sys.argv[1]), readings) if drop]
-    print("first play: Drops at " + ", ".join(f"{drop:.2f} s" for drop in drops))
+    print("First Play: Drops at " + ", ".join(f"{drop:.2f} s" for drop in drops))
     wrong += [f"Drops: {time:.2f} s is {how}" for time, how in differ(drops, truth["drops"], CLOSE)]
 
     said, _, _, _ = announce(readings, truth["beats"][-1] + CLOSE)
     right, found, _ = judge([beat[0] for beat in said], truth["beats"])
-    print(f"first play: {right:.1%} of the announced beats are right, {found:.1%} found after {START} s")
+    print(f"First Play: {right:.1%} of the announced beats are right, {found:.1%} found after {START} s")
     if min(right, found) < ENOUGH:
         wrong.append(f"the Beat Clock needs {ENOUGH:.0%} of both")
 

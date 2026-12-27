@@ -55,15 +55,28 @@ Synesthia/
 │   │                             enumeration
 │   └── SoundIntake.swift         Where every Source puts its sound: the Analyzer, and the
 │                                 SongListener where the app listens for the beat
-├── Song/                         Where the beat is. Read "Part 3" in docs/audio-pipeline.md
+├── Song/                         Where the beat is, and what the song is doing. Read parts 3 and 4
+│   │                             of docs/audio-pipeline.md
 │   ├── SongListener.swift        Has Music Understanding read the last 16 seconds, again and
 │   │                             again, in the background
 │   ├── SongSound.swift           Those 16 seconds, mono at 16 kHz, in memory only
-│   ├── Reading.swift             What comes of it, and the one place that asks the framework
+│   ├── Reading.swift             What comes of it, and the question to Music Understanding
 │   ├── BeatClock.swift           One steady grid out of all Readings. A port of
 │   │                             scripts/songs/beat_clock.py; change that first
 │   ├── BeatCount.swift           The Count and the Pulses that visualizers get
 │   ├── HitCount.swift            The same Count by the Hits, where nobody listens
+│   ├── BeatGrid.swift            What the Beat Clock and a KnownSong have in common
+│   ├── Levels.swift              How loud the sound and its bass were, before the automatic gain
+│   ├── DropEar.swift             Drops, Builds and Energy; with FirstPlay.swift a port of
+│   │                             scripts/songs/first_play.py; change that first
+│   ├── FirstPlay.swift           …beat by beat, in a song without a map
+│   ├── SongMap.swift             A whole song as a value and a property list. Has a version
+│   ├── SongMapper.swift          Makes one of a file, or takes the one from the bundle, and is the
+│   │                             other place that asks Music Understanding
+│   ├── KnownSong.swift           A map and where in it the music is, and whether it is right
+│   ├── SongFollower.swift        All of that → SongMoment, frame by frame. Takes the clock as a
+│   │                             value, so tests and tools play songs through it
+│   ├── SongMoment.swift          What visualizers get
 │   ├── SongClock.swift           Asked once per frame; decides which Sources are listened to
 │   └── SongOverlay.swift         `#if DEBUG`: all of it over the canvas (Debug ▸ Show Beat Clock)
 ├── Music/
@@ -134,14 +147,17 @@ SynesthiaTests/                   Swift Testing bundle; AudioAnalyzer DSP, VizUn
                                   catalog, the audio-source contract,
                                   PlaybackPolicy, PlayerIntegration, TapFeed, FrameComposer,
                                   SystemAudioTap and TapWatch without a real tap,
-                                  whole songs through TapFeed and the Beat Clock,
+                                  whole songs through TapFeed and the Beat Clock, a First Play
+                                  against the Python, SongMap, KnownSong, SongFollower, FileSource
+                                  on an engine that makes no sound,
                                   RenderScaleLadder, FrameBacklog, DisplayPace, PanelPixels,
                                   Crossfade, AutomaticSwitch, Lineup, VisualizerWorkshop,
                                   VisualizerRegistry, CanvasPower, and the CPU half of
                                   each visualizer (NebulaCloud, TunnelFlight, AuroraStar, Bars,
                                   HearthFire and HearthLayout)
 SynesthiaTests/Songs/             House, drum and bass and a waltz whose every beat is known, as AAC,
-                                  each with its truth, Readings and first play. `TestSong` in
+                                  each with its truth, Readings, First Play and what Music
+                                  Understanding says about all of it. `TestSong` in
                                   SongTests.swift reads them; scripts/songs writes them.
                                   demo-truth.json is the Demo Track's, for DemoTrackTests
 Makefile                          Single entry point for every command (see below)
@@ -159,7 +175,8 @@ scripts/visualizers/              `make visualizers`: draws the app's own visual
                                   and measures them. build.sh compiles it; a file in Visualizers/
                                   that needs the running app goes on its `app_only` list
 scripts/songs/                    Writes SynesthiaTests/Songs, and holds the references for the Beat
-                                  Clock and the first play, in Python (see its README).
+                                  Clock and the First Play, in Python (see its README).
+                                  score-clock and song-map are tools made of the app's own sources
                                   check-demo.sh lets Music Understanding hear the Demo Track
 Synesthia-Info.plist              NSAudioCaptureUsageDescription (App Store target)
 Synesthia-Direct-Info.plist       The same key and Sparkle's 3 (Direct target)
@@ -170,7 +187,7 @@ web/functions/                    Pages Functions: /appcast.xml, /download, /dow
                                   version is an upload, not a site rebuild
 ```
 
-Data flow: audio threads → `SoundIntake.take` → `AudioAnalyzer.append` (NSLock; the system-audio tap goes through `TapFeed`'s lock-free rings and a queue first) → render loop pulls `analyzer.latest(at:)` each frame. The intake also hands the sound to `SongListener`, whose `BeatClock` the render loop pulls through `SongClock.advance`. Every block of sound comes with its host time, and the analyzer, the listener and the clock never ask what time it is, so tests can play songs faster than they are. The exception is a new song that `AppState` or `FileSource` reports: it begins at the real time, and older sound is thrown away. Audio never publishes into SwiftUI; only `NowPlayingObserver`/`PlayerRemote`/`AppState` are observable.
+Data flow: audio threads → `SoundIntake.take` → `AudioAnalyzer.append` (NSLock; the system-audio tap goes through `TapFeed`'s lock-free rings and a queue first) → render loop pulls `analyzer.latest(at:)` each frame. The intake also hands the sound to `SongListener`, whose `BeatClock` the render loop pulls through `SongClock.advance`. Every block of sound comes with its host time, and the analyzer, the listener and the clock never ask what time it is, so tests can play songs faster than they are. The exception is a new song that `AppState` or `FileSource` reports: it begins at the real time (a file asks `SoundIntake.now`, which tests replace), and older sound is thrown away. Beside the sound a file says where in it that is, which is what makes its Song Map worth anything. Audio never publishes into SwiftUI; only `NowPlayingObserver`/`PlayerRemote`/`AppState` are observable.
 
 **Plugin contract**: a visualizer = class conforming to `Visualizer` + its `Pipelines` + static `VisualizerDescriptor` (at most 8 options, 10 for Nebula, surfaced automatically in the UI, each delivered to the `p[16]` slot it declares via `VisualizerOption.slot`) + shader functions in a `.metal` file of its own that includes `Shared.h`. Give it a line in `VisualizerRegistry.swift`, a row in `VizUniformsTests` and a thumbnail. **It is built in two steps**, both `nonisolated` and off the main thread: `make` compiles pipelines and nothing else, because that runs for every visualizer after launch, and `Pipelines.prepare(device:width:height:)` makes the textures, the buffers and the state. A test fails if the first step makes a texture or a buffer. A visualizer may encode compute passes as well as render passes — `GPUParticleSystem` is the reusable scaffolding for GPU-resident simulations (Nebula runs on it), and `RenderPasses.swift` has the plumbing for everything else. Before writing a per-pixel effect, read "Keeping it cheap" in `docs/rendering.md`.
 
@@ -217,7 +234,8 @@ make app-path         # print the built .app path for CONFIGURATION
 
 make install          # npm install at the root (Prettier only; web/ installs itself)
 make healthcheck      # the PR gate: metal-toolchain + lint + check-judge + check-registry +
-                      # build-visualizers + build-score-clock + test, then Release and Direct + check-build
+                      # build-visualizers + build-score-clock + build-song-map + test, then
+                      # Release and Direct + check-build
 make check-build      # scripts/check-build.sh: is the built app what CONFIGURATION is meant to be?
 make check-judge      # does the score of the Beat Clock tell a good clock from a bad one?
 make check-registry   # does `make screenshots` find every visualizer? (take-screenshots.sh --list)
@@ -227,6 +245,7 @@ make format           # prettier --write, then `swift format --in-place`
 make visualizers      # draw and measure the visualizers; ARGS="nebula --only sheet", ARGS=--help
 make build-visualizers # compile the tool behind it, without running it
 make score-clock      # the app's Beat Clock on the test songs, with fresh Readings; make visualizers has it too
+make song-map         # the Song Map that the app makes of a file; ARGS="<file>"
 
 make demo-track       # write the Demo Track and its truth, and check that it is heard that way (needs uv)
 make test-songs       # write SynesthiaTests/Songs again (needs uv; only after changing a song)
@@ -344,6 +363,12 @@ Capture first, match against the variable: `OUT=$(producer 2>&1 || true)` then `
 **What Shazam says is written nowhere.** Not in the preferences, not in the log and not in the title of the window, which macOS may save. A test looks for a song's title in all of them and in the container. No test may ask Shazam itself, which would send a fingerprint to Apple; `SongCatalog` is where a made-up catalog goes in.
 
 **An engine's tap gives times that run away if its mixer isn't at the speakers' rate.** With a mixer at 44.1 kHz and a resampler after it, the times that `installAudioTap` hands over drifted by 1.25 ms per second of music, which the Beat Clock can't tell from another tempo. At the speakers' own rate they stay within a few microseconds. `FileSource` leaves the format of the mixer alone for that reason.
+
+**Never ask an engine anything from its own tap.** `lastRenderTime` and `playerTime(forNodeTime:)` take the engine's lock, the engine waits for the tap, and both stand still for good. So `FileSource` asks on the main thread and leaves the answer in `Playhead`. And `playerTime(forNodeTime:)` throws an Objective-C exception, which Swift can't catch, if the time has no sample time in it. That is so until the engine has drawn its first cycle.
+
+**Connect a player node at one rate and leave it there.** `AVAudioPlayerNode` loses its own time when it is connected again at another one. For every minute it has played at 48 kHz, a file at 44.1 kHz after that puts `playerTime(forNodeTime:)` 5 seconds off, and every position with it. So `FileSource.load` always connects it at the rate that the mixer had at the first file, and the player converts the files by itself. It also throws an Objective-C exception at a file without any samples in it, so `load` refuses those.
+
+**Music Understanding reads a file itself only while Core Audio's devices answer.** `MusicUnderstandingSession(asset:)` stands still for good when they don't, without an error, although it only decodes a file. `SongMapper` hands over the samples instead (`audioProvider`), which also makes its times those of `AVAudioFile`. `scripts/songs/analyze.swift` still has the other way for a whole song.
 
 ## Build configurations
 

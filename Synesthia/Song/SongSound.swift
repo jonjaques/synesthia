@@ -27,13 +27,18 @@ nonisolated struct SongSound: ~Copyable, @unchecked Sendable {
     private var held = 0
     private var resampler: Resampler?
     /// When the last block ended, which is a millisecond after `end`.
-    private var heardUntil = 0.0
+    private(set) var heardUntil = 0.0
     /// When the last block ended that wasn't silent. Nil until there has been one in this song.
     private(set) var soundUntil: Double?
     /// Sound from before that belongs to another song, and can still come in after it.
     private var since = 0.0
     /// When the last sample ends that is in here.
     private(set) var end = 0.0
+    /// How loud it all was, for whoever listens for a Drop. It comes from here because this is where the gaps are filled.
+    let levels: HeardLevels
+    private var meter: LevelMeter?
+
+    init(levels: HeardLevels = HeardLevels()) { self.levels = levels }
 
     /// How much there is, in seconds.
     var length: Double { Double(held) / Self.rate }
@@ -52,7 +57,8 @@ nonisolated struct SongSound: ~Copyable, @unchecked Sendable {
 
     /// Lets go of all the sound. The next sample is the first of a new piece, and maybe of the same song.
     private mutating func clear() {
-        (ring, head, held, resampler) = ([], 0, 0, nil)
+        (ring, head, held, resampler, meter) = ([], 0, 0, nil, nil)
+        levels.clear()
     }
 
     /// Takes in one channel of samples, the first of them from the host time `time`.
@@ -66,6 +72,7 @@ nonisolated struct SongSound: ~Copyable, @unchecked Sendable {
         guard let resampler else { return }
         if gap > Self.wobble {
             resampler.convert(nil, count: Int(gap * sampleRate)) { store($0) }
+            measure(nil, count: Int(gap * sampleRate), sampleRate: sampleRate, until: time)
         } else if gap < -Self.wobble {
             skipped = max(skipped, Int(-gap * sampleRate))
         }
@@ -73,12 +80,22 @@ nonisolated struct SongSound: ~Copyable, @unchecked Sendable {
         var loudness: Float = 0
         vDSP_rmsqv(samples + skipped, 1, &loudness, vDSP_Length(count - skipped))
         heardUntil = until
+        measure(samples + skipped, count: count - skipped, sampleRate: sampleRate, until: until)
         if loudness > Self.threshold { soundUntil = until }
         // A song begins with its first sound. The silence before it says nothing about it.
         if hasBegun || loudness > Self.threshold {
             resampler.convert(samples + skipped, count: count - skipped) { store($0) }
             end = until - resampler.delay
         }
+    }
+
+    /// Nil is silence.
+    private mutating func measure(
+        _ samples: UnsafePointer<Float>?, count: Int, sampleRate: Double, until end: Double
+    ) {
+        if meter?.soundRate != sampleRate { meter = LevelMeter(rate: sampleRate) }
+        guard let steps = meter?.measure(samples, count: count), let meter else { return }
+        levels.append(steps, rate: meter.stepRate, until: end - meter.waiting)
     }
 
     /// The last `seconds` of what is in here, or all of it, in the order it was played.

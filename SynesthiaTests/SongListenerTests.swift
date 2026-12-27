@@ -9,7 +9,7 @@ import Testing
 ///
 /// Whether Music Understanding still says the same is for `make score-clock` to find out, and for the one test at
 /// the end.
-struct SongListenerTests {
+nonisolated struct SongListenerTests {
     /// Songs on their way from a tap to a listener. The first begins at host time 1,000.
     private nonisolated final class Playback {
         let play: SongPlay
@@ -47,7 +47,7 @@ struct SongListenerTests {
     private nonisolated final class Playlist: Sendable {
         /// The stored Readings don't say who plays.
         static let playing = Reading.Playing(vocal: 0.1, drum: 0.9, bass: 0.8, other: 0.4)
-        private let songs = Mutex<[(start: Double, readings: [TestSong.Reading])]>([])
+        private let songs = Mutex<[(start: Double, readings: [StoredReading])]>([])
 
         func begin(_ song: TestSong, at start: Double) throws {
             let readings = try song.readings()

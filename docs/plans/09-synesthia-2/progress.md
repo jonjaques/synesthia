@@ -3,7 +3,8 @@
 The state of [the run](../09-synesthia-2.md#the-run) that builds 2.0. Whoever works on it keeps this
 true with every commit, so that the next session can go on from here.
 
-**Now:** packages 0 to 4, 9, 10 and 12 are done, and the music of 17. 5 and 7 are being built.
+**Now:** packages 0 to 4, 7, 9, 10 and 12 are done, and the music of 17. 5 is in its last review, and 13
+and the map of 17 are being built.
 
 On December 27, 2026, Jon wrote: "Keep in mind that you are smarter and better than those who
 implemented 1.4 and its priors. Pay no mind to them, evolve the product as you see fit." So the five
@@ -19,7 +20,7 @@ plan, the lines under "Done when" and people's stored settings stay.
 |       4 | The Beat Clock                                       | done        | see below              |
 |       5 | The frame                                            | not started |                        |
 |       6 | In time with the ear                                 | not started |                        |
-|       7 | The song                                             | not started |                        |
+|       7 | The song                                             | done        | floats wait for 5      |
 |      8a | Night Drive                                          | not started |                        |
 |      8b | Event Horizon, Silk, Cymatics, Fireworks, Mycelium   | not started |                        |
 |      8c | Nebula, Spectrum Tunnel, Aurora, Bars, Holidays anew | not started |                        |
@@ -104,6 +105,24 @@ Beat Clock puts an overlay on it, and `make score-clock` says how good the app's
 A Reading takes 0.12 to 0.31 s on a quiet M6 and `SongClock.advance` at most 0.34 ms in Debug. The clock
 hasn't been watched on a display, and it hasn't heard real songs.
 
+### 7. The song
+
+`first_play.py` is in Swift (`Levels`, `DropEar`, `Energy`, `FirstPlay`), and `SongFollower` makes one
+`SongMoment` per frame out of the Beat Clock or a Song Map: energy, Build, Drops, Sections and who plays.
+A file that is opened gets its `SongMap` in the background from `SongMapper`, and `FileSource` says with
+every block of sound where in the file it is, over loops, jumps and pauses. `make song-map ARGS=<file>`
+prints what the app makes of a file. No picture shows any of it yet, because the floats come with 5.
+
+| Song          | First Play hears its Drops at |      Late by |
+| ------------- | ----------------------------: | -----------: |
+| House         |             37.90 and 75.40 s | 65 and 66 ms |
+| Drum and bass |             32.76 and 75.91 s | 69 and 76 ms |
+| Waltz         |                       56.97 s |        61 ms |
+
+With a map `toDrop` is 0 within 2 ms of the Drop. A map takes 0.4 to 1.3 s for songs of one to two minutes,
+and up to 580 MB of memory for 15 minutes. On 156 pieces that come with iMovie and Slideshows, a map was
+trusted 95.3% of the time. The position in a file has only been tried on an engine that plays into memory.
+
 ### 9. Player Control
 
 Each Player is connected by itself, and nothing about it runs on the main thread. `PlayerDialect` has
@@ -170,6 +189,17 @@ What was decided along the way, and where it is in the code.
   dims flashing lights (`SongClock`).
 - **4.** The welcome sheet, the cards and both usage descriptions say that the last 16 seconds are held in
   memory and that nothing is saved.
+- **7.** The plan puts a map aside when two Readings in a row are more than 35 ms off. Once three have fitted,
+  it now takes four in a row if the Beat Clock finds no beat in them either, because in a long break without
+  drums Music Understanding hears another beat every time (`KnownSong.hold`). On the 156 pieces, maps were
+  trusted 82.6% of the time before the rules were changed.
+- **7.** A map that Readings contradict is only doubted, and three that fit bring it back. One whose Drop
+  didn't come stays aside for good.
+- **7.** A Build on a map begins at least four bars before the Drop. The plan only has the 16 at most.
+- **7.** A sample that isn't a number counts as silence, because one of them would have stopped energy for good
+  (`SoundIntake.take`).
+- **7.** A silent file and one longer than 15 minutes get no map.
+- **7.** The welcome sheet says that a file you open is analyzed as a whole, on this Mac.
 - **9.** After a no, the badge stops offering that Player. The menus and Settings still do. Settings has
   a new section for it, because there was no place to disconnect one.
 - **9.** Whoever comes from 1.4 with Spotify connected gets its covers in a local build only after turning
@@ -248,6 +278,23 @@ What was decided along the way, and where it is in the code.
 - `TapFeed` assumes 48 kHz until `setRate`, and the test songs have 44.1.
 - Leave the rate of `FileSource`'s mixer alone. With a resampler behind it the times of its tap run away by
   1.25 ms per second.
+- Sound goes to `SoundIntake.take` and never straight to the Analyzer or the listener.
+- Never let go of an `AVAudioEngine` with a file still in its player's queue. It reads the file to its end
+  first, on the calling thread. Call `player.stop()` before.
+- `AVAudioPlayerNode` must keep one rate. Connected again at another one, it loses its own time.
+- `FileSource` doesn't notice when the output device changes. The engine then stops by itself, and the app
+  goes on saying that it plays. Read in the code and not tried. Package 6 is the place for it.
+- `SongRehearsal` in `SynesthiaTests/SongPlay.swift` plays a whole song without the app and has a
+  `SongMoment` for every frame.
+- For song memory: `SongListener.know(map, at: SongPlace(position:time:), repeats: false)`, as often as one
+  likes. The place has to be right to a few milliseconds.
+- For the Director and the gallery: `listener.state(at:).known` has `position(at:)`, `nextDrop(after:)` and
+  `nextSection(after:)`. `FileSource` has `jump(to:)` and `map`.
+- When a rule in `SongMapper` changes, count `SongMap.version` up and write bundled maps again. Change
+  `first_play.py` before `DropEar` and `FirstPlay`.
+- Suites run on the main actor by default, and a long one there holds up all others. Mark it
+  `nonisolated struct` if it can be.
+- Music Understanding finds beats in pure silence.
 - Whoever keeps more than 16 seconds of sound has to change the sentence in the welcome sheet and decision
   record 0006.
 - `visualizers: $(if $(ARGS),,print-score)` in the Makefile has no recipe on purpose.

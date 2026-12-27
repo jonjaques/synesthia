@@ -3,6 +3,8 @@ import Accelerate
 import Foundation
 import Testing
 
+@testable import Synesthia
+
 /// One of the songs in `SynesthiaTests/Songs`, which a script wrote, so everything about it is known. See
 /// scripts/songs/README.md.
 nonisolated struct TestSong: CustomTestStringConvertible {
@@ -17,17 +19,17 @@ nonisolated struct TestSong: CustomTestStringConvertible {
         let drops: [Double]
     }
 
-    /// What Music Understanding said about the piece from `start` to `end`.
-    struct Reading: Decodable {
-        let start: Double
-        let end: Double
-        let beats: [Double]
-        let bars: [Double]
-    }
-
     func truth() throws -> Truth { try decode("truth") }
     /// One for every second, about the last 16 seconds each. They were taken from this very sound.
-    func readings() throws -> [Reading] { try decode("readings") }
+    func readings() throws -> [StoredReading] { try decode("readings") }
+    /// What Music Understanding said about all of it.
+    func analysis() throws -> SongAnalysis { try decode("analysis") }
+    /// The Song Map that the app makes of that.
+    func map() throws -> SongMap {
+        let sound = try MonoFile(file())
+        return try #require(
+            SongMapper.map(of: analysis(), levels: SongMapper.levels(of: sound), length: sound.length))
+    }
     /// What scripts/songs/first_play.py makes of those: a column for each value, 60 times a second.
     func firstPlay() throws -> [String: [Double]] {
         let columns: [String: [String: [Double]]] = try decode("first")
@@ -37,13 +39,15 @@ nonisolated struct TestSong: CustomTestStringConvertible {
     /// Its sound, as one channel. The last bit isn't the same in every run, so compare what comes of it with some
     /// tolerance.
     func sound() throws -> (samples: [Float], rate: Double) {
-        let sound = try StereoSound(contentsOf: url("", "m4a"))
+        let sound = try StereoSound(contentsOf: file())
         return (sound.middle, sound.rate)
     }
 
     func decode<Value: Decodable>(_ what: String) throws -> Value {
         try JSONDecoder().decode(Value.self, from: Data(contentsOf: url("-\(what)", "json")))
     }
+
+    func file() throws -> URL { try url("", "m4a") }
 
     private func url(_ suffix: String, _ type: String) throws -> URL {
         try #require(Bundle(for: Here.self).url(forResource: name + suffix, withExtension: type))

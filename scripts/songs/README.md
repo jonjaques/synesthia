@@ -23,6 +23,11 @@ then runs `check-demo.sh` on them.
 | `check_demo.py` | says whether the Demo Track is heard as it was written                           |
 | `steady.py`     | finds the beats of a song nobody wrote down, if its tempo is steady and known    |
 | `score-clock`   | `make score-clock`: the app's own Beat Clock on these songs, with fresh Readings |
+| `song-map`      | `make song-map`: the Song Map that the app makes of any file, and what is in it  |
+| `compile.sh`    | makes those two out of the app's sources                                         |
+
+`make song-map ARGS="--map <folder> <file>"` also writes the map as the app stores it. If it lies next to
+its song in the app, as `<name>.songmap`, the app takes that one and doesn't analyze the song.
 
 The [measurements](../../docs/plans/09-synesthia-2/measurements.md) for Synesthia 2.0 were made with
 these.

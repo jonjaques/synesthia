@@ -117,11 +117,12 @@ same work:
   listen · `⌘O` open file · `⌃⌘F` fullscreen.
 - No accounts, no analytics, no networking, no third-party SDKs in the app.
   Audio is analyzed in memory and never saved or transmitted. The app holds the last
-  16 seconds at most, to find the beat. Stored
-  data is local preferences plus one file bookmark. `PrivacyInfo.xcprivacy`
-  declares no tracking and no collected data. With `PLAYER_INTEGRATION`, which only
-  local builds have, the app also loads Spotify's covers and, for whoever turns it
-  on, sends Apple a fingerprint to ask Shazam what is playing.
+  16 seconds at most, to find the beat. A file that is opened is analyzed as a whole,
+  on the Mac, to know its Drops and Sections before they come. Stored data is local
+  preferences plus one file bookmark. `PrivacyInfo.xcprivacy` declares no tracking and
+  no collected data. With `PLAYER_INTEGRATION`, which only local builds have, the app also
+  loads Spotify's covers and, for whoever turns it on, sends Apple a fingerprint to ask
+  Shazam what is playing.
 
 **Durable constraints**
 

@@ -121,7 +121,7 @@ install: ## Install npm dependencies: root formatting tools
 # The last step gives it that Debug app as a Direct one. It has to object, to the flag
 # and to the way the app gets at the Players, or it is looking in the wrong place and
 # would pass anything.
-healthcheck: metal-toolchain lint check-judge check-registry build-visualizers build-score-clock test ## Everything a PR has to pass: toolchain, lint, tests, both apps as they ship
+healthcheck: metal-toolchain lint check-judge check-registry build-visualizers build-score-clock build-song-map test ## Everything a PR has to pass: toolchain, lint, tests, both apps as they ship
 	$(MAKE) build check-build CONFIGURATION=Release
 	$(MAKE) build-direct check-build CONFIGURATION=Direct
 	$(MAKE) check-build CONFIGURATION=Debug
@@ -182,7 +182,7 @@ build-visualizers: ## Compile the tool behind `make visualizers`, without runnin
 
 # ==== Songs  (scripts/songs/README.md)
 
-.PHONY: score-clock print-score build-score-clock
+.PHONY: score-clock print-score build-score-clock song-map build-song-map
 
 score-clock: ## Say how well the app's Beat Clock does on the test songs (ARGS="house"); fails below 95%
 	@./scripts/songs/score-clock.sh $(ARGS)
@@ -196,6 +196,12 @@ print-score:
 
 build-score-clock: ## Compile the tool behind `make score-clock`, without running it
 	@./scripts/songs/score-clock.sh --build-only
+
+song-map: ## Make the Song Map of a file as the app does, and print its Sections and Drops (ARGS="<file>")
+	@./scripts/songs/song-map.sh $(ARGS)
+
+build-song-map: ## Compile the tool behind `make song-map`, without running it
+	@./scripts/songs/song-map.sh --build-only
 
 # ==== Assets
 

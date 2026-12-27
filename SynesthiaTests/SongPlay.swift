@@ -5,6 +5,89 @@ import Synchronization
 @testable import Synesthia
 #endif
 
+/// What Music Understanding said about a piece of a song, written down by `scripts/songs/analyze.swift`. Its times are
+/// seconds from the start of the song.
+nonisolated struct StoredReading: Decodable {
+    let start: Double
+    let end: Double
+    let beats: [Double]
+    let bars: [Double]
+    let vocal: Double
+    let drum: Double
+    let bass: Double
+    let other: Double
+
+    var playing: Reading.Playing { .init(vocal: vocal, drum: drum, bass: bass, other: other) }
+
+    /// One that has heard every beat so many seconds later.
+    func moved(by seconds: Double) -> StoredReading {
+        StoredReading(
+            start: start, end: end, beats: beats.map { $0 + seconds }, bars: bars.map { $0 + seconds },
+            vocal: vocal, drum: drum, bass: bass, other: other)
+    }
+}
+
+nonisolated extension [StoredReading] {
+    /// The last one that is over by the end of `window`, if the song began at the host time `start`. Nil if there is
+    /// none.
+    func reading(of window: SoundWindow, from start: Double) -> Reading? {
+        guard let stored = last(where: { start + $0.end <= window.end + 0.01 }) else { return nil }
+        return Reading(
+            beats: stored.beats.map { start + $0 }, bars: stored.bars.map { start + $0 },
+            playing: stored.playing)
+    }
+}
+
+/// A whole song, played through the app's own code without an app, a screen or a wait: what a visualizer would have
+/// been told at any moment of it.
+nonisolated struct SongRehearsal {
+    /// One for every frame, the first of them one frame after the start.
+    private(set) var moments: [SongMoment] = []
+    let fps: Double
+
+    /// What the frame says that is on the screen `time` seconds after the start.
+    func moment(at time: Double) -> SongMoment {
+        moments[Swift.min(Swift.max(Int((time * fps).rounded()) - 1, 0), moments.count - 1)]
+    }
+
+    /// `sound` is one channel, and `readings` what Music Understanding says about it. With a `map` it is a song that
+    /// the app knows, without one it is a First Play, and where it doesn't listen, there are only the Hits in what
+    /// `snapshot` says about a time.
+    init(
+        _ sound: [Float], rate: Double, readings: [StoredReading], map: SongMap? = nil, listens: Bool = true,
+        fps: Double = 60, snapshot: @escaping (_ time: Double) -> AudioSnapshot = { _ in AudioSnapshot() }
+    ) async {
+        self.fps = fps
+        let start = 1_000.0
+        let play = SongPlay(from: start) { readings.reading(of: $0, from: start) ?? Reading() }
+        let listener = play.listener
+        if let map { listener.know(map) }
+        var (follower, moments) = (SongFollower(), [SongMoment]())
+        moments.reserveCapacity(Int(Double(sound.count) / rate * fps) + 1)
+        play.onStep = { _, now in
+            while true {
+                let time = Double(moments.count + 1) / fps
+                guard start + time <= now else { return }
+                let heard = SongFollower.Heard(
+                    state: listener.state(at: start + time), levels: listener.levels)
+                follower.advance(
+                    to: start + time, hearing: snapshot(time), of: listens ? heard : nil, most: 1)
+                moments.append(follower.moment)
+            }
+        }
+        follower.advance(to: start, hearing: snapshot(0), of: nil, most: 1)
+        await play.play(sound[...], rate: rate) { block, time in
+            guard listens else { return }
+            block.withUnsafeBufferPointer {
+                listener.hear(
+                    $0.baseAddress!, count: $0.count, sampleRate: rate, at: time,
+                    position: map == nil ? nil : time - start)
+            }
+        }
+        self.moments = moments
+    }
+}
+
 /// Hands a listener its sound and its Readings as if a song were playing, only as fast as they are taken. Nothing
 /// in the listener knows what time it is, so nothing tells it apart from the real thing. The sound comes in blocks as
 /// large as the tap's.

@@ -1,6 +1,7 @@
 import AVFoundation
 import CoreAudio
 import Foundation
+import Synchronization
 
 /// The places audio can come from. Exactly one is active at a time
 /// (`AppState.sourceKind`); all of them end up funneling PCM buffers into the
@@ -143,6 +144,7 @@ enum AudioSourceError: LocalizedError {
     case noInputDevice
     case microphoneDenied
     case noFileLoaded
+    case emptyFile
     case tapFailed(OSStatus)
     case promptUnanswered
 
@@ -152,6 +154,7 @@ enum AudioSourceError: LocalizedError {
         case .microphoneDenied:
             "Microphone access was denied. Enable it in System Settings › Privacy & Security › Microphone."
         case .noFileLoaded: "No audio file chosen yet. Pick one with Open Audio File… (⌘O)."
+        case .emptyFile: "The file has no sound in it."
         case .tapFailed(let status): "macOS couldn't set up the capture (error \(status))."
         case .promptUnanswered:
             "macOS asked whether Synesthia may hear your Mac and got no answer. Press ⌘L to be asked again. If that doesn't work, quit Synesthia and reopen it."
@@ -203,9 +206,9 @@ protocol RestartableSource: AudioSource {
 ///
 /// Same reasoning as `nonisolated final class AudioAnalyzer` — see CLAUDE.md.
 private nonisolated func makeIntakeTap(
-    _ intake: SoundIntake
+    _ intake: SoundIntake, playhead: Playhead? = nil
 ) -> @Sendable (AVReadOnlyAudioPCMBuffer, AVAudioTime) -> Void {
-    { buffer, time in intake.take(buffer, at: time) }
+    { buffer, time in intake.take(buffer, at: time, position: playhead?.position(at: time)) }
 }
 
 // MARK: - Input device (mic / line-in)
@@ -372,13 +375,24 @@ final class InputDeviceCapture: AudioSource {
 /// A *Source*, not a Player: Player means an external media app this one can
 /// see (see CONTEXT.md). The engine graph is `player → mainMixerNode →
 /// (output)`; the analyzer tap sits on the mixer, i.e. post-mix, right before
-/// the speakers. The file loops forever: each time playback of one scheduled
-/// pass completes, the completion handler schedules the next (see
-/// `scheduleLoop`).
+/// the speakers. The file loops forever: there are always two passes of it in
+/// the queue, so that nothing has to be on time where it begins again (see
+/// `schedule`).
+///
+/// It has the Song Map of every file made in the background when it is opened.
+/// Until that is there, and for good if there is none, the Beat Clock listens.
+/// A map needs to know where in the song the music is, so every piece of sound
+/// comes with its position (see `Playhead`).
 final class FileSource {
     let intake: SoundIntake
     private let engine: AVAudioEngine
     private let player = AVAudioPlayerNode()
+    private let playhead = Playhead()
+    private let mapper: SongMapper
+    /// Of the loaded file, once it is made.
+    private(set) var map: SongMap?
+    private var mapping: Task<Void, Never>?
+    private var bearings: Task<Void, Never>?
     private var file: AVAudioFile?
     private var tapInstalled = false
     private(set) var currentURL: URL?
@@ -391,27 +405,53 @@ final class FileSource {
     /// cleared); scheduling on resume-from-pause would queue a duplicate pass
     /// of the file on top of the paused one's remainder.
     private var hasQueuedAudio = false
+    /// Where in the file the queue began, in seconds.
+    private var start = 0.0
+    /// The rate at which the player hands over its sound, whatever the file has. See `load`.
+    private var rate: Double?
     /// Bumped whenever the queue is cleared (`clearQueue()` / `load()`), so a
     /// loop completion fired by the *old* queue can tell it's stale and must
     /// not schedule into the new one.
     private var generation = 0
 
-    /// The tests bring an engine that needs no speakers and makes no sound.
-    init(intake: SoundIntake, engine: AVAudioEngine = AVAudioEngine()) {
+    /// The tests bring an engine that needs no speakers and makes no sound, and
+    /// a mapper that knows what Music Understanding would say.
+    init(intake: SoundIntake, engine: AVAudioEngine = AVAudioEngine(), mapper: SongMapper = SongMapper()) {
         self.intake = intake
         self.engine = engine
+        self.mapper = mapper
         engine.attach(player)
     }
 
+    /// An engine that goes away reads whatever is still in the queue to its end first, on the thread that let go of it.
+    /// That takes 17 seconds for a day of sound.
+    isolated deinit { player.stop() }
+
+    /// If it throws, whatever was loaded still is, and goes on playing.
     func load(url: URL) throws {
-        clearQueue()
         let file = try AVAudioFile(forReading: url)
+        // A recording that was broken off can be a header and nothing else. The
+        // player throws an exception at that which Swift can't catch.
+        guard file.length > 0 else { throw AudioSourceError.emptyFile }
+        clearQueue()
         self.file = file
         currentURL = url
-        // Connect with the file's own format so the engine resamples correctly
-        // if the new file's sample rate differs from the old one's.
+        start = 0
+        makeMap(of: url)
+        // The player converts every file to one rate, that of the mixer when the
+        // first one is loaded. If it is connected again at another one, its own
+        // time is wrong from then on, by more the longer it has played, and with
+        // it every position.
+        let own = file.processingFormat
+        let mixer = engine.mainMixerNode.outputFormat(forBus: 0).sampleRate
+        // A Mac without any output has no rate, and starting the engine will say so.
+        let rate = rate ?? (mixer > 0 ? mixer : own.sampleRate)
+        self.rate = rate
+        let format =
+            own.channelLayout.map { AVAudioFormat(standardFormatWithSampleRate: rate, channelLayout: $0) }
+            ?? AVAudioFormat(standardFormatWithSampleRate: rate, channels: own.channelCount)
         engine.disconnectNodeOutput(player)
-        try engine.connectNode(player, to: engine.mainMixerNode, format: file.processingFormat)
+        try engine.connectNode(player, to: engine.mainMixerNode, format: format)
     }
 
     /// Plays `url`, loading it first unless it is already the loaded file.
@@ -426,32 +466,36 @@ final class FileSource {
         guard let file else { throw AudioSourceError.noFileLoaded }
         // Another file, another go at this one, or the same place after a while. Either
         // way its beats aren't where they were.
-        if !isPlaying { intake.startOver() }
+        if !isPlaying {
+            intake.startOver()
+            if let map { intake.know(map) }
+        }
         if !engine.isRunning {
             if !tapInstalled {
                 try engine.mainMixerNode.installAudioTap(
                     onBus: 0, bufferSize: 1024, format: nil,
-                    tapProvider: makeIntakeTap(intake))
+                    tapProvider: makeIntakeTap(intake, playhead: playhead))
                 tapInstalled = true
             }
             engine.prepare()
             try engine.start()
         }
         if !hasQueuedAudio {
-            scheduleLoop(file)
+            schedule(file)
             hasQueuedAudio = true
         }
         try player.playAudio()
         isPlaying = true
+        findPlayhead()
     }
 
     func pause() {
         player.pause()
         isPlaying = false
+        losePlayhead()
     }
 
-    /// Drops whatever is still scheduled, so the next `play()` starts the file
-    /// from the top.
+    /// Drops whatever is still scheduled, so the next `play()` begins at `start`.
     ///
     /// Was `stop()`. Renamed when `AudioSource` arrived, because the
     /// interface's `stop()` means "stop producing audio" — which for this
@@ -464,19 +508,47 @@ final class FileSource {
         generation += 1
         hasQueuedAudio = false
         isPlaying = false
+        losePlayhead()
     }
 
     /// Jump back to the start of the file (used as "previous/next track").
     func restart() throws {
         guard file != nil else { throw AudioSourceError.noFileLoaded }
         clearQueue()
+        start = 0
         try play()
     }
 
-    /// Schedules one full pass of the file; when it finishes, hops back to
-    /// the main actor and schedules the next pass — an infinite loop that
-    /// stops naturally when `isPlaying` goes false or the file is swapped.
-    private func scheduleLoop(_ file: AVAudioFile) {
+    /// Goes on somewhere else in the file, in seconds from its start. A paused one
+    /// waits there.
+    func jump(to position: Double) throws {
+        guard let file else { throw AudioSourceError.noFileLoaded }
+        let goesOn = isPlaying
+        clearQueue()
+        let length = Double(file.length) / file.processingFormat.sampleRate
+        start = min(max(position, 0), max(length - 0.1, 0))
+        if goesOn { try play() }
+    }
+
+    /// Puts the rest of the file into the queue and a whole pass behind it. When
+    /// one of them is done, it hops back to the main actor and adds another. So
+    /// there is always one to go on with, and the loop has no hole in it. It ends
+    /// when the queue is cleared.
+    private func schedule(_ file: AVAudioFile) {
+        let start = AVAudioFramePosition(start * file.processingFormat.sampleRate)
+        // One segment can't have more than 2^32 frames, and a day of sound in one file has.
+        let most = Int(AVAudioFrameCount.max)
+        for first in stride(from: start, to: file.length, by: most) {
+            let count = min(file.length - first, Int64(most))
+            let isLast = first + count == file.length
+            player.scheduleSegment(
+                file, startingFrame: first, frameCount: AVAudioFrameCount(count), at: nil,
+                completionHandler: isLast ? loopCompletion(generation: generation) : nil)
+        }
+        schedulePass(file)
+    }
+
+    private func schedulePass(_ file: AVAudioFile) {
         player.scheduleFile(file, at: nil, completionHandler: loopCompletion(generation: generation))
     }
 
@@ -493,13 +565,111 @@ final class FileSource {
     private nonisolated func loopCompletion(generation: Int) -> @Sendable () -> Void {
         { [weak self] in
             Task { @MainActor in
-                guard let self, self.generation == generation, self.isPlaying,
-                    let file = self.file
-                else { return }
-                self.scheduleLoop(file)
+                guard let self, self.generation == generation, let file = self.file else { return }
+                self.schedulePass(file)
             }
         }
     }
+
+    // MARK: - The map
+
+    /// Has the file analyzed while it plays. Whoever opens another one in the
+    /// meantime doesn't need this one any more.
+    private func makeMap(of url: URL) {
+        mapping?.cancel()
+        map = nil
+        mapping = Task { [mapper, weak self] in
+            let map = await mapper.map(of: url)
+            guard !Task.isCancelled, let self, let map else { return }
+            self.map = map
+            if isPlaying { intake.know(map) }
+        }
+    }
+
+    // MARK: - The position
+
+    /// Whether the sound says where in the file it is, which it does soon after
+    /// every start. Only the tests ask.
+    var isPlaced: Bool { playhead.isKnown }
+
+    /// Asks the engine until it knows, which takes a few cycles, and then once a
+    /// second whether that is still so.
+    private func findPlayhead() {
+        losePlayhead()
+        bearings = Task { [weak self] in
+            while !Task.isCancelled {
+                guard let isKnown = self?.takeBearings() else { return }
+                try? await Task.sleep(for: isKnown ? .seconds(1) : .milliseconds(20))
+            }
+        }
+    }
+
+    private func losePlayhead() {
+        bearings?.cancel()
+        playhead.lose()
+    }
+
+    /// Notes how far the file is ahead of the mixer, whose time comes with every
+    /// buffer of the tap. Says whether that is known.
+    ///
+    /// Only the main thread may do this. Asking the player takes the engine's
+    /// lock, and a tap that waits for it while the engine waits for the tap
+    /// stands still for good.
+    private func takeBearings() -> Bool {
+        // Before the first cycle there are times without anything in them, and the
+        // player throws an exception at those that Swift can't catch.
+        if let mixer = engine.mainMixerNode.lastRenderTime, mixer.isSampleTimeValid,
+            let node = player.lastRenderTime, node.isSampleTimeValid,
+            // It counts on from where it was paused, and over all the passes.
+            let played = player.playerTime(forNodeTime: node), played.isSampleTimeValid,
+            // If a cycle was drawn in between, the two don't belong together.
+            engine.mainMixerNode.lastRenderTime?.sampleTime == mixer.sampleTime
+        {
+            playhead.sight(start + played.sampleSeconds, at: mixer.sampleSeconds)
+        }
+        return playhead.isKnown
+    }
+}
+
+/// Where in its file a `FileSource` is, for the thread that its tap is on.
+nonisolated final class Playhead: Sendable {
+    private struct Sighting {
+        /// How far the file is ahead of the mixer, in seconds.
+        var ahead: Double
+        var mixer: Double
+    }
+    private struct State {
+        var last: Sighting?
+        var ahead: Double?
+    }
+    private let state = Mutex(State())
+
+    var isKnown: Bool { state.withLock { $0.ahead != nil } }
+
+    func lose() { state.withLock { $0 = State() } }
+
+    /// The file was at `position` when the mixer's time was `mixer`. It takes two that agree, with time between them,
+    /// because in the first cycle after a start the times can be from before it.
+    func sight(_ position: Double, at mixer: Double) {
+        let sighting = Sighting(ahead: position - mixer, mixer: mixer)
+        state.withLock { state in
+            if let last = state.last, last.mixer < mixer, abs(last.ahead - sighting.ahead) < 0.002 {
+                state.ahead = sighting.ahead
+            }
+            state.last = sighting
+        }
+    }
+
+    /// The position of the sound that the mixer had at `time`, in seconds from the start of the file. It counts on when
+    /// the file begins again.
+    func position(at time: AVAudioTime) -> Double? {
+        guard time.isSampleTimeValid else { return nil }
+        return state.withLock { $0.ahead }.map { $0 + time.sampleSeconds }
+    }
+}
+
+nonisolated extension AVAudioTime {
+    fileprivate var sampleSeconds: Double { Double(sampleTime) / sampleRate }
 }
 
 extension FileSource: RestartableSource {

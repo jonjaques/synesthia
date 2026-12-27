@@ -26,7 +26,8 @@ nonisolated struct RefreshLog {
     }
 }
 
-/// What the Beat Clock knows, over the canvas: the grid, how sure it is, the last Readings, and lost refreshes.
+/// What the app knows about the song, over the canvas: the grid and how sure it is, energy, Builds and Drops, who
+/// plays, the Song Map if there is one, the last Readings, and lost refreshes.
 ///
 /// Debug builds have it in the Debug menu, or start with it: `open "$(make -s app-path)" --args -showsBeatClock
 /// YES`. It has a plain background and no glass, because glass takes the GPU's time and this counts frames.
@@ -41,7 +42,8 @@ struct SongOverlay: View {
             // It asks and isn't told, like everything that draws sound.
             TimelineView(.animation(minimumInterval: 1 / 30)) { _ in
                 SongOverlayPanel(
-                    moment: songClock.moment, state: songClock.listener.state, source: songClock.source,
+                    moment: songClock.moment, state: songClock.listener.state(at: CACurrentMediaTime()),
+                    source: songClock.source,
                     listens: songClock.listens, refreshes: songClock.refreshes, now: CACurrentMediaTime())
             }
             .allowsHitTesting(false)
@@ -67,6 +69,9 @@ struct SongOverlayPanel: View {
             Text(headline).bold()
             Text(count)
             grid.frame(height: 36)
+            Text(drops)
+            levels.frame(height: 24)
+            if let known = state.known { Text(place(in: known)) }
             Text(state.isAsking ? "Reading…" : "Readings")
             ForEach(Array(state.answers.reversed().enumerated()), id: \.offset) { _, answer in
                 Text(line(answer)).foregroundStyle(answer.verdict == .misses ? .orange : .primary)
@@ -83,6 +88,11 @@ struct SongOverlayPanel: View {
     private var headline: String {
         if !listens { return "\(source.label): not listened to, goes by the Hits" }
         guard moment.hasGrid else { return "\(source.label): no beat yet, goes by the Hits" }
+        if let known = state.known {
+            return String(
+                format: "%@: %.1f BPM by its Song Map, %@", source.label, moment.bpm,
+                known.misses > 0 ? "which doesn't fit" : "\(known.fitting) Readings fit")
+        }
         return String(
             format: "%@: %.1f BPM, %d of 3 fit, grid %d", source.label, moment.bpm,
             Int((3 * moment.confidence).rounded()), state.clock.grids)
@@ -90,8 +100,51 @@ struct SongOverlayPanel: View {
 
     private var count: String {
         String(
-            format: "beat %6.2f   bar %d, %d of %d   section %d   strength %.2f", moment.beats, moment.bar,
-            moment.beatInBar + 1, moment.beatsPerBar, moment.section, moment.strength)
+            format: "beat %6.2f  bar %d, %d of %d  section %d, %2.0f%%  strength %.2f", moment.beats,
+            moment.bar,
+            moment.beatInBar + 1, moment.beatsPerBar, moment.section, 100 * moment.sectionPhase,
+            moment.strength)
+    }
+
+    private var drops: String {
+        func beats(_ count: Double) -> String {
+            count < SongMoment.farAway ? String(format: "%.1f beats", count) : "unknown"
+        }
+        return "last Drop \(beats(moment.sinceDrop)), next \(beats(moment.toDrop))"
+    }
+
+    private func place(in song: KnownSong) -> String {
+        func clock(_ time: Double) -> String {
+            String(
+                format: "%d:%04.1f", Int(max(time, 0)) / 60, max(time, 0).truncatingRemainder(dividingBy: 60))
+        }
+        return "map: \(clock(song.position(at: now))) of \(clock(song.map.length)), "
+            + "Section \(song.section(at: now).section + 1) of \(song.map.sections.count)"
+    }
+
+    /// Everything that goes from 0 to 1.
+    private var levels: some View {
+        HStack(spacing: 8) {
+            ForEach(
+                [
+                    ("energy", moment.energy), ("build", moment.build), ("drop", moment.drop),
+                    ("voice", moment.vocal), ("drums", moment.drum), ("bass", moment.bassLine),
+                    ("other", moment.other),
+                ], id: \.0
+            ) { name, value in
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(name)
+                    Rectangle().fill(.white.opacity(0.15))
+                        .overlay(alignment: .leading) {
+                            GeometryReader { place in
+                                Rectangle().fill(.orange).frame(
+                                    width: place.size.width * min(max(value, 0), 1))
+                            }
+                        }
+                        .frame(height: 4)
+                }
+            }
+        }
     }
 
     private var lost: String {
@@ -109,19 +162,21 @@ struct SongOverlayPanel: View {
             }
         let tempo = answer.period.map { String(format: "%.1f BPM", 60 / $0) } ?? "no beat"
         return String(
-            format: "%4.0f s ago, %2d beats in %.2f s: %@, %@", now - answer.end, answer.beats, answer.took,
-            verdict, tempo)
+            format: "%4.0f s ago, %2d beats in %.2f s: %@, %@%@", now - answer.end, answer.beats, answer.took,
+            verdict, tempo, answer.map == .misses ? ", not in the map" : "")
     }
 
-    /// Two seconds before now and two after. A line for every beat of the clock, a tall one where a bar begins, and
+    /// Two seconds before now and two after. A line for every beat of the clock or the map, a tall one where a bar begins, and
     /// in the middle a bar that a Pulse fills.
     private var grid: some View {
         Canvas { context, size in
             func x(_ time: Double) -> Double { size.width * (0.5 + (time - now) / 4) }
-            if let first = state.clock.beat(at: now - 2), let last = state.clock.beat(at: now + 2) {
-                for beat in Int(first.rounded(.up))...Int(last.rounded(.down)) {
-                    guard let time = state.clock.when(Double(beat)) else { continue }
-                    let height = state.clock.beginsBar(beat) ? size.height : size.height / 2
+            let grid = state.grid
+            if let period = grid.period(at: now), let place = grid.beat(at: now) {
+                for beat in Int((place - 2 / period).rounded(.up))...Int((place + 2 / period).rounded(.down))
+                {
+                    guard let time = grid.when(Double(beat), near: now) else { continue }
+                    let height = grid.beginsBar(beat) ? size.height : size.height / 2
                     context.fill(
                         Path(CGRect(x: x(time) - 1, y: size.height - height, width: 2, height: height)),
                         with: .color(.white.opacity(time < now ? 0.35 : 0.9)))

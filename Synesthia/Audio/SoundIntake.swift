@@ -6,23 +6,42 @@ import QuartzCore
 /// `SongListener` as well. Which of the two is `SongClock`'s decision.
 ///
 /// Every piece of sound comes with the host time of its first sample. The Beat Clock can't do without it, and a
-/// picture that is drawn for the ear has to know which sound belongs to it.
+/// picture that is drawn for the ear has to know which sound belongs to it. A file also says which place in the song
+/// that is, because a Song Map is worth nothing without.
 ///
 /// Host time is the clock that sound and pictures share. Core Audio counts it in ticks. Everywhere in the app it is in
 /// seconds, as `CACurrentMediaTime()` and `presentedTime` have it.
 nonisolated struct SoundIntake: Sendable {
     let analyzer: AudioAnalyzer
     var listener: SongListener?
+    /// What a time of AVAudioEngine's is in host time. An engine that draws into memory has none, so the tests give it
+    /// one.
+    var hostTime: @Sendable (AVAudioTime) -> Double? = {
+        $0.isHostTimeValid ? AVAudioTime.seconds(forHostTime: $0.hostTime) : nil
+    }
+    /// What time it is, for the same reason.
+    var now: @Sendable () -> Double = { CACurrentMediaTime() }
 
     /// One channel of samples. Callable from any thread but the one Core Audio has its deadlines on, because the
     /// Analyzer takes a lock and the listener does too.
-    func take(_ samples: UnsafePointer<Float>, count: Int, sampleRate: Double, at time: Double) {
-        analyzer.append(samples, count: count, sampleRate: sampleRate, at: time)
-        listener?.hear(samples, count: count, sampleRate: sampleRate, at: time)
+    func take(
+        _ samples: UnsafePointer<Float>, count: Int, sampleRate: Double, at time: Double,
+        position: Double? = nil
+    ) {
+        func hand(_ samples: UnsafePointer<Float>) {
+            analyzer.append(samples, count: count, sampleRate: sampleRate, at: time)
+            listener?.hear(samples, count: count, sampleRate: sampleRate, at: time, position: position)
+        }
+        // There can be anything in a file, and in what another app plays.
+        if let repaired = UnsafeBufferPointer(start: samples, count: count).repaired {
+            hand(repaired)
+        } else {
+            hand(samples)
+        }
     }
 
     /// What one of AVAudioEngine's taps hands over, mixed down. Neither spectrum nor beat cares about stereo.
-    func take(_ buffer: AVReadOnlyAudioPCMBuffer, at time: AVAudioTime) {
+    func take(_ buffer: AVReadOnlyAudioPCMBuffer, at time: AVAudioTime, position: Double? = nil) {
         let n = buffer.frameLength
         let rate = buffer.format.sampleRate
         let channelCount = Int(buffer.format.channelCount)
@@ -37,12 +56,15 @@ nonisolated struct SoundIntake: Sendable {
         var scale = 1.0 / Float(channelCount)
         vDSP_vsmul(mono, 1, &scale, &mono, 1, vDSP_Length(n))
         // Without a time of its own, it ended just now.
-        let start =
-            time.isHostTimeValid
-            ? AVAudioTime.seconds(forHostTime: time.hostTime) : CACurrentMediaTime() - Double(n) / rate
-        mono.withUnsafeBufferPointer { take($0.baseAddress!, count: n, sampleRate: rate, at: start) }
+        let start = hostTime(time) ?? now() - Double(n) / rate
+        mono.withUnsafeBufferPointer {
+            take($0.baseAddress!, count: n, sampleRate: rate, at: start, position: position)
+        }
     }
 
     /// Another song begins with the sound from now on.
-    func startOver() { listener?.startOver(at: CACurrentMediaTime()) }
+    func startOver() { listener?.startOver(at: now()) }
+
+    /// That song goes round and round, and this is its map. The sound says where in it the music is.
+    func know(_ map: SongMap) { listener?.know(map, repeats: true) }
 }

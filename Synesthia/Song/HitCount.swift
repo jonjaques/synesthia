@@ -24,6 +24,8 @@ nonisolated struct HitCount: Sendable {
 
     /// Whether there have been Hits lately.
     var hasHits: Bool { sinceHit < Self.memory }
+    /// The way through the Section, as far as it is known how long it takes.
+    var sectionPhase: Double { min(sinceSection / Self.sectionLength, 0.999) }
 
     /// Moves the count on by `passed` seconds, and says whether a Section begins.
     mutating func lead(_ count: inout BeatCount, hit: Bool, passed: Double) -> Bool {

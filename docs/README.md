@@ -68,11 +68,20 @@ Synesthia/
 ├── Song/
 │   ├── SongListener.swift        Has the last 16 seconds read, again and again
 │   ├── SongSound.swift           Those 16 seconds
+│   ├── Levels.swift              …and how loud they and their bass were
 │   ├── Reading.swift             What Music Understanding says about them
 │   ├── BeatClock.swift           One steady grid of beats out of all that
 │   ├── BeatCount.swift           The count and the pulses that visualizers get
 │   ├── HitCount.swift            The same count where nobody listens for the beat
-│   ├── SongClock.swift           Says where the music is, once per frame
+│   ├── BeatGrid.swift            What the Beat Clock and a song with a map have in common
+│   ├── DropEar.swift             Hears a Drop, a Build and how much is going on
+│   ├── FirstPlay.swift           …in a song that nobody has heard before
+│   ├── SongMap.swift             What is known about a whole song
+│   ├── SongMapper.swift          Makes one of a file that is opened
+│   ├── KnownSong.swift           A song with a map: where it is, and whether the map is right
+│   ├── SongFollower.swift        Puts all of that together, frame by frame
+│   ├── SongMoment.swift          …and this is what visualizers get
+│   ├── SongClock.swift           Asked once per frame; decides who is listened to
 │   └── SongOverlay.swift         Shows all of it over the canvas; Debug builds only
 ├── Music/
 │   ├── NowPlayingObserver.swift  Reads what Music/Spotify are playing from their

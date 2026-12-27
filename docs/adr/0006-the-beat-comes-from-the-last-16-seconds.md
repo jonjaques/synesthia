@@ -35,6 +35,10 @@ and no sound leaves the Mac. The welcome sheet says so. Whoever wants to keep mo
 that sentence and this record. In a local build with "Ask Shazam for Names" on, a fingerprint of the
 last twelve seconds goes to Apple, and the sheet says so right below that sentence.
 
+A file is read from beginning to end when it is opened, for its Song Map. Its sound is on the Mac
+already, and the app keeps the map in memory and none of the sound. The clock goes on listening all the
+same, because a map can be wrong and the Readings are what notices.
+
 The Beat Clock counts in host time, so every piece of sound has to come with the time of its first
 sample. That is why `TapFeed` carries a second ring with the times, and why the Analyzer is told the
 time and doesn't ask for it. It also means that a test can play a song through all of it in a few

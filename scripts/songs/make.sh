@@ -8,6 +8,7 @@
 #   <song>-truth.json      its beats, bar lines and Drops, in seconds
 #   <song>-readings.json   what Music Understanding says about the last 16 seconds, every second
 #   <song>-first.json      what first_play.py makes of those, 60 times a second
+#   <song>-analysis.json   what Music Understanding says about all of it, which the Song Map is made of
 #
 # The readings are different every time, by up to a quarter of a millisecond, and so is what
 # comes of them. Commit all of a song's files together.
@@ -37,4 +38,5 @@ for song in house drum-and-bass waltz; do
     python "$here/first_play.py" "$work/$song-heard.wav" \
         "$songs/$song-readings.json" "$songs/$song-first.json"
     python "$here/score.py" "$songs/$song-readings.json" "$songs/$song-truth.json"
+    "$here/song-map.sh" --analysis "$songs" "$songs/$song.m4a"
 done

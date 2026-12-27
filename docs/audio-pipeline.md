@@ -48,6 +48,11 @@ flowchart TD
 The analyzer and the listener both get one channel. Neither spectrum nor beat cares
 about stereo, so everything is mixed down on the way.
 
+There can be anything in a file or in what another app plays, also samples that aren't
+numbers. A filter or a running sum that takes in a single one of them never gets back to
+a number, and neither does the picture. So the intake puts silence in place of those,
+and of any sample more than 60 dB above full scale. `SongMapper` does the same with a file.
+
 They also all answer to one interface. `AudioSource` is four methods —
 `isRunning`, `onStopped`, `start()`, `stop()` — and it exists because
 `AppState` needs nothing else from an engine, while the engines themselves
@@ -173,8 +178,25 @@ a device that is gone.
 
 Also `AVAudioEngine`, but for playback: `player → mainMixerNode → speakers`,
 with the analyzer's tap on the mixer — i.e. the visuals analyze exactly the
-signal being played. The file loops forever: each scheduled pass's completion
-handler schedules the next.
+signal being played. The file loops forever: there is always one pass more in the queue
+than the one that plays, and when one is done its completion handler adds another.
+`jump(to:)` goes on somewhere else in the file.
+
+A file that is loaded gets a Song Map, made in the background while it plays (see Part 4),
+and every block of its sound comes with its position in the file. That position counts on
+from one round to the next. `FileSource` finds it by asking the player and the mixer how far
+they are in the same cycle, once a second. Only the main thread does so, and the tap adds
+the time of its block to it. **The tap must never ask the engine itself.** The question takes
+the engine's lock, and both then wait for each other for good. And `playerTime(forNodeTime:)`
+throws an exception that Swift can't catch if the engine hasn't drawn a cycle yet, so look
+at `isSampleTimeValid` first.
+
+The player hands over its sound at one rate, whatever the file has: that of the mixer when the
+first file was loaded. **Never connect it again at another rate.** Its own time is wrong from
+then on, by more the longer it has played, and with it every position. So `load` only
+changes the number of channels. It also looks at the file before it lets go of the last one,
+because one without any samples in it makes the player throw such an exception too. A segment can
+have 2^32 frames at most, a day at 48 kHz, so `schedule` cuts a longer file into several.
 
 The mixer's tap hands over 100 ms at a time, 4800 samples at 48 kHz, although 1024 are
 asked for. So the analyzer makes its passes in bursts of four or five here, and a
@@ -374,11 +396,13 @@ flowchart LR
   than 340 ms, whether a beat or a Hit set them off, because more than three flashes in a
   second can hurt people. When System Settings is set to dim flashing lights, they are a
   quarter as strong.
-- **`SongClock`** is asked once per frame, right after the analyzer.
+- **`SongClock`** is asked once per frame, right after the analyzer. It decides whose sound
+  is listened to and leaves the rest to `SongFollower` (see Part 4).
 
 **A new song starts it over.** That is another Source, file or input device, a Player that
 reports another Track, and ten seconds without a sound, whether silence comes in or nothing
-at all. The sound of the old song and its grid are gone then, and a Reading of it that is
+at all. Only in a file that plays on and has a Song Map (see Part 4) is the silence part of the
+song. The sound of the old song and its grid are gone then, and a Reading of it that is
 still under way is thrown away. A Player that is paused and goes on with the same Track
 within ten seconds doesn't start anything over.
 
@@ -397,7 +421,8 @@ seconds as `CACurrentMediaTime()` gives them. The Analyzer, the listener, the Be
 `TapFeed` and the listener in seconds, with stored Readings. Two things do ask. A block that
 comes without a time ended just now. And when `AppState` or `FileSource` says that another song
 begins, it begins just now, and sound from before that is thrown away. So a test that goes
-through one of those has to play its sound at the real time.
+through `AppState` has to play its sound at the real time. `FileSource` asks its `SoundIntake`,
+which can be given another clock.
 
 **macOS prepares the models** of Music Understanding when an app first uses them, which
 takes about 20 seconds, and again after an update of macOS. So at launch the app has a few
@@ -408,6 +433,107 @@ To see all of it, choose Debug ▸ Show Beat Clock in a Debug build, or start on
 of the display that got no picture, and how many of those fell into a Reading.
 `make score-clock` has the clock listen to the three test songs, with Music Understanding
 answering anew, prints how many of the beats it found, and fails below 95%.
+
+## Part 4: what the song is doing
+
+A visualizer wants to know more than the beat: how much is going on, whether a Drop is
+coming or has just come, which Section this is, and who plays. All of it is in the
+`SongMoment` that `SongClock` makes once per frame. `SongFollower` works it out, from the
+clock and the loudness on a First Play, and from the song's own map if there is one. What
+nobody knows is at rest. No Drop is ever nearer than 1000 beats then, and nobody plays.
+
+```mermaid
+flowchart LR
+    SOUND["SongSound"] -- "every millisecond:<br>loudness, 30 to 150 Hz" --> LEVELS["HeardLevels"]
+    LEVELS --> FIRST["FirstPlay<br>DropEar, Energy"]
+    BC["BeatClock"] --> FIRST
+    FILE["a file"] --> MAPPER["SongMapper"] -- "SongMap" --> KNOWN["KnownSong"]
+    POS["position of<br>every block"] --> KNOWN
+    FIRST --> FOLLOW["SongFollower"]
+    KNOWN --> FOLLOW
+    FOLLOW -- "once per frame" --> MOMENT[("SongMoment")]
+```
+
+### The first time a song plays
+
+- **A Drop** is the beat on which the bass comes back, nearly as loud as the song gets. On a
+  bar line it has to be 6 dB louder than on any beat of the four bars before, and on another
+  beat 12. What has just begun is only held against the beginnings of the beats before it, as
+  long as itself, and against all of each. A kick is loudest at its beginning, by 6 dB and more
+  in a slow song, so next to the average of the last beat every kick would be a Drop. `DropEar`
+  asks for the first time 0.06 seconds after the beat, and then in every frame for half a
+  beat. Mostly the picture has a Drop 60 to 80 ms late, and later if it takes a long note to
+  tell. The bass is measured before the automatic gain, which would lift a quiet break until
+  the Drop is hardly louder.
+- **`build`** is how long the bass has been gone. It can only guess, so it stays under 0.6
+  and rises slower the longer it takes. The Drop ends it.
+- **`energy`** is half loudness and half drums. Loudness is that of the last two bars, next
+  to the loudest that the song has been.
+- **A Section** begins with the song, on every Drop, and after 16 bars without one.
+- **Voice, drums, bass and the rest** come from the last Reading, so they are a few seconds
+  late.
+
+These rules are those of `scripts/songs/first_play.py`, which was tried on real songs. The
+tests hold the Swift against it, frame by frame, over three whole songs. Where nobody
+listens, `energy` is loudness alone, as the Analyzer has it, and there are no Drops.
+
+### Song Maps
+
+When a file is loaded, `SongMapper` has Music Understanding hear it from beginning to end,
+which takes a second or two for a song. Until then it is a First Play. The `SongMap` has
+the beats, the bar lines, the Sections, the Drops and where the way up to each of them
+begins, who plays when, and how loud every beat is. Drops follow the rules above, only that
+the loudest bass of the whole song is known. A part with more than three beats in a second is
+counted at half, as the Beat Clock does with a song. The app keeps the map in memory and none of the
+sound. A file of more than 15 minutes gets none, because it would take half a gigabyte, and
+neither does one that Music Understanding refuses or that is silent. Those stay with the Beat
+Clock.
+
+With a map `toDrop` counts down to the next Drop and `build` gets to 1 with it, in every
+round of the loop. The count follows the map as it follows the clock, and never jumps.
+
+`KnownSong` is a map together with where in it the music is. Whoever knows that tells
+`SongListener.know(_:at:repeats:)`: this map, at this position, as of this host time. They may
+say so again as often as they like. The map stays the same, unless the music turns out to be
+more than 50 ms away from where it was. A file leaves out the position, because its sound says
+it. If the music stops for half a second,
+nothing that the map promises is coming any more, and it waits until the sound goes on.
+
+**A map can be wrong**: another recording, or one that begins later. So Readings go on every
+six seconds, and `KnownSong` holds their beats against the map. It is put aside
+
+- when two in a row are more than 35 ms off, and the Beat Clock has found a beat in them or
+  no more than two have fitted so far. If neither is so, it takes four. In a long break
+  without a drum Music Understanding hears another beat every time, and that says nothing
+  about the map.
+- when a Drop goes by and the bass isn't even 3 dB louder. That is measured as it was when
+  the map was made, or a right one would fail at its own Drops.
+
+The Beat Clock has been going along all the time and takes over.
+
+**A Reading can be wrong too.** Before the drums come in, Music Understanding often hears a beat
+that isn't there. Of 156 pieces of music 36 lost their map over it, and nearly always the map was
+right. So one that was put aside over Readings goes along unseen, and when three in a row fit
+it is back. In 31 of the 36 it was, and that is why Readings then come as often as for a
+song without a map. A Drop that didn't come is another matter. The beats of another version
+can all be right, so no Reading makes up for that.
+
+Whoever pauses a file or goes somewhere else in it doesn't make its map any better. What was
+held against it stays. When a map leaps because somebody says another position, it gets one
+more chance, because it may have been the position that was wrong. But then the first Reading
+there has to fit. `SongListener.putMapAside()` is for whoever isn't sure any more which song
+it is. After that, only another `know` brings a map back.
+
+The app can bring a map along. It lies next to the song in the bundle, as
+`<name>.songmap`, and `make song-map ARGS="--map <folder> <file>"` writes it. A map has the
+number of the rules that made it, and an older one counts as none. So when `SongMapper`
+changes its mind about anything, count `SongMap.version` up and write the bundled ones again.
+
+Music Understanding gets the sound from us, block by block. It would also take the file
+itself, but that way goes through Core Audio's devices, and stands still when one of them does.
+
+To see what the app makes of a song, open it and choose Debug ▸ Show Beat Clock, or run
+`make song-map ARGS="<file>"`.
 
 ## Design notes
 

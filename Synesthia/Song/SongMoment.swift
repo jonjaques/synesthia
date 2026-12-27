@@ -1,0 +1,59 @@
+import Foundation
+
+/// Where the music is at one moment, for the picture that is drawn of it.
+///
+/// Visualizers get the same values whether the app hears a song for the first time or has its Song Map, and also
+/// where nobody listens. What isn't known is at rest, as it is in a new one of these.
+nonisolated struct SongMoment: Sendable, Equatable {
+    /// What nobody knows is far away, so that a shader needs no second case for it.
+    static let farAway = 1_000.0
+
+    /// The Count: beats so far, with the way to the next one behind the point. It never jumps or goes back.
+    var beats = 0.0
+    /// Which one of its bar this beat is, from 0.
+    var beatInBar = 0
+    var beatsPerBar = 4
+    var bar = 0
+    /// Goes up when a Section begins: one of the song's own if there is a Song Map, and otherwise a new song, a
+    /// Drop, or 16 bars. Where nobody listens it is the first Hit after 30 seconds.
+    var section = 0
+    /// The way through this Section, from 0 to just under 1.
+    var sectionPhase = 0.0
+    /// Seconds per beat.
+    var period = 0.5
+    /// How many of the last three Readings fit, from 0 to 1. With a Song Map it is 1 from the start, and two thirds as long
+    /// as the last one doesn't fit.
+    var confidence = 0.0
+    /// Whether anybody knows the beat.
+    var hasGrid = false
+    /// How strong anything may be that a beat sets off. At 0 there is no beat to go by. It changes when one begins and
+    /// with a Drop, and is back at 0 as soon as another song or Source begins, also in the middle of a beat.
+    var strength = 0.0
+    /// How many Pulses there have been. One more than in the frame before means that one starts in this frame.
+    /// It isn't a flag, because with two windows only the first to ask would see that.
+    var pulses = 0
+    var sincePulse = Double.infinity
+    var pulseStrength = 0.0
+
+    /// How much is going on, from 0 to 1.
+    var energy = 0.0
+    /// How far the song has got in a Build, from 0 to 1 at the Drop. Without a Song Map it can only guess and stays under
+    /// 0.6.
+    var build = 0.0
+    /// Beats since the last Drop, and until the next one.
+    var sinceDrop = farAway
+    var toDrop = farAway
+    /// How much each of them is playing, from 0 to 1.
+    var vocal = 0.0
+    var drum = 0.0
+    var bassLine = 0.0
+    var other = 0.0
+
+    var beatPhase: Double { beats - beats.rounded(.down) }
+    var barPhase: Double { min((Double(beatInBar) + beatPhase) / Double(beatsPerBar), 0.999) }
+    var bpm: Double { 60 / period }
+    /// How far up a Pulse is. It falls to a third within 0.16 seconds.
+    var pulse: Double { pulseStrength * exp(-7 * sincePulse) }
+    /// 1 on a Drop, and a third 1.2 seconds later.
+    var drop: Double { exp(-0.9 * sinceDrop * period) }
+}

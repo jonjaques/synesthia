@@ -90,7 +90,7 @@ struct WelcomeView: View {
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 6) {
                 Text(
-                    "Synesthia draws with the sound as it arrives. It never holds more than the last 16 seconds, in memory on your Mac, and saves and uploads nothing. The permission for system audio covers sound only, never your screen. [Privacy Policy…](https://synesthia.app/privacy)"
+                    "Synesthia draws with the sound as it arrives and keeps no more than the last 16 seconds of it, in memory. A file you open is analyzed as a whole. All of that happens on your Mac, and nothing is saved or uploaded. The permission for system audio covers sound only, never your screen. [Privacy Policy…](https://synesthia.app/privacy)"
                 )
                 #if PLAYER_INTEGRATION
                 if appState.songNames.asks { Text(SongNames.privacyNote) }

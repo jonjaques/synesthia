@@ -1,6 +1,7 @@
 import Foundation
 
-/// The beats and bars that visualizers see. The count never jumps or goes back, whatever the Beat Clock does.
+/// The beats and bars that visualizers see. The count never jumps or goes back, whatever the Beat Clock or a Song Map
+/// says.
 ///
 /// On a new grid it goes for the next beat or the last one, whichever is sooner done, up to a quarter faster or
 /// slower. That takes two beats at most, and four in a fast song, because no two beats may come closer than
@@ -14,19 +15,25 @@ nonisolated struct BeatCount: Sendable {
     private(set) var bar = 0
     /// Seconds per beat.
     private(set) var period = 0.5
-    /// What the count is ahead of the numbers of the clock's `grid`.
+    /// What the count is ahead of the numbers of the `grid`.
     private var offset = 0.0
-    private var grid = 0
+    private var grid = GridID.none
+
+    /// The way through the bar, if it has so many beats.
+    func through(_ bar: Int) -> Double {
+        min((Double(beatInBar) + beats - beats.rounded(.down)) / Double(bar), 0.999)
+    }
 
     /// Goes on by `passed` seconds, up to `time`. If a beat began in them, says how long before `time` that was.
-    mutating func follow(_ clock: BeatClock, to time: Double, passed: Double) -> Double? {
-        guard let clockPeriod = clock.period, let target = clock.beat(at: time) else {
+    mutating func follow(_ clock: some BeatGrid, to time: Double, passed: Double) -> Double? {
+        guard let clockPeriod = clock.period(at: time), let target = clock.beat(at: time) else {
             return move(by: passed / period, passed: passed) { count, _ in count.beatInBar >= 3 }
         }
         // A hair less than the shortest beat allows, or rounding would leave out every other pulse.
         let fastest = min(1.25, clockPeriod / (BeatClock.shortest + 1e-6))
-        if clock.grids != grid {
-            grid = clock.grids
+        let id = clock.id(at: time)
+        if id != grid {
+            grid = id
             let ahead = beats - target
             let (last, following) = (ahead.rounded(.down), ahead.rounded(.up))
             let isSooner = (following - ahead) * 0.25 < (ahead - last) * (fastest - 1)

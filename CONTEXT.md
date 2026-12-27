@@ -84,18 +84,14 @@ grid through all Readings of a song and starts over with the next one.
 _Avoid_: beat tracker, tempo detector, metronome
 
 **Count**:
-The beats so far, as Visualizers get them. It follows the Beat Clock, or the Hits where there is
-none, and never jumps or goes back.
+The beats so far, as Visualizers get them. It follows the Song Map or the Beat Clock, or the Hits
+where there is neither, and never jumps or goes back.
 _Avoid_: beat number, phase (for the whole of it)
 
 **Pulse**:
 What a beat sets off in a picture, or a Hit as long as nobody knows the beat. It comes at least
 340 ms after the last one, because more than three in a second would be flashing.
 _Avoid_: flash, beat (for what is seen)
-
-**Section**:
-A part of a song, such as a verse. Every song begins one.
-_Avoid_: part, segment, phrase
 
 ### Rendering
 
@@ -154,19 +150,41 @@ GPU loses frames, and tries the next size up again after a calm spell.
 
 ### The song
 
-**Reading**:
-What Music Understanding, a framework of Apple's, says about the last 16 seconds of a song:
-where its beats and its bar lines are. Two Readings of the same sound differ a little.
-_Avoid_: analysis, result
+**Song Map**:
+What the app knows about a whole song: its beats, bar lines, Sections and Drops, how loud it is
+and who plays when. A file gets one when it is opened. It says nothing about where in the song
+the music is, and it can be wrong.
+_Avoid_: analysis, song data, timeline
+
+**First Play**:
+A song that has no Song Map. The app only knows what it has heard so far, so it hears a Drop
+when it comes, and can only guess at a Build.
+_Avoid_: unknown song, live analysis
+
+**Position**:
+Where in the song the music is, in seconds from its start. A file says so with every block of its
+sound.
+_Avoid_: time, offset, progress
+
+**Section**:
+A part of a song, such as a verse, and what a picture may take a turn on. Every song begins one.
+With a Song Map they are the song's own. On a First Play one begins on every Drop, and after 16
+bars without one.
+_Avoid_: part, segment, phrase
 
 **Drop**:
-A bar line on which the bass comes back after some time without it.
+The beat on which the bass comes back after some time without it. Nearly always it begins a bar.
 _Avoid_: climax, chorus
 
 **Build**:
 The way to a Drop, on which a song grows. With a capital, because a build without one is a
 version of the app.
 _Avoid_: riser, build-up
+
+**Energy**:
+How much is going on in a song, from 0 to 1: how loud it is next to its loudest, and how much
+drums there are. It has nothing to do with Sensitivity.
+_Avoid_: intensity, level (for the whole of it)
 
 ### Media players
 

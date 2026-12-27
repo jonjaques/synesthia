@@ -8,14 +8,17 @@ import Testing
 
 /// Who is heard, what begins a song, and what the frame loop gets to know.
 struct SongClockTests {
-    /// Answers every question at once, with a steady beat at 120 BPM and its first bar line at host time 0.
+    /// Answers every question at once, with a steady beat at 120 BPM, its first bar line at host time 0, and drums. So
+    /// as soon as it is sure, everything is as strong as it can be.
     private nonisolated struct Metronome: SoundReader {
         var beatsPerBar = 4
 
         func read(_ window: SoundWindow) async throws -> Reading {
             let beats = stride(from: (2 * window.start).rounded(.up) / 2, to: window.end, by: 0.5)
             let bar = Double(beatsPerBar) / 2
-            return Reading(beats: Array(beats), bars: beats.filter { $0.remainder(dividingBy: bar) == 0 })
+            return Reading(
+                beats: Array(beats), bars: beats.filter { $0.remainder(dividingBy: bar) == 0 },
+                playing: .init(drum: 1))
         }
     }
 
@@ -62,6 +65,33 @@ struct SongClockTests {
         }
     }
 
+    /// There can be anything in a file, and in what another app plays. One sample that isn't a number, or that only
+    /// something broken sends, is silence for everybody, whether the app listens for the beat or not. Afterward it is as
+    /// if nothing had happened.
+    @Test(arguments: [Float.nan, .infinity, 1e30], [AudioSourceKind.audioFile, .systemAudio])
+    func aBrokenSampleIsSilence(bad: Float, source: AudioSourceKind) async {
+        func play(_ sample: Float) async -> (moments: [SongMoment], levels: [[Float]]) {
+            let (clock, analyzer) = (Self.makeClock(source, playerIntegration: false), AudioAnalyzer())
+            let intake = clock.intake(for: source, analyzer: analyzer)
+            let tone = (0..<480).map { Float(0.3 * sin(2 * .pi * Double($0) / 480)) }
+            var played: ([SongMoment], [[Float]]) = ([], [])
+            for index in 0..<2_000 {
+                var block = tone
+                if index == 500 { block[7] = sample }
+                let time = 1_000 + Double(index) / 100
+                intake.take(block, count: 480, sampleRate: 48_000, at: time)
+                while clock.listener.state.isAsking { await Task.yield() }
+                let snapshot = analyzer.latest(at: time + 0.01)
+                played.0.append(clock.advance(to: time + 0.01, hearing: snapshot))
+                played.1.append([snapshot.level, snapshot.loudness, snapshot.centroid] + snapshot.bands)
+            }
+            return played
+        }
+        let (whole, broken) = await (play(0), play(bad))
+        #expect(broken.moments == whole.moments && broken.levels == whole.levels)
+        #expect(whole.moments.last?.energy ?? 0 > 0.99)
+    }
+
     // MARK: - What the frame loop gets
 
     /// Once the beat is known, only beats set off Pulses. There is a Hit 0.4 s after each of them too, far enough
@@ -85,7 +115,7 @@ struct SongClockTests {
         // 16 beats later.
         #expect(abs(moment.beats - moment.beats.rounded()) < 1e-6)
         #expect(moment.bpm == 120 && moment.beatsPerBar == beatsPerBar)
-        #expect(moment.strength == 1 && moment.pulseStrength == 1)
+        #expect(abs(moment.strength - 1) < 0.001 && moment.pulseStrength == moment.strength)
         #expect(moment.pulses == 16)
         // Beat 2,051 since host time 0 is the last of its bar in both.
         let next = clock.advance(to: 1_025.75, hearing: Self.quiet)
@@ -100,9 +130,11 @@ struct SongClockTests {
         // Two Readings start it, and one more isn't three.
         await Self.play(clock, from: 1_000, for: 7.5)
         clock.advance(to: 1_007.6, hearing: Self.quiet)
-        let moment = clock.advance(to: 1_008.7, hearing: Self.quiet)
+        // Long enough for the energy to be what it is.
+        for frame in 1...300 { clock.advance(to: 1_007.6 + Double(frame) / 60, hearing: Self.quiet) }
+        let moment = clock.moment
         #expect(moment.hasGrid && moment.confidence > 0 && moment.confidence < 1)
-        #expect(moment.strength == 0.5 && moment.pulseStrength == 0.5)
+        #expect(abs(moment.strength - 0.5) < 0.001 && moment.pulseStrength == moment.strength)
     }
 
     /// Hits set off the pulses as in 1.4, and the count runs on at 120 BPM.
@@ -163,8 +195,9 @@ struct SongClockTests {
         #expect(clock.advance(to: 1_000, hearing: Self.hit).pulseStrength == 0.25)
         await Self.play(clock, from: 1_000, for: 16)
         clock.advance(to: 1_016, hearing: Self.quiet)
-        let moment = clock.advance(to: 1_017, hearing: Self.quiet)
-        #expect(moment.strength == 0.25 && moment.pulseStrength == 0.25)
+        for frame in 1...300 { clock.advance(to: 1_016 + Double(frame) / 60, hearing: Self.quiet) }
+        let moment = clock.moment
+        #expect(abs(moment.strength - 0.25) < 0.001 && moment.pulseStrength == moment.strength)
 
         let byHits = Self.makeClock(.systemAudio, playerIntegration: false, dims: true)
         byHits.advance(to: 1_000, hearing: Self.quiet)
@@ -179,7 +212,7 @@ struct SongClockTests {
         await Self.play(clock, from: 1_000, for: 20)
         for frame in 0..<30 * 60 { clock.advance(to: 1_000 + Double(frame) / 60, hearing: Self.quiet) }
         let sure = clock.moment
-        #expect(sure.hasGrid && sure.strength == 1 && sure.section == 0)
+        #expect(sure.hasGrid && abs(sure.strength - 1) < 0.001 && sure.section == 0)
         // Two beats at most until the count is on one, and that one takes the strength away.
         for frame in 0..<60 { clock.advance(to: 1_030 + Double(frame) / 60, hearing: Self.quiet) }
         let paused = clock.moment
@@ -187,7 +220,8 @@ struct SongClockTests {
         let moment = clock.moment
         #expect(!moment.hasGrid && moment.confidence == 0 && moment.strength == 0)
         #expect(moment.pulses == paused.pulses && paused.pulses <= sure.pulses + 2)
-        #expect(moment.section == 1 && abs(moment.beats - paused.beats - 120) < 0.1)
+        // Another song, and 16 bars later another Section, although nobody plays.
+        #expect(moment.section == 2 && abs(moment.beats - paused.beats - 120) < 0.1)
     }
 
     /// Two windows ask in turn, and neither may take a pulse or a moment from the other.
@@ -464,11 +498,16 @@ struct SongClockTests {
     /// Another go at a file, or the same place after a while, isn't where its beats were. The engine draws into memory
     /// here, so this needs no speakers and makes no sound. What it draws goes through the file's own tap.
     @Test func aFileThatIsPlayedAgainStartsOver() async throws {
+        struct Nobody: SongAnalyst {
+            func analyze(_ file: URL) async throws -> SongAnalysis { throw CancellationError() }
+        }
         let (engine, analyzer) = (AVAudioEngine(), AudioAnalyzer())
         let format = try #require(AVAudioFormat(standardFormatWithSampleRate: 48_000, channels: 2))
         try engine.enableManualRenderingMode(.offline, format: format, maximumFrameCount: 4_096)
         let listener = SongListener(reader: Metronome())
-        let file = FileSource(intake: SoundIntake(analyzer: analyzer, listener: listener), engine: engine)
+        let file = FileSource(
+            intake: SoundIntake(analyzer: analyzer, listener: listener), engine: engine,
+            mapper: SongMapper(analyst: Nobody()))
         let picture = try #require(AVAudioPCMBuffer(pcmFormat: format, frameCapacity: 4_096))
         func render() async throws {
             for _ in 0..<24 { #expect(try engine.renderOffline(4_096, to: picture) == .success) }

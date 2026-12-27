@@ -63,16 +63,26 @@ nonisolated struct MusicUnderstandingReader: SoundReader {
                 vocal: lately(.vocal), drum: lately(.drum), bass: lately(.bass), other: lately(.other)))
     }
 
-    /// Filled in place, because copying one into another leaves out the end of some buffers on macOS 27.0.1.
     private static func buffer(of window: SoundWindow) throws -> AVReadOnlyAudioPCMBuffer {
         let count = window.samples.count
-        let format = AVAudioFormat(standardFormatWithSampleRate: SongSound.rate, channels: 1)!
-        return try AVReadOnlyAudioPCMBuffer(format: format, frameCapacity: count) { list in
-            let samples = UnsafeMutableAudioBufferListPointer(list)[0].mData!
-                .assumingMemoryBound(to: Float.self)
+        return try .mono(count, rate: SongSound.rate) { samples in
             vDSP_vflt16(window.samples, 1, samples, 1, vDSP_Length(count))
             var full: Float = 32_768
             vDSP_vsdiv(samples, 1, &full, samples, 1, vDSP_Length(count))
+        }
+    }
+}
+
+nonisolated extension AVReadOnlyAudioPCMBuffer {
+    /// One channel, as Music Understanding wants it. It is filled in place, because copying one into another leaves out
+    /// the end of some buffers on macOS 27.0.1.
+    static func mono(
+        _ count: Int, rate: Double, fill: (UnsafeMutablePointer<Float>) -> Void
+    ) throws -> AVReadOnlyAudioPCMBuffer {
+        let format = AVAudioFormat(standardFormatWithSampleRate: rate, channels: 1)!
+        return try AVReadOnlyAudioPCMBuffer(format: format, frameCapacity: count) { list in
+            fill(
+                UnsafeMutableAudioBufferListPointer(list)[0].mData!.assumingMemoryBound(to: Float.self))
             // This is where the buffer gets its length from.
             list.pointee.mBuffers.mDataByteSize = UInt32(count * MemoryLayout<Float>.stride)
         }
