@@ -424,8 +424,8 @@ struct AudioAnalyzerTests {
 
     /// What AVAudioEngine's taps hand over, whichever way its channels lie. The two
     /// sides of a buffer are averaged, so equal ones stay as loud as they are and
-    /// opposite ones cancel out. The pitch says that the channels were told apart.
-    /// Read as one, an interleaved buffer comes out an octave lower.
+    /// opposite ones cancel out. The pitch says that `stride` was respected. Read
+    /// without it, an interleaved buffer comes out an octave lower.
     @Test(arguments: [true, false])
     func buffersAreMixedDownToMono(interleaved: Bool) throws {
         let format = try #require(
@@ -434,17 +434,24 @@ struct AudioAnalyzerTests {
                 interleaved: interleaved))
         let frames = Self.windowSize
         func mixed(right: Float) throws -> AudioSnapshot {
-            let pcm = try #require(
-                AVAudioPCMBuffer(pcmFormat: format, frameCapacity: AVAudioFrameCount(frames)))
-            pcm.frameLength = AVAudioFrameCount(frames)
-            let sides = try #require(pcm.floatChannelData)
-            for i in 0..<frames {
-                let wave = 0.5 * Float(sin(2 * .pi * 1_000 * Double(i) / Self.sampleRate))
-                sides[0][i * pcm.stride] = wave
-                sides[1][i * pcm.stride] = wave * right
+            // Filled in place. `init(copying:)` leaves out the end of an interleaved
+            // buffer on macOS 27.0.1, which is what CI runs.
+            let pcm = try AVReadOnlyAudioPCMBuffer(format: format, frameCapacity: frames) { list in
+                let sides = UnsafeMutableAudioBufferListPointer(list)
+                for index in sides.indices {
+                    let width = Int(sides[index].mNumberChannels)
+                    let samples = sides[index].mData!.assumingMemoryBound(to: Float.self)
+                    for i in 0..<frames * width {
+                        let time = Double(i / width) / Self.sampleRate
+                        let isRight = index + i % width == 1
+                        samples[i] = 0.5 * Float(sin(2 * .pi * 1_000 * time)) * (isRight ? right : 1)
+                    }
+                    // This is where the buffer gets its length from.
+                    sides[index].mDataByteSize = UInt32(frames * width * MemoryLayout<Float>.size)
+                }
             }
             let analyzer = AudioAnalyzer()
-            analyzer.appendMono(from: AVReadOnlyAudioPCMBuffer(copying: pcm))
+            analyzer.appendMono(from: pcm)
             return analyzer.latest()
         }
         let equal = try mixed(right: 1)
