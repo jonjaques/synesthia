@@ -3,7 +3,7 @@
 The state of [the run](../09-synesthia-2.md#the-run) that builds 2.0. Whoever works on it keeps this
 true with every commit, so that the next session can go on from here.
 
-**Now:** packages 0, 1, 2, 9 and 12 are done. 3, 4 and the music of 17 are being built.
+**Now:** packages 0, 1, 2, 3, 9 and 12 are done. 4 and the music of 17 are being built.
 
 On December 27, 2026, Jon wrote: "Keep in mind that you are smarter and better than those who
 implemented 1.4 and its priors. Pay no mind to them, evolve the product as you see fit." So the five
@@ -15,7 +15,7 @@ plan, the lines under "Done when" and people's stored settings stay.
 | ------: | ---------------------------------------------------- | ----------- | ---------------------- |
 |       1 | The floor and the flag                               | done        | see below              |
 |       2 | `make visualizers`                                   | done        | see below              |
-|       3 | Room                                                 | not started |                        |
+|       3 | Room                                                 | done        | see below              |
 |       4 | The Beat Clock                                       | not started |                        |
 |       5 | The frame                                            | not started |                        |
 |       6 | In time with the ear                                 | not started |                        |
@@ -75,6 +75,18 @@ The five of 1.4, by Hits as they are now, on the M6 with macOS 27.2.1 (run 2026-
 Bold misses a limit for the new ones. For these five only the flashing is a condition, in package 5.
 So three of the visualizers people have today flash more than they should.
 
+### 3. Room
+
+`Shaders.metal` is gone. `Shared.h`, `Shared.metal`, a `.metal` per visualizer and
+`VisualizerRegistry.swift` took its place. All 146 pictures of the five are the same to the last bit.
+A Descriptor's `make` returns `VisualizerPipelines`, and their `prepare` the visualizer. `Lineup` knows
+who is on the canvas, who leaves and who comes next, and has the next one draw along for 5 to 6 s
+before an automatic switch.
+
+Two visualizers in one frame cost 0.77 ms at 2880 × 1800 on the M6 and three passes in a Crossfade
+1.85 ms, as the median over the five. Nobody has watched a switch on a display since, because the
+screen was locked.
+
 ### 9. Player Control
 
 Each Player is connected by itself, and nothing about it runs on the main thread. `PlayerDialect` has
@@ -104,6 +116,12 @@ What was decided along the way, and where it is in the code.
 - **2.** GPU time is the best of several medians of 60 frames, with the larger size in between, so that
   the GPU has clocked up (`Checks.swift`).
 - **2.** Nebula may keep its ten Options. The limit of eight is for everything else.
+- **3.** In a break the next visualizer finishes its five seconds, waits a little and then rests with
+  what it has drawn. Starting over instead meant no switch at all in music with few kicks
+  (`Lineup.drawsAlong`).
+- **3.** With a menu or the Options open, the next one is dropped, and built again afterward. So the
+  first switch after that takes five seconds longer.
+- **3.** The limit of eight Options is a test. A plugin loaded from outside may have sixteen.
 - **9.** After a no, the badge stops offering that Player. The menus and Settings still do. Settings has
   a new section for it, because there was no place to disconnect one.
 - **9.** Whoever comes from 1.4 with Spotify connected gets its covers in a local build only after turning
@@ -171,3 +189,9 @@ Position` in seconds, and that nothing is posted after a seek. Not checked here.
 - Resources in subfolders land flat in the bundle, so file names must not repeat.
 - In Bars at 480 × 480 the LEDs overlap the scope, Spectrum Tunnel leaves the sides black at 32:9, and
   Nebula is nearly black in silence. All of that is as in 1.4.
+- A visualizer can stop drawing and go on later. `time` jumps then, and `dt` never exceeds 100 ms. So
+  move on by `dt` and never by the difference of two `time`s.
+- A pick by hand gets no time to draw along, so what a simulation shows in its first second counts.
+- Types in `scripts/visualizers` and `Synesthia/Visualizers` are compiled into one module. `Stage`,
+  `Run`, `Picture`, `Report`, `Voice` and `Passage` are taken.
+- Functions in `Shared.h` are `static inline`, and entry points need names that are unique in the app.
