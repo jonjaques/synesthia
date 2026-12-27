@@ -135,6 +135,36 @@ nonisolated struct SongFollowerTests {
         }
     }
 
+    // MARK: - What is to come
+
+    /// Whoever wants to be there with a bar line, a Section or a Drop can go by what is said beforehand, however the
+    /// Count has to bend on the way.
+    @Test(arguments: [true, false])
+    func whatIsSaidToComeComes(isKnown: Bool) throws {
+        let songs = try TestSong.all.map { try Playlist.Song($0, isKnown: isKnown) }
+        let frames = Playlist(songs).frames()
+        var (bars, sections, drops, wrong) = (0, 0, 0, 0)
+        for (before, frame) in zip(frames, frames.dropFirst()) where before.song == frame.song {
+            let (last, now) = (before.moment, frame.moment)
+            let begins = now.beatInBar == 0 && Int(now.beats) > Int(last.beats)
+            // The Count goes up to a quarter faster or slower than the music.
+            let frames = last.toBar * last.period * 60
+            #expect(begins ? frames < 1.251 : frames > 0.749)
+            if begins { bars += 1 }
+            if now.section > last.section {
+                // On a First Play a Drop can come before that.
+                let isOnTime = last.ahead.sections.first.map { $0.seconds < 0.05 } ?? false
+                if isOnTime { sections += 1 } else if now.sinceDrop > 0.1 { wrong += 1 }
+            }
+            if now.sinceDrop < last.sinceDrop {
+                #expect((last.ahead.drop.map { $0.seconds <= 1 / 59 } ?? false) == isKnown)
+                drops += 1
+            }
+        }
+        #expect(bars > 100 && drops == 5 && sections >= (isKnown ? 15 : 3))
+        #expect(wrong == 0)
+    }
+
     // MARK: - Another song
 
     /// A new Track right after a Drop, while a Reading of the old song is still being made. Its values are those that it

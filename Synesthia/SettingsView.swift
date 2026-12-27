@@ -26,7 +26,7 @@ struct SettingsView: View {
             if appState.songNames.isOffered { SongNamesSection(names: appState.songNames) }
             #endif
 
-            AutomaticSwitchSection(settings: appState.automaticSwitch, reduceMotion: appState.reduceMotion)
+            DirectorSection(appState: appState)
         }
         .formStyle(.grouped)
         .frame(width: 420)
@@ -75,70 +75,44 @@ private struct PlayerControlSection: View {
 }
 #endif
 
-/// When the canvas moves on to another visualizer by itself, and between which.
-private struct AutomaticSwitchSection: View {
-    @Bindable var settings: AutomaticSwitchSettings
-    let reduceMotion: Bool
-
-    var body: some View {
-        Section("Visualizers") {
-            Toggle(isOn: $settings.isOn) {
-                Text("Switch Automatically")
-                if reduceMotion {
-                    Text("Off while Reduce Motion is on in System Settings.")
-                } else {
-                    Text("Fades to the next visualizer on a beat. Music without a clear beat stays on one.")
-                }
-            }
-            .toggleStyle(.switch)
-            .disabled(reduceMotion)
-
-            Group {
-                Picker("Switch After", selection: $settings.beats) {
-                    ForEach(AutomaticSwitchSettings.beatChoices, id: \.self) { Text("\($0) beats").tag($0) }
-                }
-                Picker("Minimum Time", selection: $settings.seconds) {
-                    ForEach(AutomaticSwitchSettings.secondChoices, id: \.self) { seconds in
-                        Text(
-                            Duration.seconds(seconds),
-                            format: .units(allowed: [.minutes, .seconds], width: .wide)
-                        )
-                        .tag(seconds)
-                    }
-                }
-                LabeledContent {
-                    VStack(alignment: .leading) {
-                        ForEach(VisualizerRegistry.shared.all) { descriptor in
-                            Toggle(descriptor.name, isOn: takesPart(descriptor.id))
-                        }
-                    }
-                    .toggleStyle(.checkbox)
-                } label: {
-                    Text("Switch Between")
-                    if !settings.hasEnough {
-                        Text("Choose at least two.")
-                    }
-                }
-            }
-            .disabled(reduceMotion || !settings.isOn)
-        }
-    }
-
-    private func takesPart(_ id: String) -> Binding<Bool> {
-        Binding(get: { settings.takesPart(id) }, set: { settings.setTakesPart(id, $0) })
-    }
-}
-
-/// The on/off half of that, for the menus next to the visualizers' names.
-struct AutomaticSwitchToggle: View {
+/// Whether the Director is on.
+private struct DirectorSection: View {
     let appState: AppState
 
     var body: some View {
-        @Bindable var settings = appState.automaticSwitch
+        Section("Visualizers") {
+            DirectorToggle(appState: appState) {
+                if appState.reduceMotion {
+                    Text("Off while Reduce Motion is on in System Settings.")
+                } else {
+                    Text(
+                        "Goes on to another visualizer every half minute or so, in time with the music. Picking one yourself turns this off."
+                    )
+                }
+            }
+            .toggleStyle(.switch)
+        }
+    }
+}
+
+/// The same switch for the menus next to the visualizers' names, without the `details`.
+struct DirectorToggle<Details: View>: View {
+    let appState: AppState
+    @ViewBuilder var details: Details
+
+    var body: some View {
         // Unchecked under Reduce Motion, because then nothing switches.
         let isOn = Binding(
-            get: { settings.isOn && !appState.reduceMotion }, set: { settings.isOn = $0 })
-        Toggle("Switch Automatically", isOn: isOn)
-            .disabled(appState.reduceMotion)
+            get: { appState.director.directs(reduceMotion: appState.reduceMotion) },
+            set: { appState.director.isOn = $0 })
+        Toggle(isOn: isOn) {
+            Text("Change with the Music")
+            details
+        }
+        .disabled(appState.reduceMotion)
     }
+}
+
+extension DirectorToggle where Details == EmptyView {
+    init(appState: AppState) { self.init(appState: appState) {} }
 }

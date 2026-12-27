@@ -466,7 +466,7 @@ launch_app() {
         -sourceKind "$SOURCE_KIND" \
         -playerControl.music YES \
         -playerControl.spotify YES \
-        -automaticSwitch NO \
+        -director NO \
         -visualizerID "$visualizer"
     for _ in $(seq 1 60); do
         pid="$(pgrep -x Synesthia | head -1 || true)"

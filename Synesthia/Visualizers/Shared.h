@@ -65,7 +65,7 @@ struct VizUniforms {
     float beatCount;      // Pulses since launch
     float frame;          // frames rendered since launch
     float reduceMotion;   // 1 when the system Reduce Motion setting is on
-    float intro;          // 0 → 1 ramp of the first visualizer; 1 for one that arrives in a crossfade
+    float intro;          // 0 → 1 ramp of the first visualizer; 1 for one that takes over from another
     // where the music is
     float beats;          // the Count, with the way to the next beat behind the point
     float beatPhase;      // … that way alone, exact however long the music has played

@@ -60,7 +60,6 @@ struct FrameComposerTests {
             let uniforms = compose(&composer, kick: value)
             #expect(uniforms.kick == value)
             if uniforms.kickHit == 1 { hits += 1 }
-            #expect(composer.hasKickHit == (uniforms.kickHit == 1))
         }
         #expect(hits == 1)
     }
@@ -290,14 +289,12 @@ struct FrameComposerTests {
         moment.pulses = 1
         advance()
 
-        #expect(composer.hasKickHit)
         for uniforms in both() {
             #expect(uniforms.beatHit == 1 && uniforms.kickHit == 1)
             #expect(uniforms.beatCount == 1)
             #expect(uniforms.frame == 2)
         }
         advance()
-        #expect(!composer.hasKickHit)
         #expect(both().allSatisfy { $0.beatHit == 0 && $0.kickHit == 0 && $0.beatCount == 1 })
     }
 

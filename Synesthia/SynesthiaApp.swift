@@ -126,7 +126,7 @@ struct SynesthiaApp: App {
 
                 Divider()
 
-                AutomaticSwitchToggle(appState: appState)
+                DirectorToggle(appState: appState)
                     .keyboardShortcut("a", modifiers: [.command, .shift])
 
                 Divider()

@@ -24,6 +24,18 @@ nonisolated struct BeatCount: Sendable {
         min((Double(beatInBar) + beats - beats.rounded(.down)) / Double(bar), 0.999)
     }
 
+    /// Beats until the next bar line, by the `clock` that this follows at `time`.
+    func toBar(on clock: some BeatGrid, at time: Double) -> Double {
+        guard clock.period(at: time) != nil else { return toBar }
+        let next = beats.rounded(.down) + 1
+        // No bar has more than seven beats.
+        let line = (0..<7).first { clock.beginsBar(Int(next - offset) + $0) } ?? 0
+        return next + Double(line) - beats
+    }
+
+    /// The same where nobody knows the beat. A bar has four beats then.
+    var toBar: Double { Double(max(4 - beatInBar, 1)) - (beats - beats.rounded(.down)) }
+
     /// Goes on by `passed` seconds, up to `time`. If a beat began in them, says how long before `time` that was.
     mutating func follow(_ clock: some BeatGrid, to time: Double, passed: Double) -> Double? {
         guard let clockPeriod = clock.period(at: time), let target = clock.beat(at: time) else {

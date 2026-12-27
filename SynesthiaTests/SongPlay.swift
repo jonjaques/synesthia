@@ -147,7 +147,7 @@ nonisolated final class TimedReader: SoundReader {
     }
 
     /// How long after the end of its sound a Reading is there, in seconds.
-    private static let delay = 0.25
+    static let delay = 0.25
 
     private let state = Mutex(State())
     private let make: Read

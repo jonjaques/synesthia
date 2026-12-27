@@ -36,6 +36,9 @@ nonisolated struct SongMap: Sendable, Equatable {
     private let dropNumbers: [Int]
     /// Of the loudest beat.
     private let loudest: Double
+    /// How much goes on after the beginning of each Section, and after each Drop: the average over eight bars.
+    private(set) var sectionEnergies: [Double] = []
+    private(set) var dropEnergies: [Double] = []
 
     /// Nil if it makes no sense, which only one that somebody else has written can do.
     init?(
@@ -60,6 +63,8 @@ nonisolated struct SongMap: Sendable, Equatable {
         (self.playing, self.loudness) = (playing, loudness)
         (self.barNumbers, self.sectionNumbers, self.dropNumbers) = (barNumbers, sectionNumbers, dropNumbers)
         loudest = Double(loudness.max() ?? 0)
+        sectionEnergies = sectionNumbers.map(energy(from:))
+        dropEnergies = dropNumbers.map(energy(from:))
     }
 
     /// Whether it is about the same sound. The beats of two analyses are never quite the same, and neither is how loud
@@ -147,16 +152,33 @@ nonisolated struct SongMap: Sendable, Equatable {
 
         // Who plays comes and goes with every beat, so it is what they do within a quarter of a second to both sides.
         situation.playing = playing(from: position - 0.25, to: position + 0.25)
-        // Energy belongs to its Section. It neither fades in from the one before nor out into the next one.
-        let (first, last) = (sections[situation.section], isLast ? length : sections[situation.section + 1])
-        let drums = playing(from: max(position - 1, first), to: min(position + 1, last)).drum
-        let current = min(max(Int(beat.rounded(.down)), 0), beats.count - 1)
-        let earliest = max(current - 2 * beatsPerBar(at: beat) + 1, min(begins, current), 0)
-        let power = loudness[earliest...current].reduce(0) { $0 + pow(10, Double($1) / 10) }
-        situation.energy = Energy.of(
-            10 * log10(max(power / Double(current - earliest + 1), 1e-9)), loudest: loudest, drums: drums,
-            barsSinceDrop: (situation.sinceDrop ?? .infinity) / Double(beatsPerBar(at: beat)))
+        situation.energy = energy(
+            at: position, beat: beat, section: situation.section, sinceDrop: situation.sinceDrop)
         return situation
+    }
+
+    /// It belongs to its Section, and neither fades in from the one before nor out into the next one.
+    private func energy(at position: Double, beat: Double, section: Int, sinceDrop: Double?) -> Double {
+        let (begins, isLast) = (sectionNumbers[section], section == sections.count - 1)
+        let (first, last) = (sections[section], isLast ? length : sections[section + 1])
+        let drums = playing(from: max(position - 1, first), to: min(position + 1, last)).drum
+        let (current, bar) = (min(max(Int(beat.rounded(.down)), 0), beats.count - 1), beatsPerBar(at: beat))
+        let earliest = max(current - 2 * bar + 1, min(begins, current), 0)
+        let power = loudness[earliest...current].reduce(0) { $0 + pow(10, Double($1) / 10) }
+        return Energy.of(
+            10 * log10(max(power / Double(current - earliest + 1), 1e-9)), loudest: loudest, drums: drums,
+            barsSinceDrop: (sinceDrop ?? .infinity) / Double(bar))
+    }
+
+    /// On average over eight bars from a beat on, or as many as there are. The four bars in which a Drop counts for
+    /// more than there is don't count here.
+    private func energy(from beat: Int) -> Double {
+        let end = min(beat + 8 * beatsPerBar(at: Double(beat)), beats.count)
+        return (beat..<end).reduce(0) {
+            $0
+                + energy(
+                    at: beats[$1], beat: Double($1), section: section(at: beats[$1]), sinceDrop: nil)
+        } / Double(end - beat)
     }
 
     /// How much each of them plays on average.

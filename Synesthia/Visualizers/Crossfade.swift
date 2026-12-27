@@ -4,10 +4,11 @@ import simd
 /// How far one visualizer has given way to another.
 ///
 /// It starts when the new one comes on, and lasts a second or so. After a pick by
-/// hand that is as soon as it is built. One that takes over by itself has been ready
-/// for a while and waits for a kick. Both visualizers draw every frame until the fade
-/// is over. Never more than two: if a third is picked in the meantime, the fade under
-/// way is hurried to its end first, so that nothing pops off the canvas half faded.
+/// hand that is as soon as it is built. One that the Director brings on has been ready for
+/// a while. That fade begins a second or so before a bar line and is over on it. Both
+/// visualizers draw every frame until then. Never more than two: if a third is picked in the
+/// meantime, the fade under way is hurried to its end first, so that nothing pops off the
+/// canvas half faded.
 ///
 /// A plain value that is told how much time has passed, so the tests can run it.
 struct Crossfade: Equatable {
@@ -15,23 +16,38 @@ struct Crossfade: Equatable {
     /// dissolve has no wave to follow across the canvas.
     static let duration = 1.3
     static let calmDuration = 0.9
+    /// The least it takes to follow the wave across the canvas. One that has to be over at a
+    /// certain time can start so late.
+    static let shortest = 1.0
     /// How much faster it goes once somebody is waiting for the next one.
     static let hurry = 5.0
 
     /// With Reduce Motion the picture dissolves in place. Otherwise the new one
     /// comes in behind a wave from the middle.
     let isCalm: Bool
+    /// Whether it leads up to a bar line. The wave gathers then and sweeps over the corners
+    /// with the beat. Otherwise it is like one that a kick has launched, and slows down.
+    let lands: Bool
     private(set) var progress = 0.0
     private var pace = 1.0
 
-    init(isCalm: Bool) {
+    init(isCalm: Bool, lands: Bool = false) {
         self.isCalm = isCalm
+        self.lands = lands
     }
 
     var isOver: Bool { progress >= 1 }
 
-    mutating func advance(by seconds: Double) {
-        progress = min(progress + max(seconds, 0) * pace / (isCalm ? Self.calmDuration : Self.duration), 1)
+    /// Goes on by so many seconds. `left` is how many there still are after them, where somebody
+    /// else knows when it has to be over, and that may be another time in every frame.
+    mutating func advance(by seconds: Double, left: Double? = nil) {
+        let step =
+            if let left, pace == 1 {
+                (1 - progress) * seconds / max(seconds + left, 1e-6)
+            } else {
+                seconds * pace / (isCalm ? Self.calmDuration : Self.duration)
+            }
+        progress = left == 0 ? 1 : min(progress + max(step, 0), 1)
     }
 
     mutating func finishSoon() {
@@ -51,11 +67,15 @@ final class CrossfadeRenderer {
         var progress: Float
         /// 1 for the dissolve.
         var isCalm: Float
+        /// 1 for a wave that lands on a bar line.
+        var lands: Float
+        private let padding: Float = 0
 
         init(_ fade: Crossfade, width: Int, height: Int) {
             reach = simd_normalize(SIMD2(Float(max(width, 1)), Float(max(height, 1))))
             progress = Float(fade.progress)
             isCalm = fade.isCalm ? 1 : 0
+            lands = fade.lands ? 1 : 0
         }
     }
 

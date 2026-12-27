@@ -55,7 +55,7 @@ final class HolidaysVisualizer: Visualizer {
         id: "holidays",
         name: "Holidays",
         tagline: "A Yule log that burns on the music, in natural or festive colors",
-        energy: 0...0.5, isBright: false,
+        energy: 0...0.5, isBright: false, month: 12,
         options: [
             .choice(
                 id: "flameColor", name: "Flame color", choices: flameColors, slot: Opt.flameColor),

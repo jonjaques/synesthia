@@ -315,11 +315,14 @@ struct VisualizerDescriptor: Identifiable {
     /// that. What only has `cosPalette` runs through four of these (`ownPalette`), and
     /// Swift code that draws in the visualizer's colors takes them from here.
     let ownColors: [SIMD3<Float>]
-    /// How much has to be going on in the music for this one, 0 to 1. Nothing reads this
-    /// or `isBright` yet: the automatic switch is to choose the next one by them.
+    /// How much has to be going on in the music for this one, 0 to 1. The Director chooses
+    /// by this and the next two.
     let energy: ClosedRange<Double>
     /// Whether most of its picture is lit. Two of those shouldn't follow one another.
     let isBright: Bool
+    /// The month that it is meant for, 1 to 12, or nil. In all others only somebody who
+    /// picks it gets to see it.
+    let month: Int?
     let options: [VisualizerOption]
     /// Compiles the visualizer's shaders: (GPU device, compiled shader library,
     /// pixel format of the view it will draw into) → its pipelines, which can
@@ -335,7 +338,7 @@ struct VisualizerDescriptor: Identifiable {
     init(
         id: String, name: String, tagline: String, palette: Int = Palettes.prism,
         ownColors: [SIMD3<Float>] = [], energy: ClosedRange<Double>, isBright: Bool,
-        options: [VisualizerOption], make: @escaping Make
+        month: Int? = nil, options: [VisualizerOption], make: @escaping Make
     ) {
         assert(
             Palettes.names.indices.contains(palette) && palette != Palettes.cover,
@@ -361,6 +364,7 @@ struct VisualizerDescriptor: Identifiable {
         self.ownColors = ownColors
         self.energy = energy
         self.isBright = isBright
+        self.month = month
         self.options = options
         self.make = make
     }
@@ -414,8 +418,8 @@ nonisolated protocol VisualizerPipelines: Sendable {
 /// All that a visualizer gets for one frame.
 struct VisualizerFrame {
     /// What the last pass draws into: the screen's drawable, or a texture during a
-    /// crossfade and for the few seconds before an automatic switch, when the next
-    /// visualizer draws along and nobody sees it. Two visualizers draw in the same frame
+    /// crossfade and for the few seconds before the Director brings the next one on, when
+    /// that one draws along and nobody sees it. Two visualizers draw in the same frame
     /// then, in the same command buffer.
     let target: FrameTarget
     let commandBuffer: MTLCommandBuffer

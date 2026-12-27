@@ -3,15 +3,15 @@ import Metal
 /// The visualizers that are alive, and which of them draw.
 ///
 /// Nearly always that is one. A second draws while one fades into the other, and in
-/// the last seconds before an automatic switch. Then it draws into a texture that
+/// the last seconds before the Director brings it on. Then it draws into a texture that
 /// nobody sees, so that it comes in as if it had been on for a while: a simulation
 /// has run up, and a picture that feeds on its last frame is full. Somebody who picks
 /// one by hand is waiting for it, so that one comes in as soon as it is built.
 ///
-/// This knows how to get a visualizer onto the canvas and leaves it to others when:
-/// `AutomaticSwitch` says which one is next and in about how many seconds, and the
-/// user picks whenever they like. It takes the clock and the canvas as values, so the
-/// tests can run one with made-up visualizers.
+/// This knows how to get a visualizer onto the canvas and leaves it to others when: the
+/// `Director` says which one is next, in about how many seconds, and whether with a Crossfade
+/// or a Cut, and the user picks whenever they like. It takes the clock and the canvas as values,
+/// so the tests can run one with made-up visualizers.
 final class Lineup {
     /// A visualizer that has been built, and what it takes to draw it.
     struct Act {
@@ -25,10 +25,10 @@ final class Lineup {
         var id: String { descriptor.id }
     }
 
-    /// Seconds the next one draws along unseen before an automatic switch.
+    /// Seconds the next one draws along unseen before the Director brings it on.
     static let secondsUnseen = 5.0
-    /// How much earlier than that it starts. The moment of the switch is an estimate,
-    /// and a kick that comes a little early mustn't find it a few frames short.
+    /// How much earlier than that it starts. The moment is an estimate, and a bar line
+    /// that comes a little early mustn't find it a few frames short.
     static let margin = 0.5
 
     /// What is on the canvas, and during a crossfade what is on its way out.
@@ -51,6 +51,8 @@ final class Lineup {
     /// The one being built. When that fails it stays set for another second, so a
     /// failure isn't retried on every frame.
     private var pendingID: String?
+    /// Who couldn't be built, until somebody else is. The Director picks another one then.
+    private var failedID: String?
     /// Lets a build that somebody has since switched away from notice.
     private var builds = 0
     /// The last one, for the tests to wait for.
@@ -71,63 +73,88 @@ final class Lineup {
         self.make = make
     }
 
-    /// Whether this one is on the canvas with nothing else going on. An automatic
-    /// switch waits for that, and so does building anything for it. Otherwise, on a Mac
-    /// where macOS turns down every frame after too many hangs, the next one would be
-    /// built and lost again without end.
+    /// Whether this one is on the canvas with nothing else going on. The Director waits
+    /// for that, and so does building anything for it. Otherwise, on a Mac where macOS turns
+    /// down every frame after too many hangs, the next one would be built and lost again
+    /// without end.
     func isSettled(on id: String) -> Bool {
         current?.id == id && fade == nil && !hasLostFrame
+    }
+
+    /// Whether the next one has drawn for long enough to come on by itself. Without a
+    /// crossfader there is no texture to draw along in, and then it needn't have.
+    private var isReady: Bool {
+        next.map { $0.drawnAlong >= Self.secondsUnseen || crossfader == nil } ?? false
+    }
+
+    /// What the Director goes by, with this one selected.
+    func canvas(selected: String, isBusy: Bool, silence: Double) -> Director.Canvas {
+        Director.Canvas(
+            current: selected, isSettled: isSettled(on: selected), isBusy: isBusy, silence: silence,
+            ready: isReady ? next?.id : nil, failed: failedID)
     }
 
     /// Whether two of them draw in this frame.
     var isShared: Bool { fade != nil || next.map(drawsAlong) ?? false }
 
     /// The start of every frame, `dt` seconds after the last one, on a canvas of this
-    /// size. Gets the `selected` visualizer onto it, or the one that takes over by
-    /// itself in this very frame. That one is returned, for the caller to select.
-    ///
-    /// `step` is asked what should happen, and only if it could: not while the last
-    /// switch is still under way, and not while somebody `isBusy` with the one on the
-    /// canvas.
+    /// size. Gets the `selected` visualizer onto it, or the one that the Director brings on
+    /// in this very frame. That one is returned, for the caller to select. `step` is what the
+    /// Director says about this frame.
     func advance(
         _ selected: String, at now: Double, by dt: Double, width: Int, height: Int, isCalm: Bool,
-        isBusy: Bool, hasLostFrame: Bool, step: () -> AutomaticSwitch.Step
+        hasLostFrame: Bool, step: Director.Step
     ) -> String? {
         self.dt = dt
         recover(hasLostFrame: hasLostFrame, at: now)
-        fade?.advance(by: dt)
+        if case .fade(let id, let seconds) = step, id == current?.id, id == selected {
+            fade?.advance(by: dt, left: seconds)
+        } else {
+            fade?.advance(by: dt)
+        }
         if fade?.isOver == true { endFade() }
-        let successor = follow(isSettled(on: selected) && !isBusy ? step() : .stay)
-        bringOn(successor ?? selected, at: now, width: width, height: height, isCalm: isCalm)
-        return successor
+        // A frame can have been lost since the Director looked. And with two windows, whoever it brings on can be
+        // selected already, because the other one has drawn first.
+        let isFree = current.map { isSettled(on: $0.id) } ?? false
+        let isMeant = selected == current?.id || selected == step.arriving
+        let successor = follow(isFree && isMeant ? step : .stay)
+        bringOn(
+            successor?.id ?? selected, at: now, width: width, height: height,
+            fade: successor?.isCut == true ? nil : Crossfade(isCalm: isCalm, lands: successor?.lands ?? false)
+        )
+        return successor?.id
     }
 
-    /// Takes in what `AutomaticSwitch` says about this frame. Returns the id of the
-    /// one to select, when it is time and that one is ready. If it isn't, this kick
-    /// goes by, and the next one asks again.
-    private func follow(_ step: AutomaticSwitch.Step) -> String? {
+    /// Takes in what the Director says about this frame. Returns the one to select, if it is
+    /// time and that one is ready. If it isn't, the Director sees in the next frame that nothing
+    /// has happened.
+    private func follow(_ step: Director.Step) -> (id: String, isCut: Bool, lands: Bool)? {
         switch step {
         case .stay:
             upcoming = nil
         case .prepare(let id, let seconds):
             upcoming = (id, seconds)
-        case .go(let id):
+        case .fade(let id, let seconds) where id != current?.id:
             upcoming = (id, 0)
-            // Without a crossfader there is no texture to draw along in.
-            if let next, next.id == id, next.drawnAlong >= Self.secondsUnseen || crossfader == nil {
-                return id
-            }
+            if isReady, next?.id == id { return (id, false, seconds != nil) }
+        case .cut(let id) where id != current?.id:
+            upcoming = (id, 0)
+            if isReady, next?.id == id { return (id, true, false) }
+        case .fade, .cut:
+            // It has just got there.
+            upcoming = nil
         }
         return nil
     }
 
-    /// Gets the selected visualizer onto the canvas.
+    /// Gets the selected visualizer onto the canvas, with this `fade` or, if that is nil, with
+    /// a Cut.
     ///
     /// Visualizers are built when they are needed, and only the selected one holds
     /// GPU resources, apart from the one it takes over from and the one that comes
     /// next. Until the new one is built, the old one goes on drawing as if nothing
     /// had happened.
-    private func bringOn(_ selected: String, at now: Double, width: Int, height: Int, isCalm: Bool) {
+    private func bringOn(_ selected: String, at now: Double, width: Int, height: Int, fade: Crossfade?) {
         guard selected != current?.id || needsRebuild else {
             if let upcoming {
                 build(upcoming.id, width, height)
@@ -140,16 +167,16 @@ final class Lineup {
         build(selected, width, height)
         guard var arriving = next, arriving.id == selected else { return }
         // One at a time: see `Crossfade`.
-        guard fade == nil else {
-            fade?.finishSoon()
+        guard self.fade == nil else {
+            self.fade?.finishSoon()
             return
         }
         next = nil
-        if let current, current.id != selected, crossfader != nil {
-            leaving = current
-            fade = Crossfade(isCalm: isCalm)
+        if let fade, let current, current.id != selected, crossfader != nil {
+            (leaving, self.fade) = (current, fade)
         } else {
-            arriving.enteredAt = now
+            // After a Cut it is there at once, as it has been drawing all along.
+            if arriving.drawnAlong < Self.secondsUnseen { arriving.enteredAt = now }
             turn += 1
         }
         current = arriving
@@ -225,12 +252,15 @@ final class Lineup {
     /// already.
     private func build(_ id: String, _ width: Int, _ height: Int) {
         guard next?.id != id, pendingID != id, let descriptor = find(id) else { return }
-        (next, pendingID) = (nil, id)
+        (next, pendingID, failedID) = (nil, id, nil)
         builds += 1
         let number = builds
         building = Task {
             let visualizer = await make(descriptor, width, height)
-            if visualizer == nil { try? await Task.sleep(for: .seconds(1)) }
+            if visualizer == nil {
+                if number == builds { failedID = id }
+                try? await Task.sleep(for: .seconds(1))
+            }
             guard pendingID == id, number == builds else { return }
             pendingID = nil
             if let visualizer { next = Act(descriptor: descriptor, visualizer: visualizer) }

@@ -27,13 +27,29 @@ nonisolated struct KnownSongTests {
         #expect(song.beat(at: 1_250) == 20 && song.when(21, near: 1_250) == 1_250.5)
         #expect(song.id(at: 1_119.9) != song.id(at: 1_120) && song.id(at: 1_120) == song.id(at: 1_239.9))
         #expect(song.nextDrop(after: 1_000) == 1_040 && song.nextDrop(after: 1_040) == 1_080)
-        #expect(song.nextDrop(after: 1_100) == 1_160 && song.nextSection(after: 1_100) == 1_120)
+        #expect(song.nextDrop(after: 1_100) == 1_160)
         #expect(song.situation(at: 1_100).toDrop == 120 && song.situation(at: 1_130).sinceDrop == 100)
         #expect(song.situation(at: 1_010).sinceDrop == nil)
 
         let once = try Self.steady(repeats: false)
-        #expect(once.nextDrop(after: 1_100) == nil && once.nextSection(after: 1_100) == nil)
+        #expect(once.nextDrop(after: 1_100) == nil)
         #expect(once.situation(at: 1_100).toDrop == nil && once.position(at: 1_250) == 250)
+    }
+
+    /// The next two Sections and the next Drop, in seconds from now. In a loop those of the next round, too.
+    @Test func itSaysWhatIsToCome() throws {
+        let song = try Self.steady()
+        for (time, sections, drop) in [
+            (1_010.0, [30.0, 70], 30.0), (1_040, [40, 80], 40), (1_100, [20, 60], 60),
+        ] {
+            let ahead = song.ahead(of: time)
+            #expect(ahead.sections.map(\.seconds) == sections && ahead.drop?.seconds == drop)
+            #expect(ahead.sections.allSatisfy { $0.energy == 0.5 }, "loud, and nobody drums")
+            #expect(ahead.drop?.energy == 0.5)
+        }
+        let once = try Self.steady(repeats: false)
+        #expect(once.ahead(of: 1_050).sections.map(\.seconds) == [30])
+        #expect(once.ahead(of: 1_100) == SongMoment.Ahead())
     }
 
     /// A clock that is a little off isn't a leap. A leap brings other beats, so the count takes it for a new grid.

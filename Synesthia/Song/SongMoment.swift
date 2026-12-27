@@ -43,11 +43,31 @@ nonisolated struct SongMoment: Sendable, Equatable {
     /// Beats since the last Drop, and until the next one.
     var sinceDrop = farAway
     var toDrop = farAway
+    /// Beats until the next bar line of the Count. That line can still move on the way there, so ask in every frame.
+    var toBar = 4.0
+    /// For whoever has to begin something before its time, such as a Crossfade that is over on a bar line.
+    var ahead = Ahead()
     /// How much each of them is playing, from 0 to 1.
     var vocal = 0.0
     var drum = 0.0
     var bassLine = 0.0
     var other = 0.0
+
+    /// What is known to come. In seconds, because the beats of a live drummer aren't all as long as this one.
+    struct Ahead: Sendable, Equatable {
+        /// The next Section, and the one after it. On a First Play only the next one is known. It begins after 16 bars,
+        /// unless a Drop comes first. While nobody knows the beat there is none.
+        var sections: [Event] = []
+        /// Only a Song Map knows one.
+        var drop: Event?
+
+        struct Event: Sendable, Equatable {
+            /// Until then.
+            var seconds: Double
+            /// How much goes on after it, as `energy` has it. Nil without a Song Map.
+            var energy: Double?
+        }
+    }
 
     var beatPhase: Double { beats - beats.rounded(.down) }
     var barPhase: Double { min((Double(beatInBar) + beatPhase) / Double(beatsPerBar), 0.999) }

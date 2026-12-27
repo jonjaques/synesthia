@@ -72,7 +72,9 @@ final class AppState {
     @ObservationIgnored private(set) var songNames: SongNames
     #endif
     let settings: VisualizerSettings
-    let automaticSwitch: AutomaticSwitchSettings
+    let director: DirectorSettings
+    /// Picks the next visualizer for all windows. The render loop asks it.
+    let sharedDirector = SharedDirector()
     private let covers = CoverReader()
 
     private let systemCapture: SystemAudioTap
@@ -94,8 +96,8 @@ final class AppState {
     /// The visualizer on the canvas, by descriptor id, whoever chose it. The
     /// render loop watches this and fades to the new one when it changes.
     private(set) var visualizerID: String
-    /// Whether the options popover is open. The canvas doesn't switch by itself
-    /// then: somebody is moving that visualizer's sliders.
+    /// Whether the options popover is open. The Director waits then: somebody is moving
+    /// that visualizer's sliders.
     @ObservationIgnored var isTuning = false
     /// The system's Reduce Motion setting.
     private(set) var reduceMotion = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
@@ -216,7 +218,7 @@ final class AppState {
     ) {
         self.defaults = defaults
         settings = VisualizerSettings(defaults: defaults)
-        automaticSwitch = AutomaticSwitchSettings(defaults: defaults)
+        director = DirectorSettings(defaults: defaults)
         let scope = SystemAudioScope(stored: defaults.string(forKey: Self.systemAudioScopeKey))
         systemAudioScope = scope
         // First launch defaults to the bundled demo: it needs no permission,
@@ -307,15 +309,17 @@ final class AppState {
 
     // MARK: - The visualizer
 
-    /// The user's own pick, which is also what the next launch opens with.
+    /// The user's own pick, which is also what the next launch opens with. It stays: the
+    /// Director is off from here on, until somebody turns it back on.
     func chooseVisualizer(_ id: String) {
         visualizerID = id
         defaults.set(id, forKey: Self.visualizerIDKey)
+        director.isOn = false
     }
 
-    /// The canvas moving on by itself. It isn't remembered: nobody chose it, and
-    /// that would write to disk every half minute for as long as music plays.
-    func switchAutomatically(to id: String) {
+    /// The Director's pick. It isn't remembered: nobody chose it, and that would write to
+    /// disk every half minute for as long as music plays.
+    func directVisualizer(_ id: String) {
         visualizerID = id
     }
 

@@ -52,6 +52,7 @@ Synesthia/
 ├── PlaybackPolicy.swift          Its decisions, extracted pure and testable
 ├── TransportPresentation.swift   What the UI says about the current source
 ├── PlayerIntegration.swift       Whether this is a local build with the Players' new parts
+├── DirectorSettings.swift        Whether the Director is on, hidden visualizers, favorites
 ├── ContentView.swift             The window's UI: canvas + floating chrome
 ├── WelcomeView.swift             First-run explainer: sources and permissions
 ├── WindowChrome.swift            Strips the title bar off the AppKit window
@@ -112,7 +113,9 @@ Synesthia/
     ├── FrameTarget.swift         What a visualizer draws into: the screen, or a texture
     ├── FrameComposer.swift       Snapshot, beat, cover and tuning → VizUniforms, deterministic
     ├── Crossfade.swift           One visualizer giving way to another
-    ├── AutomaticSwitch.swift     When to move on to the next one, and its settings
+    ├── Director.swift            When to go on to another one, and how
+    ├── Cast.swift                …and to which
+    ├── SharedDirector.swift      One Director for all windows
     ├── CanvasPower.swift         Frame rate and display sleep, by who may be looking
     ├── RenderScaleLadder.swift   Adaptive resolution
     ├── FrameBacklog.swift        Keeps finished frames from queueing up

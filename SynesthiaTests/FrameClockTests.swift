@@ -108,7 +108,7 @@ struct FrameClockTests {
         #expect(strongest > 0.22 && strongest <= 0.25)
     }
 
-    /// With the clock and without it, whatever the Pulse does. The Automatic Switch goes by them as well.
+    /// With the clock and without it, whatever the Pulse does.
     @Test(arguments: TestSong.all)
     func everyHitIsAKickHit(song: TestSong) async throws {
         var count = 0

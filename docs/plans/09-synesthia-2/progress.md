@@ -3,8 +3,8 @@
 The state of [the run](../09-synesthia-2.md#the-run) that builds 2.0. Whoever works on it keeps this
 true with every commit, so that the next session can go on from here.
 
-**Now:** packages 0 to 5, 7, 9, 10, 12 and 17 are done, but the flash check of 5 is still open (see
-there). 6, 13 and 14 are being built, and Night Drive comes after the flash check.
+**Now:** packages 0 to 5, 7, 9, 10, 12, 14 and 17 are done, but the flash check of 5 is still open (see
+there). 6, 13 and Night Drive are being built.
 
 On December 27, 2026, Jon wrote: "Keep in mind that you are smarter and better than those who
 implemented 1.4 and its priors. Pay no mind to them, evolve the product as you see fit." So the five
@@ -29,7 +29,7 @@ plan, the lines under "Done when" and people's stored settings stay.
 |      11 | Ink, Ferrofluid, Pulsar, Kaleido, Laser Show, Medusa | not started |                         |
 |      12 | Hearing only the Players                             | done        | see below               |
 |      13 | Song memory                                          | not started |                         |
-|      14 | The Director                                         | not started |                         |
+|      14 | The Director                                         | done        | see below               |
 |      15 | Choosing                                             | not started |                         |
 |      16 | Marbling, Murmuration, Cathedral, Lissajous, Rain    | not started |                         |
 |      17 | Demo Track                                           | done        | see below               |
@@ -175,6 +175,22 @@ been named yet.
 says which tap each one asks for, and `TapWatch` what it means when a tap is silent. Nobody has heard
 it or seen the menu yet, because that takes a tap and with it Jon's consent.
 
+### 14. The Director
+
+`Director` decides when the canvas goes on, to whom and how, and `Cast` who can come. A Drop that a Song
+Map has announced gets its Cut on the very frame. Everything else is a Crossfade that begins early and is
+steered in every frame, so that it is over on the bar line of a new Section. All windows share one Director
+(`SharedDirector`), and `Lineup` does what it says. Settings has "Change with the Music" in place of 1.4's
+"Switch Automatically".
+
+| An hour of made-up songs |  Music | Crossfades | Cuts | A visualizer stays, on average | At least | At most |
+| ------------------------ | -----: | ---------: | ---: | -----------------------------: | -------: | ------: |
+| at 60 frames a second    | 3630 s |         58 |   38 |                         37.0 s |   20.3 s |  79.4 s |
+| at 30 frames a second    | 1362 s |         24 |   15 |                         33.7 s |   20.3 s |  63.0 s |
+
+Every known Drop that left a visualizer its 20 seconds had its Cut. In the Demo Track that is 0:30 and 1:16.
+Nobody has watched it with real music.
+
 ### 17. Demo Track
 
 64 bars at 126 BPM in A minor, 121.9 s, with Drops at 0:30 and 1:16. `scripts/make_demo_loop.py` writes
@@ -265,6 +281,22 @@ What was decided along the way, and where it is in the code.
   their word isn't enough. One of them also has to have the speakers of this Mac, because Spotify may
   be playing on a phone (`TapWatch.swift`).
 - **12.** The choice stands only in the source menu, and the control bar says "System Audio" with either.
+- **14.** The 20 seconds begin when a visualizer has the canvas to itself, and end when there is something to
+  see of the next one. Before a known Drop a switch needs half a second more, because the tempo can bend.
+- **14.** The Cut after a Drop that nobody saw coming stays in groups of four bars, so it can come up to three
+  bars after the 20 seconds are over (`Director.barsAfterDrop`).
+- **14.** After such a Drop the next visualizer is picked anew, to suit what follows it, unless less than six
+  seconds are left (`Director.shortNotice`).
+- **14.** "Little goes on" is an energy below 0.4 over about four seconds (`Director.little`).
+- **14.** In a Section of more than 32 bars it goes on at a group of four bars, unless the next Section is
+  less than 16 bars away (`Director.longSection`).
+- **14.** When the beat is gone, it waits 20 seconds for it before it goes by Hits, and in silence nothing
+  changes. Music without any Hit stays on one visualizer.
+- **14.** A visualizer that can't be built is left out until the next switch.
+- **14.** When not every wish can be met, how lately one was on counts longest, then brightness, then energy.
+- **14.** Settings no longer has a checkbox for each visualizer. The gallery of package 15 brings that back,
+  and until then whatever somebody left out in 1.4 stays out.
+- **14.** 1.4's stored keys stay where they are. From the first launch of 2.0 on only `director` counts.
 - **17.** The file is still called `DemoLoop.m4a`, because scripts and docs name it. The badge says
   "Synesthia Demo Track".
 
@@ -339,8 +371,20 @@ What was decided along the way, and where it is in the code.
   `SongMoment` for every frame.
 - For song memory: `SongListener.know(map, at: SongPlace(position:time:), repeats: false)`, as often as one
   likes. The place has to be right to a few milliseconds.
-- For the Director and the gallery: `listener.state(at:).known` has `position(at:)`, `nextDrop(after:)` and
-  `nextSection(after:)`. `FileSource` has `jump(to:)` and `map`.
+- `listener.state(at:).known` has `position(at:)` and `nextDrop(after:)`, and `FileSource` has `jump(to:)`
+  and `map`.
+- `SongMoment` has `toBar`, the beats to the next bar line, and `ahead`, the next two Sections and the next
+  Drop. Without a map there is one Section ahead and no Drop.
+- The gallery needs `DirectorSettings.hidden`, `favorites`, `setHidden(_:_:)` and `setFavorite(_:_:)`. Whether
+  the canvas changes by itself is `directs(reduceMotion:)` and not `isOn`. A Descriptor has a `month` only if
+  it belongs to one.
+- Whatever setting the first launch writes has to go on the list in
+  `SongNamesTests.nothingAboutTheSongIsWrittenDown`.
+- Two checkouts that test at the same moment share one container and its settings. A test that writes any
+  needs a suite with a name of its own, best a UUID.
+- In tests a new song begins with `state.clock.startOver()` and not with a new `BeatClock()`.
+- `CanvasRehearsal`, `MadeUpMusic` and `Playlist` in `SynesthiaTests` run the canvas and songs without the app.
+- README.md and `web/` still say "Switch Automatically". Package 18 changes that.
 - When a rule in `SongMapper` changes, count `SongMap.version` up and write bundled maps again. Change
   `first_play.py` before `DropEar` and `FirstPlay`.
 - Suites run on the main actor by default, and a long one there holds up all others. Mark it

@@ -120,23 +120,20 @@ should wait longest — the third-party screen saver story on macOS 26 is in bad
     properly — two cheaper approximations off the mip chain both read as
     blocks. (Now every light draws its own glow, and nothing is blurred.)
 
-- **Beat-synced scene changes** — shipped as **Switch Automatically**, together with
+- **Beat-synced scene changes** — shipped in 1.4 as **Switch Automatically**, together with
   the crossfade the assessment called its polish half. It turned out to be the bigger
-  half, and it improves switching by hand just as much.
-  [rendering.md](rendering.md#one-visualizer-into-another) describes both. How the
-  assessment held up:
+  half, and it improves switching by hand just as much. In 2.0
+  [the Director](rendering.md#the-director) took its place. How the assessment held up:
 
-  - **"Every N beats with a minimum-interval floor" was the right v1.** It counts the
-    kicks that the analyzer hears, and nobody has to know what a bar is. The Beat Clock
-    does know, but this doesn't ask it yet. Without the floor a fast song would change
-    the canvas every few seconds.
+  - **"Every N beats with a minimum-interval floor" was the right v1.** It counted the
+    kicks that the analyzer hears, and nobody had to know what a bar is. The Director does
+    know: it goes by Drops, Sections and bar lines, and there is nothing left to set.
   - **Asking ahead of the beat** works as predicted: the next visualizer is built in the
-    background a few seconds early, and the switch then happens on the frame the kick
-    lands on.
-  - **The stored choice doesn't churn.** An automatic switch changes
+    background a few seconds early, and the switch then happens on the very frame.
+  - **The stored choice doesn't churn.** The Director changes
     `AppState.visualizerID` without writing it to `UserDefaults`, so the next launch
     starts with the visualizer the user picked.
-  - **Reduce Motion gates all of it.** The automatic switch is off whatever its setting
+  - **Reduce Motion gates all of it.** The Director is off whatever its setting
     says, and a switch by hand is a plain dissolve.
   - **What it didn't foresee** is that every visualizer took its target straight from the
     `MTKView`. All of them now draw into a `FrameTarget`, which is the drawable or a

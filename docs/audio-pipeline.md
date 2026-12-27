@@ -461,6 +461,11 @@ coming or has just come, which Section this is, and who plays. All of it is in t
 clock and the loudness on a First Play, and from the song's own map if there is one. What
 nobody knows is at rest. No Drop is ever nearer than 1000 beats then, and nobody plays.
 
+Whoever has to begin something before its time asks for `toBar`, the beats until the Count's next
+bar line, and `ahead`: the next two Sections and the next Drop, in seconds, and how much goes on
+after them. On a First Play only the next Section is known. [The Director](rendering.md#the-director)
+goes by those.
+
 ```mermaid
 flowchart LR
     SOUND["SongSound"] -- "every millisecond:<br>loudness, 30 to 150 Hz" --> LEVELS["HeardLevels"]

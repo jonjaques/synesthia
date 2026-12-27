@@ -75,7 +75,7 @@ the audio threads cheap and the UI free of 47-times-a-second updates.
 | `PlaybackPolicy`                          | `AppState`'s decisions without their effects: retry rule, first run, gating    | Immutable value, built per read    |
 | `VisualizerDescriptor`                    | Static identity + colors + options + factory for one visualizer                | Immutable                          |
 | `VisualizerTuning` / `VisualizerSettings` | Per-visualizer user settings, persisted to `UserDefaults`                      | `@Observable` store of value types |
-| `AutomaticSwitchSettings`                 | When the canvas moves on by itself, and between which visualizers              | `@Observable`, main actor          |
+| `DirectorSettings`                        | Whether the canvas changes with the music; hidden visualizers and favorites    | `@Observable`, main actor          |
 
 ## Threading model
 
@@ -153,7 +153,7 @@ keeping audio data out of the observation system entirely:
 - The audio thread never blocks on anything slower than a short lock.
 
 Only `AppState`, `NowPlayingObserver`, `PlayerRemote`, `VisualizerSettings`,
-`AutomaticSwitchSettings` and, with `PLAYER_INTEGRATION`, `SongNames` are `@Observable`, and they
+`DirectorSettings` and, with `PLAYER_INTEGRATION`, `SongNames` are `@Observable`, and they
 hold _control_ state, which changes at human speed.
 Now-playing is event-driven rather than polled, so it invalidates views once
 per track change — a handful of times an hour, not per frame. The position in the

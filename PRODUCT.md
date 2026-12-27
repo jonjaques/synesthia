@@ -102,10 +102,12 @@ same work:
   made of the colors of the cover that is showing; global Sensitivity and
   Speed; per-visualizer options (at most 8, or 10 for Nebula) that persist per
   visualizer.
-- Switching visualizers crossfades. The app can also switch by itself (**Switch
-  Automatically**, ⇧⌘A, off by default): on a beat, after a number of beats and a
-  minimum time that the user sets, between the visualizers they choose. Always off with
-  Reduce Motion.
+- Switching visualizers crossfades. The app also goes on to another one by itself
+  (**Change with the Music**, ⇧⌘A). In a file and in the Demo Track that is where a new part of
+  the song begins, and with a cut on a Drop. With a microphone it is on a bar line, and with
+  system audio on a kick after 30 to 60 seconds. Each has at least 20 seconds. It picks one that
+  suits what is going on in the music. On for a new user, as it was for somebody who updates, and
+  off as soon as somebody picks a visualizer. Always off with Reduce Motion.
 - **Normalize Loudness** (Settings, ⌘,, on by default): slow auto-gain so a
   quiet mic and loud mastered music read the same without retuning.
 - Full-screen edge to edge; chrome
@@ -113,7 +115,7 @@ same work:
   including 120 Hz ProMotion while the app is in front and music plays, at 30 fps
   behind other apps; stops rendering entirely when occluded; keeps the display awake
   only while audio is playing and the canvas can be seen.
-- Keyboard: `Space` play/pause · `⌘1`–`⌘5` visualizer · `⇧⌘A` switch automatically
+- Keyboard: `Space` play/pause · `⌘1`–`⌘5` visualizer · `⇧⌘A` change with the music
   · `⌘→/←` track · `⌘L`
   listen · `⌘O` open file · `⌃⌘F` fullscreen.
 - No accounts, no analytics, no networking, no third-party SDKs in the app.

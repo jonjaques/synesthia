@@ -77,6 +77,7 @@ nonisolated struct SongFollower: Sendable {
         let before = moment
         moment = SongMoment()
         moment.strength = hits.hasHits ? most : 0
+        moment.toBar = count.toBar
         moment.section = before.section + (beginsSection ? 1 : 0)
         moment.sectionPhase = hits.sectionPhase
         moment.energy = Self.ease(before.energy, to: target, passed: passed, within: 0.4)
@@ -157,6 +158,9 @@ nonisolated struct SongFollower: Sendable {
             min(count.beats - dropAt, SongMoment.farAway), SongMoment.farAway
         )
         moment.sectionPhase = min((Double(count.bar - sectionBar) + count.through(bar)) / 16, 0.999)
+        moment.toBar = count.toBar(on: clock, at: time)
+        let toSection = moment.toBar + Double((15 - count.bar + sectionBar) * bar)
+        moment.ahead = .init(sections: clock.isRunning ? [.init(seconds: toSection * count.period)] : [])
         return beat
     }
 
@@ -171,6 +175,7 @@ nonisolated struct SongFollower: Sendable {
         let situation = song.situation(at: time)
         moment.sinceDrop = min(situation.sinceDrop ?? SongMoment.farAway, SongMoment.farAway)
         moment.toDrop = min(situation.toDrop ?? SongMoment.farAway, SongMoment.farAway)
+        (moment.toBar, moment.ahead) = (count.toBar(on: song, at: time), song.ahead(of: time))
         dropAt = count.beats - (situation.sinceDrop ?? .infinity)
 
         // A Section begins on the count's bar line, which can be there a moment before the map's. If the map comes in

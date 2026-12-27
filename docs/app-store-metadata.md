@@ -90,7 +90,8 @@ BUILT FOR MACOS
 • Renders at your display's full refresh rate while it's in front, including
   120 Hz ProMotion, slows down behind other apps, and stops when it's hidden
 • Keeps the display awake while music is playing and you can see the canvas
-• Fades from one visualizer to the next, by hand or by itself on a beat
+• Goes from one visualizer to the next in time with the music, or stays on the
+  one you pick
 • Honors Reduce Motion — damps beat-driven flashing and smooths brightness
 • Five palettes, keyboard shortcuts, VoiceOver labels throughout
 
@@ -162,7 +163,8 @@ To verify quickly:
   1. Launch the app. A welcome sheet explains the audio sources.
   2. Click "Continue". The bundled demo track begins playing. It is two minutes
      long, builds up for the first 30 seconds, and repeats.
-  3. The canvas is animating in time with the audio.
+  3. The canvas is animating in time with the audio. After 30 seconds, when the
+     bass comes in, it goes on to another visualizer by itself.
   4. Use the "Visualizer" menu (or Cmd-1 through Cmd-5) to switch between
      Nebula, Spectrum Tunnel, Aurora, Bars, and Holidays. All five react to the
      demo track.

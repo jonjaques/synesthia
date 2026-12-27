@@ -330,6 +330,7 @@ private struct PodMenuLabel: View {
             Image(systemName: symbol)
                 .font(.system(size: 13, weight: .semibold))
                 .foregroundStyle(.white.opacity(0.72))
+                .contentTransition(.symbolEffect(.replace))
                 .frame(width: 17)
             Text(title)
                 .font(.callout.weight(.semibold))
@@ -911,6 +912,7 @@ struct VisualizerPod: View {
 
     var body: some View {
         let selection = Binding(get: { appState.visualizerID }, set: { appState.chooseVisualizer($0) })
+        let directs = appState.director.directs(reduceMotion: appState.reduceMotion)
 
         HStack(spacing: 8) {
             Menu {
@@ -924,12 +926,16 @@ struct VisualizerPod: View {
 
                 Divider()
 
-                AutomaticSwitchToggle(appState: appState)
+                DirectorToggle(appState: appState)
             } label: {
-                PodMenuLabel(symbol: "sparkles", title: appState.transport.visualizerName)
+                // Whoever picks one sees here that it stays.
+                PodMenuLabel(
+                    symbol: directs ? "shuffle" : "sparkles", title: appState.transport.visualizerName)
             }
             .menuStyle(.borderlessButton)
             .fixedSize()
+            .help(directs ? "Changes with the music" : "Stays until you pick another one")
+            .accessibilityHint(directs ? "Changes with the music" : "Stays until you pick another one")
 
             PodDivider()
 

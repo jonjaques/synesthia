@@ -114,14 +114,30 @@ nonisolated struct KnownSong: Sendable {
         return situation
     }
 
-    /// The host times of the next Drop and of the next Section after `time`. Nil if none comes.
-    func nextDrop(after time: Double) -> Double? { next(of: map.drops, after: time) }
-    func nextSection(after time: Double) -> Double? { next(of: map.sections, after: time) }
+    /// The host time of the next Drop after `time`. Nil if none comes.
+    func nextDrop(after time: Double) -> Double? { next(of: map.drops, after: time)?.time }
 
-    private func next(of times: [Double], after time: Double) -> Double? {
+    /// What comes after `time`: the next Drop and the next two Sections, and how much goes on after each.
+    func ahead(of time: Double) -> SongMoment.Ahead {
+        func event(_ times: [Double], _ energies: [Double], after start: Double) -> SongMoment.Ahead.Event? {
+            next(of: times, after: start).map { .init(seconds: $0.time - time, energy: energies[$0.index]) }
+        }
+        let section = event(map.sections, map.sectionEnergies, after: time)
+        // A Section is longer than a tenth of a second, and a sum of times is never quite exact.
+        let another = section.flatMap {
+            event(map.sections, map.sectionEnergies, after: time + $0.seconds + 0.1)
+        }
+        return .init(
+            sections: [section, another].compactMap { $0 },
+            drop: event(map.drops, map.dropEnergies, after: time))
+    }
+
+    private func next(of times: [Double], after time: Double) -> (index: Int, time: Double)? {
         let position = spot(at: time).position
-        if let next = times.firstIndex(notBefore: position.nextUp) { return time + times[next] - position }
-        return repeats ? times.first.map { time + map.length - position + $0 } : nil
+        if let next = times.firstIndex(notBefore: position.nextUp) {
+            return (next, time + times[next] - position)
+        }
+        return repeats ? times.first.map { (0, time + map.length - position + $0) } : nil
     }
 
     // MARK: - Whether it is right

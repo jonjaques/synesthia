@@ -27,6 +27,7 @@ classDiagram
         +ownColors: [SIMD3~Float~]
         +energy: ClosedRange~Double~
         +isBright: Bool
+        +month: Int?
         +options: [VisualizerOption]
         +make(device, library, pixelFormat) VisualizerPipelines
     }
@@ -81,12 +82,13 @@ Two pieces, deliberately separated:
   its [colors](#colors), at most eight options (Nebula has ten, and there are sixteen
   slots), and a factory closure. Descriptors for every visualizer exist all the time (they
   populate menus). `energy` and `isBright` say when it is at its best: how much has to be
-  going on in the music, from 0 to 1, and whether most of its picture is lit. Nothing reads
-  those two yet. The automatic switch is going to choose the next visualizer by them.
+  going on in the music, from 0 to 1, and whether most of its picture is lit. `month` is for
+  one that belongs to a month, as Holidays does. [The Director](rendering.md#the-director)
+  chooses the next visualizer by those three.
 - **The `Visualizer` class** — the expensive _instance_ holding GPU
   pipelines, textures and buffers. Only the selected one is kept. It is built when it
-  is chosen, or a few seconds before an automatic switch chooses it, and it goes away
-  once the next one has faded in over it.
+  is chosen, or a few seconds before the Director brings it on, and it goes away
+  once the next one has the canvas.
 
 **Building one takes two steps**, and the type in between keeps them apart:
 
@@ -114,7 +116,7 @@ func draw(_ frame: VisualizerFrame)
 encode whatever GPU work you like into `frame.commandBuffer`, and finish with a picture in
 `frame.target`. That is the screen, or a texture while one visualizer
 [fades into another](rendering.md#one-visualizer-into-another) and in the seconds before
-an automatic switch, and you can't tell which.
+the Director brings yours on, and you can't tell which.
 Two can be alive at once, so keep state in the object and not in statics. The host has already
 put together `frame.uniforms`, which has the music, the beat, the user's tuning and your
 option values in `p[0…15]`. `frame.snapshot` is for bulk data: the 64 bands of the
@@ -220,7 +222,7 @@ something can change with it in any case, and what it shows is right as far as a
 | `time`, `dt`       | seconds since launch and since the last frame                                 |
 | `frame`            | frames since launch, for per-frame hashes                                     |
 | `reduceMotion`     | 1 when the system setting is on (see the ground rules)                        |
-| `intro`            | 0 → 1 over 0.7 s at launch; 1 after a crossfade                               |
+| `intro`            | 0 → 1 over 0.7 s at launch; 1 after a crossfade or a Cut                      |
 | `palette`, `cover` | see [Colors](#colors)                                                         |
 
 `beatHit`, `kickHit` and `trebleHit` are the ones that matter for simulations. The others
@@ -794,8 +796,8 @@ else to do.
   in the second. A texture that follows the canvas is made in `prepare` like the rest,
   and then has to follow it: use an `OffscreenTarget`, and ask it for
   `sized(width, height)` in every frame. It allocates only when the size changes.
-- **Look right from the first frame, or within five seconds.** Before an automatic switch
-  a visualizer draws for five seconds unseen, and a simulation has run up by then. When
+- **Look right from the first frame, or within five seconds.** Before the Director brings a
+  visualizer on, that draws for five seconds unseen, and a simulation has run up by then. When
   somebody picks it, it comes in on its first frame, and people watch it grow.
 - **Move on by `dt`, and never by the difference between two `time`s.** There can be a gap
   between two frames: while the window is hidden, or while the next visualizer rests

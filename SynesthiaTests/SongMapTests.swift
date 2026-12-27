@@ -79,6 +79,23 @@ nonisolated struct SongMapTests {
                 playing: Data((0..<800).flatMap { [0, $0 < 400 ? 0 : 255, 0, 0] as [UInt8] }),
                 loudness: beats.map { $0 < 20 ? -30 : -10 }))
         #expect(map.situation(at: 19.99).energy == 0 && map.situation(at: 20).energy == 1)
+        #expect(map.sectionEnergies == [0, 1])
+    }
+
+    /// How much goes on after a Drop is what the song has there. That everything counts as full for four bars is for
+    /// the moment, and would make every Drop look the same beforehand.
+    @Test func whatComesAfterADropIsKnownBefore() throws {
+        let map = try TestSong(name: "house").map()
+        let energies = zip(map.drops, map.dropEnergies)
+        #expect(map.dropEnergies.count == 2)
+        for (drop, energy) in energies {
+            #expect(map.situation(at: drop + 1).energy > 0.8)
+            #expect(energy > 0.4 && energy < 0.95)
+            let index = try #require(map.sections.firstIndex { abs($0 - drop) < 0.01 })
+            #expect(map.sectionEnergies[index] == energy)
+        }
+        // The way up to the Drop has less.
+        #expect(map.sectionEnergies.min()! < map.dropEnergies.min()! - 0.2)
     }
 
     /// Every beat is a few milliseconds off, and the tempo doesn't tremble with it.

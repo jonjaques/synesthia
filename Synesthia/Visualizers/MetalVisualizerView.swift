@@ -91,7 +91,6 @@ struct MetalVisualizerView: NSViewRepresentable {
             find: { VisualizerRegistry.shared.descriptor(id: $0) },
             make: { [workshop] in await workshop.build($0.make, width: $1, height: $2) })
         private var hasWarmedUp = false
-        private var automaticSwitch = AutomaticSwitch()
         private lazy var workshop = VisualizerWorkshop(
             device: context.device, library: context.library, pixelFormat: Coordinator.pixelFormat)
         private let startTime = CACurrentMediaTime()
@@ -261,17 +260,17 @@ struct MetalVisualizerView: NSViewRepresentable {
             let canvas = FrameTarget(view)
             // Nothing switches under the hand of somebody in the options or in a menu,
             // whose Reset and Palette are about the visualizer on the canvas.
+            let isBusy = appState.isTuning || RunLoop.current.currentMode == .eventTracking
+            let step = appState.sharedDirector.advance(
+                lineup, at: now, by: dt, moment: moment,
+                canvas: lineup.canvas(
+                    selected: appState.visualizerID, isBusy: isBusy, silence: now - lastSound),
+                isOn: appState.director.directs(reduceMotion: appState.reduceMotion),
+                cast: { appState.director.cast() })
             let successor = lineup.advance(
                 appState.visualizerID, at: now, by: dt, width: canvas.width, height: canvas.height,
-                isCalm: appState.reduceMotion,
-                isBusy: appState.isTuning || RunLoop.current.currentMode == .eventTracking,
-                hasLostFrame: takeFinishedFrames()
-            ) {
-                automaticSwitch.advance(
-                    current: appState.visualizerID, isHit: composer.hasKickHit, dt: dt,
-                    rules: appState.automaticSwitch.rules(reduceMotion: appState.reduceMotion))
-            }
-            if let successor { appState.switchAutomatically(to: successor) }
+                isCalm: appState.reduceMotion, hasLostFrame: takeFinishedFrames(), step: step)
+            if let successor { appState.directVisualizer(successor) }
             ladders.follow(turn: lineup.turn, isShared: lineup.isShared)
             guard lineup.current != nil else { return }
             warmUpOnce()

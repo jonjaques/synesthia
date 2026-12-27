@@ -28,6 +28,10 @@ vertex FSQuadOut fullscreenVertex(uint vid [[vertex_id]]) {
 // a tenth. Behind the wave the new one is untouched, so the first frame and the
 // last are exactly what the two visualizers draw on their own.
 //
+// The wave sets out fast and slows down, like one that a kick has launched. One that has
+// to be over on a bar line does it the other way round, or the canvas would have changed
+// long before the beat that it changes for.
+//
 // With Reduce Motion nothing moves, and the pictures dissolve in place.
 
 // Mirrored by CrossfadeRenderer.Frame.
@@ -35,6 +39,8 @@ struct CrossfadeFrame {
     float2 reach;     // from the middle to the right and the top edge; a corner is at distance 1
     float progress;   // 0 → 1
     float isCalm;     // 1 with Reduce Motion
+    float lands;      // 1 for a wave that is over on a bar line
+    float padding;
 };
 
 constant float kCrossfadeWidth = 0.60;   // of the wave, in the same units as `reach`
@@ -50,11 +56,11 @@ fragment half4 crossfadeFragment(FSQuadOut in [[stage_in]],
     float2 p = (in.uv * 2.0 - 1.0) * frame.reach;
     float r = length(p);
 
-    // How much of the new picture there is here. The wave sets out fast and slows
-    // down, like one that a kick has launched. A little noise keeps its front from
-    // being a circle.
+    // How much of the new picture there is here. A little noise keeps the front of the
+    // wave from being a circle.
     float ragged = r + 0.16 * (vnoise(p * 3.0 + float2(7.0, 3.0 - 2.0 * t)) - 0.5) * smoothstep(0.0, 0.5, r);
-    float front = mix(-kCrossfadeWidth - 0.08, 1.08, 1.0 - pow(1.0 - t, 2.2));
+    float sweep = mix(1.0 - pow(1.0 - t, 2.2), pow(t, 2.2), frame.lands);
+    float front = mix(-kCrossfadeWidth - 0.08, 1.08, sweep);
     float arrived = mix(1.0 - smoothstep(front, front + kCrossfadeWidth, ragged),
                         smoothstep(0.0, 1.0, t), frame.isCalm);
     float crest = 4.0 * arrived * (1.0 - arrived) * moving;

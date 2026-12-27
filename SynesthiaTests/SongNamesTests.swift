@@ -445,8 +445,8 @@ struct SongNamesTests {
             _ source: AudioSourceKind = .systemAudio, catalog: MadeUpCatalog, isOn: Bool = true,
             playerIntegration: Bool = true, reader: any SoundReader = NoBeat(), _ name: String = #function
         ) {
-            suite = "SynesthiaTests.names.\(name)"
-            UserDefaults.standard.removePersistentDomain(forName: suite)
+            // Another checkout can run the same test right now, and both have the settings of one container.
+            suite = "SynesthiaTests.names.\(name).\(UUID().uuidString)"
             store = UserDefaults(suiteName: suite)!
             store.set(source.rawValue, forKey: "sourceKind")
             store.set(isOn, forKey: "asksShazam")
@@ -464,6 +464,8 @@ struct SongNamesTests {
                     listener: app.songClock.listener, catalog: catalog, defaults: store,
                     playerIntegration: playerIntegration, now: { [clock] in clock.now }))
         }
+
+        deinit { UserDefaults.standard.removePersistentDomain(forName: suite) }
 
         var names: SongNames { app.songNames }
         var listener: SongListener { app.songClock.listener }
@@ -806,7 +808,7 @@ struct SongNamesTests {
         let start = Date()
         var settings: [String: Any] { stage.store.persistentDomain(forName: stage.suite) ?? [:] }
         let before = Set(settings.keys)
-        #expect(before == ["sourceKind", "asksShazam"])
+        #expect(before == ["sourceKind", "asksShazam", "director"])
         func expectNothing(when: Comment) throws {
             #expect(stage.store.synchronize())
             #expect(Set(settings.keys) == before && !"\(settings)".contains(id), when)

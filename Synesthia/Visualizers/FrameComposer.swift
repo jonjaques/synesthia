@@ -47,9 +47,6 @@ struct FrameComposer {
     /// it would look like a cut to another visualizer.
     static let coverDuration: Float = 0.8
 
-    /// Whether a Hit landed on this frame.
-    var hasKickHit: Bool { shared.kickHit > 0.5 }
-
     /// Takes in the music for a new frame. Once per frame, however many
     /// visualizers draw in it. `cover` is nil while none is showing.
     mutating func advance(

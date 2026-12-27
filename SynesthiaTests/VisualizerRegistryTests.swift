@@ -29,7 +29,7 @@ struct VisualizerRegistryTests {
                     option.range.contains(option.defaultValue),
                     "\(id).\(option.id) defaults outside its range")
             }
-            // What the automatic switch is to choose by, and a palette that is there whatever is playing.
+            // What the Director chooses by, and a palette that is there whatever is playing.
             #expect(descriptor.energy.lowerBound >= 0 && descriptor.energy.upperBound <= 1, "\(id)")
             #expect(descriptor.energy.upperBound - descriptor.energy.lowerBound >= 0.3, "\(id) suits nothing")
             #expect(descriptor.palettes(hasCovers: false).contains(descriptor.palette), "\(id)")

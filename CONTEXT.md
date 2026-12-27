@@ -97,8 +97,8 @@ _Avoid_: flash, beat (for what is seen)
 
 **Visualizer**:
 A live GPU object that draws one frame when asked. Only the selected one is kept, apart from
-the one it takes over from during a Crossfade, and the next one shortly before an Automatic
-Switch.
+the one it takes over from during a Crossfade, and the next one shortly before the Director
+brings it on.
 _Avoid_: effect, scene, mode, renderer
 
 **Descriptor**:
@@ -113,14 +113,26 @@ that isn't built in.
 
 **Crossfade**:
 The second or so in which one Visualizer gives way to another and both draw. A calm one, with
-Reduce Motion, is a plain dissolve.
+Reduce Motion, is a plain dissolve. The Director's ends on a bar line, or begins with a Hit where
+nobody knows the beat.
 _Avoid_: transition, scene change, cut
 
-**Automatic Switch**:
-Moving on to the next Visualizer on a Hit, without being asked, after a number of beats and a
-minimum time. By then the next one has drawn along unseen for five seconds. Off unless the
-user turns it on.
-_Avoid_: auto-rotate, shuffle, slideshow, scene change
+**Cut**:
+A switch without a Crossfade: from one frame to the next another Visualizer has the canvas. Only
+the Director makes one, on a Drop that a Song Map has announced, or four bars and more after one
+that came as a surprise or too soon.
+_Avoid_: hard cut, jump, instant switch
+
+**Director**:
+Picks the next Visualizer and the moment for it. Everybody has at least 20 seconds, and by the
+time it comes on the next one has drawn along unseen for five. On for a new user, off as soon as
+somebody picks a Visualizer by hand. The user sees it as "Change with the Music".
+_Avoid_: Automatic Switch (what 1.4 had), auto-rotate, shuffle, slideshow, scene change
+
+**Hidden**, **Favorite**:
+A Visualizer that the Director never picks, and one that it picks twice as often. Anybody can
+still pick a hidden one by hand.
+_Avoid_: excluded, disabled, blocked; starred, pinned
 
 **Option**:
 One user-tunable control a Descriptor declares. An on/off Option is not a separate kind of

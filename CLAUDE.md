@@ -30,9 +30,11 @@ Synesthia/
 │                                 `PLAYER_INTEGRATION` (see Build configurations)
 ├── ContentView.swift             Canvas + auto-hiding ControlsBar + NowPlayingBadge/ArtworkTile
 │                                 + OptionsPanel
-├── SettingsView.swift            App-wide Settings window: Normalize Loudness, the automatic
-│                                 switch, a switch for each Player and, with
+├── SettingsView.swift            App-wide Settings window: Normalize Loudness, Change with the
+│                                 Music, a switch for each Player and, with
 │                                 `PLAYER_INTEGRATION`, the one for Shazam
+├── DirectorSettings.swift        Whether the Director is on, hidden visualizers and favorites, and
+│                                 what the first launch makes of 1.4's settings
 ├── WelcomeView.swift             First-run explainer: sources, permissions, System Settings links
 ├── Updater.swift                 Sparkle glue, `#if canImport(Sparkle)`; direct build only
 ├── Icon.icon                     App icon (Icon Composer); Release + Direct
@@ -119,15 +121,19 @@ Synesthia/
     ├── MetalVisualizerView.swift MetalRenderContext (optional), MTKView host, the frame loop:
     │                             occlusion pausing, drawable size, command buffer
     ├── Lineup.swift              Which visualizers are alive and which draw: the one on the canvas,
-    │                             a crossfade, and the next one drawing along unseen before an
-    │                             automatic switch. Testable, takes clock and canvas as values
+    │                             a crossfade, and the next one drawing along unseen before the
+    │                             Director brings it on. Testable, takes clock and canvas as values
     ├── VisualizerWorkshop.swift  Builds visualizers off the main thread, then warms the shader
     │                             cache for the rest
     ├── FrameTarget.swift         What a visualizer draws into: the drawable, or a texture while
     │                             two of them draw. Ask it for its pass last
     ├── Crossfade.swift           How far one visualizer has given way to another, and the pass
     │                             that puts their two pictures together
-    ├── AutomaticSwitch.swift     When the canvas moves on by itself, and the settings for it
+    ├── Director.swift            When the canvas goes on to another visualizer by itself, with a
+    │                             Crossfade that ends on a bar line or a Cut on a Drop. Its rules
+    │                             are constants at the top. Takes the SongMoment and reads no clock
+    ├── Cast.swift                …and to which one: hidden, month, energy, brightness, favorites
+    ├── SharedDirector.swift      One Director for all windows
     ├── CanvasPower.swift         Frame rate and display sleep, by whether anybody is looking.
     │                             The 30 fps behind other apps is deliberate; leave it
     ├── FrameComposer.swift       Snapshot + SongMoment + cover + Tuning → VizUniforms, plus the
@@ -158,8 +164,8 @@ SynesthiaTests/                   Swift Testing bundle; AudioAnalyzer DSP, VizUn
                                   against the Python, SongMap, KnownSong, SongFollower, FileSource
                                   on an engine that makes no sound,
                                   RenderScaleLadder, FrameBacklog, DisplayPace, PanelPixels,
-                                  Crossfade, AutomaticSwitch, Lineup, VisualizerWorkshop,
-                                  VisualizerRegistry, CanvasPower, and the CPU half of
+                                  Crossfade, Lineup, Director, SharedDirector, Cast, DirectorSettings,
+                                  VisualizerWorkshop, VisualizerRegistry, CanvasPower, and the CPU half of
                                   each visualizer (NebulaCloud, TunnelFlight, AuroraStar, Bars,
                                   HearthFire and HearthLayout).
                                   FrameClockTests play songs up to the floats that visualizers get

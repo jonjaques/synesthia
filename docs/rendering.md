@@ -53,6 +53,7 @@ delegate that owns the Metal objects and drives every frame:
 sequenceDiagram
     participant MTK as MTKView (display timer)
     participant C as Coordinator
+    participant D as Director
     participant L as Lineup
     participant W as VisualizerWorkshop
     participant AS as AppState
@@ -69,18 +70,16 @@ sequenceDiagram
     SC-->>C: SongMoment (where in the beat and the bar the music is)
     C->>AS: which visualizer is selected, and the colors of the cover?
     C->>FC: advance(snapshot, moment, cover, clock…)
-    C->>L: advance(selected, clock, canvas size…)
-    opt no switch is under way, and nobody has the options or a menu open
-        L->>C: what does AutomaticSwitch say?
-        C-->>L: stay, prepare the next one, or go
-    end
+    C->>D: advance(moment, who is ready, whether a menu is open…)
+    D-->>C: stay, prepare the next one, fade to it or cut to it
+    C->>L: advance(selected, clock, canvas size, what the Director says…)
     opt one of them has to be built
         L-)W: build it off the main thread
         Note over L,W: the old one keeps drawing until it is ready
     end
     opt the next one takes over by itself in this frame
         L-->>C: its id
-        C->>AS: switchAutomatically(to:)
+        C->>AS: directVisualizer(_:)
     end
     C->>L: draw(into:commandBuffer:)
     loop the visualizer on the canvas, and a second one now and then
@@ -174,11 +173,17 @@ Details worth knowing:
 
 ## One visualizer into another
 
-A switch is a **crossfade**. For 1.3 seconds both visualizers are alive and go on
-drawing to the music, and a wave from the middle of the canvas uncovers the new one.
+A switch is a **crossfade**, unless [the Director](#the-director) makes a Cut. For 1.3 seconds
+both visualizers are alive and go on drawing to the music, and a wave from the middle of the
+canvas uncovers the new one.
 The old picture is bent where the wave passes, a little more for blue than for red,
 and what is bright in the new one shows through first. With Reduce Motion there is no
 wave: the old picture dissolves into the new one in 0.9 seconds.
+
+After a pick by hand the wave sets out fast and slows down, and so it does when a Hit sets it
+off. Where it leads up to a bar line it gathers first and runs over the corners on the beat
+(`Crossfade.lands`). The other way round the canvas would have changed half a second before the
+bar that it changes for.
 
 - **`Lineup` decides who draws.** It has the visualizer on the canvas, the one that is
   leaving and the one that comes next, and gets the clock and the canvas as values, so
@@ -199,38 +204,73 @@ wave: the old picture dissolves into the new one in 0.9 seconds.
   take the GPU 0.6 to 0.8 ms, and the frames before it 0.04 to 0.23. Render Scale
   doesn't move meanwhile, because the fade is over before a smaller canvas could help it.
 
-**The automatic switch** (`AutomaticSwitch`) goes on to the next visualizer in menu order
-by itself. It is off until somebody turns it on, and always off with Reduce Motion.
+### The Director
 
-- It goes **on a kick**, on the very frame it lands, once the visualizer has had its
-  number of beats _and_ its number of seconds. Both are needed: 32 kicks are over in
-  eleven seconds of drum and bass, and take a minute of a ballad.
-- The beats are the kicks the Analyzer hears, one by one, and not yet those of the Beat
-  Clock. So a fill counts for more than a drummer would say, and a break for less. Music
-  without a kick doesn't switch.
-- It says what comes next **eight seconds ahead**. A visualizer can take half a second to
-  build, and then it draws along. When that is, it guesses from the pace of the last few
-  kicks. If the next one isn't ready when the kick lands, the switch waits for the one after.
-- It doesn't go while the options or a menu are open, because it would pull the
-  visualizer out from under the slider somebody is moving. The next one is let go then, and
-  starts over afterward.
-- What it picks isn't stored. The next launch starts with the visualizer the user picked.
+`Director` picks the next visualizer and the moment for it. In the menus it is called **Change
+with the Music**. It is a value that gets a [`SongMoment`](audio-pipeline.md) in every frame and
+reads no clock, so `DirectorHourTests` run an hour of songs past it in a few seconds. Its
+numbers are constants at the top of `Director.swift`. The app has one of them, a `SharedDirector`,
+however many windows are open. It goes by the frames of one canvas, and the `Lineup`s of the
+others do what it has said to that one.
+
+**When.** Every visualizer has the canvas to itself for at least 20 seconds. Then it depends on
+what is known about the music:
+
+| What is known                                | When it goes on                                                             | How                                 |
+| -------------------------------------------- | --------------------------------------------------------------------------- | ----------------------------------- |
+| A Song Map: files, the Demo Track            | on a Drop, and otherwise where a Section begins, 20 seconds away from Drops | a Cut on the Drop, otherwise a fade |
+| The beat: a song that nobody has heard yet   | every 16 bars, or 32 when little goes on                                    | a fade that ends on the bar line    |
+| Only Hits: system audio in an app that ships | on the first Hit after 30 seconds, or 60 when little goes on                | a fade that begins with the Hit     |
+
+- **Little goes on** below an energy of 0.4, averaged over about four seconds.
+- **A fade ends on the bar line.** It begins 1.3 seconds earlier, and later if it has to, but
+  never less than a second. The Count can bend on the way, by up to a quarter for a few beats, and the
+  bar line then moves. So the Director says in every frame how long the fade has left, and it
+  is over in the very frame in which the Count begins the bar.
+- **A Cut is on the frame of the Drop.** It costs nothing extra, because the next visualizer has
+  been drawing all along.
+- **A Drop that comes as a surprise** belongs to the visualizer that is on, and so does one less
+  than 20 seconds after the last switch. The Cut follows after four bars. If that is too soon
+  for the visualizer's 20 seconds, it takes as many more fours as it needs, and in a fast song
+  that can be twenty bars. If nobody is ready then, the Cut is on the next bar line on which
+  somebody is.
+- **A Section can go on for minutes.** After 32 bars it doesn't wait for the next one any more,
+  unless that begins within 16.
+- **Something can stand in the way**: the options or a menu are open, because it would pull the
+  visualizer out from under the slider somebody is moving, or the next one isn't ready.
+  Then it takes the next bar line on which it can. One that can't be built is left out, and
+  somebody else gets picked.
+- **After three seconds of silence nothing changes**, and no bar counts. The Count goes on for a
+  while after the music has been paused, but the song doesn't.
+
+**Which one** is up to `Cast`. Never one that is hidden, never Holidays outside December and
+never the one that is on. Of the others it prefers those that weren't among the last five, then
+one that isn't bright after a bright one, and then one that suits the energy. A wish that
+nobody can fulfill is left out, the last of them first. A favorite comes up twice as often. With
+a Song Map the energy is that of the Section it changes for, and otherwise that of the last seconds.
+
+**Who overrules it.** Somebody who picks a visualizer keeps it: that turns the Director off until
+they turn it back on. With Reduce Motion it does nothing, and the setting stays. What it picks
+isn't stored, so the next launch starts with the visualizer the user picked. `DirectorSettings`
+has the switch and the two lists, the hidden ones and the favorites. The first launch of 2.0
+takes over what 1.4 had stored for its Automatic Switch, and writes down its decision.
 
 ### The next one draws along
 
 A simulation needs a few seconds to look like anything, and so does a picture that feeds on
-its last frame. So for the last five seconds before an automatic switch the next visualizer
+its last frame. So for the last five seconds before the Director brings it on the next visualizer
 draws too, into the texture that it will fade in from, and nobody sees it. It comes in as if
 it had been on for a while.
 
-- **When the kicks stay away, it rests.** It gets all of its five seconds, goes on for a few
-  more in case the kick is only late, and then stops drawing. It stays as it is, so the
-  first kick can still bring it in. Music with a kick every twelve seconds would
-  never switch otherwise, and none of them draws for nobody through a long break.
-- **When the options or a menu open, or somebody turns the switch off, it is let go.** So is
+- **The Director names it eight seconds ahead.** Building one can take half a second.
+- **When the moment stays away, it rests.** It gets all of its five seconds and then stops
+  drawing. It stays as it is, so the first Hit after a break can still bring it in. Music
+  with a Hit every twelve seconds would never switch otherwise, and none of them draws for
+  nobody through a long break.
+- **When the options or a menu open, or somebody turns the Director off, it is let go.** So is
   one that may have lost a frame. Later it is built again and gets its five seconds again.
 - **It begins half a second early**, because the moment of the switch is an estimate. In a
-  steady song it draws unseen for five and a half to six seconds.
+  steady song it draws unseen for five and a half seconds.
 - **Whatever somebody picks by hand comes in as soon as it is built.** They are waiting for it.
   If they pick the one that is drawing along, that is right away.
 - **It costs a second visualizer**, as a crossfade does, and one more canvas of memory. On a
@@ -238,9 +278,8 @@ it had been on for a while.
   display, an M6 took 0.8 ms for a frame with the next one drawing along and 0.5 ms for
   one without.
 - **It gets the same music and the same clock** as the one on the canvas, and `intro` is 1,
-  because fading in is its entrance.
-- `Lineup` goes by "this one, in about so many seconds" and doesn't know about beats, so
-  anything that knows what comes next can ask it to.
+  because fading in is its entrance. After a Cut it has none.
+- `Lineup` goes by "this one, in about so many seconds" and doesn't know about beats.
 
 ## Where shaders live
 

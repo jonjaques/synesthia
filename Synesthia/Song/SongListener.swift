@@ -17,7 +17,7 @@ import Synchronization
 /// song gets a number, and a Reading with the wrong one is thrown away.
 nonisolated final class SongListener: Sendable {
     /// Less sound than this says nothing about a beat.
-    private static let least = 4.0
+    static let least = 4.0
     /// After so many seconds without a sound comes another song.
     private static let longSilence = 10.0
     /// Without any sound for so long, the music has stopped, and what the map says comes next doesn't come.
