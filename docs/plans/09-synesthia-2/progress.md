@@ -3,7 +3,7 @@
 The state of [the run](../09-synesthia-2.md#the-run) that builds 2.0. Whoever works on it keeps this
 true with every commit, so that the next session can go on from here.
 
-**Now:** packages 0, 1, 2, 3, 9 and 12 are done. 4 and the music of 17 are being built.
+**Now:** packages 0, 1, 2, 3, 9 and 12 are done, and the music of 17. 4 is being reviewed.
 
 On December 27, 2026, Jon wrote: "Keep in mind that you are smarter and better than those who
 implemented 1.4 and its priors. Pay no mind to them, evolve the product as you see fit." So the five
@@ -31,7 +31,7 @@ plan, the lines under "Done when" and people's stored settings stay.
 |      14 | The Director                                         | not started |                        |
 |      15 | Choosing                                             | not started |                        |
 |      16 | Marbling, Murmuration, Cathedral, Lissajous, Rain    | not started |                        |
-|      17 | Demo Track                                           | not started |                        |
+|      17 | Demo Track                                           | music done  | the map needs 7        |
 |       0 | Probes                                               | done        | see below              |
 |      18 | Get ready, on `synesthia-2-release`                  | not started |                        |
 
@@ -103,6 +103,16 @@ Spotify's come from published copies, and that `AESendMessage` keeps its timeout
 says which tap each one asks for, and `TapWatch` what it means when a tap is silent. Nobody has heard
 it or seen the menu yet, because that takes a tap and with it Jon's consent.
 
+### 17. Demo Track, the music
+
+64 bars at 126 BPM in A minor, 121.9 s, with Drops at 0:30 and 1:16. `scripts/make_demo_loop.py` writes
+the song and `SynesthiaTests/Songs/demo-truth.json`, and `make demo-track` has Music Understanding and the
+clock's reference listen to it. They find 256 of 256 beats and 64 of 64 bar lines within 5 ms, and both
+Drops on a first play. The app grows by 1.4 MB. No person has heard it.
+
+Still to do after package 7: the map next to it, `make demo-track` writing that too, and the two lines of
+"Done when".
+
 ## Assumed without Jon
 
 What was decided along the way, and where it is in the code.
@@ -133,6 +143,8 @@ What was decided along the way, and where it is in the code.
   their word isn't enough. One of them also has to have the speakers of this Mac, because Spotify may
   be playing on a phone (`TapWatch.swift`).
 - **12.** The choice stands only in the source menu, and the control bar says "System Audio" with either.
+- **17.** The file is still called `DemoLoop.m4a`, because scripts and docs name it. The badge says
+  "Synesthia Demo Track".
 
 ## Issues filed for Jon
 
@@ -195,3 +207,6 @@ Position` in seconds, and that nothing is posted after a seek. Not checked here.
 - Types in `scripts/visualizers` and `Synesthia/Visualizers` are compiled into one module. `Stage`,
   `Run`, `Picture`, `Report`, `Voice` and `Passage` are taken.
 - Functions in `Shared.h` are `static inline`, and entry points need names that are unique in the app.
+- Music Understanding reports one more beat and bar line at the very end of the Demo Track, which is the
+  first of the next round. The map has to leave it out.
+- In the Demo Track the bass goes away at the Builds (bars 13 and 33) and not at the break.
