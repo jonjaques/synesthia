@@ -1,4 +1,5 @@
 import Foundation
+import Synchronization
 import Testing
 
 @testable import Synesthia
@@ -412,6 +413,7 @@ struct OtherDevicesTests {
             throw CancellationError()
         }
     ) -> AppState {
+        // Other tests can keep the main actor for longer than the app waits for speakers, and nothing here is about that.
         AppState(
             defaults: store, hardware: hardware,
             songClock: {
@@ -421,7 +423,7 @@ struct OtherDevicesTests {
             },
             systemCapture: { SystemAudioTap(intake: $1, scope: $0, openTap: openTap, appsPlaying: { [] }) },
             inputCapture: { InputDeviceCapture(intake: $0, isAllowed: { true }, openEar: microphones.open) },
-            makeEngine: speakers.makeEngine)
+            makeEngine: speakers.makeEngine, patience: .seconds(3_600))
     }
 
     /// A tap that has just heard something, and that Core Audio doesn't close because it has stopped answering.
@@ -542,18 +544,20 @@ struct OtherDevicesTests {
         let app = makeApp(hardware, store, speakers: speakers)
         app.followHardware()
         await settle { app.ear.device != nil }
+        // Real time goes by here, because nothing in the app knows of any other. So they play on a thread of their own, as
+        // real ones do, and don't stop when the main actor or all of Swift's threads are busy with other tests.
+        let isOver = Mutex(false)
+        Thread {
+            while !isOver.withLock(\.self) { _ = speakers.play(); Thread.sleep(forTimeInterval: 0.005) }
+        }.start()
+        defer { isOver.withLock { $0 = true } }
         app.playDemo()
         await settle { app.isLive }
-        /// Real time goes by here, because nothing in the app knows of any other.
-        func listen() async {
-            _ = speakers.play()
-            try? await Task.sleep(for: .milliseconds(5))
-        }
-        for _ in 0..<20 { await listen() }
+        await settle { speakers.played > 20 }
         #expect(speakers.made == 1)
         speakers.goDeaf()
         hardware.change(to: SoundDevices(output: .madeUp("Headphones", way: 0.2)))
-        for _ in 0..<2_000 where speakers.made < 2 { await listen() }
+        await settle { speakers.made > 1 }
         #expect(speakers.made == 2 && app.isLive)
         app.toggleSource()
         await settle { !app.isLive }

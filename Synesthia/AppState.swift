@@ -222,7 +222,7 @@ final class AppState {
     private static let systemAudioScopeKey = "systemAudioScope"
 
     /// For `shared`, and for tests, which bring a store, a clock, devices, a tap, microphones and speakers of their own.
-    /// The app has no second one.
+    /// The app has no second one. `patience` is how long it waits for the speakers.
     init(
         defaults: UserDefaults = .standard,
         hardware: any SoundHardware = CoreAudioHardware(),
@@ -233,7 +233,8 @@ final class AppState {
         inputCapture makeInputCapture: (SoundIntake) -> InputDeviceCapture = {
             InputDeviceCapture(intake: $0)
         },
-        makeEngine: @escaping @Sendable () -> AVAudioEngine = { AVAudioEngine() }
+        makeEngine: @escaping @Sendable () -> AVAudioEngine = { AVAudioEngine() },
+        patience: Duration = .seconds(12)
     ) {
         self.defaults = defaults
         self.hardware = hardware
@@ -254,8 +255,8 @@ final class AppState {
         }
         systemCapture = makeSystemCapture(scope, intake(.systemAudio))
         inputCapture = makeInputCapture(intake(.inputDevice))
-        fileSource = FileSource(intake: intake(.audioFile), makeEngine: makeEngine)
-        demoSource = FileSource(intake: intake(.demo), makeEngine: makeEngine)
+        fileSource = FileSource(intake: intake(.audioFile), limit: patience, makeEngine: makeEngine)
+        demoSource = FileSource(intake: intake(.demo), limit: patience, makeEngine: makeEngine)
         #if PLAYER_INTEGRATION
         songNames = SongNames(listener: clock.listener, defaults: defaults)
         songMemory = SongMemory(

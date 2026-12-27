@@ -109,12 +109,12 @@ nonisolated struct LevelMeter: Sendable {
         guard steps > 0 else { return [] }
         var low = [Float](repeating: 0, count: steps)
         vDSP_desamp(rest, vDSP_Stride(factor), taps, &low, vDSP_Length(steps), vDSP_Length(taps.count))
+        var bass = vDSP.floatToDouble(low)
+        for index in filters.indices { filters[index].apply(to: &bass) }
         let result = rest.withUnsafeBufferPointer { sound in
-            (0..<steps).map { step in
+            bass.enumerated().map { step, bass in
                 var all: Float = 0
                 vDSP_measqv(sound.baseAddress! + before + step * factor, 1, &all, vDSP_Length(factor))
-                var bass = Double(low[step])
-                for index in filters.indices { bass = filters[index].apply(bass) }
                 return Step(all: Double(all), bass: bass * bass)
             }
         }
@@ -140,10 +140,21 @@ nonisolated struct LevelMeter: Sendable {
             a = (-2 * cos(w) / whole, (1 - alpha) / whole)
         }
 
-        mutating func apply(_ x: Double) -> Double {
-            let y = b.0 * x + state.0
-            state = (b.1 * x - a.0 * y + state.1, b.2 * x - a.1 * y)
-            return y
+        mutating func apply(to samples: inout [Double]) {
+            let (b, a) = (b, a)
+            var state = state
+            samples.withUnsafeMutableBufferPointer { samples in
+                // A `for` over a range takes several times as long in a Debug build, and the tests hear hours of sound.
+                var index = 0
+                while index < samples.count {
+                    let x = samples[index]
+                    let y = b.0 * x + state.0
+                    state = (b.1 * x - a.0 * y + state.1, b.2 * x - a.1 * y)
+                    samples[index] = y
+                    index += 1
+                }
+            }
+            self.state = state
         }
     }
 }

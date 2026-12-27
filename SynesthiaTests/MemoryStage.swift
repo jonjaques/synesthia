@@ -390,10 +390,13 @@ final class MemoryStage {
     }
 
     /// Never on the main actor, as with any tap. All other tests wait for that one.
+    ///
+    /// The Analyzer gets nothing. Song memory doesn't ask it, and in a Debug build it would take four fifths of the time.
     @concurrent private nonisolated static func deliver(
         _ block: [Float], rate: Double, at time: Double, to intake: SoundIntake
     ) async {
-        intake.take(block, count: block.count, sampleRate: rate, at: time)
+        intake.listener?.hear(block, count: block.count, sampleRate: rate, at: time)
+        intake.recorder?.hear(block, count: block.count, sampleRate: rate, at: time)
     }
 
     // MARK: - Waiting
