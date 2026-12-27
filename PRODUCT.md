@@ -98,7 +98,8 @@ same work:
 
 - Five visualizers: **Nebula**, **Spectrum Tunnel**, **Aurora**, **Bars**,
   **Holidays**.
-- Five palettes (Prism, Ember, Ocean, Violet, Mono); global Sensitivity and
+- Five palettes (Prism, Ember, Ocean, Violet, Mono), and in the direct download one
+  made of the colors of the cover that is showing; global Sensitivity and
   Speed; per-visualizer options (at most 8, or 10 for Nebula) that persist per
   visualizer.
 - Switching visualizers crossfades. The app can also switch by itself (**Switch

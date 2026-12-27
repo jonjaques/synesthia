@@ -68,10 +68,12 @@ the audio threads cheap and the UI free of 47-times-a-second updates.
 | `BeatClock`                               | Where the beats and bar lines are, now and a few seconds ahead                 | Value, copied out once per frame   |
 | `SongMap`                                 | Beats, bars, Sections, Drops, loudness and instruments of a whole song         | Immutable, about 20 KB             |
 | `SongMoment`                              | Where in the beat, the bar and the song the music is, as visualizers get it    | Built fresh each frame             |
-| `VizUniforms`                             | The per-frame constants sent to the GPU (audio features + clock + user tuning) | Built fresh each frame             |
+| `CoverColors`                             | Four colors of the cover that is showing, for the Palette Cover                | Immutable value, one per cover     |
+| `VizUniforms`                             | The per-frame constants sent to the GPU: sound, beat, clock, colors and tuning | Built fresh each frame             |
+| `VisualizerFrame`                         | All that a visualizer gets for one frame, `VizUniforms` among it               | Built fresh each frame             |
 | `AppState`                                | Which source/visualizer is active; transport state; error banners              | `@Observable`, main actor          |
 | `PlaybackPolicy`                          | `AppState`'s decisions without their effects: retry rule, first run, gating    | Immutable value, built per read    |
-| `VisualizerDescriptor`                    | Static identity + options + factory for one visualizer                         | Immutable                          |
+| `VisualizerDescriptor`                    | Static identity + colors + options + factory for one visualizer                | Immutable                          |
 | `VisualizerTuning` / `VisualizerSettings` | Per-visualizer user settings, persisted to `UserDefaults`                      | `@Observable` store of value types |
 | `AutomaticSwitchSettings`                 | When the canvas moves on by itself, and between which visualizers              | `@Observable`, main actor          |
 
@@ -124,6 +126,9 @@ flowchart TD
   opt out runs on the main thread. Background work has to opt out explicitly
   (`nonisolated`), which the capture callbacks in `AudioSources.swift` do, and
   whatever builds a visualizer.
+- **The colors of a cover are found in a background task**, because decoding a large one takes
+  longer than a frame. `CoverReader` looks for a new cover once per frame, and the picture keeps
+  its colors until the new ones are there.
 - **Visualizers are built on a background queue**, in two steps. The first
   compiles shaders, which after an update takes up to half a second. The second,
   `prepare`, makes textures and buffers. `VisualizerWorkshop` runs both there and hands

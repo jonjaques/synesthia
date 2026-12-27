@@ -12,20 +12,20 @@ import Testing
 /// crash: every field after the edit silently lands in the wrong shader
 /// variable, which looks like a visualizer that has gone subtly wrong for no
 /// reason. Nothing caught that before. Now the MSL side has a
-/// `static_assert(sizeof(VizUniforms) == 168)` and this file pins the Swift
+/// `static_assert(sizeof(VizUniforms) == 304)` and this file pins the Swift
 /// side to the same layout, so a one-sided edit fails the build or fails here.
 @MainActor
 struct VizUniformsTests {
 
     // MARK: - Layout
 
-    @Test func structIs42Floats() {
+    @Test func structIs76Floats() {
         // The number quoted in VisualizerCore.swift, Shared.h and
         // docs/rendering.md. `stride` is what gets copied to the GPU.
-        #expect(MemoryLayout<VizUniforms>.size == 168)
-        #expect(MemoryLayout<VizUniforms>.stride == 168)
+        #expect(MemoryLayout<VizUniforms>.size == 304)
+        #expect(MemoryLayout<VizUniforms>.stride == 304)
         #expect(MemoryLayout<VizUniforms>.stride % MemoryLayout<Float>.stride == 0)
-        #expect(MemoryLayout<VizUniforms>.stride / MemoryLayout<Float>.stride == 42)
+        #expect(MemoryLayout<VizUniforms>.stride / MemoryLayout<Float>.stride == 76)
     }
 
     /// Every field, in order, at the offset the MSL struct puts it. Spelled out
@@ -59,9 +59,73 @@ struct VizUniformsTests {
             ("frame", \VizUniforms.frame, 156),
             ("reduceMotion", \VizUniforms.reduceMotion, 160),
             ("intro", \VizUniforms.intro, 164),
+            ("beats", \VizUniforms.beats, 168),
+            ("beatPhase", \VizUniforms.beatPhase, 172),
+            ("beatStrength", \VizUniforms.beatStrength, 176),
+            ("beatInBar", \VizUniforms.beatInBar, 180),
+            ("beatsPerBar", \VizUniforms.beatsPerBar, 184),
+            ("bar", \VizUniforms.bar, 188),
+            ("barPhase", \VizUniforms.barPhase, 192),
+            ("bpm", \VizUniforms.bpm, 196),
+            ("clockConfidence", \VizUniforms.clockConfidence, 200),
+            ("energy", \VizUniforms.energy, 204),
+            ("build", \VizUniforms.build, 208),
+            ("drop", \VizUniforms.drop, 212),
+            ("sinceDrop", \VizUniforms.sinceDrop, 216),
+            ("toDrop", \VizUniforms.toDrop, 220),
+            ("section", \VizUniforms.section, 224),
+            ("sectionPhase", \VizUniforms.sectionPhase, 228),
+            ("vocal", \VizUniforms.vocal, 232),
+            ("drum", \VizUniforms.drum, 236),
+            ("bassLine", \VizUniforms.bassLine, 240),
+            ("other", \VizUniforms.other, 244),
+            ("kick", \VizUniforms.kick, 248),
+            ("kickHit", \VizUniforms.kickHit, 252),
+            ("cover0", \VizUniforms.cover0, 256),
+            ("cover1", \VizUniforms.cover1, 260),
+            ("cover2", \VizUniforms.cover2, 264),
+            ("cover3", \VizUniforms.cover3, 268),
+            ("cover4", \VizUniforms.cover4, 272),
+            ("cover5", \VizUniforms.cover5, 276),
+            ("cover6", \VizUniforms.cover6, 280),
+            ("cover7", \VizUniforms.cover7, 284),
+            ("cover8", \VizUniforms.cover8, 288),
+            ("cover9", \VizUniforms.cover9, 292),
+            ("cover10", \VizUniforms.cover10, 296),
+            ("cover11", \VizUniforms.cover11, 300),
         ]
         for (name, keyPath, offset) in expected {
             #expect(MemoryLayout<VizUniforms>.offset(of: keyPath) == offset, "\(name) moved")
+        }
+    }
+
+    /// The offsets again, this time as the shader sees them: every float of the struct gets a number of its own here,
+    /// and the GPU says which one it finds under each name. Two that traded places in one of the files would get past
+    /// the size, and past the table above if somebody changed that along with them.
+    @Test func theShaderReadsEveryFieldWhereSwiftPutIt() throws {
+        var uniforms = VizUniforms()
+        withUnsafeMutableBytes(of: &uniforms) { bytes in
+            for (index, _) in bytes.bindMemory(to: Float.self).enumerated() {
+                bytes.storeBytes(of: Float(index), toByteOffset: index * 4, as: Float.self)
+            }
+        }
+        // As Shared.h has them. The ones that both sides call the same come from Swift's own list of its fields.
+        var names = Mirror(reflecting: uniforms).children.compactMap(\.label)
+        #expect(names.first == "resolution")
+        names.removeFirst()
+        for (index, name) in names.enumerated() {
+            for (field, array) in [("p", "p"), ("cover", "cover")] where name.hasPrefix(field) {
+                if let slot = Int(name.dropFirst(field.count)) { names[index] = "\(array)[\(slot)]" }
+            }
+        }
+        #expect(names.count == 74)
+        let choice = names.enumerated().reversed().reduce("-1.0") { rest, field in
+            "(int(x) == \(field.offset) ? u.\(field.element) : \(rest))"
+        }
+        let answers = try SharedShader.answers(
+            "float4(\(choice), 0, 0, 0)", names.indices.map { (uniforms, Float($0)) })
+        for (index, name) in names.enumerated() {
+            #expect(answers[index].x == Float(index + 2), "\(name)")
         }
     }
 
@@ -118,6 +182,11 @@ struct VizUniformsTests {
         // is actually animating a switch.
         #expect(uniforms.intro == 1)
         #expect(uniforms.reduceMotion == 0)
+        // Nobody knows of a Drop, and a tempo of 0 would be a division by it.
+        #expect(uniforms.toDrop == 1000)
+        #expect(uniforms.sinceDrop == 1000)
+        #expect(uniforms.bpm == 120)
+        #expect(uniforms.beatsPerBar == 4)
     }
 
     // MARK: - The option-slot contract
@@ -213,10 +282,8 @@ struct VizUniformsTests {
         #expect(GPUParticleSystem.Binding.custom == 6)
     }
 
-    /// `cosPalette`, which colors everything but the palette swatches, the
-    /// artwork tile and the light on the Bars desk. Those come from the Swift
-    /// side.
-    @Test func palettesMatchTheShader() {
+    /// The rows of `cosPalette`, transcribed by hand.
+    @Test func theFixedPalettesHaveTheColorsOfTheTable() {
         let table: [(a: SIMD3<Float>, b: SIMD3<Float>, d: SIMD3<Float>)] = [
             ([0.50, 0.50, 0.50], [0.50, 0.50, 0.50], [0.00, 0.33, 0.67]),  // Prism
             ([0.55, 0.25, 0.12], [0.45, 0.35, 0.20], [0.00, 0.12, 0.25]),  // Ember
@@ -224,12 +291,12 @@ struct VizUniformsTests {
             ([0.40, 0.20, 0.50], [0.50, 0.30, 0.50], [0.80, 0.90, 0.30]),  // Violet
             ([0.60, 0.60, 0.60], [0.40, 0.40, 0.40], [0.00, 0.00, 0.00]),  // Mono
         ]
-        #expect(Palettes.names.count == table.count)
+        #expect(Array(Palettes.names.prefix(table.count)) == ["Prism", "Ember", "Ocean", "Violet", "Mono"])
         for (palette, row) in table.enumerated() {
             for t: Float in [0, 0.15, 0.4, 0.75] {
-                let color = Palettes.color(t, palette: palette)
+                let color = Palettes.wave(palette).color(t)
                 for channel in 0..<3 {
-                    let wave = cos(6.28318 * (t + row.d[channel]))
+                    let wave = cos(2 * Float.pi * (t + row.d[channel]))
                     let expected = row.a[channel] + row.b[channel] * wave
                     #expect(abs(color[channel] - expected) < 1e-5, "\(Palettes.names[palette]) at \(t)")
                 }

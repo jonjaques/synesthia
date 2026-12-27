@@ -357,15 +357,19 @@ flowchart LR
 Comparing against a _running average_ rather than a fixed threshold makes it
 self-calibrating across quiet and loud tracks; the absolute floor stops
 silence from triggering. The output is an **envelope**, not an event: it
-jumps to 1 and decays exponentially, so a visualizer can simply multiply
-things by `beat` and get a natural-looking pulse with free falloff.
+jumps to 1 and decays exponentially, so whoever multiplies by it gets a
+natural-looking pulse with free falloff.
+
+**Visualizers get this one as `kick`.** Their `beat` is the Pulse of
+[part 3](#part-3-where-the-beat-is), which this only sets off as long as
+nobody knows the beat.
 
 The latch makes each detection **one-shot**: after firing, the detector is
 disarmed until the energy falls back below 1.1× the average, and the
 1.1–1.3 band is the hysteresis. Without it, a _held_ bass note riding the
 trigger threshold (while the running average slowly catches up) re-fires
 every few passes and the envelope sawtooths 1 → 0.8 → 1 at several hertz —
-which edge-triggered consumers like Nebula's shockwave render as constant
+which whatever starts on a hit would render as constant
 shaking. Real kick patterns dip between hits, so they re-arm every time;
 a sustained tone fires once and settles. `trebleBeat` uses the same latch.
 
@@ -393,6 +397,7 @@ flowchart LR
     BC -- "once per frame" --> COUNT["BeatCount, Pulse"]
     HITS["Hits, where nobody<br>listens or knows"] --> COUNT
     COUNT --> MOMENT[("SongMoment")]
+    MOMENT --> UNIFORMS["VizUniforms"]
 ```
 
 - **`SongListener`** keeps the sound and asks for the Readings, one at a time and off

@@ -106,6 +106,32 @@ nonisolated struct Picture: @unchecked Sendable {
         }
     }
 
+    /// Where something flashes: the picture in the middle of its worst second, with a frame around every patch
+    /// that turned often in it. Yellow is five or six turns, which is still allowed, and red is more.
+    static func flashes(_ worst: FlashMeter.Worst) -> Picture {
+        let (columns, rows) = (worst.frameColumns, worst.frame.count / worst.frameColumns)
+        let bytes = worst.frame.flatMap { color -> [UInt8] in
+            // The curve of sRGB, near enough for looking at.
+            let shown = [color.z, color.y, color.x].map { UInt8(255 * powf(min(max($0, 0), 1), 1 / 2.2)) }
+            return shown + [255]
+        }
+        return drawn(640, 400) { context in
+            context.draw(
+                Picture(bytes, width: columns, height: rows).image,
+                in: CGRect(x: 0, y: 0, width: 640, height: 400))
+            let side = CGFloat(640 / worst.columns)
+            for (patch, turns) in worst.turns.enumerated() where turns > 4 {
+                let row = worst.turns.count / worst.columns - 1 - patch / worst.columns
+                let box = CGRect(
+                    x: CGFloat(patch % worst.columns) * side, y: CGFloat(row) * side, width: side,
+                    height: side)
+                context.setStrokeColor(red: 1, green: turns > 6 ? 0.1 : 0.85, blue: 0, alpha: 1)
+                context.setLineWidth(2)
+                context.stroke(box.insetBy(dx: 2, dy: 2))
+            }
+        }
+    }
+
     private static func write(_ text: String, at point: CGPoint, size: CGFloat, in context: CGContext) {
         let attributes: [CFString: Any] = [
             kCTFontAttributeName: CTFontCreateUIFontForLanguage(.system, size, nil)!,

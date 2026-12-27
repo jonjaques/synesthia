@@ -58,8 +58,8 @@ struct AutomaticSwitch {
 
     /// One frame, `dt` seconds after the last, with `current` on the canvas. A
     /// different one than last time has its whole time ahead of it, whoever
-    /// picked it.
-    mutating func advance(current: String, hasBeatHit: Bool, dt: Double, rules: Rules) -> Step {
+    /// picked it. `isHit` says whether a kick landed on this frame, on the beat or not.
+    mutating func advance(current: String, isHit: Bool, dt: Double, rules: Rules) -> Step {
         guard rules.isOn, let next = rules.next(after: current) else {
             self = AutomaticSwitch()
             return .stay
@@ -70,7 +70,7 @@ struct AutomaticSwitch {
         }
         seconds += dt
         sinceBeat += dt
-        if hasBeatHit {
+        if isHit {
             if beats > 0 {
                 let gap = min(sinceBeat, Self.longestPace)
                 pace = pace.map { $0 + (gap - $0) * 0.3 } ?? gap

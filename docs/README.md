@@ -85,6 +85,7 @@ Synesthia/
 │   ├── SongClock.swift           Asked once per frame; decides who is listened to
 │   └── SongOverlay.swift         Shows all of it over the canvas; Debug builds only
 ├── Music/
+│   ├── CoverReader.swift         The colors of the cover that is showing
 │   ├── NowPlayingObserver.swift  Reads what Music/Spotify are playing from their
 │   │                             distributed notifications — no permission at all
 │   ├── PlayerRemote.swift        Buttons, position and covers via Apple Events, opt-in for
@@ -97,8 +98,11 @@ Synesthia/
 │   ├── SongNames.swift           When to ask Shazam what is playing, and the switch for it
 │   └── ShazamCatalog.swift       Asks it
 └── Visualizers/
-    ├── VisualizerCore.swift      Plugin protocol, uniforms, palettes, settings
+    ├── VisualizerCore.swift      Plugin protocol, uniforms, settings
     ├── VisualizerRegistry.swift  The list of visualizers, in menu order
+    ├── Palettes.swift            The colors to choose from
+    ├── CoverColors.swift         …and how four of them come out of a cover
+    ├── Afterglow.swift           The music, slowly enough for something large to follow
     ├── ParticleSystem.swift      GPU-resident particle simulation scaffolding
     ├── Shared.h                  What all shaders have in common (build-time compiled)
     ├── Shared.metal              The functions every pass can use
@@ -106,7 +110,7 @@ Synesthia/
     ├── MetalVisualizerView.swift The render loop host
     ├── Lineup.swift              Which visualizers are alive, and which of them draw
     ├── FrameTarget.swift         What a visualizer draws into: the screen, or a texture
-    ├── FrameComposer.swift       Snapshot + tuning → VizUniforms, deterministic
+    ├── FrameComposer.swift       Snapshot, beat, cover and tuning → VizUniforms, deterministic
     ├── Crossfade.swift           One visualizer giving way to another
     ├── AutomaticSwitch.swift     When to move on to the next one, and its settings
     ├── CanvasPower.swift         Frame rate and display sleep, by who may be looking
@@ -122,7 +126,7 @@ Synesthia/
     ├── NebulaVisualizer.swift    GPU-compute particle-cloud visualizer
     ├── NebulaCloud.swift         Which of its particles differ from one another
     ├── TunnelVisualizer.swift    Spectrum-tunnel visualizer
-    ├── AuroraVisualizer.swift    Waveform-ribbon visualizer
+    ├── AuroraVisualizer.swift    One ribbon per register, under a night sky
     ├── BarsVisualizer.swift      Studio-console visualizer
     └── HolidaysVisualizer.swift  Yule-log visualizer
 

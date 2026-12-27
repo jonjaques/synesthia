@@ -218,12 +218,21 @@ struct ContentView: View {
         .padding(.bottom, 20)
     }
 
+    /// The palette on the canvas.
+    private var swatch: PaletteSwatch {
+        guard let descriptor = VisualizerRegistry.shared.descriptor(id: appState.visualizerID) else {
+            return PaletteSwatch(palette: Palettes.prism)
+        }
+        let tuning = appState.settings.tuning(for: descriptor)
+        return descriptor.swatch(for: tuning.paletteIndex, cover: appState.coverColors)
+    }
+
     @ViewBuilder
     private var badge: some View {
         if let info = appState.nowPlaying {
             NowPlayingBadge(
                 info: info,
-                paletteIndex: appState.settings.tuning(for: appState.visualizerID).paletteIndex,
+                palette: swatch,
                 compact: layout == .compact,
                 connect: { appState.connect($0) }
             )
@@ -484,9 +493,9 @@ struct PermissionCard: View {
 
 struct NowPlayingBadge: View {
     let info: NowPlayingInfo
-    /// Which palette the artwork tile samples — the current visualizer's, so
+    /// What the artwork tile samples — the current visualizer's palette, so
     /// the badge belongs to the same picture as the canvas behind it.
-    let paletteIndex: Int
+    let palette: PaletteSwatch
     /// Drops the album from the subtitle when horizontal room is tight.
     var compact = false
     /// Connects the player that `info.offer` is about.
@@ -552,7 +561,7 @@ struct NowPlayingBadge: View {
     private var content: some View {
         HStack(spacing: 10) {
             ArtworkTile(
-                info: info, paletteIndex: paletteIndex,
+                info: info, palette: palette,
                 size: artSize, cornerRadius: Self.cornerRadius - Self.inset)
 
             VStack(alignment: .leading, spacing: 1) {
@@ -662,7 +671,7 @@ struct ConnectPlayerMenuItem: View {
 /// icon answers the question the artwork would have: where is this coming from?
 struct ArtworkTile: View {
     let info: NowPlayingInfo
-    let paletteIndex: Int
+    let palette: PaletteSwatch
     let size: CGFloat
     let cornerRadius: CGFloat
 
@@ -717,10 +726,7 @@ struct ArtworkTile: View {
     private var gradient: LinearGradient {
         let t = Self.paletteOffset(for: info.seed)
         return LinearGradient(
-            colors: [
-                Palettes.swiftUIColor(t, palette: paletteIndex),
-                Palettes.swiftUIColor(Self.wrap(t + 0.42), palette: paletteIndex),
-            ],
+            colors: [palette.color(t), palette.color(Self.wrap(t + 0.42))],
             startPoint: .topLeading, endPoint: .bottomTrailing)
     }
 
@@ -990,19 +996,21 @@ struct OptionsPanel: View {
 
                 VStack(alignment: .leading, spacing: 20) {
                     OptionSection("Palette") {
-                        PalettePicker(selection: settings.binding(descriptor.id, \.paletteIndex))
+                        PalettePicker(
+                            descriptor: descriptor, cover: appState.coverColors,
+                            selection: settings.paletteBinding(descriptor))
                     }
 
                     OptionSection("Audio Response") {
                         LabeledSlider(
                             name: "Sensitivity",
-                            value: settings.binding(descriptor.id, \.sensitivity),
-                            range: 0.2...3.0,
+                            value: settings.binding(descriptor, \.sensitivity),
+                            range: VisualizerTuning.sensitivities,
                             defaultValue: 1.0)
                         LabeledSlider(
                             name: "Speed",
-                            value: settings.binding(descriptor.id, \.speed),
-                            range: 0.2...3.0,
+                            value: settings.binding(descriptor, \.speed),
+                            range: VisualizerTuning.speeds,
                             defaultValue: 1.0)
                     }
 
@@ -1013,18 +1021,18 @@ struct OptionsPanel: View {
                                 case .slider:
                                     LabeledSlider(
                                         name: option.name,
-                                        value: settings.binding(descriptor.id, option: option),
+                                        value: settings.binding(descriptor, option: option),
                                         range: option.range,
                                         defaultValue: option.defaultValue)
                                 case .toggle:
                                     LabeledToggle(
                                         name: option.name,
-                                        isOn: settings.binding(descriptor.id, toggle: option))
+                                        isOn: settings.binding(descriptor, toggle: option))
                                 case .choice(let choices):
                                     LabeledChoice(
                                         name: option.name,
                                         choices: choices,
-                                        selection: settings.binding(descriptor.id, choice: option))
+                                        selection: settings.binding(descriptor, choice: option))
                                 }
                             }
                         }
@@ -1089,13 +1097,17 @@ struct OptionSection<Content: View>: View {
     }
 }
 
-/// Horizontal row of gradient swatches, one per palette, each labelled.
+/// Horizontal row of gradient swatches, one per palette that this visualizer can have,
+/// each labelled.
 struct PalettePicker: View {
+    let descriptor: VisualizerDescriptor
+    let cover: CoverColors?
     @Binding var selection: Int
 
     var body: some View {
         HStack(spacing: 8) {
-            ForEach(Array(Palettes.names.enumerated()), id: \.offset) { index, name in
+            ForEach(descriptor.palettes(), id: \.self) { index in
+                let name = Palettes.names[index]
                 let isSelected = selection == index
                 Button {
                     withAnimation(.easeInOut(duration: 0.15)) { selection = index }
@@ -1119,16 +1131,31 @@ struct PalettePicker: View {
                     .hitTarget(horizontal: 3, vertical: 4)
                 }
                 .buttonStyle(.plain)
-                .help(name)
+                .help(Text(help(for: index)))
                 .accessibilityLabel("\(name) palette")
+                .accessibilityHint(isWaiting(index) ? Text(help(for: index)) : Text(verbatim: ""))
                 .accessibilityAddTraits(isSelected ? .isSelected : [])
             }
         }
     }
 
+    /// Without a cover this shows what the canvas shows then, the visualizer's own default.
     private func gradient(for palette: Int) -> LinearGradient {
-        let stops = (0..<6).map { Palettes.swiftUIColor(Float($0) / 5.0, palette: palette) }
-        return LinearGradient(colors: stops, startPoint: .leading, endPoint: .trailing)
+        LinearGradient(
+            colors: descriptor.swatch(for: palette, cover: cover).stops,
+            startPoint: .leading, endPoint: .trailing)
+    }
+
+    /// Whether picking this one changes nothing until there is a cover.
+    private func isWaiting(_ palette: Int) -> Bool { palette == Palettes.cover && cover == nil }
+
+    private func help(for palette: Int) -> LocalizedStringResource {
+        switch palette {
+        case Palettes.own: "The colors \(descriptor.name) was designed with"
+        case Palettes.cover where isWaiting(palette): "The colors of the cover, as soon as one is showing"
+        case Palettes.cover: "The colors of the cover"
+        default: "\(Palettes.names[palette])"
+        }
     }
 }
 

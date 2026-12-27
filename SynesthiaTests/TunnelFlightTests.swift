@@ -125,6 +125,27 @@ struct TunnelFlightTests {
         #expect(abs(place(next) - place(after) - 3 * 2.2 / 60) < 1e-5)
     }
 
+    /// A beat makes the flight faster for a moment. It used to put the camera ahead in one frame and then let it slide
+    /// back, which looked like a hiccup.
+    @Test func aBeatSpeedsTheFlightUpAndNeverTurnsItAround() {
+        var flight = TunnelFlight()
+        flight.advance(uniforms: uniforms(time: 100))
+        var (last, steps) = (place(flight.frame(uniforms: uniforms())), [] as [Double])
+        for frame in 0..<120 {
+            var u = uniforms()
+            u.beat = exp(-7 * Float(frame % 30) / 60)
+            flight.advance(uniforms: u)
+            let now = place(flight.frame(uniforms: u))
+            steps.append(now - last)
+            last = now
+        }
+        #expect(steps.allSatisfy { $0 > 2.2 / 60 && $0 < 3 * 2.2 / 60 })
+        for beat in stride(from: 0, to: 120, by: 30) {
+            #expect(steps[beat] > 2 * steps[beat + 29])
+            for frame in beat..<beat + 29 { #expect(steps[frame + 1] < steps[frame] + 1e-4) }
+        }
+    }
+
     /// The bore bends along `tunnelCenter` in Tunnel.metal, transcribed here by
     /// hand, and the camera flies along `TunnelFlight.center`. If the two came
     /// apart, it would fly off center or through the rock.
@@ -139,7 +160,7 @@ struct TunnelFlightTests {
         for _ in 0..<600 {
             flight.advance(uniforms: uniforms())
             var u = uniforms(bend: bend)
-            u.beat = 0.5  // a kick moves the camera along the bore, not out of it
+            u.beat = 0.5  // a beat moves the camera along the bore, not out of it
             let frame = flight.frame(uniforms: u)
             #expect(simd_length(middle(0, frame)) < 1e-5)
             // It looks at the middle of the bore two units ahead.
@@ -193,9 +214,9 @@ struct TunnelFlightTests {
         var starts = Array(stride(from: -8, to: 4_000, by: 8))
         // …then back to rock that has been written over since…
         starts += [3_704, 3_712]
-        // …kicks, which throw the camera ahead and let it fall back…
-        for kick in stride(from: 4_000, to: 6_000, by: 200) {
-            starts += [kick, kick + 32, kick + 24, kick + 16, kick + 8, kick + 8, kick + 48]
+        // …a window that is put away for a while and comes back, and a few steps the wrong way, which nothing does now…
+        for start in stride(from: 4_000, to: 6_000, by: 200) {
+            starts += [start, start + 32, start + 24, start + 16, start + 8, start + 8, start + 48]
         }
         // …top speed at a crawling frame rate, and somewhere else altogether.
         starts += stride(from: 6_000, to: 12_000, by: 104)
@@ -278,7 +299,7 @@ struct TunnelFlightTests {
         #expect(MemoryLayout<Patch>.offset(of: \.first) == 8)
         #expect(MemoryLayout<Patch>.offset(of: \.rows) == 12)
 
-        #expect(TunnelVisualizer.lookStride == 64)
+        #expect(TunnelVisualizer.lookStride == 88)
         #expect(TunnelVisualizer.columnStride == 32)
         #expect(TunnelVisualizer.rowStride == 40)
     }

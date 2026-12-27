@@ -22,7 +22,9 @@ final class TestSong {
 
     private let sound: [Float]
     private let rate: Double
+    private let firstPlay: StoredFirstPlay
     private var heard: [String: Hearing] = [:]
+    private var timelines: [Timeline.Kind: Timeline] = [:]
 
     init(_ name: String) throws {
         self.name = name
@@ -39,6 +41,10 @@ final class TestSong {
         let truth = try JSONDecoder().decode(Truth.self, from: json)
         (beats, drops) = (truth.beats, truth.drops)
         period = (truth.beats[20] - truth.beats[4]) / 16
+
+        struct First: Decodable { let firstPlay: StoredFirstPlay }
+        let first = try Data(contentsOf: folder.appending(path: "\(name)-first.json"))
+        firstPlay = try JSONDecoder().decode(First.self, from: first).firstPlay
     }
 
     /// The sound of a file, as one channel.
@@ -79,6 +85,20 @@ final class TestSong {
         let hearing = Hearing(sound, rate: rate, normalized: normalized)
         heard[key] = hearing
         return hearing
+    }
+
+    /// Where the app says the music is. It hears the whole song, also where a visualizer is drawn from one without
+    /// a third of its spectrum: a difference should come from the bands and not from the beat.
+    func timeline(_ kind: Timeline.Kind) -> Timeline {
+        if let known = timelines[kind] { return known }
+        let timeline =
+            switch kind {
+            case .clock, .strongest:
+                Timeline(firstPlay: firstPlay, isStrongest: kind == .strongest, hearing: hearing())
+            case .hits: Timeline(hits: hearing(), seconds: Double(sound.count) / rate)
+            }
+        timelines[kind] = timeline
+        return timeline
     }
 
     /// How many beats there have been at a moment, by the song and not by the picture.

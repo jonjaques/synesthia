@@ -73,6 +73,18 @@ struct BarsVisualizerTests {
         recolored.palette += 1
         #expect(Furniture(recolored) != baked)
 
+        // Another cover with the same palette, and every step on the way to it.
+        let red = CoverColors([0.9, 0.2, 0.2], [0.9, 0.5, 0.2], [0.7, 0.2, 0.4], [0.9, 0.8, 0.7])
+        let blue = CoverColors([0.2, 0.4, 0.9], [0.3, 0.8, 0.9], [0.5, 0.4, 0.9], [0.8, 0.8, 0.9])
+        var covered = u
+        covered.palette = Float(Palettes.cover)
+        covered.cover = red
+        let reds = Furniture(covered)
+        covered.cover = red.mixed(with: blue, 0.01)
+        #expect(Furniture(covered) != reds)
+        covered.cover = blue
+        #expect(Furniture(covered) != reds)
+
         for option in BarsVisualizer.descriptor.options {
             var changed = u
             changed[parameter: option.slot] += 0.01
@@ -92,9 +104,12 @@ struct BarsVisualizerTests {
         u.bass = 1
         u.level = 1
         u.beat = 1
+        u.beats = 100.5
         u.centroid = 0.8
         u.sensitivity = 3
         u.speed = 2
+        // A new song brings a new cover, but this isn't drawn in its colors.
+        u.cover = CoverColors([0.9, 0.2, 0.2], [0.9, 0.5, 0.2], [0.7, 0.2, 0.4], [0.9, 0.8, 0.7])
         #expect(Furniture(u) == baked)
     }
 }

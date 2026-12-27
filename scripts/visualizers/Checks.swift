@@ -7,15 +7,19 @@ import Metal
 struct Passage {
     let song: String
     let start: Double
+    /// Seconds the app has been running when the song begins. Another one for each, because a picture that drifts
+    /// away from where it started can flash after a minute and not before.
+    let after: Double
     var name: String { "\(song) at \(String(format: "%g", start)) s" }
 
     static let length = 10.0
     static let warmUp = 5.0
     /// The second and the fourth begin with a Drop.
     static let all = [
-        Passage(song: "house", start: 14), Passage(song: "house", start: 37.9),
-        Passage(song: "drum-and-bass", start: 13), Passage(song: "drum-and-bass", start: 32.8),
-        Passage(song: "waltz", start: 20),
+        Passage(song: "house", start: 14, after: 0), Passage(song: "house", start: 37.9, after: 100),
+        Passage(song: "drum-and-bass", start: 13, after: 300),
+        Passage(song: "drum-and-bass", start: 32.8, after: 1000),
+        Passage(song: "waltz", start: 20, after: 3000),
     ]
 }
 
@@ -78,6 +82,8 @@ struct Impression {
     /// Of 100, by macOS's detector.
     let detected: Double
     let brightness: Double
+    /// Where it flashes most, for the picture of it.
+    let flashes: FlashMeter.Worst
 
     var isOnBeat: Bool { share >= Examiner.beatShare }
     var isInTime: Bool { abs(lag) <= Examiner.lateness }
@@ -102,6 +108,9 @@ final class Examiner {
     private let descriptor: VisualizerDescriptor
     private let found: (Check) -> Void
     private var songs: [String: TestSong] = [:]
+    /// The worst second of what was watched, for `flashes.jpg`: of every passage, or of all five together where
+    /// something is set differently.
+    private(set) var flashes: [(name: String, worst: FlashMeter.Worst)] = []
 
     init(_ descriptor: VisualizerDescriptor, studio: Studio, found: @escaping (Check) -> Void) {
         (self.descriptor, self.studio, self.found) = (descriptor, studio, found)
@@ -124,22 +133,56 @@ final class Examiner {
     // MARK: - 1 and 2: on the beat, without flashing
 
     func watchPassages() throws {
-        let seen = try Passage.all.map { ($0.name, try watch($0, 1920, 1200)) }
+        let seen = try watchAll(1920, 1200, .clock)
+        let strongest = try watchAll(1920, 1200, .strongest)
+        let byHits = try watchAll(1920, 1200, .hits)
         found(Check(1, "Beat share", worstOf: seen.map { ($0, $1.share) }, .share, .atLeast(Self.beatShare)))
         // Close to the share itself, it says that the picture flickers and doesn't follow anything.
-        let flicker = seen.max { $0.1.wrongShare < $1.1.wrongShare }!
-        found(
-            Check(1, "… by a tempo it doesn't have", flicker.1.wrongShare, .share, .none, from: flicker.0))
+        let wrong = seen.map { ($0, $1.wrongShare) }
+        found(Check(1, "… by a tempo it doesn't have", highestOf: wrong, .share))
         let late = seen.map { ($0, abs($1.lag) * 1000) }
         found(
             Check(1, "Off the beat by", worstOf: late, .milliseconds, .atMost(Self.lateness * 1000)))
-        report(seen, at: "1920 × 1200")
-        let brightness = seen.map { ($0, $1.brightness) }
+        // Nobody can promise more here: the Hits are where the bass is, and that isn't always on the beat.
+        found(Check(1, "Beat share by Hits", lowestOf: byHits.map { ($0, $1.share) }, .share))
+        report(strongest, at: "1920 × 1200")
+        report(byHits, at: "1920 × 1200, by Hits")
+        picture(strongest + byHits, at: "1920 × 1200")
+        let brightness = (seen + strongest + byHits).map { ($0, $1.brightness) }
         found(Check(6, "Brightness in the passages", worstOf: brightness, .percent, .between(0.01, 0.95)))
     }
 
     func watchSmallWindow() throws {
-        report(try Passage.all.map { ($0.name, try watch($0, 480, 480)) }, at: "480 × 480")
+        let strongest = try watchAll(480, 480, .strongest)
+        let byHits = try watchAll(480, 480, .hits)
+        report(strongest, at: "480 × 480")
+        report(byHits, at: "480 × 480, by Hits")
+        picture(strongest + byHits, at: "480 × 480")
+    }
+
+    /// `change` is what a user has set, if anything: its name for the report, and what it does.
+    private func watchAll(
+        _ width: Int, _ height: Int, _ kind: Timeline.Kind,
+        with change: (name: String, tune: (inout VisualizerTuning) -> Void)? = nil
+    ) throws -> [(String, Impression)] {
+        let how =
+            switch kind {
+            case .clock: ""
+            case .strongest: ", strongest"
+            case .hits: ", by Hits"
+            }
+        return try Passage.all.map { passage in
+            (
+                passage.name + (change.map { ", \($0.name)" } ?? "") + how,
+                try watch(passage, width, height, kind, change?.tune ?? { _ in })
+            )
+        }
+    }
+
+    private func picture(_ seen: [(String, Impression)], at size: String) {
+        flashes += seen.map { name, impression in
+            ("\(name) + \(String(format: "%.1f", impression.flashes.start)) s, \(size)", impression.flashes)
+        }
     }
 
     private func report(_ seen: [(String, Impression)], at size: String) {
@@ -150,13 +193,45 @@ final class Examiner {
             Check(2, "macOS's detector at \(size)", worstOf: detected, .ofHundred, .atMost(Self.detected)))
     }
 
-    func watch(_ passage: Passage, _ width: Int, _ height: Int) throws -> Impression {
+    /// One with more light in it than the visualizer's own can flash where that doesn't, and by Hits a picture can
+    /// flash that doesn't with the clock.
+    func watchPalettes() throws {
+        let others = descriptor.palettes(hasCovers: true).filter { $0 != descriptor.palette }
+        try watchSmallWindow(
+            others.map { palette in ("in \(Palettes.names[palette])", { $0.paletteIndex = palette }) },
+            "other Palettes")
+    }
+
+    /// A slider that makes the lights larger or brighter can make them flash.
+    func watchSliders() throws {
+        try watchSmallWindow(Shot.ends(of: descriptor), "every slider")
+    }
+
+    private func watchSmallWindow(
+        _ changes: [(name: String, tune: (inout VisualizerTuning) -> Void)], _ what: String
+    ) throws {
+        let strongest = try changes.map { try watchAll(480, 480, .strongest, with: $0) }
+        let byHits = try changes.map { try watchAll(480, 480, .hits, with: $0) }
+        report(strongest.flatMap(\.self), at: "480 × 480, \(what)")
+        report(byHits.flatMap(\.self), at: "480 × 480, \(what), by Hits")
+        for seen in zip(strongest, byHits).map(+) {
+            picture([seen.max { $0.1.worst.share < $1.1.worst.share }!], at: "480 × 480")
+        }
+    }
+
+    func watch(
+        _ passage: Passage, _ width: Int, _ height: Int, _ kind: Timeline.Kind,
+        _ tune: (inout VisualizerTuning) -> Void = { _ in }
+    ) throws -> Impression {
         let song = try song(passage.song)
         /// Draws the passage and hands every frame of it to `look`.
         func draw(_ look: ([UInt8], Double) -> Void) throws {
             let stage = try stage(width, height)
+            stage.cover = Shot.cover
+            tune(&stage.tuning)
             try stage.play(
-                song.hearing(), from: passage.start - Passage.warmUp, to: passage.start + Passage.length
+                song.hearing(), song.timeline(kind), from: passage.start - Passage.warmUp,
+                to: passage.start + Passage.length, after: passage.after
             ) { time in
                 if time > passage.start - 0.001 { look(try stage.picture(), time) }
             }
@@ -183,7 +258,8 @@ final class Examiner {
         return Impression(
             share: share.beat, wrongShare: share.wrong, lag: meters.beat.lag(period: song.period),
             flashing: flashing, detected: detected.sorted()[detected.count / 2],
-            brightness: Double(meters.brightness.reduce(0, +)) / Double(meters.brightness.count))
+            brightness: Double(meters.brightness.reduce(0, +)) / Double(meters.brightness.count),
+            flashes: patches.worst)
     }
 
     // MARK: - 3: all three thirds of the spectrum
@@ -196,9 +272,13 @@ final class Examiner {
             func frames(without third: Third?) throws -> [[Float]] {
                 let stage = try stage(640, 400)
                 let (start, end) = (passage.start, passage.start + Passage.length)
-                try stage.play(song.hearing(normalized: false), from: start - Passage.warmUp, to: start)
+                let timeline = song.timeline(.clock)
+                try stage.play(
+                    song.hearing(normalized: false), timeline, from: start - Passage.warmUp, to: start)
                 var frames: [[Float]] = []
-                try stage.play(song.hearing(without: third, normalized: false), from: start, to: end) { _ in
+                try stage.play(
+                    song.hearing(without: third, normalized: false), timeline, from: start, to: end
+                ) { _ in
                     frames.append(BeatMeter.cells(try stage.picture(), width: 640, height: 400))
                 }
                 return frames
@@ -224,7 +304,8 @@ final class Examiner {
         func median(_ width: Int, _ height: Int) throws -> Double {
             let stage = try stage(width, height)
             var costs: [Double] = []
-            try stage.play(try song("house").hearing(), from: 38.2, to: 38.2 + 100.0 / 60) { _ in
+            let song = try song("house")
+            try stage.play(song.hearing(), song.timeline(.clock), from: 38.2, to: 38.2 + 100.0 / 60) { _ in
                 costs.append(stage.cost)
             }
             memory = memory ?? Double(studio.device.currentAllocatedSize) / 1e6
@@ -251,7 +332,8 @@ final class Examiner {
             var brightness: [Float] = []
             let first = passage.start - Passage.warmUp
             try stage.play(
-                song.hearing(), from: first, to: passage.start + Passage.length, rate: rate
+                song.hearing(), song.timeline(.clock), from: first, to: passage.start + Passage.length,
+                rate: rate
             ) { time in
                 let place = (time - first) * 30
                 guard abs(place - place.rounded()) < 0.01, time > passage.start - 0.001 else { return }
@@ -281,7 +363,7 @@ final class Examiner {
         let stage = try stage(640, 400)
         var frames: [[Float]] = []
         // It gets a few seconds to come to rest.
-        try stage.play(.silence, from: 0, to: 16) { time in
+        try stage.play(.silence, .silence, from: 0, to: 16) { time in
             guard time >= 5 else { return }
             frames.append(BeatMeter.cells(try stage.picture(), width: 640, height: 400))
         }
@@ -295,12 +377,12 @@ final class Examiner {
 
     func playForLong() throws {
         let stage = try stage(640, 400)
-        let hearing = try song("house").hearing()
+        let song = try song("house")
         // Eight rounds are ten minutes, and the ninth is the one after them.
         let brightness = try (0..<9).map { round in
             var frames: [Float] = []
             var count = 0
-            try stage.play(hearing, from: 0, to: 75, clock: Double(round) * 75) { _ in
+            try stage.play(song.hearing(), song.timeline(.clock), from: 0, to: 75, lap: round) { _ in
                 count += 1
                 guard round == 1 || round == 8, count.isMultiple(of: 6) else { return }
                 frames.append(BeatMeter.brightness(try stage.picture(), width: 640, height: 400))
@@ -315,11 +397,11 @@ final class Examiner {
     // MARK: - 8: from the start
 
     func comeIn() throws {
-        let hearing = try song("house").hearing()
+        let song = try song("house")
         /// How bright it is a second after it came in, if it has been drawing since `start`.
         func brightness(at time: Double, since start: Double) throws -> Double {
             let stage = try stage(640, 400)
-            try stage.play(hearing, from: start, to: time + 1)
+            try stage.play(song.hearing(), song.timeline(.clock), from: start, to: time + 1)
             return Double(BeatMeter.brightness(try stage.picture(), width: 640, height: 400))
         }
         let ratios = try [25, 37.9, 60].map { time in
@@ -340,6 +422,9 @@ final class Examiner {
         // Nebula had ten before there was a limit, and people have set them.
         let most = descriptor.id == "nebula" ? 10.0 : 8
         found(Check(9, "Options", Double(descriptor.options.count), .count, .atMost(most)))
+        // One that is there whatever is playing, so not the cover's.
+        let starts = descriptor.palettes(hasCovers: false).contains(descriptor.palette) ? 1.0 : 0
+        found(Check(9, "Default Palette, \(Palettes.names[descriptor.palette])", starts, .count, .atLeast(1)))
         let tagline = descriptor.tagline.isEmpty ? 0.0 : 1
         found(Check(9, "Tagline", tagline, .count, .atLeast(1)))
         let tests = try String(

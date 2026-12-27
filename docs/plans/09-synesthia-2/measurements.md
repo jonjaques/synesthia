@@ -393,7 +393,7 @@ thin line that passes a cell makes it flash. So there are three counts, and none
 - **In patches.** Patches of 1.25° that flash too often, together or not. Fine lines average out in
   them.
 - **Red.** Cells or patches that go to or from a saturated red too often, counted in both of these
-  ways.
+  ways. What a red close to black counts as [has changed](#red-close-to-black).
 
 **macOS.** `MAFlashingLightsProcessor` in MediaAccessibility is what macOS dims flashing video with.
 It gives each frame a number from 0 to 100, and a picture may not get more than 10. One it can't
@@ -408,18 +408,97 @@ allowed there and gets 53 here.
 - **Ten pictures check the check.** Seven strobes all fail with 100%. They cover everything or one
   corner, or change between two grays, between two reds or as stripes that trade places, and the
   last two come at 5 and at 15 Hz. Three soft pulses get 0%. macOS's detector misses the grays, the
-  reds and the stripes, which is why there are four limits. `make visualizers ARGS=--self-test` has an
-  eleventh, patches that flash out of step, which only the count in patches finds. It asks for each
-  count by itself, so that none can break unnoticed.
+  reds and the stripes, which is why there are four limits. `make visualizers ARGS=--self-test` has
+  three more: patches that flash out of step, which only the count in patches finds, and the two dark
+  reds below. It asks for each count by itself, so that none can break unnoticed.
 - **More strobes, made up in code.** Six forms from 4 to 30 Hz all fail, as long as 60 frames a
   second can show enough of their swing. At 2 Hz all six pass, as they should.
 - **It found something.** Until lately it missed flicker above 10 Hz. With that repaired, Kaleido
   failed after a Drop, with 30% in step. While the picture grows on a beat, lines that are drawn
   once per frame leave a comb behind, and the comb flickered. Now each line is drawn along the whole
   way it moves in a frame, and that made it 0%.
+- **A Pulse is measured at its strongest.** The stored first plays have it follow the energy, from 0.3
+  to 1. Flashing is looked for with all of them at 1, because the next song may have that much energy
+  all the way through. That matters most in light Palettes: at 480 × 480 the Tunnel had 36% in Mono and
+  Nebula 30% with a light cover, and by Hits macOS's detector gave them 17 in Violet and 15 in Ember.
+  Now the five built-ins get at most 24% and 3 of 100 in any Palette, with the clock and by Hits. That
+  is with the sliders where they start.
+- **The first minute isn't enough.** Every check used to begin when the app had just been launched. After
+  100 seconds Nebula had 28% with nothing changed, because its turbulence went by the time since launch
+  multiplied by the treble. Now that is added up from frame to frame, and the five passages come 0, 100,
+  300, 1,000 and 3,000 seconds after launch.
 - **macOS's detector wants the Mac to itself.** In three runs the same passage of Laser Show got 0,
   0 and 10 of 100. The 10 came with three other checks running. The numbers here are from checks
   that ran one after another.
+
+### Sliders at their ends
+
+Nobody had looked at the sliders until all else was done, and four of the five built-ins failed with some
+of them, in numbers that are far beyond the limit. This is what each of those gets at 480 × 480, with the
+clock and by Hits, whichever is worse. No other slider or option had more than 25%. The column "before"
+is from the first minute after launch.
+
+|          | the slider      |           before |        now |
+| -------- | --------------- | ---------------: | ---------: |
+| Nebula   | Glow 2.5        |              83% |        14% |
+|          | Speed 3         |              83% |         4% |
+|          | Density 0.1     | 56%, detector 11 |        16% |
+|          | Sensitivity 3   |              53% |        13% |
+| Tunnel   | Speed 3         |             100% |         8% |
+|          | Sensitivity 3   |              63% |        11% |
+|          | Glow 2.5        |              52% |        11% |
+|          | Ripple 2        |              47% |        14% |
+|          | Bend 0          |              30% |         8% |
+|          | Bend 2          |              27% |         8% |
+|          | Sensitivity 0.2 |      detector 41 | detector 0 |
+| Aurora   | Sensitivity 3   |              61% |        23% |
+| Holidays | Speed 3         |              89% |        23% |
+
+The sliders were factors, and three times as fast or two and a half times as bright is a different
+picture. [Showing the beat](../../visualizers.md#showing-the-beat) has what was done about each of them.
+Now `make visualizers` looks at every slider at both ends, and the worst of all five is 23%.
+
+- **It takes one at a time.** Two at once can still flash: with Speed and Sensitivity both at 3, Holidays
+  gets 36% and the Tunnel 27%. Speed at 1.2, 1.5 and 2 and Sensitivity at 1.5 and 2 were tried by hand,
+  and got 19% at most.
+- **It takes longer than all the other checks together.** A full run of the five needs 20 minutes on a
+  quiet Mac, and 30 while others are at work on it.
+
+### Red close to black
+
+This rule was changed after the 17 sketches had been measured, and **the change makes it milder**. Three of
+the five built-ins pass only because of it, so here is all of it.
+
+Red counts by its place in the CIE 1976 diagram, and black has none. The check used to put everything
+darker than 0.5% of white where white is, and everything else where its color is. So a wall in a steady
+dark red, a trace brighter in one frame and a trace darker in the next, went from white to full red and
+back, and counted as a strobe. Nobody can see that.
+
+Now every color gets 0.13% of white added before it is looked up, as if the display reflected a little of
+the room. A color goes from white to its place as it gets brighter, without a jump. The 0.13% was chosen
+so that **a red strobe out of black counts from the same red on**: at 2.32% of the full red now, and at
+2.35% before.
+
+Two pictures hold it there. `strobe-dark-red` goes between black and 3% of the full red, and has to fail.
+`embers` goes between 1.8% and 4.2% of it and must not. By the old rule it had 100%.
+
+The worst share of any 10°, by the old rule and by the new one, over the five passages, with the clock and by
+Hits. In the Palettes that aren't here, both rules say the same.
+
+|                                        | old | new |
+| -------------------------------------- | --: | --: |
+| Tunnel, 1920 × 1200, its own Palette   | 34% |  5% |
+| Tunnel, 480 × 480, its own Palette     | 53% |  9% |
+| Tunnel, 480 × 480, Ember               | 67% |  6% |
+| Nebula, 480 × 480, Ember               | 52% | 13% |
+| Aurora, 480 × 480, Ember               | 27% |  5% |
+| Bars and Holidays, anywhere            | 14% | 14% |
+| all 17 sketches, 1920 × 1200, red only |  3% |  0% |
+
+All that is above 25% on the left is red in patches, where the picture is a dark red. With half as much
+light added, which counts a red strobe from half as bright a red on, the three get the same numbers as in
+the right column. So they don't depend on the exact amount, and what the old rule found in them was its
+own jump.
 
 ## Not measured
 

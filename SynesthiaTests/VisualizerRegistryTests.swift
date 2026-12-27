@@ -29,6 +29,10 @@ struct VisualizerRegistryTests {
                     option.range.contains(option.defaultValue),
                     "\(id).\(option.id) defaults outside its range")
             }
+            // What the automatic switch is to choose by, and a palette that is there whatever is playing.
+            #expect(descriptor.energy.lowerBound >= 0 && descriptor.energy.upperBound <= 1, "\(id)")
+            #expect(descriptor.energy.upperBound - descriptor.energy.lowerBound >= 0.3, "\(id) suits nothing")
+            #expect(descriptor.palettes(hasCovers: false).contains(descriptor.palette), "\(id)")
 
             let url = Bundle.main.url(forResource: id, withExtension: "jpg")
             let thumbnail = url.flatMap { NSImageRep(contentsOf: $0) }
@@ -42,7 +46,7 @@ struct VisualizerRegistryTests {
     // MARK: - One with 22
 
     private static func madeUp(_ id: String) -> VisualizerDescriptor {
-        VisualizerDescriptor(id: id, name: id, tagline: "", options: []) {
+        VisualizerDescriptor(id: id, name: id, tagline: "", energy: 0...1, isBright: false, options: []) {
             try FullscreenShaderVisualizer.Pipelines(fragment: "", device: $0, library: $1, pixelFormat: $2)
         }
     }
@@ -67,7 +71,8 @@ struct VisualizerRegistryTests {
         var registry = many
         registry.register(
             VisualizerDescriptor(
-                id: "made-up-3", name: "Another", tagline: "", options: [], make: many.all[0].make))
+                id: "made-up-3", name: "Another", tagline: "", energy: 0...1, isBright: false, options: [],
+                make: many.all[0].make))
         #expect(registry.all.count == 22)
         #expect(registry.descriptor(id: "made-up-3")?.name == "made-up-3")
         registry.register(Self.madeUp("made-up-23"))

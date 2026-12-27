@@ -16,11 +16,13 @@ struct FrameComposerTests {
 
     private let descriptor = BarsVisualizer.descriptor
 
+    /// `kick` is the Analyzer's bass Envelope, and `moment` what the clock says.
     private func compose(
         _ composer: inout FrameComposer,
-        beat: Float = 0,
+        kick: Float = 0,
         trebleBeat: Float = 0,
         level: Float = 0,
+        moment: SongMoment = SongMoment(),
         dt: Float = 1.0 / 60,
         sinceBuild: Float = 10,
         speed: Double = 1.0,
@@ -28,7 +30,7 @@ struct FrameComposerTests {
         tuning: VisualizerTuning? = nil
     ) -> VizUniforms {
         var snapshot = AudioSnapshot()
-        snapshot.beat = beat
+        snapshot.beat = kick
         snapshot.trebleBeat = trebleBeat
         snapshot.level = level
         snapshot.bass = level
@@ -36,7 +38,8 @@ struct FrameComposerTests {
         snapshot.treble = level
         var settings = tuning ?? VisualizerTuning()
         if tuning == nil { settings.speed = speed }
-        composer.advance(snapshot: snapshot, time: 1, dt: dt, reduceMotion: reduceMotion)
+        composer.advance(
+            snapshot: snapshot, moment: moment, time: 1, dt: dt, reduceMotion: reduceMotion)
         return composer.uniforms(
             tuning: settings,
             descriptor: descriptor,
@@ -49,12 +52,15 @@ struct FrameComposerTests {
     /// The whole reason the host derives hits: the envelope decays smoothly,
     /// so a shader sees "loud-ish" for thirty frames after one kick. An
     /// impulse has to land on exactly one of them.
-    @Test func aSustainedEnvelopeFiresExactlyOneBeatHit() {
+    @Test func aSustainedEnvelopeFiresExactlyOneHit() {
         var composer = FrameComposer()
         var hits = 0
         let envelope = [Float(0)] + stride(from: Float(0.9), to: 0.3, by: -0.02).map { $0 }
-        for value in envelope where compose(&composer, beat: value).beatHit == 1 {
-            hits += 1
+        for value in envelope {
+            let uniforms = compose(&composer, kick: value)
+            #expect(uniforms.kick == value)
+            if uniforms.kickHit == 1 { hits += 1 }
+            #expect(composer.hasKickHit == (uniforms.kickHit == 1))
         }
         #expect(hits == 1)
     }
@@ -63,21 +69,110 @@ struct FrameComposerTests {
     /// exactly this, and a bare `>` would fire on the wobble.
     @Test func wobbleBelowTheThresholdDoesNotFire() {
         var composer = FrameComposer()
-        _ = compose(&composer, beat: 0.5)
-        #expect(compose(&composer, beat: 0.6).beatHit == 0)
-        #expect(compose(&composer, beat: 0.9).beatHit == 1)
+        _ = compose(&composer, kick: 0.5)
+        #expect(compose(&composer, kick: 0.6).kickHit == 0)
+        #expect(compose(&composer, kick: 0.9).kickHit == 1)
     }
 
     /// Treble has its own, higher bar than bass — 0.30 against 0.25 — so a
     /// jump can be a kick without being a hi-hat.
     @Test func trebleHasItsOwnHigherThreshold() {
         var composer = FrameComposer()
-        let both = compose(&composer, beat: 0.28, trebleBeat: 0.28)
-        #expect(both.beatHit == 1)
+        let both = compose(&composer, kick: 0.28, trebleBeat: 0.28)
+        #expect(both.kickHit == 1)
         #expect(both.trebleHit == 0)
 
         var other = FrameComposer()
         #expect(compose(&other, trebleBeat: 0.31).trebleHit == 1)
+    }
+
+    /// The Pulse is the clock's business alone. Whether a Hit sets one off depends on what `SongClock` makes of it, so
+    /// here one goes by without the other. `FrameClockTests` has the two together, in whole songs.
+    @Test func aHitIsNotAPulse() {
+        var composer = FrameComposer()
+        let hit = compose(&composer, kick: 1)
+        #expect(hit.kickHit == 1 && hit.beatHit == 0 && hit.beat == 0 && hit.beatCount == 0)
+        var moment = SongMoment()
+        (moment.pulses, moment.sincePulse, moment.pulseStrength) = (1, 0.01, 0.5)
+        let pulse = compose(&composer, kick: 0.9, moment: moment)
+        #expect(pulse.kickHit == 0 && pulse.beatHit == 1 && pulse.beatCount == 1)
+        #expect(abs(pulse.beat - 0.5 * exp(-0.07)) < 1e-6)
+    }
+
+    // MARK: - The clock
+
+    @Test func whatTheClockSaysReachesTheUniforms() {
+        var composer = FrameComposer()
+        var moment = SongMoment()
+        (moment.beats, moment.beatInBar, moment.beatsPerBar, moment.bar) = (101.25, 2, 3, 40)
+        (moment.section, moment.period, moment.confidence, moment.strength) = (5, 0.4, 0.75, 0.5)
+        let u = compose(&composer, moment: moment)
+        #expect(u.beats == 101.25 && u.beatPhase == 0.25)
+        #expect(u.beatInBar == 2 && u.beatsPerBar == 3 && u.bar == 40 && u.barPhase == 0.75)
+        #expect(u.section == 5 && u.bpm == 150 && u.clockConfidence == 0.75 && u.beatStrength == 0.5)
+    }
+
+    /// After hours the Count is too large for a Float to say where between two beats it is. The phase says it anyway.
+    @Test func thePhaseStaysExactForDays() {
+        var composer = FrameComposer()
+        var moment = SongMoment()
+        moment.beats = 1_000_000.3
+        #expect(abs(compose(&composer, moment: moment).beatPhase - 0.3) < 1e-6)
+    }
+
+    /// Just before a beat a Float rounds the Count up to it, a few minutes into the music already. Whatever goes by the
+    /// Count and its phase would be a whole beat ahead for one frame, and then go back.
+    @Test func theCountAndItsPhaseAreInTheSameBeat() {
+        var composer = FrameComposer()
+        var moment = SongMoment()
+        for beat in [0.0, 7, 1_410, 15_424, 1_048_575] {
+            for phase in [0, 1e-9, 0.3, 0.999, 0.99999, 1 - 1e-9] {
+                moment.beats = beat + phase
+                let u = compose(&composer, moment: moment)
+                #expect(u.beats.rounded(.down) == Float(beat), "\(beat) + \(phase)")
+                #expect(u.beatPhase < 1 && abs(Double(u.beatPhase) - phase) < 1e-6, "\(beat) + \(phase)")
+            }
+        }
+    }
+
+    /// A window that opens in the middle of a song, or one that hasn't drawn for a while, sees at most one Pulse
+    /// begin.
+    @Test func thePulsesBeforeTheFirstFrameDontCount() {
+        var composer = FrameComposer()
+        var moment = SongMoment()
+        moment.pulses = 500
+        #expect(compose(&composer, moment: moment).beatHit == 0)
+        moment.pulses = 507
+        let u = compose(&composer, moment: moment)
+        #expect(u.beatHit == 1 && u.beatCount == 1)
+    }
+
+    // MARK: - The song
+
+    /// Nobody knows any of it yet, and what isn't known is far away.
+    @Test func theSongIsAtRestUntilSomebodyKnows() {
+        var composer = FrameComposer()
+        let u = compose(&composer)
+        #expect(u.toDrop == 1000 && u.sinceDrop == 1000 && u.drop == 0)
+        #expect(
+            [u.energy, u.build, u.sectionPhase, u.vocal, u.drum, u.bassLine, u.other].allSatisfy { $0 == 0 })
+    }
+
+    /// How far away a Drop is counts in beats. `drop` itself fades in seconds, to a third in 1.2 whatever the tempo.
+    @Test func whatTheSongDoesReachesTheUniforms() {
+        var composer = FrameComposer()
+        var moment = SongMoment()
+        moment.period = 0.4
+        (moment.energy, moment.build, moment.sectionPhase) = (0.7, 0.5, 0.25)
+        (moment.vocal, moment.drum, moment.bassLine, moment.other) = (0.1, 0.2, 0.3, 0.4)
+        (moment.sinceDrop, moment.toDrop) = (3, 20)
+        let u = compose(&composer, moment: moment)
+        #expect(u.energy == 0.7 && u.build == 0.5 && u.sectionPhase == 0.25)
+        #expect(u.vocal == 0.1 && u.drum == 0.2 && u.bassLine == 0.3 && u.other == 0.4)
+        #expect(u.sinceDrop == 3 && u.toDrop == 20)
+        #expect(abs(u.drop - 1 / 3) < 0.01)
+        moment.sinceDrop = 0
+        #expect(compose(&composer, moment: moment).drop == 1)
     }
 
     // MARK: - Counters
@@ -85,19 +180,22 @@ struct FrameComposerTests {
     /// Both counters wrap well inside 2^24, where a Float still counts whole
     /// numbers exactly — past that a long session would start skipping values
     /// and anything stepping per beat would stutter.
-    @Test func beatCountWrapsInsideExactFloatIntegers() {
+    @Test func countersWrapInsideExactFloatIntegers() {
+        #expect(FrameComposer.next(0) == 1)
+        #expect(FrameComposer.next(1_048_574) == 1_048_575)
+        #expect(FrameComposer.next(1_048_575) == 0)
+        #expect(Float(1_048_576) < Float(sign: .plus, exponent: 24, significand: 1))
+    }
+
+    @Test func everyPulseIsCounted() {
         var composer = FrameComposer()
-        var last: Float = 0
-        // A rising envelope is one hit per frame — the previous value is
-        // whatever the last frame reported, so any step over the threshold
-        // keeps clearing it. No real envelope climbs forever; this is the
-        // cheapest way to drive the counter a million times, and whole
-        // integers keep the comparison exact the whole way up.
-        for i in 1...1_048_576 {
-            last = compose(&composer, beat: Float(i)).beatCount
+        var moment = SongMoment()
+        #expect(compose(&composer, moment: moment).beatCount == 0)
+        for count in 1...3 {
+            moment.pulses += 1
+            #expect(compose(&composer, moment: moment).beatCount == Float(count))
+            #expect(compose(&composer, moment: moment).beatCount == Float(count))
         }
-        #expect(last == 0)
-        #expect(compose(&composer, beat: 1_048_578).beatCount == 1)
     }
 
     @Test func theFrameCounterAdvancesEveryFrame() {
@@ -126,12 +224,20 @@ struct FrameComposerTests {
     @Test func reduceMotionDampsTheTransientsAndHalvesSpeed() {
         var plainComposer = FrameComposer()
         var calmComposer = FrameComposer()
-        let plain = compose(&plainComposer, beat: 0.8, speed: 1.0)
-        let calm = compose(&calmComposer, beat: 0.8, speed: 1.0, reduceMotion: true)
+        var moment = SongMoment()
+        (moment.strength, moment.sincePulse, moment.pulseStrength) = (1, 0.02, 1)
+        moment.sinceDrop = 0.2
+        let plain = compose(&plainComposer, kick: 0.8, moment: moment)
+        let calm = compose(&calmComposer, kick: 0.8, moment: moment, reduceMotion: true)
 
         #expect(calm.speed == plain.speed * 0.5)
         #expect(calm.sensitivity == plain.sensitivity * 0.75)
-        #expect(calm.beat == plain.beat * 0.25)
+        for transient in [\VizUniforms.beat, \.beatStrength, \.kick, \.drop] {
+            #expect(plain[keyPath: transient] > 0.7)
+            #expect(calm[keyPath: transient] == plain[keyPath: transient] * 0.25)
+        }
+        // Where the music is stays what it is, or nothing would be in time any more.
+        #expect(calm.beats == plain.beats && calm.bpm == plain.bpm && calm.sinceDrop == plain.sinceDrop)
         #expect(calm.reduceMotion == 1)
         #expect(plain.reduceMotion == 0)
     }
@@ -175,20 +281,131 @@ struct FrameComposerTests {
                     tuning: VisualizerTuning(), descriptor: $0, resolution: SIMD2(1920, 1200), sinceBuild: 1)
             }
         }
-        var snapshot = AudioSnapshot()
-        composer.advance(snapshot: snapshot, time: 0, dt: 1.0 / 60, reduceMotion: false)
+        var (snapshot, moment) = (AudioSnapshot(), SongMoment())
+        func advance() {
+            composer.advance(snapshot: snapshot, moment: moment, time: 0, dt: 1.0 / 60, reduceMotion: false)
+        }
+        advance()
         snapshot.beat = 1
-        composer.advance(snapshot: snapshot, time: 1.0 / 60, dt: 1.0 / 60, reduceMotion: false)
+        moment.pulses = 1
+        advance()
 
-        #expect(composer.hasBeatHit)
+        #expect(composer.hasKickHit)
         for uniforms in both() {
-            #expect(uniforms.beatHit == 1)
+            #expect(uniforms.beatHit == 1 && uniforms.kickHit == 1)
             #expect(uniforms.beatCount == 1)
             #expect(uniforms.frame == 2)
         }
-        composer.advance(snapshot: snapshot, time: 2.0 / 60, dt: 1.0 / 60, reduceMotion: false)
-        #expect(!composer.hasBeatHit)
-        #expect(both().allSatisfy { $0.beatHit == 0 && $0.beatCount == 1 })
+        advance()
+        #expect(!composer.hasKickHit)
+        #expect(both().allSatisfy { $0.beatHit == 0 && $0.kickHit == 0 && $0.beatCount == 1 })
+    }
+
+    // MARK: - The cover
+
+    private static let red = CoverColors(
+        [0.9, 0.2, 0.2], [0.9, 0.5, 0.2], [0.7, 0.2, 0.4], [0.9, 0.8, 0.7])
+    private static let blue = CoverColors(
+        [0.2, 0.4, 0.9], [0.3, 0.8, 0.9], [0.5, 0.4, 0.9], [0.8, 0.8, 0.9])
+
+    /// What every one of the app's visualizers gets in a frame, with the palette Cover picked in all of them.
+    private func covered(
+        _ composer: inout FrameComposer, _ cover: CoverColors?, dt: Float = 1.0 / 60,
+        stored: Int = Palettes.cover
+    ) -> [VizUniforms] {
+        composer.advance(
+            snapshot: AudioSnapshot(), moment: SongMoment(), cover: cover, time: 0, dt: dt,
+            reduceMotion: false)
+        return VisualizerRegistry.shared.all.map {
+            composer.uniforms(
+                tuning: VisualizerTuning(paletteIndex: stored), descriptor: $0, resolution: SIMD2(1920, 1200),
+                sinceBuild: 1)
+        }
+    }
+
+    @Test func theFourColorsOfTheCoverAreHandedOn() {
+        var composer = FrameComposer()
+        let all = covered(&composer, Self.red)
+        #expect(all.count >= 5)
+        for u in all {
+            #expect(u.palette == Float(Palettes.cover))
+            #expect(u.cover == Self.red)
+            #expect([u.cover0, u.cover1, u.cover2] == [0.9, 0.2, 0.2])
+            #expect([u.cover9, u.cover10, u.cover11] == [0.9, 0.8, 0.7])
+            // The palette runs through them, a quarter apart.
+            for index in 0..<4 {
+                #expect(simd_distance(u.paletteWave.color(Float(index) / 4), Self.red[index]) < 1e-5)
+            }
+        }
+    }
+
+    /// No shader ever sees Cover without a cover, nor Own where a visualizer has no colors of its own.
+    @Test func withoutACoverThereIsTheDefaultPalette() {
+        var composer = FrameComposer()
+        for (descriptor, u) in zip(VisualizerRegistry.shared.all, covered(&composer, nil)) {
+            #expect(u.palette == Float(descriptor.palette))
+        }
+        for u in covered(&composer, Self.red, stored: Palettes.own) { #expect(u.palette == 0) }
+        // And when it goes away again.
+        #expect(covered(&composer, Self.red).allSatisfy { $0.palette == Float(Palettes.cover) })
+        #expect(covered(&composer, nil).allSatisfy { $0.palette != Float(Palettes.cover) })
+
+        let made = VisualizerDescriptor(
+            id: "made-up", name: "", tagline: "", palette: 2, ownColors: Palettes.neon, energy: 0...1,
+            isBright: false, options: []
+        ) { _, _, _ in throw VisualizerError.allocationFailed("not built here") }
+        func uniforms(_ stored: Int) -> VizUniforms {
+            composer.uniforms(
+                tuning: VisualizerTuning(paletteIndex: stored), descriptor: made, resolution: .zero,
+                sinceBuild: 1)
+        }
+        #expect(uniforms(Palettes.cover).palette == 2 && uniforms(4).palette == 4)
+        // What has only a place in the palette to go by gets the visualizer's own colors too, and not Prism.
+        let own = uniforms(Palettes.own)
+        #expect(own.palette == 5)
+        for index in 0..<4 {
+            #expect(simd_distance(own.paletteWave.color(Float(index) / 4), Palettes.neon[index]) < 1e-5)
+        }
+    }
+
+    /// The colors of the next song's cover come in over most of a second, in all of the visualizers. Bars has drawn
+    /// its console in the old ones and has to do it again, on every step of the way and never after it.
+    @Test func whenOneCoverFollowsAnotherAllOfThemChange() throws {
+        var composer = FrameComposer()
+        _ = covered(&composer, Self.red)
+        let before = covered(&composer, Self.red)
+        let bars = try #require(VisualizerRegistry.shared.all.firstIndex { $0.id == "bars" })
+        var last = before
+        let frames = Int(FrameComposer.coverDuration * 60)
+        for frame in 0...frames + 2 {
+            let now = covered(&composer, Self.blue)
+            for (one, other) in zip(last, now) {
+                // Never a cut.
+                for index in 0..<4 { #expect(simd_distance(one.cover[index], other.cover[index]) < 0.05) }
+                if frame > 1, frame < frames - 1 { #expect(one.paletteWave != other.paletteWave) }
+            }
+            let isRedrawn = BarsVisualizer.Furniture(now[bars]) != BarsVisualizer.Furniture(last[bars])
+            if frame > 1, frame < frames - 1 { #expect(isRedrawn) }
+            last = now
+        }
+        for (one, other) in zip(before, last) {
+            #expect(other.cover == Self.blue)
+            #expect(one.paletteWave != other.paletteWave)
+        }
+        let rested = covered(&composer, Self.blue)
+        #expect(BarsVisualizer.Furniture(rested[bars]) == BarsVisualizer.Furniture(last[bars]))
+        #expect(BarsVisualizer.Furniture(rested[bars]) != BarsVisualizer.Furniture(before[bars]))
+    }
+
+    /// Somebody skips through an album. Each cover starts from the colors that are showing.
+    @Test func aThirdCoverComesInFromWhereTheSecondOneHadGot() {
+        var composer = FrameComposer()
+        _ = covered(&composer, Self.red)
+        for _ in 0..<20 { _ = covered(&composer, Self.blue) }
+        let halfway = covered(&composer, Self.blue)[0].cover
+        #expect(halfway != Self.red && halfway != Self.blue)
+        let next = covered(&composer, Self.red)[0].cover
+        for index in 0..<4 { #expect(simd_distance(halfway[index], next[index]) < 0.05) }
     }
 
     // MARK: - Options

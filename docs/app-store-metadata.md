@@ -61,8 +61,8 @@ and flaring when its band hits.
 Spectrum Tunnel — flight through a tube whose angular slices are the live
 spectrum, loud frequencies pushing the walls inward.
 
-Aurora — layered ribbons riding the waveform, each glowing with its own slice
-of the spectrum.
+Aurora — layered ribbons, one for each register of the music, which runs along
+them as waves and light.
 
 Bars — a studio console: LED columns with peak holds, VU needles, a waveform
 scope, and a desk of faders riding the mix.

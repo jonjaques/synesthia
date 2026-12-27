@@ -1,13 +1,18 @@
 // Aurora
 //
-// A night sky with haze, ground fog, a star field that flashes with the
+// A night sky with haze, ground fog, a star field that twinkles with the
 // percussion, and up to eight aurora ribbons — one per instrument group,
 // sub-bass at the bottom of the sky through air at the top, each with its own
 // motion personality and each shaded along its length by the fine spectrum
 // inside its own range.
 //
-// A ribbon is a curve across the canvas, which follows the waveform, and a glow
-// that falls off with the vertical distance to it.
+// A ribbon is a curve across the canvas and a glow that falls off with the
+// vertical distance to it. Its music sets out from one place and runs along it to
+// both sides, as waves in the curve and as light, and so does every beat.
+//
+// The levels come from an Afterglow, which lets them down slowly. In 1.4 the
+// waveform threw the ribbons about, and onsets lit up whole ribbons and the sky
+// with them, which made most of the picture flash.
 //
 // The glow's tail reaches every pixel, so every pixel needs all eight ribbons,
 // but only the crest right at the curve is too sharp for a coarse grid. Each
@@ -69,12 +74,10 @@ static int auroraRibbonCount(constant VizUniforms& u) {
     return clamp(int(u.p[kAuroraRibbons] + 0.5), 2, kAuroraMaxRibbons);
 }
 
-// Beat lift with onset shimmer, then vibrance. Both are linear, so they can go
-// on each light before the lights are added up, which leaves only the tone
-// curve to do per pixel. Vibrance can push a channel below zero; it is the sum
-// that gets clamped.
-static float3 auroraLight(float3 color, constant VizUniforms& u) {
-    color *= 1.0 + 0.18 * u.beat + 0.10 * u.flux;
+// Vibrance. It is linear, so it can go on each light before the lights are added
+// up, which leaves only the tone curve to do per pixel. It can push a channel
+// below zero; it is the sum that gets clamped.
+static float3 auroraLight(float3 color) {
     return mix(float3(dot(color, float3(0.299, 0.587, 0.114))), color, 1.35);
 }
 
@@ -92,34 +95,50 @@ template <typename T> static T auroraSoften(T distance) {
     return distance + 0.5h * inside * inside;
 }
 
-// The waveform at x, averaged over a bell-shaped window that reaches 2.5 samples
-// to either side. A full mix throws neighboring samples to opposite sides. With a
-// narrower window the ribbons turn into a net of thin crossing lines, and a wider
-// one leaves little of the music in them.
-static float auroraWave(constant float* wave, float x) {
-    float s = clamp(x, 0.0, 1.0) * 255.0;
-    int first = int(s) - 2;
+// What the registers did in the last two seconds, from AuroraWaves in
+// AuroraVisualizer.swift: kAuroraMoments values of each, the newest first.
+constant int kAuroraMoments = 128;
+constant float kAuroraMomentsPerSecond = 60.0;
+struct AuroraWaves {
+    constant float* values;
+    float passed;   // how old the newest is, in moments
+};
+
+// Where a register was `delay` seconds ago, averaged over a bell-shaped window that
+// reaches 5 moments to either side. A kick comes up within two of them, and a
+// ribbon can't follow a step that steep.
+static float auroraEcho(AuroraWaves waves, int reg, float delay) {
+    float s = min(delay * kAuroraMomentsPerSecond - waves.passed, float(kAuroraMoments - 1));
+    int first = int(floor(s)) - 4;
     float sum = 0.0;
-    for (int i = first; i < first + 6; i++) {
-        float d = (float(i) - s) / 2.5;
+    for (int i = first; i < first + 10; i++) {
+        float d = (float(i) - s) / 5.0;
         float weight = saturate(1.0 - d * d);
-        sum += weight * weight * wave[clamp(i, 0, 255)];
+        sum += weight * weight * waves.values[reg * kAuroraMoments + clamp(i, 0, kAuroraMoments - 1)];
     }
     // divided by the area under the bell
-    return sum * (3.0 / 8.0);
+    return sum * (3.0 / 16.0);
 }
+
+// How fast everything runs along a ribbon, in widths of the canvas a second.
+constant float kAuroraRun = 0.75;
 
 // One ribbon's register and what it is doing this frame: everything about the
 // ribbon that is the same along its whole length. Each register has its own
-// motion personality — lows are fat and slow and jump on the kick, mids carry
-// the waveform (melody and vocals) and answer onsets, highs are thin and fast
-// and shiver on hi-hats.
+// motion personality — lows are fat and slow and jump on the beat, highs are
+// thin and fast and shiver on hi-hats.
+//
+// What the register does starts in one place, `source`, and runs along the
+// ribbon to both sides. So a ribbon never moves or lights up as a whole, which
+// with eight of them on the canvas would make all of it flash.
 struct AuroraVoice {
     float place;      // 0 for the lowest ribbon on screen, 1 for the highest
     float reg;        // 0 for sub-bass, 1 for air
-    float energy;     // how loud the register is
-    float transient;  // lows jump on the kick, mids on onsets, highs on hi-hats
-    float swing;      // how far the waveform throws the ribbon
+    int index;        // the same as a number, 0 to 7
+    float energy;     // how loud the register is, slowly
+    float jump;       // how far the beat lifts it
+    float swing;      // how far the register's echo does
+    float source;     // where along the ribbon all of that starts
     float3 phase;     // where its slow wave, its ripple and its rays have got to
 };
 
@@ -133,14 +152,13 @@ static AuroraVoice auroraVoice(int ribbon, constant VizUniforms& u) {
                           u.highMid, u.presence, u.treble, u.air};
     AuroraVoice v;
     v.place = float(ribbon) / float(auroraRibbonCount(u) - 1);
-    int index = int(v.place * 7.0 + 0.5);
-    v.reg = float(index) / 7.0;
-    v.energy = clamp(registers[index] * u.sensitivity, 0.0, 1.3);
-    v.transient = u.beat * (1.0 - smoothstep(0.15, 0.45, v.reg))
-                + u.flux * exp(-pow((v.reg - 0.5) * 3.5, 2.0))
-                + u.trebleBeat * smoothstep(0.55, 0.85, v.reg);
-    // mids carry the waveform; lows and highs mostly ignore it
-    v.swing = u.p[kAuroraHeight] * exp(-pow((v.reg - 0.5) * 2.4, 2.0)) * (0.5 + 0.8 * v.energy);
+    v.index = int(v.place * 7.0 + 0.5);
+    v.reg = float(v.index) / 7.0;
+    v.energy = clamp(registers[v.index] * u.sensitivity, 0.0, 1.3);
+    v.jump = 0.035 * u.beat * (1.0 - smoothstep(0.15, 0.45, v.reg));
+    // the highs are too thin and too quick to be thrown as far
+    v.swing = u.p[kAuroraHeight] * (0.60 - 0.30 * v.reg) * min(3.0 * v.energy, 1.0);
+    v.source = 0.5 + 0.32 * sin(2.4 * float(ribbon) + 0.6);
     // Only the last turn of each: added to a number this large, the position
     // along the ribbon would lose its digits, and the ribbon its smoothness.
     float3 rate = float3((0.4 + 1.6 * v.reg) * (0.6 + 0.8 * v.place), 2.0 + 3.0 * v.reg, 1.5 + v.place);
@@ -148,42 +166,62 @@ static AuroraVoice auroraVoice(int ribbon, constant VizUniforms& u) {
     return v;
 }
 
-// The height of a ribbon's curve at x.
-static float auroraCurve(float x, thread const AuroraVoice& v,
-                         constant VizUniforms& u, constant float* wave) {
+// How far x is from where the ribbon's music starts, rounded off at the source
+// so that the ribbon has no corner there.
+static float auroraAway(float x, thread const AuroraVoice& v) {
+    float d = x - v.source;
+    return sqrt(d * d + 0.0016) - 0.04;
+}
+
+// Where a ribbon's curve is at x, and how much of the music is there on its way.
+struct AuroraPoint {
+    float height;
+    float echo;    // around 1 where the register was as loud as it is on average
+};
+
+static AuroraPoint auroraCurve(float x, thread const AuroraVoice& v,
+                               constant VizUniforms& u, AuroraWaves waves) {
     // low ribbons undulate slowly and widely, high ribbons shiver fast
-    float sway = (0.065 * (1.0 - v.reg) + 0.018) * sin(x * (4.0 + 14.0 * v.reg) + v.phase.x);
+    float sway = (0.045 * (1.0 - v.reg) + 0.018) * sin(x * (4.0 + 14.0 * v.reg) + v.phase.x);
     float ripple = 0.014 * v.reg * sin(x * (30.0 + 60.0 * v.reg) + v.phase.y)
-                 * clamp(u.highMid * u.sensitivity, 0.0, 1.2);
-    // Each ribbon reads its own stretch of the waveform. The stretches overlap
-    // and end within it, because wrapping around from the last sample to the
-    // first would break the ribbon in two.
-    float w = auroraWave(wave, (x + v.place * 0.13) / 1.13) * v.swing;
-    return 0.5
+                 * (clamp(u.highMid * u.sensitivity, 0.0, 1.2) + 0.6 * u.trebleBeat);
+    AuroraPoint point;
+    // Compared with how loud the register is by itself, so that a quiet one has
+    // waves too.
+    point.echo = min(auroraEcho(waves, v.index, auroraAway(x, v) / kAuroraRun) * u.sensitivity
+                     / (v.energy + 0.15), 1.5);
+    point.height = 0.5
          + (v.place - 0.5) * 0.58
-         + w
-         + sway + ripple
-         + 0.04 * v.transient * (1.0 - 0.5 * v.reg);
+         + v.swing * (point.echo - 0.6)
+         + sway + ripple + v.jump;
+    return point;
 }
 
 // One ribbon at x, for a field of `grid` cells. The field and the strips both
 // get it from here, which is what makes the two parts of a glow add up.
 static AuroraNode auroraNode(float x, int ribbon, uint2 grid, constant VizUniforms& u,
-                             constant float* bands, constant float* wave) {
+                             constant float* bands, AuroraWaves waves) {
     AuroraVoice v = auroraVoice(ribbon, u);
 
     // Fat lows, thin highs, detailed by the fine spectrum inside this register,
     // which is spread across the screen so that every ribbon is a small
-    // equalizer, and puffed by the register's transients.
+    // equalizer.
     float local = clamp(bandAt(bands, (v.reg * 7.0 + x) / 8.0) * u.sensitivity, 0.0, 1.3);
-    float curve = auroraCurve(x, v, u, wave);
-    float thickness = (0.004 + 0.030 * v.energy) * (1.6 - 1.1 * v.reg)
-                    * (0.6 + 0.9 * local) * (1.0 + 0.5 * v.transient);
+    AuroraPoint point = auroraCurve(x, v, u, waves);
+    float curve = point.height;
+    float thickness = (0.008 + 0.028 * v.energy) * (1.6 - 1.0 * v.reg) * (0.6 + 0.9 * local)
+                    * (0.6 + 0.6 * point.echo);
     float falloff = 1.12 / thickness;
     // vertical curtain rays driven by the presence band
     float rays = 0.85 + 0.30 * sin(x * (90.0 + 20.0 * v.place) + v.phase.z)
                * clamp(u.presence * u.sensitivity * 1.5, 0.0, 1.0);
-    float gain = rays * (0.10 + 0.85 * v.energy + 0.30 * local) * (1.0 + 0.45 * v.transient);
+    // On every beat a light sets out from the source and runs along the ribbon.
+    float front = (auroraAway(x, v) - 1.6 * sinceBeat(u)) / 0.07;
+    float runner = underway(u) * exp(-front * front);
+    // In silence a ribbon goes on glowing by itself.
+    float rest = 0.26 + 0.4 * smoothstep(0.25, 0.0, v.energy);
+    float gain = rays * (rest + 0.75 * v.energy + 0.30 * local) * (1.0 + 0.7 * v.reg)
+               * (0.55 + 0.6 * point.echo) * (1.0 + 1.2 * runner);
 
     // The reach is the shortest one the grid can carry. Interpolating between
     // cells comes out too dark by about step² / 8 times the curvature, which
@@ -193,20 +231,20 @@ static AuroraNode auroraNode(float x, int ribbon, uint2 grid, constant VizUnifor
     // the tolerance to begin with. That takes one of the two reaches below,
     // whichever is shorter: the first for wide glows, the second for narrow ones.
     float2 cell = 1.0 / float2(grid - 1);
-    float rise = max(fabs(curve - auroraCurve(x - cell.x, v, u, wave)),
-                     fabs(curve - auroraCurve(x + cell.x, v, u, wave)));
+    float rise = max(fabs(curve - auroraCurve(x - cell.x, v, u, waves).height),
+                     fabs(curve - auroraCurve(x + cell.x, v, u, waves).height));
     float stepSquared = cell.y * cell.y + rise * rise;
     float bend = gain * stepSquared / (2.0 * kAuroraTolerance);
     float reach = max(min(0.1875 * falloff * bend, sqrt(0.07 * bend)), cell.y);
 
-    float3 hue = cosPalette(v.place * 0.85 + u.centroid * 0.2 + u.time * 0.015, u.palette);
+    float3 hue = cosPalette(v.place * 0.85 + u.centroid * 0.2 + u.time * 0.015, u);
     AuroraNode node;
     node.scale = half(1.0 / reach);
     node.center = curve * node.scale;
     node.falloff = half(falloff * reach);
     // `auroraSoften` never returns less than 0.5, so no distance goes negative.
     node.lift = half(min(0.05 * stepSquared / (reach * reach), 0.5));
-    node.light = packed_half3(half3(auroraLight(hue, u) * gain));
+    node.light = packed_half3(half3(auroraLight(hue) * gain));
     return node;
 }
 
@@ -215,20 +253,20 @@ static half3 auroraClouds(float2 uv, constant VizUniforms& u) {
     // Night-sky gradient, tinted faintly by the palette and the spectral
     // centroid so the sky's mood follows the music's brightness.
     float3 col = mix(float3(0.008, 0.010, 0.026), float3(0.016, 0.026, 0.050), uv.y);
-    col += cosPalette(0.62 + u.centroid * 0.3, u.palette) * 0.012;
+    col += cosPalette(0.62 + u.centroid * 0.3, u) * 0.012;
 
     // drifting haze that brightens with the low end, tinted by brightness
     float haze = fbm(uv * 3.0 + float2(u.time * 0.05 * u.speed, 0.0));
-    col += cosPalette(0.6 + u.centroid * 0.3 + u.time * 0.01, u.palette) * haze
+    col += cosPalette(0.6 + u.centroid * 0.3 + u.time * 0.01, u) * haze
          * (0.03 + 0.10 * u.bass * u.sensitivity);
 
     // ground fog breathing with the sub-bass
     if (uv.y < 0.30) {
         float fog = fbm(float2(uv.x * 4.0 + u.time * 0.08 * u.speed, uv.y * 9.0));
-        col += cosPalette(0.05, u.palette) * fog * (1.0 - smoothstep(0.0, 0.30, uv.y))
+        col += cosPalette(0.05, u) * fog * (1.0 - smoothstep(0.0, 0.30, uv.y))
              * (0.04 + 0.30 * u.subBass * u.sensitivity);
     }
-    return half3(auroraLight(col, u));
+    return half3(auroraLight(col));
 }
 
 // How much is missing to white at this much light, with Reinhard tone mapping
@@ -261,8 +299,9 @@ kernel void auroraField(uint2 id [[thread_position_in_threadgroup]],
                         uint2 group [[threadgroup_position_in_grid]],
                         constant VizUniforms& u [[buffer(0)]],
                         constant float* bands [[buffer(1)]],
-                        constant float* wave [[buffer(2)]],
                         constant uint2& grid [[buffer(4)]],
+                        constant float* waves [[buffer(5)]],
+                        constant float& passed [[buffer(6)]],
                         texture2d<half, access::write> field [[texture(0)]]) {
     threadgroup AuroraNode nodes[kAuroraGroupColumns][kAuroraMaxRibbons];
     threadgroup half3 clouds[kAuroraCloudRows][2];
@@ -277,7 +316,7 @@ kernel void auroraField(uint2 id [[thread_position_in_threadgroup]],
         int ribbon = share % kAuroraMaxRibbons;
         if (ribbon < ribbons) {
             float x = float(left + column) / float(grid.x - 1);
-            nodes[column][ribbon] = auroraNode(x, ribbon, grid, u, bands, wave);
+            nodes[column][ribbon] = auroraNode(x, ribbon, grid, u, bands, { waves, passed });
         }
     } else {
         share -= kAuroraGroupColumns * kAuroraMaxRibbons;
@@ -379,11 +418,12 @@ vertex AuroraRibbonOut auroraRibbonVertex(uint vid [[vertex_id]],
                                           uint ribbon [[instance_id]],
                                           constant VizUniforms& u [[buffer(0)]],
                                           constant float* bands [[buffer(1)]],
-                                          constant float* wave [[buffer(2)]],
-                                          constant uint2& grid [[buffer(4)]]) {
+                                          constant uint2& grid [[buffer(4)]],
+                                          constant float* waves [[buffer(5)]],
+                                          constant float& passed [[buffer(6)]]) {
     float x = float(vid / 2) / float(grid.x - 1);
     float side = vid % 2 == 0 ? -1.0 : 1.0;
-    AuroraNode n = auroraNode(x, int(ribbon), grid, u, bands, wave);
+    AuroraNode n = auroraNode(x, int(ribbon), grid, u, bands, { waves, passed });
     float w = n.scale;
     AuroraRibbonOut out;
     out.position = float4(float2(x * w, n.center + side) * 2.0 - w, 0.0, w);
@@ -422,7 +462,7 @@ struct AuroraStarOut {
 };
 
 // The air band sets the ambient twinkle level; every hi-hat lights a different
-// constellation and every kick a different (larger) one, so the sky visibly
+// constellation and every beat a different (larger) one, so the sky visibly
 // plays the drum kit.
 vertex AuroraStarOut auroraStarVertex(uint id [[vertex_id]],
                                       constant VizUniforms& u [[buffer(0)]],
@@ -430,12 +470,12 @@ vertex AuroraStarOut auroraStarVertex(uint id [[vertex_id]],
                                       constant uint2& grid [[buffer(4)]]) {
     AuroraStar s = stars[id];
     float twinkle = 0.45 + 0.55 * sin(u.time * (2.0 + 4.0 * s.phase) + s.phase * 40.0);
-    // two independent, periodically reshuffled gates, one per drum
+    // two independent, reshuffled gates, one per drum
     float gateHat = step(0.55, fract(s.gate + floor(u.time * 1.5) * 0.618));
-    float gateKick = step(0.45, fract(s.gate * 3.7 + floor(u.time * 2.0) * 0.618));
+    float gateBeat = step(0.45, fract(s.gate * 3.7 + u.beatCount * 0.618));
     float amp = (0.30 + 0.70 * twinkle) * (0.30 + 0.70 * clamp(u.air * u.sensitivity, 0.0, 1.0))
               + gateHat * u.trebleBeat * 1.3
-              + gateKick * u.beat * 1.2;
+              + gateBeat * u.beat * 1.2;
     amp *= s.brightness * u.p[kAuroraStars];
 
     AuroraStarOut out = {};
@@ -456,8 +496,8 @@ vertex AuroraStarOut auroraStarVertex(uint id [[vertex_id]],
     out.at = auroraAt(uv, grid);
     out.radius = half(radius);
     out.shape = half3(sharpness, s.sparkle, kAuroraFaintest / amp);
-    float3 tint = mix(float3(1.0), cosPalette(s.size, u.palette), 0.35);
-    out.light = half3(auroraLight(tint, u) * amp);
+    float3 tint = mix(float3(1.0), cosPalette(s.size, u), 0.35);
+    out.light = half3(auroraLight(tint) * amp);
     return out;
 }
 

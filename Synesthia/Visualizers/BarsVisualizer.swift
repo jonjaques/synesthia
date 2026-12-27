@@ -45,6 +45,7 @@ final class BarsVisualizer: Visualizer {
         id: "bars",
         name: "Bars",
         tagline: "A producer's console: a wall of LED meters, VU needles, and moving faders",
+        energy: 0.2...1, isBright: false,
         options: [
             VisualizerOption(
                 id: "columns", name: "Columns", range: 8...64, defaultValue: 40, slot: Opt.columns),
@@ -82,7 +83,7 @@ final class BarsVisualizer: Visualizer {
         static let knobs = 144
         /// The two VU needle positions (program, peak), 0…1.
         static let vu = 160
-        /// Console lamp brightness (a smoothed kick), 0…1.
+        /// Console lamp brightness (the Pulse, smoothed), 0…1.
         static let lamp = 162
         /// 64 colors as r, g, b: the light each column throws onto the desk.
         static let spill = 163
@@ -198,12 +199,14 @@ final class BarsVisualizer: Visualizer {
     /// every frame of a drag, while a missed option is a picture that stays wrong.
     struct Furniture: Equatable {
         let resolution: SIMD2<Float>
-        let palette: Float
+        /// The colors and not the palette's index, or a new cover would leave the console
+        /// in the colors of the last one.
+        let palette: PaletteWave
         let options: [Float]
 
         init(_ u: VizUniforms) {
             resolution = u.resolution
-            palette = u.palette
+            palette = u.paletteWave
             options = (0..<VizUniforms.parameterCount).map { u[parameter: $0] }
         }
     }
@@ -214,12 +217,9 @@ final class BarsVisualizer: Visualizer {
             device: device, format: Self.bakedFormat, label: "Bars furniture", width: width, height: height)
     }
 
-    func draw(
-        into target: FrameTarget,
-        commandBuffer: MTLCommandBuffer,
-        uniforms: VizUniforms,
-        snapshot: AudioSnapshot
-    ) {
+    func draw(_ frame: VisualizerFrame) {
+        let (target, commandBuffer) = (frame.target, frame.commandBuffer)
+        let (uniforms, snapshot) = (frame.uniforms, frame.snapshot)
         update(uniforms: uniforms, snapshot: snapshot)
         guard let furniture = bakeIfStale(uniforms: uniforms, commandBuffer: commandBuffer) else { return }
 
@@ -257,7 +257,7 @@ final class BarsVisualizer: Visualizer {
         encoder.endEncoding()
     }
 
-    /// The baked console, redrawn first if the window, the palette or an option
+    /// The baked console, redrawn first if the window, the colors or an option
     /// changed. Nil only if the texture can't be allocated.
     private func bakeIfStale(uniforms: VizUniforms, commandBuffer: MTLCommandBuffer) -> MTLTexture? {
         let wanted = Furniture(uniforms)
@@ -321,6 +321,7 @@ final class BarsVisualizer: Visualizer {
         let hangTime = 0.85 * holdAmount
         let fallAcceleration = 0.55 / max(holdAmount, 0.25)
 
+        let palette = u.paletteWave
         var loudest: Float = 0
         for column in 0..<cols {
             let range = Self.bandRange(column, of: cols)
@@ -357,7 +358,7 @@ final class BarsVisualizer: Visualizer {
             state[Slot.peaks + column] = cap
 
             let across = (Float(column) + 0.5) / Float(cols)
-            let hue = Palettes.color(0.17 + 0.48 * across + 0.16 * u.centroid, palette: Int(u.palette + 0.5))
+            let hue = palette.color(0.17 + 0.48 * across + 0.16 * u.centroid)
             let spill = hue * height * 0.30 * u[parameter: Opt.glow]
             for channel in 0..<3 { state[Slot.spill + 3 * column + channel] = spill[channel] }
         }
@@ -388,7 +389,7 @@ final class BarsVisualizer: Visualizer {
         integrateNeedle(0, target: min(1, u.level * sensitivity * 1.15), dt: dt, rise: 9.5, fall: 9.5)
         integrateNeedle(1, target: min(1, loudest), dt: dt, rise: 44, fall: 7)
 
-        // The console lamp: a smoothed kick that pulses the VU backlights and
+        // The console lamp: a smoothed Pulse that lights up the VU backlights and
         // lifts the whole room a little.
         let lampFollow = 1 - exp(-dt / 0.11)
         let lampTarget = min(1, max(u.beat, 0.55 * u.flux) * 0.85 + 0.15 * u.level)

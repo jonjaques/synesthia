@@ -4,8 +4,8 @@
 # without the app. Only what has changed is compiled again. `make healthcheck` runs this and
 # not the tool, so that CI notices when it stops compiling.
 #
-# Everything in Synesthia/Visualizers goes in, so a new visualizer needs no line here. What is
-# left out needs the running app. If something new there does too, add it to `app_only`.
+# Everything in Synesthia/Visualizers, Song and Audio goes in, so a new visualizer needs no line here.
+# What is left out needs the running app. If something new there does too, add it to `app_only`.
 #
 # Usage: scripts/visualizers/build.sh        (or: make build-visualizers)
 
@@ -17,14 +17,15 @@ out=$root/build/visualizers/tool
 work=$out/work
 target=macos27.0
 
-app_only=" MetalVisualizerView.swift CanvasPower.swift "
-swift=("$app/Audio/AudioAnalyzer.swift")
+app_only=" MetalVisualizerView.swift CanvasPower.swift SongOverlay.swift "
+# What SongClock names from elsewhere: a Player's Track, and whether this is a local build.
+swift=("$app/Music/NowPlayingObserver.swift" "$app/PlayerIntegration.swift")
 while IFS= read -r file; do
     case $app_only in
         *" $(basename "$file") "*) ;;
         *) swift+=("$file") ;;
     esac
-done < <(find "$app/Visualizers" -name '*.swift' | sort)
+done < <(find "$app/Visualizers" "$app/Song" "$app/Audio" -name '*.swift' | sort)
 swift+=("$here"/*.swift)
 metal=()
 while IFS= read -r file; do metal+=("$file"); done < <(find "$app/Visualizers" -name '*.metal' | sort)

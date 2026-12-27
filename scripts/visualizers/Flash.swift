@@ -34,12 +34,16 @@ nonisolated struct FlashMeter {
         return x <= 0.04045 ? x / 12.92 : powf((x + 0.055) / 1.055, 2.4)
     }
 
-    /// Where a color is in the CIE 1976 diagram. Near black there is no color, and it counts as white.
-    private static func chromaticity(_ c: SIMD3<Float>) -> SIMD2<Float> {
+    /// Where a color is in the CIE 1976 diagram, on a screen that reflects a little of the room. Black has no
+    /// color, and that makes it white. It used to be white below a certain brightness and itself above. Then a
+    /// steady dark red flashed whenever it got a trace brighter or darker right there, and the `embers` are here
+    /// to notice. With this much of the room, a red strobe from black still counts from the same red on.
+    private static func chromaticity(_ color: SIMD3<Float>) -> SIMD2<Float> {
+        let c = color + 0.0013
         let x = (c * SIMD3(0.4124, 0.3576, 0.1805)).sum()
         let y = (c * SIMD3(0.2126, 0.7152, 0.0722)).sum()
         let z = (c * SIMD3(0.0193, 0.1192, 0.9505)).sum()
-        return y > 0.005 ? SIMD2(4 * x, 9 * y) / (x + 15 * y + 3 * z) : SIMD2(0.1978, 0.4683)
+        return SIMD2(4 * x, 9 * y) / (x + 15 * y + 3 * z)
     }
 
     /// Takes in one frame of BGRA bytes.
@@ -68,8 +72,19 @@ nonisolated struct FlashMeter {
         return (largest(turns.light), largest(turns.red))
     }
 
+    /// The second in which it flashes most: how often every patch turned, and what was to be seen.
+    struct Worst {
+        let columns = FlashMeter.columns / FlashMeter.patch
+        /// Seconds after the first frame.
+        let start: Double
+        let turns: [Int]
+        /// Every cell of a frame from the middle of it, in linear light.
+        let frame: [SIMD3<Float>]
+        let frameColumns = FlashMeter.columns
+    }
+
     /// The largest share of any 10° whose patches flash too often within the same second, in step or not.
-    func inPatches() -> (light: Float, red: Float) {
+    func inPatches() -> (light: Float, red: Float, worst: Worst) {
         let (side, columns) = (Self.patch, Self.columns / Self.patch)
         let turns = Self.turns(
             in: frames.map { frame in
@@ -80,21 +95,30 @@ nonisolated struct FlashMeter {
                     } / Float(side * side)
                 }
             })
-        func largest(_ turns: [[Turn]]) -> Float {
-            often(turns, columns: columns, side: Self.window / side)
-        }
-        return (largest(turns.light), largest(turns.red))
+        let light = often(turns.light, columns: columns, side: Self.window / side)
+        let red = often(turns.red, columns: columns, side: Self.window / side)
+        let worst = red.share > light.share ? red : light
+        return (
+            light.share, red.share,
+            Worst(
+                start: Double(worst.start) / 60, turns: worst.turns,
+                frame: frames[min(worst.start + 30, frames.count - 1)])
+        )
     }
 
-    /// The largest share of any 10° whose patches turn more than six times within the same second.
-    private func often(_ turns: [[Turn]], columns: Int, side: Int) -> Float {
-        stride(from: 0, through: max(0, frames.count - 60), by: 6).reduce(0) { worst, start in
-            let tooMany: [Float] = turns.map {
-                $0.count { $0.frame >= start && $0.frame < start + 60 } > 6 ? 1 : 0
-            }
-            guard tooMany.contains(1) else { return worst }
-            return max(worst, Windows(tooMany, columns: columns, side: side).largest())
+    /// The largest share of any 10° whose patches turn more than six times within the same second, the first
+    /// frame of that second, and how often every patch turned in it. Where none turns too often, it is the
+    /// second with the most turns.
+    private func often(_ turns: [[Turn]], columns: Int, side: Int) -> (share: Float, start: Int, turns: [Int])
+    {
+        let seconds = stride(from: 0, through: max(0, frames.count - 60), by: 6).map { start in
+            let counts = turns.map { $0.count { $0.frame >= start && $0.frame < start + 60 } }
+            let tooMany: [Float] = counts.map { $0 > 6 ? 1 : 0 }
+            let share =
+                tooMany.contains(1) ? Windows(tooMany, columns: columns, side: side).largest() : 0
+            return (share: share, start: start, turns: counts)
         }
+        return seconds.max { ($0.share, $0.turns.reduce(0, +)) < ($1.share, $1.turns.reduce(0, +)) }!
     }
 
     /// When every cell turned, in brightness and in red.

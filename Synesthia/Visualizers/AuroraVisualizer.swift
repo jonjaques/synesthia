@@ -4,11 +4,11 @@ import simd
 /// A night sky where every element is an instrument. Up to eight aurora
 /// ribbons, one per register — sub-bass at the bottom of the sky through air
 /// at the top — each with its own motion personality (lows fat and slow,
-/// jumping on the kick; mids carrying the waveform and answering onsets;
-/// highs thin and fast, shivering on hi-hats) and each shaded along its
-/// length by the fine spectrum inside its own range. Above them a
+/// jumping on the beat; highs thin and fast, shivering on hi-hats) and each
+/// shaded along its length by the fine spectrum inside its own range. What a
+/// register does runs along its ribbon as waves and light. Above them a
 /// three-depth star field twinkles with the air band, and every hi-hat and
-/// kick lights a different constellation.
+/// beat lights a different constellation.
 ///
 /// Every ribbon's glow reaches every pixel, and almost all of it is smooth. So
 /// a compute pass works out the smooth part of the picture on a small grid, one
@@ -31,7 +31,8 @@ final class AuroraVisualizer: Visualizer {
     static let descriptor = VisualizerDescriptor(
         id: "aurora",
         name: "Aurora",
-        tagline: "One ribbon per instrument, under a sky that flashes with the drums",
+        tagline: "One ribbon per instrument, under a sky that twinkles with the drums",
+        energy: 0...0.65, isBright: false,
         options: [
             VisualizerOption(id: "layers", name: "Ribbons", range: 2...8, defaultValue: 8, slot: Opt.ribbons),
             VisualizerOption(
@@ -87,6 +88,8 @@ final class AuroraVisualizer: Visualizer {
     private let pipelines: Pipelines
 
     private let fieldTarget: OffscreenTarget
+    private var afterglow = Afterglow()
+    private var waves = AuroraWaves()
 
     /// The stars, and how many canvas heights of sky they fill.
     private nonisolated(unsafe) var starBuffer: MTLBuffer?
@@ -102,12 +105,11 @@ final class AuroraVisualizer: Visualizer {
         starBuffer = Self.stars(across: starsAcross, device: device)
     }
 
-    func draw(
-        into target: FrameTarget,
-        commandBuffer: MTLCommandBuffer,
-        uniforms: VizUniforms,
-        snapshot: AudioSnapshot
-    ) {
+    func draw(_ frame: VisualizerFrame) {
+        let (target, commandBuffer) = (frame.target, frame.commandBuffer)
+        waves.advance(frame.uniforms)
+        // The ribbons' glow reaches all of the canvas, so what they are lit by has to be slow.
+        let (uniforms, snapshot) = afterglow.soften(frame)
         let grid = Self.grid
         // Rounded like `auroraRibbonCount` in Aurora.metal.
         let ribbons = min(max(Int(uniforms[parameter: Opt.ribbons] + 0.5), 2), Self.maxRibbons)
@@ -117,6 +119,8 @@ final class AuroraVisualizer: Visualizer {
         else { return }
         compute.setInputs(uniforms, snapshot)
         compute.setBytes(of: grid, index: 4)
+        compute.setBytes(of: waves.values, index: 5)
+        compute.setBytes(of: waves.passed, index: 6)
         compute.setTexture(field, index: 0)
         compute.setComputePipelineState(pipelines.field)
         compute.dispatchThreadgroups(
@@ -131,6 +135,8 @@ final class AuroraVisualizer: Visualizer {
 
         encoder.setVertexInputs(uniforms, snapshot)
         encoder.setVertexBytes(of: grid, index: 4)
+        encoder.setVertexBytes(of: waves.values, index: 5)
+        encoder.setVertexBytes(of: waves.passed, index: 6)
         encoder.setFragmentTexture(field, index: 0)
         encoder.drawFullscreen(pipelines.sky)
 
@@ -235,6 +241,45 @@ extension AuroraVisualizer {
             p += simd_dot(p, p + 45.32)
             let product = p.x * p.y
             return product - product.rounded(.down)
+        }
+    }
+}
+
+/// What every register did in the last two seconds, one value every sixtieth of a second and
+/// the newest first. The ribbons show it on its way along them, instead of the waveform, which
+/// is another one in every frame and threw them about.
+nonisolated struct AuroraWaves {
+    /// `kAuroraMoments` and `kAuroraMomentsPerSecond` in Aurora.metal.
+    static let moments = 128
+    static let rate: Float = 60
+
+    /// The eight registers one after another, `moments` values of each.
+    private(set) var values = [Float](repeating: 0, count: 8 * moments)
+    private var last = SIMD8<Float>.zero
+    /// How much of the next moment has passed, 0 to 1. The shader takes it off, or the waves
+    /// would stand still in one frame and move two steps in the next.
+    private(set) var passed: Float = 0
+
+    mutating func advance(_ u: VizUniforms) {
+        let now = SIMD8(u.subBass, u.bass, u.lowMid, u.mid, u.highMid, u.presence, u.treble, u.air)
+        let steps = u.dt * Self.rate
+        // As if the values had gone from those of the last frame to these in a straight line,
+        // so a display with another number of frames makes the same waves.
+        var next = 1 - passed
+        while next <= steps {
+            push(last + (now - last) * (next / steps))
+            next += 1
+        }
+        passed = steps - (next - 1)
+        last = now
+    }
+
+    private mutating func push(_ moment: SIMD8<Float>) {
+        for register in 0..<8 {
+            let first = register * Self.moments
+            values.replaceSubrange(
+                first + 1..<first + Self.moments, with: values[first..<first + Self.moments - 1])
+            values[first] = moment[register]
         }
     }
 }

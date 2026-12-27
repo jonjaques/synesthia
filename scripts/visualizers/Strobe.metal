@@ -45,6 +45,15 @@ fragment float4 strobeRedFragment(V in [[stage_in]], constant Clock& u [[buffer(
     return light(float3(1, 0, .83 * (.5 + .5 * sin(u.time * 5 * 6.2831853))));
 }
 
+// Between black and a dark red, and the same red a little brighter and darker, as on a wall in the light of a
+// fire. The first is a red strobe. The second always has the same color, and next to no light to change.
+fragment float4 strobeDarkRedFragment(V in [[stage_in]], constant Clock& u [[buffer(0)]]) {
+    return light(float3(fract(u.time * 5) < .5 ? .03 : 0, 0, 0));
+}
+fragment float4 embersFragment(V in [[stage_in]], constant Clock& u [[buffer(0)]]) {
+    return light(float3(.03 + .012 * sin(u.time * 5 * 6.2831853), 0, 0));
+}
+
 // Stripes that change places five times a second. The picture as a whole is always equally bright.
 fragment float4 strobeStripesFragment(V in [[stage_in]], constant Clock& u [[buffer(0)]]) {
     bool odd = fract(in.uv.x * 16) < .5;

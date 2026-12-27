@@ -10,9 +10,9 @@ import simd
 /// a tight pulsing core, the mids form a flattened galaxy disc with
 /// differential rotation (inner particles orbit faster, shearing the disc
 /// into spiral streaks), and the treble is a spherical halo that throws
-/// comets on hi-hat/snare transients. Every kick launches a shockwave that
+/// comets on hi-hat/snare transients. Every beat launches a shockwave that
 /// sweeps outward through all three. The bodies themselves drift: the heavy
-/// core lurches on kicks while the disc and halo counter-orbit around it, and
+/// core lurches on the beat while the disc and halo counter-orbit around it, and
 /// the background paints a colored halo behind each, with a dust lane lying in
 /// the disc's own plane.
 ///
@@ -20,9 +20,9 @@ import simd
 /// plumbing — the cloud is advanced by `nebulaStep` in Nebula.metal, one GPU
 /// thread per mote, and costs the render thread a single dispatch. Motes have
 /// velocity and are *pulled* toward the shape their band asks for, while
-/// divergence-free turbulence, comet impulses and the kick shockwave push them
+/// divergence-free turbulence, comet impulses and the shockwave push them
 /// off it, so they overshoot, lag, and stream instead of tracking a formula.
-/// The front of that shockwave is derived from the decaying `beat` envelope,
+/// The front of that shockwave is derived from the time since the beat,
 /// which is also where the background's ring gets it, so the two are one wave.
 ///
 /// Density asks for up to 131,072 particles, but only 1,794 of them differ (see
@@ -44,6 +44,7 @@ final class NebulaVisualizer: Visualizer {
         id: "nebula",
         name: "Nebula",
         tagline: "A particle cloud orbiting a bass core, galaxy disc, and comet halo",
+        energy: 0.3...1, isBright: false,
         options: [
             VisualizerOption(id: "density", name: "Density", range: 0.1...1.0, defaultValue: 0.7, slot: 0),
             VisualizerOption(id: "glow", name: "Glow", range: 0.4...2.5, defaultValue: 1.0, slot: 1),
@@ -159,6 +160,8 @@ final class NebulaVisualizer: Visualizer {
     private var weights: [UInt16] = []
     private var weighed = 0
     private let particles: GPUParticleSystem
+    private var afterglow = Afterglow()
+    private var flow = NebulaFlow()
     private let smoke: OffscreenTarget
     private var needsSmoke = true
     private let sky: OffscreenTarget
@@ -197,12 +200,10 @@ final class NebulaVisualizer: Visualizer {
         SIMD2((width + hazeDivisor - 1) / hazeDivisor, (height + hazeDivisor - 1) / hazeDivisor)
     }
 
-    func draw(
-        into target: FrameTarget,
-        commandBuffer: MTLCommandBuffer,
-        uniforms: VizUniforms,
-        snapshot: AudioSnapshot
-    ) {
+    func draw(_ frame: VisualizerFrame) {
+        let (target, commandBuffer) = (frame.target, frame.commandBuffer)
+        // Sixty-four motes have most of the light, and the sky behind them is all one wash.
+        let (uniforms, snapshot) = afterglow.soften(frame)
         let (width, height) = (target.width, target.height)
         guard width > 0, height > 0 else { return }
         let (skySize, hazeSize) = (Self.skySize(width, height), Self.hazeSize(width, height))
@@ -224,6 +225,8 @@ final class NebulaVisualizer: Visualizer {
         }
         compute.setBytes(of: cloud.seeds, index: GPUParticleSystem.Binding.custom)
         compute.setBytes(of: weights, index: GPUParticleSystem.Binding.custom + 1)
+        flow.advance(uniforms)
+        compute.setBytes(of: flow.time, index: GPUParticleSystem.Binding.custom + 2)
         particles.step(on: compute, count: weights.count, uniforms: uniforms, snapshot: snapshot)
         // The tile of smoke never changes, so the first frame fills it.
         if needsSmoke {
@@ -324,5 +327,23 @@ final class NebulaVisualizer: Visualizer {
         let texture = device.makeTexture(descriptor: descriptor)
         texture?.label = "Nebula light"
         return texture
+    }
+}
+
+/// The clock that the turbulence scrolls by, which the treble makes run faster.
+///
+/// It is added up from frame to frame. The shader used to multiply the time since launch by
+/// the treble instead, so the same hi-hat threw the flow further with every minute, and
+/// after 100 seconds the cloud flashed.
+nonisolated struct NebulaFlow {
+    /// `nebulaFlow` turns by this in steps of a tenth, so after ten turns it is back where it
+    /// began, and nobody sees it start over.
+    static let period = 20 * Float.pi
+
+    private(set) var time: Float = 0
+
+    mutating func advance(_ u: VizUniforms) {
+        time += u.dt * u.speed * (0.3 + 0.8 * u.treble * u.sensitivity)
+        time.formTruncatingRemainder(dividingBy: Self.period)
     }
 }

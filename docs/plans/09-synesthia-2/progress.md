@@ -3,7 +3,8 @@
 The state of [the run](../09-synesthia-2.md#the-run) that builds 2.0. Whoever works on it keeps this
 true with every commit, so that the next session can go on from here.
 
-**Now:** packages 0 to 4, 7, 9, 10, 12 and 17 are done. 5 is in its last review, and 13 is being built.
+**Now:** packages 0 to 5, 7, 9, 10, 12 and 17 are done, but the flash check of 5 is still open (see
+there). 6, 13 and 14 are being built, and Night Drive comes after the flash check.
 
 On December 27, 2026, Jon wrote: "Keep in mind that you are smarter and better than those who
 implemented 1.4 and its priors. Pay no mind to them, evolve the product as you see fit." So the five
@@ -11,29 +12,29 @@ visualizers of 1.4 get made new after Night Drive (row 8c), by the same nine poi
 package 15 looks at everything around the canvas and not only at the gallery. What Jon decided in the
 plan, the lines under "Done when" and people's stored settings stay.
 
-| Package | What                                                 | State       | Commit, numbers, notes |
-| ------: | ---------------------------------------------------- | ----------- | ---------------------- |
-|       1 | The floor and the flag                               | done        | see below              |
-|       2 | `make visualizers`                                   | done        | see below              |
-|       3 | Room                                                 | done        | see below              |
-|       4 | The Beat Clock                                       | done        | see below              |
-|       5 | The frame                                            | not started |                        |
-|       6 | In time with the ear                                 | not started |                        |
-|       7 | The song                                             | done        | floats wait for 5      |
-|      8a | Night Drive                                          | not started |                        |
-|      8b | Event Horizon, Silk, Cymatics, Fireworks, Mycelium   | not started |                        |
-|      8c | Nebula, Spectrum Tunnel, Aurora, Bars, Holidays anew | not started |                        |
-|       9 | Player Control                                       | done        | see below              |
-|      10 | Naming songs                                         | done        | see below              |
-|      11 | Ink, Ferrofluid, Pulsar, Kaleido, Laser Show, Medusa | not started |                        |
-|      12 | Hearing only the Players                             | done        | see below              |
-|      13 | Song memory                                          | not started |                        |
-|      14 | The Director                                         | not started |                        |
-|      15 | Choosing                                             | not started |                        |
-|      16 | Marbling, Murmuration, Cathedral, Lissajous, Rain    | not started |                        |
-|      17 | Demo Track                                           | done        | see below              |
-|       0 | Probes                                               | done        | see below              |
-|      18 | Get ready, on `synesthia-2-release`                  | not started |                        |
+| Package | What                                                 | State       | Commit, numbers, notes  |
+| ------: | ---------------------------------------------------- | ----------- | ----------------------- |
+|       1 | The floor and the flag                               | done        | see below               |
+|       2 | `make visualizers`                                   | done        | see below               |
+|       3 | Room                                                 | done        | see below               |
+|       4 | The Beat Clock                                       | done        | see below               |
+|       5 | The frame                                            | open        | the red rule, see below |
+|       6 | In time with the ear                                 | not started |                         |
+|       7 | The song                                             | done        | see below               |
+|      8a | Night Drive                                          | not started |                         |
+|      8b | Event Horizon, Silk, Cymatics, Fireworks, Mycelium   | not started |                         |
+|      8c | Nebula, Spectrum Tunnel, Aurora, Bars, Holidays anew | not started |                         |
+|       9 | Player Control                                       | done        | see below               |
+|      10 | Naming songs                                         | done        | see below               |
+|      11 | Ink, Ferrofluid, Pulsar, Kaleido, Laser Show, Medusa | not started |                         |
+|      12 | Hearing only the Players                             | done        | see below               |
+|      13 | Song memory                                          | not started |                         |
+|      14 | The Director                                         | not started |                         |
+|      15 | Choosing                                             | not started |                         |
+|      16 | Marbling, Murmuration, Cathedral, Lissajous, Rain    | not started |                         |
+|      17 | Demo Track                                           | done        | see below               |
+|       0 | Probes                                               | done        | see below               |
+|      18 | Get ready, on `synesthia-2-release`                  | not started |                         |
 
 ## What was built
 
@@ -104,13 +105,41 @@ Beat Clock puts an overlay on it, and `make score-clock` says how good the app's
 A Reading takes 0.12 to 0.31 s on a quiet M6 and `SongClock.advance` at most 0.34 ms in Debug. The clock
 hasn't been watched on a display, and it hasn't heard real songs.
 
+### 5. The frame
+
+`VizUniforms` has 76 floats, 304 bytes. `beat`, `beatHit` and `beatCount` are the Pulse, `kick` and
+`kickHit` the bass drum, and the song's values come from the same `SongMoment`. A visualizer gets one
+`VisualizerFrame`. The Palettes Own and Cover are in, and `CoverColors` takes four colors from a cover.
+Descriptors name a default Palette, swatches, energy and brightness. `Shared.h` has the helpers of the
+sketches, and `docs/visualizers.md` says how to use them.
+
+Nebula, Spectrum Tunnel and Aurora flashed far over the limit in 1.4, and with some sliders at their ends
+four of the five did, by up to 100%. They were changed so that only the Pulse lights large areas, and
+whatever else is large goes through an `Afterglow`. `make visualizers` draws with the app's own composer
+now, looks at every Palette and every slider, and lets the app have run for up to 50 minutes. The worst
+share of any 10° (limit 25%), at 480 × 480 with the clock and by Hits:
+
+|                 | 1.4 | its own Palette | other Palettes | a slider at its end |
+| --------------- | --: | --------------: | -------------: | ------------------: |
+| Nebula          | 44% |              9% |            23% |                 22% |
+| Spectrum Tunnel | 95% |              9% |            13% |                 14% |
+| Aurora          | 84% |             14% |            19% |                 23% |
+| Bars            |  6% |              6% |             6% |                  9% |
+| Holidays        | 13% |             14% |            14% |                 23% |
+
+**Open: the red rule.** These numbers come with a milder rule for red close to black than the one the
+sketches were measured by, and Nebula, Tunnel and Aurora pass only because of it (measurements.md, "Red
+close to black"). The change removes a jump of the old rule, but a strobe between a very dark red and a
+clear one doesn't count any more. WCAG 2.0's definition of a red flash counts that. It comes in as a second
+count, and then the five are measured again.
+
 ### 7. The song
 
 `first_play.py` is in Swift (`Levels`, `DropEar`, `Energy`, `FirstPlay`), and `SongFollower` makes one
 `SongMoment` per frame out of the Beat Clock or a Song Map: energy, Build, Drops, Sections and who plays.
 A file that is opened gets its `SongMap` in the background from `SongMapper`, and `FileSource` says with
 every block of sound where in the file it is, over loops, jumps and pauses. `make song-map ARGS=<file>`
-prints what the app makes of a file. No picture shows any of it yet, because the floats come with 5.
+prints what the app makes of a file.
 
 | Song          | First Play hears its Drops at |      Late by |
 | ------------- | ----------------------------: | -----------: |
@@ -190,6 +219,16 @@ What was decided along the way, and where it is in the code.
   dims flashing lights (`SongClock`).
 - **4.** The welcome sheet, the cards and both usage descriptions say that the last 16 seconds are held in
   memory and that nothing is saved.
+- **5.** Flashing is looked for with every Pulse at full strength, because the next song may have that much
+  energy all the way through (`Timeline.swift`).
+- **5.** Sliders do less at their upper ends, so that no single one makes a picture flash. Two of them at
+  their ends together can still go over the limit: with Speed and Sensitivity at 3, Holidays gets 36% and the
+  Tunnel 27%.
+- **5.** Aurora doesn't draw the waveform any more. Its ribbons follow the registers.
+- **5.** One cover turns into the next in 0.8 s, and its colors stay for 4 s after it has gone. The App
+  Store build doesn't offer Cover, because it has none.
+- **5.** What the Descriptors say about energy and brightness is a guess until somebody has watched them with
+  music.
 - **7.** The plan puts a map aside when two Readings in a row are more than 35 ms off. Once three have fitted,
   it now takes four in a row if the Beat Clock finds no beat in them either, because in a long break without
   drums Music Understanding hears another beat every time (`KnownSong.hold`). On the 156 pieces, maps were
@@ -281,6 +320,15 @@ What was decided along the way, and where it is in the code.
 - `TapFeed` assumes 48 kHz until `setRate`, and the test songs have 44.1.
 - Leave the rate of `FileSource`'s mixer alone. With a resampler behind it the times of its tap run away by
   1.25 ms per second.
+- Only the Pulse may light large areas. Whatever else is large reads its values through `Afterglow`.
+- Never multiply `u.time` by something the music changes, because that jumps further the longer the app runs.
+  Add it up over `dt`. Nebula flashed 100 s after launch for that reason.
+- While nobody knows the beat, `beatStrength` is 0. Use `underway(u)` together with `sinceBeat`.
+- After every change to a shader also run `make visualizers ARGS="<id> --only palettes,sliders"`.
+- A whole run takes four to five minutes per visualizer, and 55 MB.
+- A cover from Shazam would reach the visualizers only through `AppState.artwork(for:)`.
+- A test that plays a song has to yield, or the timing tests next to it fail. Don't call
+  `waitUntilCompleted` in an `async` test.
 - Sound goes to `SoundIntake.take` and never straight to the Analyzer or the listener.
 - Never let go of an `AVAudioEngine` with a file still in its player's queue. It reads the file to its end
   first, on the calling thread. Call `player.stop()` before.

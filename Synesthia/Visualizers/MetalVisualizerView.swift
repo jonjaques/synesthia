@@ -106,7 +106,7 @@ struct MetalVisualizerView: NSViewRepresentable {
         private var isWatched = false
 
         /// Builds each frame's uniforms, and keeps the little state that takes
-        /// (last frame's envelopes, the counters, the Reduce Motion smoother).
+        /// (last frame's envelopes, the counters, the Reduce Motion smoother, the cover).
         private var composer = FrameComposer()
 
         /// How much of the display's resolution to render at (see
@@ -247,8 +247,7 @@ struct MetalVisualizerView: NSViewRepresentable {
             lastFrameTime = now
 
             let snapshot = appState.analyzer.latest(at: now)
-            // Nobody draws by it yet but the overlay.
-            appState.songClock.advance(to: now, hearing: snapshot)
+            let moment = appState.songClock.advance(to: now, hearing: snapshot)
             #if DEBUG
             appState.songClock.refreshes.note(
                 drawnAt: now, every: tick * Double(pace.ticks), state: appState.songClock.listener.state)
@@ -256,8 +255,8 @@ struct MetalVisualizerView: NSViewRepresentable {
             if CanvasPower.isAudible(snapshot.loudness, from: appState.sourceKind) { lastSound = now }
             updateWatched(isVisible: true)
             composer.advance(
-                snapshot: snapshot, time: Float(now - startTime), dt: Float(dt),
-                reduceMotion: appState.reduceMotion)
+                snapshot: snapshot, moment: moment, cover: appState.coverColors(at: now),
+                time: Float(now - startTime), dt: Float(dt), reduceMotion: appState.reduceMotion)
 
             let canvas = FrameTarget(view)
             // Nothing switches under the hand of somebody in the options or in a menu,
@@ -269,7 +268,7 @@ struct MetalVisualizerView: NSViewRepresentable {
                 hasLostFrame: takeFinishedFrames()
             ) {
                 automaticSwitch.advance(
-                    current: appState.visualizerID, hasBeatHit: composer.hasBeatHit, dt: dt,
+                    current: appState.visualizerID, isHit: composer.hasKickHit, dt: dt,
                     rules: appState.automaticSwitch.rules(reduceMotion: appState.reduceMotion))
             }
             if let successor { appState.switchAutomatically(to: successor) }
@@ -283,14 +282,14 @@ struct MetalVisualizerView: NSViewRepresentable {
             // the GPU renders.
             guard let commandBuffer = context.queue.makeCommandBuffer() else { return }
             lineup.draw(into: canvas, commandBuffer: commandBuffer) { act, target in
+                let uniforms = composer.uniforms(
+                    tuning: appState.settings.tuning(for: act.descriptor),
+                    descriptor: act.descriptor,
+                    resolution: SIMD2(Float(target.width), Float(target.height)),
+                    sinceBuild: Float(now - act.enteredAt))
                 act.visualizer.draw(
-                    into: target, commandBuffer: commandBuffer,
-                    uniforms: composer.uniforms(
-                        tuning: appState.settings.tuning(for: act.id),
-                        descriptor: act.descriptor,
-                        resolution: SIMD2(Float(target.width), Float(target.height)),
-                        sinceBuild: Float(now - act.enteredAt)),
-                    snapshot: snapshot)
+                    VisualizerFrame(
+                        target: target, commandBuffer: commandBuffer, uniforms: uniforms, snapshot: snapshot))
             }
             let drawable = view.currentDrawable
             if let drawable { commandBuffer.present(drawable) }

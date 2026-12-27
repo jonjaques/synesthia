@@ -201,7 +201,7 @@ Nearly achromatic, but never neutral: four surfaces and three inks, all rotated 
 
 **The Never-Neutral Rule.** Every grey in this system is rotated toward the icon's indigo. A literal neutral (`#808080`, `#111`, Tailwind's `zinc`) is the failure mode this palette exists to avoid — it makes the room read as an absence rather than a place.
 
-**The Palette Coefficients Are Canonical Rule.** The app's five palettes (Prism, Ember, Ocean, Violet, Mono) are cosine palettes — `a + b·cos(2π(c·t + d))` per channel — defined once in `Palettes.color` and mirrored in `Shared.h`. Those coefficients are the only source of truth. The five 5-stop swatch strips on the landing page are hand-authored and **do not currently match them** (the app's Prism runs red → magenta → blue → green → yellow; the site's runs blue → green → yellow → orange → red; the app's Mono is symmetric white → dark → white, the site's is a monotone ramp). This is known drift: regenerate those strips by sampling the coefficients, and never treat the site's hexes as the palette.
+**The Palette Coefficients Are Canonical Rule.** The app's five fixed palettes (Prism, Ember, Ocean, Violet, Mono) are cosine palettes — `a + b·cos(2π(t + d))` per channel — defined once in `Palettes.wave` and mirrored in `Shared.h`. (Own and Cover have none: one is a visualizer's own colors, the other comes from the cover that is showing.) Those coefficients are the only source of truth. The five 5-stop swatch strips on the landing page are hand-authored and **do not currently match them** (the app's Prism runs red → magenta → blue → green → yellow; the site's runs blue → green → yellow → orange → red; the app's Mono is symmetric white → dark → white, the site's is a monotone ramp). This is known drift: regenerate those strips by sampling the coefficients, and never treat the site's hexes as the palette.
 
 ## Typography
 
@@ -338,7 +338,7 @@ The square at the leading edge of the app's now-playing badge, and the system's 
 ### Inputs / Fields
 
 - The app's options popover (340pt wide) is the only place with real controls: uppercase caption section headers in secondary, native `Slider`s with a mono two-decimal readout, native `.switch` toggles, and a per-row revert affordance that appears only once a value differs from its default by more than 0.005.
-- The palette picker is five 26pt-tall gradient swatches at 6pt radius, each sampling six stops of its cosine palette; selection is a 2px white border against 1px at 15% white, plus an `.isSelected` accessibility trait.
+- The palette picker is a row of 26pt-tall gradient swatches at 6pt radius, one for each palette the visualizer can have, each sampling nine stops of it; selection is a 2px white border against 1px at 15% white, plus an `.isSelected` accessibility trait.
 - **The site has no inputs at all** — no forms, no search, no newsletter. Adding one means designing a field style that does not exist yet; derive it from the keycap and card treatment (Raised Indigo fill, Indigo Hairline border, 0.625rem radius, global focus ring) rather than importing one.
 
 ## Do's and Don'ts

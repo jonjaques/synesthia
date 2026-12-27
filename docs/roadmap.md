@@ -103,7 +103,7 @@ should wait longest — the third-party screen saver story on macOS 26 is in bad
     stay legible while the motion between them becomes weather.
   - **Two CPU/GPU mirrors disappeared** instead of being maintained. The
     body-orbit function exists only in MSL now, and the shockwave front is
-    derived from the decaying `beat` envelope rather than integrated, so the
+    worked out from the time since the beat rather than integrated, so the
     particles and the background ring are literally the same wave.
   - **The contract needed three additions**, all cheap, all documented in
     [rendering.md](rendering.md): a `makeComputePipeline` helper; host-derived
@@ -146,19 +146,14 @@ should wait longest — the third-party screen saver story on macOS 26 is in bad
 
 ### User-defined color palettes
 
-The five palettes are Inigo Quilez cosine palettes whose coefficient vectors
-are hardcoded **twice** — `Palettes.color` in `VisualizerCore.swift` and
-`cosPalette` in `Shared.h` — and the shader selects one by the single
-float `VizUniforms.palette`. User palettes mean shipping four `float3`
-coefficient vectors to the GPU instead of an index: either extend the
-168-byte `VizUniforms` contract (touch both struct declarations; shader
-bodies only call `cosPalette`, so they survive) or bind a separate buffer.
-Extending it is now a beaten path — the option block went 8 → 16 slots the
-same way, and both sides assert their size, so the edit either matches or
-fails the build.
-The UI is already data-driven — both palette pickers iterate
-`Palettes.names` and render swatches by sampling `Palettes.color` — so a
-palette editor is the real work, not the plumbing.
+The plumbing for this is in place since the Palette **Cover**, which runs through
+any four colors. They reach the shaders in the last twelve floats of `VizUniforms`,
+and `paletteWave` turns them into a gradient without a corner or a seam. A palette
+of the user's own would be four more colors in the same place, so no shader would
+have to change.
+
+What is left is the real work: an editor, a place to store what it makes, and a
+picker that isn't a fixed row of swatches any more.
 
 ### Apple Events in the Mac App Store build
 
@@ -233,7 +228,7 @@ The same itch is better scratched by an in-app **ambient mode** (fullscreen
   enabled, so migration is mechanical. Blocks actual localization; nothing
   else.
 - **Visualizer test coverage** — the layout half of this shipped with the
-  compute work: `VizUniformsTests` pins the 168-byte contract field by field,
+  compute work: `VizUniformsTests` pins the 304-byte contract field by field,
   the contiguity of the option block, the parameter mapping, and that every
   registered descriptor fits the slot count (with a `static_assert` doing the
   same on the MSL side). The CPU half of every visualizer now has tests of its

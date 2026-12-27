@@ -49,8 +49,9 @@ nonisolated struct AudioSnapshot: Sendable {
     /// say, hi-hats ("air") separately from vocals ("presence").
     var components = [Float](repeating: 0, count: AudioSnapshot.componentCount)
     /// Beat envelope: jumps to 1 on a detected bass transient (a kick drum
-    /// hit), then decays exponentially. Multiply things by this for "pulse on
-    /// the beat" effects — the decay gives a natural-looking falloff for free.
+    /// hit), then decays exponentially. It is the drum and not the beat, and
+    /// nothing limits how often it comes, so the uniforms call it `kick`. What is
+    /// meant to pulse on the beat goes by `VizUniforms.beat`.
     var beat: Float = 0
     /// Treble transient envelope (hi-hats, snares' snap); same idea as `beat`
     /// but triggered from the top of the spectrum and decaying faster.

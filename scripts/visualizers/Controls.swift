@@ -22,7 +22,9 @@ struct Control {
 
     var descriptor: VisualizerDescriptor {
         let fragment = fragment
-        return VisualizerDescriptor(id: id, name: id, tagline: "", options: []) {
+        return VisualizerDescriptor(
+            id: id, name: id, tagline: "", energy: 0...1, isBright: false, options: []
+        ) {
             try FullscreenShaderVisualizer.Pipelines(
                 fragment: fragment, device: $0, library: $1, pixelFormat: $2)
         }
@@ -38,6 +40,9 @@ enum Controls {
             isDetected: true),
         Control(id: "strobe-gray", fragment: "strobeGrayFragment", flashes: [.inStep, .inPatches]),
         Control(id: "strobe-red", fragment: "strobeRedFragment", flashes: [.redInStep, .redInPatches]),
+        Control(
+            id: "strobe-dark-red", fragment: "strobeDarkRedFragment", flashes: [.redInStep, .redInPatches]),
+        Control(id: "embers", fragment: "embersFragment", isDetected: false),
         Control(id: "strobe-stripes", fragment: "strobeStripesFragment", flashes: [.inStep, .inPatches]),
         Control(
             id: "strobe-red-15hz", fragment: "strobeRed15Fragment", flashes: [.redInStep, .redInPatches]),

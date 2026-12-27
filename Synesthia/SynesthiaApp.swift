@@ -132,15 +132,16 @@ struct SynesthiaApp: App {
                 Divider()
 
                 // Palette belongs to the selected visualizer, not the app.
-                Picker("Palette", selection: appState.settings.binding(appState.visualizerID, \.paletteIndex))
-                {
-                    ForEach(Array(Palettes.names.enumerated()), id: \.offset) { index, name in
-                        Text(name).tag(index)
+                // The one in the titles, whatever is on the canvas by the time of the click.
+                let current = VisualizerRegistry.shared.descriptor(id: appState.visualizerID)
+                if let current {
+                    Picker("Palette", selection: appState.settings.paletteBinding(current)) {
+                        ForEach(current.palettes(), id: \.self) { index in
+                            Text(Palettes.names[index]).tag(index)
+                        }
                     }
                 }
 
-                // The one in the title, whatever is on the canvas by the time of the click.
-                let current = VisualizerRegistry.shared.descriptor(id: appState.visualizerID)
                 Button("Reset \(appState.transport.visualizerName)") {
                     if let current { appState.settings.reset(current) }
                 }

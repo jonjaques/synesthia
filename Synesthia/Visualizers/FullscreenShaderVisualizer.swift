@@ -40,16 +40,11 @@ final class FullscreenShaderVisualizer: Visualizer {
         self.pipelines = pipelines
     }
 
-    func draw(
-        into target: FrameTarget,
-        commandBuffer: MTLCommandBuffer,
-        uniforms: VizUniforms,
-        snapshot: AudioSnapshot
-    ) {
-        guard let pass = target.pass(),
-            let encoder = commandBuffer.makeRenderCommandEncoder(descriptor: pass)
+    func draw(_ frame: VisualizerFrame) {
+        guard let pass = frame.target.pass(),
+            let encoder = frame.commandBuffer.makeRenderCommandEncoder(descriptor: pass)
         else { return }
-        encoder.setFragmentInputs(uniforms, snapshot)
+        encoder.setFragmentInputs(frame.uniforms, frame.snapshot)
         encoder.drawFullscreen(pipelines.picture)
         encoder.endEncoding()
     }

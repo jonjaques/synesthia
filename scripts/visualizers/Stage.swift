@@ -26,8 +26,9 @@ struct Studio {
 final class Stage {
     let width: Int
     let height: Int
-    var tuning = VisualizerTuning()
+    var tuning: VisualizerTuning
     var reduceMotion = false
+    var cover: CoverColors?
     /// Milliseconds the GPU spent on the last frame.
     private(set) var cost = 0.0
 
@@ -44,6 +45,7 @@ final class Stage {
 
     init(_ descriptor: VisualizerDescriptor, _ width: Int, _ height: Int, studio: Studio) throws {
         (self.studio, self.descriptor, self.width, self.height) = (studio, descriptor, width, height)
+        tuning = .defaults(for: descriptor)
         let library = Controls.all.contains { $0.id == descriptor.id } ? studio.controls : studio.library
         visualizer = try descriptor.make(studio.device, library, Self.format)
             .prepare(device: studio.device, width: width, height: height)
@@ -59,18 +61,22 @@ final class Stage {
     }
 
     /// Draws the frame of one moment and waits for it. `time` is in seconds and only ever goes up.
-    func draw(time: Double, dt: Double, _ snapshot: AudioSnapshot) throws {
+    func draw(
+        time: Double, dt: Double, _ snapshot: AudioSnapshot, _ moment: SongMoment
+    ) throws {
         guard let commandBuffer = studio.queue.makeCommandBuffer() else {
             throw Complaint("Metal has no command buffer to give.")
         }
         composer.advance(
-            snapshot: snapshot, time: Float(time), dt: Float(dt), reduceMotion: reduceMotion)
+            snapshot: snapshot, moment: moment, cover: cover, time: Float(time),
+            dt: Float(dt), reduceMotion: reduceMotion)
+        let uniforms = composer.uniforms(
+            tuning: tuning, descriptor: descriptor,
+            resolution: SIMD2(Float(width), Float(height)), sinceBuild: .infinity)
         visualizer.draw(
-            into: FrameTarget(canvas), commandBuffer: commandBuffer,
-            uniforms: composer.uniforms(
-                tuning: tuning, descriptor: descriptor,
-                resolution: SIMD2(Float(width), Float(height)), sinceBuild: .infinity),
-            snapshot: snapshot)
+            VisualizerFrame(
+                target: FrameTarget(canvas), commandBuffer: commandBuffer, uniforms: uniforms,
+                snapshot: snapshot))
         commandBuffer.commit()
         commandBuffer.waitUntilCompleted()
         if let error = commandBuffer.error {
@@ -80,15 +86,19 @@ final class Stage {
     }
 
     /// Draws every frame from one moment of a song to another, and calls `each` with the moment after each.
-    /// `clock` is how far the visualizer's own clock is ahead of the song, for one that plays again and again.
+    /// `lap` is how often all of it has been played already, for a song that plays again and again, and `after`
+    /// how many seconds the app has been running when the song begins.
     func play(
-        _ hearing: Hearing, from start: Double, to end: Double, rate: Double = 60, clock: Double = 0,
-        each: (Double) throws -> Void = { _ in }
+        _ hearing: Hearing, _ timeline: Timeline, from start: Double, to end: Double, rate: Double = 60,
+        lap: Int = 0, after: Double = 0, each: (Double) throws -> Void = { _ in }
     ) throws {
         for frame in 0..<Int(((end - start) * rate).rounded()) {
             let time = start + Double(frame) / rate
             try autoreleasepool {
-                try draw(time: clock + time, dt: 1 / rate, hearing.snapshot(at: time))
+                try draw(
+                    time: after + Double(lap) * (end - start) + time, dt: 1 / rate,
+                    hearing.snapshot(at: time),
+                    timeline.at(time, lap: lap))
                 try each(time)
             }
         }

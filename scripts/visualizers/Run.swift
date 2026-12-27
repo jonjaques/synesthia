@@ -262,7 +262,7 @@ struct Child {
         let examiner = Examiner(descriptor, studio: studio) { check in
             findings.checks.append(check)
             let verdict = check.verdict.padding(toLength: 8, withPad: " ", startingAt: 0)
-            let what = check.what.padding(toLength: 40, withPad: " ", startingAt: 0)
+            let what = check.what.padding(toLength: 56, withPad: " ", startingAt: 0)
             let number = check.shown.padding(toLength: 11, withPad: " ", startingAt: 0)
             let place = check.from.map { ", worst in \($0)" } ?? ""
             Voice.say("  \(verdict)\(what)\(number)\(check.limit.text(check.unit))\(place)")
@@ -286,6 +286,8 @@ struct Child {
                     title: "\(descriptor.name), one thing changed in each", columns: 5, studio, examiner)
             case .beat: try examiner.watchPassages()
             case .small: try examiner.watchSmallWindow()
+            case .palettes: try examiner.watchPalettes()
+            case .sliders: try examiner.watchSliders()
             case .bands: try examiner.filterBands()
             case .rates: try examiner.changeFrameRate()
             case .silence: try examiner.listenToNothing()
@@ -299,6 +301,14 @@ struct Child {
             try keep()
         }
         if takesThumbnail, !kinds.contains(.entry) { try takeThumbnail(studio, examiner) }
+        if !examiner.flashes.isEmpty {
+            let sheet = folder.appending(path: "flashes.jpg")
+            try Picture.sheet(
+                "\(descriptor.name), the worst second of every passage. Red flashes too often.",
+                examiner.flashes.map { ($0.name, Picture.flashes($0.worst)) }, columns: 5
+            ).write(to: sheet, quality: 0.9)
+            Voice.say("  \(sheet.path)")
+        }
         try keep()
     }
 

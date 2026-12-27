@@ -9,7 +9,7 @@ import simd
 /// (bass at the floor, treble overhead, mirror-folded so there is no seam)
 /// and loud bands bulge the rock inward; bass swells the bore, spiral ridges
 /// corkscrew past with the low-mids, the waveform rings the tube, and every
-/// kick throws a wall of light up the tunnel at the camera. Crevice glow
+/// beat sends a ring of light down the tunnel. Crevice glow
 /// from a march's iteration count lights the rock, volumetric steam fills
 /// the bore with the mids and vocals, and the exposure of the whole scene
 /// breathes with the track's loudness (tricks borrowed from the demoscene
@@ -42,6 +42,7 @@ final class TunnelVisualizer: Visualizer {
         id: "tunnel",
         name: "Spectrum Tunnel",
         tagline: "Fly through a winding cave the music carves as you go",
+        energy: 0.4...1, isBright: true,
         options: [
             VisualizerOption(
                 id: "twist", name: "Twist", range: 0.0...3.0, defaultValue: 1.0, slot: Opt.twist),
@@ -122,7 +123,7 @@ final class TunnelVisualizer: Visualizer {
 
     /// Bytes per entry of the tables only the GPU sees. Tunnel.metal asserts
     /// the same sizes for `TunnelLook`, `TunnelColumn` and `TunnelRow`.
-    nonisolated static let lookStride = 64
+    nonisolated static let lookStride = 88
     nonisolated static let columnStride = 32
     nonisolated static let rowStride = 40
 
@@ -232,6 +233,7 @@ final class TunnelVisualizer: Visualizer {
     private nonisolated(unsafe) var depthTarget, colorTarget: MTLTexture?
 
     private var flight = TunnelFlight()
+    private var afterglow = Afterglow()
 
     private nonisolated static func made<Resource>(_ resource: Resource?, _ what: String) throws -> Resource {
         guard let resource else { throw VisualizerError.allocationFailed("the tunnel's \(what)") }
@@ -307,23 +309,21 @@ final class TunnelVisualizer: Visualizer {
 
     // MARK: - The frame
 
-    func draw(
-        into target: FrameTarget,
-        commandBuffer: MTLCommandBuffer,
-        uniforms: VizUniforms,
-        snapshot: AudioSnapshot
-    ) {
+    func draw(_ frame: VisualizerFrame) {
+        let commandBuffer = frame.commandBuffer
+        // The wall is all there is to see here, so whatever lights it lights the whole picture.
+        let (uniforms, snapshot) = afterglow.soften(frame)
         flight.advance(uniforms: uniforms)
-        let frame = flight.frame(uniforms: uniforms)
+        let place = flight.frame(uniforms: uniforms)
 
-        let patches = rock.patches(at: Int(frame.row), ripple: uniforms[parameter: Opt.ripple])
+        let patches = rock.patches(at: Int(place.row), ripple: uniforms[parameter: Opt.ripple])
         if !patches.isEmpty { carve(commandBuffer, patches) }
-        shape(commandBuffer, frame, uniforms, snapshot)
-        light(commandBuffer, frame)
+        shape(commandBuffer, place, uniforms, snapshot)
+        light(commandBuffer, place)
 
         // Last, because this blocks until Core Animation hands a drawable over.
-        guard let picture = target.texture() else { return }
-        drawMesh(commandBuffer, frame, uniforms, into: picture)
+        guard let picture = frame.target.texture() else { return }
+        drawMesh(commandBuffer, place, uniforms, into: picture)
     }
 
     /// Fills in rows of the rock, and with the first of them the lattice, which
@@ -638,6 +638,9 @@ nonisolated struct TunnelRock {
 struct TunnelFlight {
     /// Units flown per second at normal speed.
     private static let cruise = 2.2
+    /// How much faster it gets on a beat. Adding to the speed and not to the place makes it
+    /// surge: the camera used to jump ahead in one frame and then slide back.
+    private static let surge = 1.6
     /// How far behind the camera the wall starts, in units, at the least.
     /// Nothing back there shows (see `kTunnelVignette` in Tunnel.metal).
     static let behind = 0.025
@@ -698,14 +701,13 @@ struct TunnelFlight {
         let seconds = underway ? Double(u.dt) : Double(u.time)
         underway = true
         clock += seconds
-        distance += seconds * Double(u.speed) * Self.cruise
+        distance += seconds * Double(u.speed) * Self.cruise * (1 + Self.surge * Double(u.beat))
         turned += seconds * Double(u.speed) * (0.5 + Double(u[parameter: TunnelVisualizer.Opt.twist]))
     }
 
     func frame(uniforms u: VizUniforms) -> Frame {
         let bend = Double(u[parameter: TunnelVisualizer.Opt.bend])
-        // The kick surges the camera forward.
-        let camera = distance + 0.4 * Double(u.beat)
+        let camera = distance
         let circle = 2 * Double.pi
         var frame = Frame()
 

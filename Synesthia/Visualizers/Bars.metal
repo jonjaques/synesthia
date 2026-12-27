@@ -186,8 +186,8 @@ static float3 barsSweep(float2 uv, constant VizUniforms& u) {
 // every other palette gets its own cool-to-hot run. The top of the scale is
 // pushed red in *all* of them — the "over" cue is universal enough on real gear
 // to be worth breaking palette purity for.
-static float3 barsLedColor(float sc, float across, float centroid, float palette) {
-    float3 hue = cosPalette(0.56 + 0.46 * sc + 0.05 * across + 0.06 * centroid, palette);
+static float3 barsLedColor(float sc, float across, float centroid, constant VizUniforms& u) {
+    float3 hue = cosPalette(0.56 + 0.46 * sc + 0.05 * across + 0.06 * centroid, u);
     float3 c = mix(hue, float3(1.0, 0.13, 0.04), smoothstep(0.76, 1.0, sc) * 0.7);
     // Saturate and ramp: a lit LED is driven hard enough to wash toward white
     // through the exposure curve, so the ladder needs more color than the
@@ -317,7 +317,7 @@ static bool barsInCluster(float2 p, float reach, BarsLayout l) {
 }
 
 static float3 barsIndicatorColor(int i, constant VizUniforms& u) {
-    return cosPalette(0.66 + 0.30 * float(i) / 7.0, u.palette);
+    return cosPalette(0.66 + 0.30 * float(i) / 7.0, u);
 }
 
 static float barsOverRadius(BarsLayout l) {
@@ -369,7 +369,7 @@ static float3 barsLenses(float wx, float wy, BarsLayout l, constant VizUniforms&
         sc = (floor(sf) + 0.5) / float(l.segs);
         round = barsLedRound(l.lens);
     }
-    float3 c = barsLedColor(sc, across, kBarsBakedCentroid, u.palette);
+    float3 c = barsLedColor(sc, across, kBarsBakedCentroid, u);
     return mix(c, float3(0.5), 0.65) * aaFill(sdRoundBox(q, l.lens, round), aa) * 0.030;
 }
 
@@ -576,7 +576,7 @@ fragment float4 barsBakeFragment(FSQuadOut in [[stage_in]],
     BarsLayout l = barsLayout(u);
     // the room the console sits in
     float3 room = float3(0.008, 0.008, 0.011);
-    room += cosPalette(0.55 + 0.25 * kBarsBakedCentroid, u.palette) * 0.012 * (0.35 + 0.65 * in.uv.y);
+    room += cosPalette(0.55 + 0.25 * kBarsBakedCentroid, u) * 0.012 * (0.35 + 0.65 * in.uv.y);
     float4 col = float4(room, 0.0);
     if (in.uv.y < l.deskTop) {
         col = barsDesk(col, in.uv, l, u);
@@ -637,7 +637,7 @@ static float barsGrain(ushort2 pixel, constant VizUniforms& u) {
 static half4 barsExpose(half3 light, ushort2 pixel, constant VizUniforms& u, constant float* st) {
     // Everything ahead of the exponential is linear, so it comes down to one
     // factor on the color and one gray term. The room light is part of the
-    // factor: the lamp over the desk lifts with the kick.
+    // factor: the lamp over the desk lifts with the beat.
     float exposure = -1.18 * M_LOG2E_F;
     half room = half(exposure * (1.0 + 0.14 * st[kBarsLamp]));
     half gray = dot(light, half3(0.299h, 0.587h, 0.114h) * (room * -0.22h))
@@ -677,7 +677,7 @@ vertex BarsConsoleOut barsConsoleVertex(uint vid [[vertex_id]], uint iid [[insta
         uv.y = l.deskTop * corner.y;
         uv.x = barsDeskX(X, uv.y, l);
         bool ground = wedge == 0 || wedge == l.cols + 1;
-        out.tint = ground ? half3(cosPalette(0.60 + 0.16 * u.centroid, u.palette) * 0.055 * l.glow)
+        out.tint = ground ? half3(cosPalette(0.60 + 0.16 * u.centroid, u) * 0.055 * l.glow)
                           : barsSpill(wedge - 1, st);
     }
     out.position = barsClip(uv);
@@ -769,7 +769,7 @@ vertex BarsLedOut barsLedVertex(uint vid [[vertex_id]], uint iid [[instance_id]]
     out.at = float2((corner.x - 0.5) * l.lens.x / 0.38, y - middle) / out.size;
     // Without segments the color runs smoothly up the tube.
     float sc = segmented ? (float(ri) + 0.5) / float(l.segs) : y / l.ladderH;
-    float3 color = over ? float3(1.0, 0.12, 0.06) : barsLedColor(sc, across, u.centroid, u.palette);
+    float3 color = over ? float3(1.0, 0.12, 0.06) : barsLedColor(sc, across, u.centroid, u);
     float vignette = barsVignette(uv);
     out.color = half3(color * vignette);
     out.vignette = half(vignette);
@@ -856,7 +856,7 @@ struct BarsBayOut {
 // belong to the scene, but half-desaturated first — at full strength the palette
 // can land on a saturated hue and a meter stops reading as a lamp-lit card at all.
 static float3 barsMeterLamp(constant VizUniforms& u) {
-    float3 hue = cosPalette(0.10 + 0.30 * u.centroid, u.palette);
+    float3 hue = cosPalette(0.10 + 0.30 * u.centroid, u);
     hue = mix(float3(dot(hue, float3(0.299, 0.587, 0.114))), hue, 0.5);
     return mix(float3(1.0, 0.84, 0.60), hue, 0.30);
 }
@@ -1067,7 +1067,7 @@ fragment half4 barsBay(BarsBayOut in [[stage_in]],
         clear *= open;
         float2 q = barsTube(p, l.scope);
         if (max(fabs(q.x), fabs(q.y)) < 1.0) {
-            float3 phosphor = mix(cosPalette(0.42 + 0.25 * u.centroid, u.palette),
+            float3 phosphor = mix(cosPalette(0.42 + 0.25 * u.centroid, u),
                                   float3(0.55, 1.0, 0.70), 0.45);
             tint = half3(phosphor) * barsTrace(q, half(l.glow * l.bayGain), wave, u);
             // a slow bright band rolling up the tube
@@ -1115,7 +1115,7 @@ vertex BarsStripOut barsStripVertex(uint vid [[vertex_id]], uint iid [[instance_
     float fader = st[kBarsFaders + ci], knob = st[kBarsKnobs + ci];
 
     BarsStripOut out;
-    out.accent = half3(cosPalette(0.12 + 0.52 * (float(ci) + 0.5) * w + 0.16 * u.centroid, u.palette));
+    out.accent = half3(cosPalette(0.12 + 0.52 * (float(ci) + 0.5) * w + 0.16 * u.centroid, u));
     float4 gain = float4(0.25 + 1.7 * fader, 0.06 + 0.45 * fader,
                          0.05 + 1.1 * smoothstep(0.10, 0.75, fader), 0.20 + 1.3 * knob) * l.glow;
     out.gain = half4(gain);

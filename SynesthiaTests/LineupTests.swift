@@ -323,12 +323,14 @@ struct LineupTests {
             tries += 1
             return nil
         }
+        let began = ContinuousClock.now
         for _ in 0..<60 {
             lineup.advance("a")
             await Task.yield()
         }
         // One, and one for each second that a busy Mac takes over this.
-        #expect((1...5).contains(tries))
+        let seconds = (ContinuousClock.now - began) / .seconds(1)
+        #expect(tries >= 1 && tries <= 2 + Int(seconds))
         #expect(lineup.current == nil)
     }
 
@@ -374,12 +376,9 @@ private final class Rehearsal {
             self.madeFor = madeFor
         }
 
-        func draw(
-            into target: FrameTarget, commandBuffer: MTLCommandBuffer, uniforms: VizUniforms,
-            snapshot: AudioSnapshot
-        ) {
+        func draw(_ frame: VisualizerFrame) {
             frames += 1
-            size = SIMD2(target.width, target.height)
+            size = SIMD2(frame.target.width, frame.target.height)
         }
     }
 
@@ -449,7 +448,8 @@ private final class Rehearsal {
 
     /// Any id will do. Its `make` is for a workshop, and there is none here.
     static func descriptor(_ id: String) -> VisualizerDescriptor {
-        VisualizerDescriptor(id: id, name: id, tagline: "", options: []) { _, _, _ in
+        VisualizerDescriptor(id: id, name: id, tagline: "", energy: 0...1, isBright: false, options: []) {
+            _, _, _ in
             throw VisualizerError.allocationFailed("not built this way here")
         }
     }
@@ -512,7 +512,7 @@ private final class Rehearsal {
             selected, at: now, by: 1 / Self.fps, width: target.width, height: target.height,
             isCalm: isCalm, isBusy: isTuning, hasLostFrame: losesFrame
         ) {
-            automatic.advance(current: selected, hasBeatHit: isOnBeat, dt: 1 / Self.fps, rules: rules)
+            automatic.advance(current: selected, isHit: isOnBeat, dt: 1 / Self.fps, rules: rules)
         }
         if let successor { selected = successor }
         hasSwitched = successor != nil
@@ -527,8 +527,9 @@ private final class Rehearsal {
             #expect(
                 isOnCanvas == (act.id == lineup.current?.id && lineup.fade == nil), "somebody sees \(act.id)")
             act.visualizer.draw(
-                into: target, commandBuffer: commandBuffer, uniforms: VizUniforms(), snapshot: AudioSnapshot()
-            )
+                VisualizerFrame(
+                    target: target, commandBuffer: commandBuffer, uniforms: VizUniforms(),
+                    snapshot: AudioSnapshot()))
         }
         commandBuffer.commit()
         if drawn.count == 2 { framesOfTwo += 1 }

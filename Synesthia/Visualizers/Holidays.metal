@@ -54,14 +54,15 @@ constant int kHearthFuel = 0;       // 48 rows × 16 strips, newest row first
 constant int kHearthBursts = 768;   // 8 × (age, seed, strength, origin x)
 constant int kHearthClock = 800;
 constant int kHearthPhase = 801;    // ticks since the newest row
-constant int kHearthFlare = 802;    // smoothed kick
+constant int kHearthFlare = 802;    // the Pulse, smoothed
 constant int kHearthGlow = 803;     // how much light the fire gives off
 constant int kHearthEmbers = 804;   // how hot the coals are
 constant int kHearthLean = 805;     // which side the fire is burning on, ±1
+constant int kHearthPace = 806;     // how fast its clock runs
 // How the spark instances divide up — must match `HearthFire`'s counts.
 constant int kHearthBurstsPerKind = 4;
 constant int kHearthSparksAmbient = 48;
-constant int kHearthSparksPerKick = 36;
+constant int kHearthSparksPerBeat = 36;
 constant int kHearthSparksPerCrackle = 10;
 
 // Where things land on this canvas, worked out by `HearthLayout` in Swift. The
@@ -186,7 +187,7 @@ static HearthHue hearthHue(float side, float along, constant VizUniforms& u) {
         h.body = float3(0.66, 0.12, 0.95);
         h.core = float3(1.00, 0.74, 0.96);
     } else if (scheme == 5) {   // Match Palette
-        float3 c = cosPalette(along + 0.30 * u.centroid, u.palette);
+        float3 c = cosPalette(along + 0.30 * u.centroid, u);
         float luma = dot(c, float3(0.299, 0.587, 0.114));
         h.body = max(mix(float3(luma), c, 1.35), 0.0);
         h.edge = h.body * h.body * 0.5;
@@ -226,7 +227,7 @@ static float hearthIntro(constant VizUniforms& u) {
 }
 
 // All the light in the picture is the fire's, so the whole room moves with it:
-// a slow swell from `glow`, the kick on top, and a flutter that is there even
+// a slow swell from `glow`, the beat on top, and a flutter that is there even
 // in silence.
 static float hearthPower(constant float* st, constant VizUniforms& u) {
     float flutter = 0.10 * u.p[kHolidaysFlicker] * (1.0 - 0.6 * u.reduceMotion)
@@ -1174,7 +1175,9 @@ kernel void holidaysFlames(uint2 gid [[thread_position_in_grid]],
     half3 t2 = hearthLick(tile, float2(n.x * 2.0 + 17.0 - drift * 5.0, n.y * 2.0 - clock * 4.0)).xyz;
     half3 t3 = hearthLick(tile, float2(n.x * 4.0 + 41.0, n.y * 3.6 - clock * 6.5)).xyz;
     half3 t4 = hearthLick(tile, float2(n.x * 7.5 - 23.0, n.y * 6.0 - clock * 9.0)).xyz;
-    half3 tongues = t1 * 1.05h + t2 * 0.72h + (t3 * 0.42h + t4 * 0.20h) * flick;
+    // The faster they pass, the less they differ, or what passes a spot flashes.
+    half slower = half(1.0 / max(st[kHearthPace], 1.0));
+    half3 tongues = (t1 * 1.05h + t2 * 0.72h + (t3 * 0.42h + t4 * 0.20h) * flick) * slower;
 
     // What this strip was burning when the gas now at this height left the
     // logs: the fuel history, read further back the higher we are. Floored
@@ -1185,7 +1188,7 @@ kernel void holidaysFlames(uint2 gid [[thread_position_in_grid]],
     // tenth of a second of each other. The gas climbs unevenly, as its tongues
     // do, or every kick would go up the fire as a level line.
     float climb = max(y.z, 0.0) * (1.0 + float(t1.z));
-    half fuel = half(hearthFuel(st, fx.z, climb / (0.95 * max(u.speed, 0.55))));
+    half fuel = half(hearthFuel(st, fx.z, climb / (0.95 * max(st[kHearthPace], 0.55))));
     half3 crown = half3(1.0 - 0.55 * fx * fx);          // tallest in the middle
     half3 v = half3(y / max(reach * float3(crown * (0.34h + 0.80h * fuel)), 0.02));
 
@@ -1275,11 +1278,11 @@ static HearthBulb hearthBulb(int n, constant float* bands, constant float* st,
     float heard = u.reduceMotion > 0.5 ? st[kHearthFuel + int(h * float(kHearthLanes - 1))]
                                        : bandAt(bands, h) * u.sensitivity;
     float e = clamp(heard * 1.1, 0.0, 1.2);
-    // half the strand answers the hi-hats, the other half the kick
+    // half the strand answers the hi-hats, the other half the beat
     float hit = h2 > 0.5 ? u.trebleBeat : st[kHearthFlare];
     float idle = 0.34 + 0.10 * sin(6.28318 * (h * 9.0 + st[kHearthClock] * 0.25));
     b.on = idle + 0.95 * e * e + 0.45 * hit;
-    b.tint = cosPalette(fract(float(n) * 0.381966), u.palette);
+    b.tint = cosPalette(fract(float(n) * 0.381966), u);
     b.tint = max(mix(float3(dot(b.tint, float3(0.333))), b.tint, 1.25), 0.0);
     return b;
 }
@@ -1564,7 +1567,7 @@ vertex HearthWoodOut holidaysWoodVertex(uint vid [[vertex_id]],
     out.stir = half(hearthStir(p, st, u, at));
     out.drift = half(hearthNoise(float2(p.x * 9.0, 3.0 - clock * 0.25)));
     // Brighter the hotter the coals have been running, and breathing with the
-    // kick.
+    // beat.
     float breathe = 0.65 + 0.7 * hearthNoise(float2(p.x * 8.0, p.y * 20.0 - clock * 0.5));
     out.crack = half3((hue.edge * 0.8 + hue.body * 0.9) * (0.30 + 0.75 * embers + 0.8 * flare) * breathe
                       * kHearthEmberRange * intro);
@@ -1852,19 +1855,19 @@ vertex HearthSparkOut holidaysSparkVertex(uint vid [[vertex_id]],
         originX = 0.0;
     } else {
         i -= kHearthSparksAmbient;
-        int kicks = kHearthBurstsPerKind * kHearthSparksPerKick;
-        bool kick = i < kicks;
-        int per = kick ? kHearthSparksPerKick : kHearthSparksPerCrackle;
-        int j = kick ? i : i - kicks;
-        int burst = j / per + (kick ? 0 : kHearthBurstsPerKind);
+        int beats = kHearthBurstsPerKind * kHearthSparksPerBeat;
+        bool beat = i < beats;
+        int per = beat ? kHearthSparksPerBeat : kHearthSparksPerCrackle;
+        int j = beat ? i : i - beats;
+        int burst = j / per + (beat ? 0 : kHearthBurstsPerKind);
         constant float* s = st + kHearthBursts + burst * 4;
-        seed = int(s[1]) * 53 + j % per + (kick ? 5000 : 9000);
+        seed = int(s[1]) * 53 + j % per + (beat ? 5000 : 9000);
         age = s[0];
         strength = s[2];
         originX = s[3];
-        life = (kick ? 0.55 : 0.28) + (kick ? 1.15 : 0.40) * hearthHash(int2(seed, 1));
-        spread = kick ? 0.42 : 0.10;
-        launch = kick ? 0.62 : 0.40;
+        life = (beat ? 0.55 : 0.28) + (beat ? 1.15 : 0.40) * hearthHash(int2(seed, 1));
+        spread = beat ? 0.42 : 0.10;
+        launch = beat ? 0.62 : 0.40;
     }
     float4 h = float4(hearthHash(int2(seed, 11)), hearthHash(int2(seed, 12)),
                       hearthHash(int2(seed, 13)), hearthHash(int2(seed, 14)));

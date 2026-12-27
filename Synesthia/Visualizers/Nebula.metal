@@ -28,9 +28,14 @@
 // The simulation is *force-based*, not kinematic. The three bodies (bass core,
 // mid disc, treble halo) define a target position for every particle, and the
 // particle is pulled toward it by a spring while turbulence, comet impulses
-// and the kick shockwave push it off — so it overshoots, lags, and streams,
+// and the beat's shockwave push it off — so it overshoots, lags, and streams,
 // instead of tracking a formula exactly. The shapes stay legible while the
 // motion between them becomes weather.
+//
+// The bands and the levels come from an Afterglow, which lets them down slowly.
+// Most of the light is in 64 motes, so when they jumped with every onset, a
+// large part of the picture flashed. Between the beats, only dust jumps. And
+// nebulaSpot holds the options back where they would make it flash after all.
 
 #include "Shared.h"
 
@@ -53,6 +58,10 @@ constant uint kNebulaHeavyMotes = 64;
 // How many particles' worth of light one spot can take before it stops getting
 // much brighter (see nebulaCrowd).
 constant float kNebulaCrowdLimit = 1800.0;
+// How much light a heavy mote, and a mote of dust, brings to the spot it is over
+// before more of it stops adding much. See nebulaSpot.
+constant float kNebulaHeavyLight = 1.25;
+constant float kNebulaDustLight = 0.4;
 
 // The camera's zoom, the half width of a sprite of size 1 at distance 1, and
 // the seconds of motion a trail shows.
@@ -132,7 +141,7 @@ static float3 nebulaGalacticAxis(constant VizUniforms& u) {
 }
 
 // The nebula's three bodies: 0 = bass core, 1 = mid disc, 2 = treble halo.
-// Each drifts on its own slow orbit — the heavy core lurches on kicks, the
+// Each drifts on its own slow orbit — the heavy core lurches on the beat, the
 // disc and halo counter-orbit around it, swinging wider as their register
 // gets louder. The Orbit speed slider scales how fast they travel, Spread how
 // far they roam — 0 collapses them back into one centered cloud.
@@ -157,7 +166,13 @@ static float3 nebulaOrbCenter(int body, constant VizUniforms& u) {
     return float3(radius * cos(a), 0.30 * sin(t * 0.55) * spread, radius * sin(a));
 }
 
-// The shared nebula camera: yaw/pitch orbit, centroid lean, kick dolly,
+// How far the shockwave has come, 0 to 1: a beat sends it off, and it slows down
+// on its way. `beat` won't do for this, because a soft one doesn't start at 1.
+static float nebulaShockway(constant VizUniforms& u) {
+    return 1.0 - exp(-7.0 * sinceBeat(u));
+}
+
+// The shared nebula camera: yaw/pitch orbit, centroid lean, a nudge on the beat,
 // perspective divide, slow roll. Returns square-space coordinates (y
 // half-height 1, x before aspect correction) in xy and the perspective factor
 // in z. The particle pass, the background halos and the dust lane all project
@@ -177,9 +192,9 @@ static float3 nebulaProject(float3 world, constant VizUniforms& u) {
     float3x3 rotX = float3x3(float3(1.0, 0.0, 0.0), float3(0.0, cp, sp), float3(0.0, -sp, cp));
     float3 pos = rotX * (rotY * world);
     // Push the scene in front of the camera, then perspective-divide:
-    // farther things land closer to center and draw smaller. The kick
-    // envelope pulls the camera in, punching the whole frame on the beat.
-    pos.z += 3.4 + 0.7 * sin(t * 0.037) - 0.35 * u.beat;
+    // farther things land closer to center and draw smaller. The beat pulls the
+    // camera in, but not far: everything that is bright moves with it.
+    pos.z += 3.4 + 0.7 * sin(t * 0.037) - 0.18 * u.beat;
     float persp = 1.0 / max(pos.z, 0.25);
     float2 clip = pos.xy * persp * kNebulaZoom;
     // slow two-frequency roll so the scene never feels locked upright
@@ -206,6 +221,9 @@ static float3 rotateAround(float3 v, float3 axis, float angle) {
 // and keeps them moving. Two octaves, each incompressible, so their sum is
 // too, for a dozen sin/cos — where the usual curl-of-noise field costs two
 // dozen noise fetches per particle.
+//
+// NebulaFlow wraps `t` after ten turns, so every factor of it has to be a multiple
+// of a tenth.
 static float3 nebulaFlow(float3 p, float t) {
     float3 v = float3(sin(p.y * 1.7 + t) - cos(p.z * 1.3 - t * 0.7),
                       sin(p.z * 1.9 - t * 0.8) - cos(p.x * 1.5 + t * 0.6),
@@ -271,8 +289,25 @@ static float nebulaFaintness(float3 light) {
     return min(kNebulaCutoff / max(max3(light.r, light.g, light.b), 1e-6), 1.0);
 }
 
-// What the camera sees of a mote with this much light.
-static NebulaMote nebulaSeen(float3 pos, float3 vel, float size, float3 light, constant VizUniforms& u) {
+// The share of its light that a mote keeps, so that what it passes over doesn't
+// flash. Every pass lights a spot up once and leaves it dark once. So what
+// counts is how much light the mote brings to a spot and how fast it goes, and the
+// options can make that ten times as much and twelve times as fast. The more there
+// is of both, the less a mote gets of what is asked for. With the options at their
+// defaults only the loudest heavy motes lose some of their glare, on a Drop above
+// all.
+//
+// A spot is about 3° of the view, a twentieth of the canvas to either side. What is
+// larger than that doesn't bring more light to it.
+static float nebulaSpot(float3 light, float2 extent, float limit, constant VizUniforms& u) {
+    float covered = min(extent.x, 0.05) * min(extent.y, 0.05) / (0.04 * 0.05) * kNebulaSpriteFlux;
+    float haste = max(u.speed, 1.0) * max(u.p[kNebulaSwirl], 1.0);
+    return 1.0 / (1.0 + dot(light, float3(0.2126, 0.7152, 0.0722)) * covered * haste / limit);
+}
+
+// What the camera sees of a mote with this much light. `limit` is for nebulaSpot.
+static NebulaMote nebulaSeen(float3 pos, float3 vel, float size, float3 light, float limit,
+                             constant VizUniforms& u) {
     float3 proj = nebulaProject(pos, u);
     // Where the mote was a moment ago, through the same camera. The difference
     // is its direction of travel *on screen*, which is what the sprite
@@ -315,6 +350,7 @@ static NebulaMote nebulaSeen(float3 pos, float3 vel, float size, float3 light, c
     m.center = proj.xy;
     m.along = travelLen > 1e-6 ? travel / travelLen : float2(1.0, 0.0);
     m.extent = halfSize * float2(stretch, 1.0);
+    light *= nebulaSpot(light, m.extent, limit, u);
     // The sprite ends where its two lobes, 1.45 high together, fall to the
     // cutoff. They have no inverse to solve for that radius, so this is a fit,
     // good to 2%.
@@ -389,6 +425,7 @@ kernel void nebulaStep(const device NebulaParticle* inState [[buffer(0)]],
                        constant float* bands [[buffer(3)]],
                        device NebulaMote* motes [[buffer(5)]],
                        constant ushort* weights [[buffer(7)]],
+                       constant float& flowTime [[buffer(8)]],
                        uint gid [[thread_position_in_grid]]) {
     NebulaParticle p = inState[gid];
     // One hitch (a window drag, a debugger pause) must not fling the cloud
@@ -400,7 +437,9 @@ kernel void nebulaStep(const device NebulaParticle* inState [[buffer(0)]],
     // indexes another buffer, and the seed is the only thing that ever sets it.
     int band = clamp(int(p.axisBand.w), 0, 63);
     int body = nebulaBody(band);
-    float energy = min(bands[band] * u.sensitivity, 1.4);
+    // In silence the cloud goes on glowing by itself.
+    float rest = 0.3 * smoothstep(0.15, 0.0, u.level);
+    float energy = min(bands[band] * u.sensitivity + rest, 1.4);
     float phase = p.traits.x;
     float bias = p.traits.y;
     float seed = p.traits.z;
@@ -412,6 +451,11 @@ kernel void nebulaStep(const device NebulaParticle* inState [[buffer(0)]],
     // Reduce Motion damps the transient features on the CPU, but turbulence
     // and impulses are structural — they have to be told.
     float calm = mix(1.0, 0.35, u.reduceMotion);
+    // What twinkles, answers the hi-hats and flies off as a comet is dust. A heavy
+    // mote lights up several degrees of the view, and if it did all that, it would
+    // flash.
+    float dust = gid < kNebulaHeavyMotes ? 0.0 : 1.0;
+    float hats = u.trebleBeat * dust;
 
     float3 pos = p.position.xyz;
     float3 vel = p.velHeat.xyz;
@@ -424,7 +468,7 @@ kernel void nebulaStep(const device NebulaParticle* inState [[buffer(0)]],
     // ---- orbit: rotate the particle's direction around its own axis
     float3 axis = p.axisBand.xyz;
     float spin = p.dirSpin.w;
-    float rate = 0.25 + energy + 0.4 * u.flux;
+    float rate = 0.25 + energy * (0.6 + 0.4 * dust);
     if (body == 0) {
         rate *= 0.55;
     } else if (body == 2) {
@@ -446,7 +490,7 @@ kernel void nebulaStep(const device NebulaParticle* inState [[buffer(0)]],
     if (body == 0) {
         target = 0.40 + 0.9 * energy + 0.6 * u.beat;
     } else if (body == 2) {
-        target = 0.80 + 1.3 * energy + 0.5 * u.trebleBeat;
+        target = 0.80 + 1.3 * energy + 0.5 * hats;
     } else {
         target = 0.60 + 1.2 * energy + 0.35 * u.beat;
     }
@@ -464,7 +508,7 @@ kernel void nebulaStep(const device NebulaParticle* inState [[buffer(0)]],
         float azimuth = atan2(offset.z, offset.x);
         offset += gAxis * (0.14 * form * sin(2.0 * azimuth + u.time * 0.35) * target);
     } else if (body == 0) {
-        // The core's stretch axis tumbles slowly; kicks elongate the core
+        // The core's stretch axis tumbles slowly; beats elongate the core
         // along it, so it reads as a pulsing ellipsoid, not a static ball.
         float3 stretchAxis = normalize(float3(sin(u.time * 0.11), 0.35, cos(u.time * 0.13)));
         offset += stretchAxis * dot(offset, stretchAxis) * (form * (0.30 + 0.35 * u.beat));
@@ -478,9 +522,8 @@ kernel void nebulaStep(const device NebulaParticle* inState [[buffer(0)]],
     vel += (goal - pos) * stiffness * dt;
 
     // Incompressible turbulence, opened up by the mids and any onset, its
-    // scroll rate set by the treble. This is what makes the cloud look alive
-    // between hits.
-    float flowTime = u.time * u.speed * (0.35 + 0.5 * min(u.treble * u.sensitivity, 1.5));
+    // scroll rate set by the treble (NebulaFlow adds that up). This is what makes
+    // the cloud look alive between hits.
     float flowAmp = u.p[kNebulaTurbulence] * calm
                   * (0.30 + 1.1 * min(u.mid * u.sensitivity, 1.2) + 0.9 * u.flux);
     vel += nebulaFlow(pos * (0.9 + 0.35 * seed) + float3(0.0, seed * 7.0, 0.0), flowTime)
@@ -489,18 +532,17 @@ kernel void nebulaStep(const device NebulaParticle* inState [[buffer(0)]],
     // Comets: every hi-hat/snare transient flings a hashed ~30% of the halo
     // outward. An impulse, not a force — the drag below is what reels it in.
     float3 outward = normalize(pos - center + 1e-4);
-    if (body == 2 && u.trebleHit > 0.5 && fract(phase) < 0.3) {
+    if (body == 2 && dust > 0.5 && u.trebleHit > 0.5 && fract(phase) < 0.3) {
         vel += outward * (2.2 + 2.8 * energy) * impact * calm;
         heat = max(heat, 0.9);
     }
 
-    // The kick shockwave. `beat` decays 1 → 0, so (1 - beat) is a front
-    // expanding out of the core and fading as it goes — stateless, and the
-    // same construction the background's ring uses, so the particles and the
-    // background ride the same wave.
-    float shockFront = (1.0 - u.beat) * 3.0;
-    float shockD = length(pos - coreCenter) - shockFront;
-    float shock = exp(-shockD * shockD * 3.0) * u.beat * u.beat * impact;
+    // The shockwave: a front expanding out of the core and fading as it goes —
+    // stateless, and the same construction the background's ring uses, so the
+    // particles and the background ride the same wave.
+    float shockway = nebulaShockway(u);
+    float shockD = length(pos - coreCenter) - shockway * 3.0;
+    float shock = exp(-shockD * shockD * 3.0) * (1.0 - shockway) * (1.0 - shockway) * u.beatStrength * impact;
     vel += normalize(pos - coreCenter + 1e-4) * shock * 12.0 * calm * dt;
     heat = max(heat * exp(-dt * 3.0), shock);
 
@@ -522,15 +564,20 @@ kernel void nebulaStep(const device NebulaParticle* inState [[buffer(0)]],
     // ---- appearance
     // Sprites shrink as the count rises: a dense cloud should read as fine
     // dust, a sparse one as distinct motes.
-    float sizeScale = u.p[kNebulaGlow] * mix(1.5, 0.45, density);
+    //
+    // Glow above 1 grows them by its square root: at two and a half times the
+    // size, every mote that passed lit up a sixth of the canvas.
+    float glow = u.p[kNebulaGlow];
+    float sizeScale = min(glow, sqrt(glow)) * mix(1.5, 0.45, density);
     float size;
     if (body == 0) {
-        size = sizeScale * (1.4 + 4.5 * energy) * (1.0 + 0.4 * u.beat);
+        // no more than this on the beat: the heavy ones are most of the light
+        size = sizeScale * (1.4 + 4.5 * energy) * (1.0 + 0.25 * u.beat);
     } else if (body == 2) {
         float flicker = 0.55 + 0.45 * sin(phase + u.time * 30.0);
-        size = sizeScale * (0.9 + 2.6 * energy + 2.2 * u.trebleBeat * flicker);
+        size = sizeScale * (0.9 + 2.6 * energy + 2.2 * hats * flicker);
     } else {
-        float flicker = 0.75 + 0.25 * sin(phase + u.time * 18.0);
+        float flicker = 0.75 + 0.25 * sin(phase + u.time * 18.0) * dust;
         size = sizeScale * (1.1 + 3.6 * energy + 1.6 * u.presence * u.sensitivity * flicker);
     }
     size *= 1.0 + 0.9 * heat;
@@ -545,7 +592,7 @@ kernel void nebulaStep(const device NebulaParticle* inState [[buffer(0)]],
     float hue = float(band) / 64.0 * 0.55 + bodyHue
               + u.time * 0.012 + u.centroid * 0.35
               + min(speedNow, 6.0) * 0.045 + 0.04 * sin(phase);
-    float3 col = cosPalette(hue, u.palette);
+    float3 col = cosPalette(hue, u);
     // Saturate rather than wash out. The CPU version mixed toward white as a
     // band got loud, which is backwards in an HDR pipeline: brightness belongs
     // in the magnitude, and the tonemap turns a hot enough color white by
@@ -562,16 +609,17 @@ kernel void nebulaStep(const device NebulaParticle* inState [[buffer(0)]],
     if (body == 0) {
         alpha = 0.16 + 0.84 * energy;
     } else if (body == 2) {
-        alpha = 0.06 + 0.94 * min(energy + u.trebleBeat * 0.6 + heat * 0.5, 1.2);
+        alpha = 0.06 + 0.94 * min(energy + hats * 0.6 + heat * 0.5, 1.2);
     } else {
-        alpha = 0.10 + 0.90 * min(energy + 0.25 * u.flux, 1.1);
+        alpha = 0.10 + 0.90 * min(energy + 0.25 * u.flux * dust, 1.1);
     }
     // The additive pile-up scales with the count, so per-particle intensity
     // has to come down as Density goes up or a dense cloud is just a white
     // disc with a rim.
     alpha *= mix(0.90, 0.30, density);
     alpha *= nebulaCrowd(gid, vel, size, inState, weights, u);
-    motes[gid] = nebulaSeen(pos, vel, size, col * alpha, u);
+    motes[gid] = nebulaSeen(
+        pos, vel, size, col * alpha, dust > 0.5 ? kNebulaDustLight : kNebulaHeavyLight, u);
 
     p.position = float4(pos, 0.0);
     p.velHeat = float4(vel, heat);
@@ -652,43 +700,38 @@ kernel void nebulaSky(texture2d<half, access::write> target [[texture(0)]],
 
     // near-black base that slowly cycles hue instead of sitting on a fixed
     // navy, so even quiet passages drift through color
-    float3 col = float3(0.004) + cosPalette(u.time * 0.006 + 0.5 * u.centroid, u.palette) * 0.014;
+    float3 col = float3(0.004) + cosPalette(u.time * 0.006 + 0.5 * u.centroid, u) * 0.014;
 
-    // slow smoky nebula, breathing with the bass and lifting on any onset
-    // (two fbm fields multiplied and drifting in different directions gives
-    // the billowing look)
+    // slow smoky nebula, breathing with the bass (two fbm fields multiplied and
+    // drifting in different directions gives the billowing look)
     float t = u.time * u.speed;
-    float smoke = nebulaSmokeAt(tile, uv * 1.6 + float2(t * 0.03, -t * 0.02));
-    smoke *= nebulaSmokeAt(tile, uv * 3.1 - float2(0.0, t * 0.04));
-    col += cosPalette(0.15 + u.centroid * 0.3 + u.time * 0.008, u.palette) * smoke
-         * (0.05 + 0.22 * u.bass * u.sensitivity + 0.08 * u.flux);
+    float smoke = nebulaSmokeAt(tile, uv * 1.6 + float2(t * 0.06, -t * 0.04));
+    smoke *= nebulaSmokeAt(tile, uv * 3.1 - float2(0.0, t * 0.08));
+    col += cosPalette(0.15 + u.centroid * 0.3 + u.time * 0.008, u) * smoke
+         * (0.22 + 0.42 * u.bass * u.sensitivity);
 
     // A second cloud half a palette away from the first, riding the high-mids
     // and drifting the other way. One hue is a tinted fog; two interleaved
     // hues is a nebula — this is the cheapest big win in the whole frame.
     float veil = nebulaSmokeAt(tile, rot2(uv, 2.1) * 2.4 - float2(t * 0.017, t * 0.011));
-    col += cosPalette(0.65 + u.centroid * 0.3 + u.time * 0.008, u.palette) * veil * veil
-         * (0.04 + 0.20 * clamp(u.highMid * u.sensitivity, 0.0, 1.2) + 0.07 * u.flux);
+    col += cosPalette(0.65 + u.centroid * 0.3 + u.time * 0.008, u) * veil * veil
+         * (0.16 + 0.38 * clamp(u.highMid * u.sensitivity, 0.0, 1.2));
 
     // counter-drifting wisp layer riding the low-mids
     float wisp = nebulaSmokeAt(tile, rot2(uv, 0.7) * 2.2 + float2(-t * 0.025, t * 0.018));
-    col += cosPalette(0.45 + u.centroid * 0.2, u.palette) * wisp * wisp
-         * (0.03 + 0.18 * u.lowMid * u.sensitivity);
+    col += cosPalette(0.45 + u.centroid * 0.2, u) * wisp * wisp
+         * (0.12 + 0.32 * u.lowMid * u.sensitivity);
 
-    // one colored halo behind each body: the bass halo strobes with the kick,
-    // the mid halo breathes with onsets, the treble halo flickers with
-    // hi-hats. The envelopes decay smoothly, so each strobe pulses and fades
-    // rather than flashing hard, and each halo's hue drifts on its own.
-    float3 lobeGain = float3(0.30 * u.bass * u.sensitivity + 0.35 * u.beat,
-                             0.25 * u.mid * u.sensitivity + 0.20 * u.flux,
-                             0.20 * u.treble * u.sensitivity + 0.30 * u.trebleBeat);
+    // one colored halo behind each body, which breathes with its register. Each
+    // halo's hue drifts on its own. They are far too wide to follow a drum.
+    float3 lobeGain = float3(0.30 * u.bass, 0.32 * u.mid, 0.30 * u.treble) * u.sensitivity;
     for (int i = 0; i < 3; i++) {
         float2 d = uv - orbC[i];
         float lobe = exp(-dot(d, d) * (i == 0 ? 2.2 : 3.0));
         // Saturated before it is added: a wash this broad is the frame's main
         // source of color, and the palette's raw value is too pale to survive
         // the tone curve.
-        float3 wash = cosPalette(0.08 + 0.38 * float(i) + u.time * 0.012 + u.centroid * 0.25, u.palette);
+        float3 wash = cosPalette(0.08 + 0.38 * float(i) + u.time * 0.012 + u.centroid * 0.25, u);
         float washLuma = dot(wash, float3(0.299, 0.587, 0.114));
         wash = max(mix(float3(washLuma), wash, 1.25), 0.0);
         // the Halos slider fades the washes from off to double strength
@@ -697,21 +740,23 @@ kernel void nebulaSky(texture2d<half, access::write> target [[texture(0)]],
 
     col *= nebulaDust(uv, u);
 
-    // soft core glow pulsing on the beat and flaring with onsets, riding
-    // along with the bass orb
+    // soft core glow riding along with the bass orb. Only its middle pulses on the
+    // beat: all of it is wide enough to flash in a light palette.
     float rb = length(uv - orbC[0]);
-    col += cosPalette(0.5, u.palette)
-         * (0.05 + 0.30 * u.beat + 0.15 * u.flux + 0.18 * u.bass * u.sensitivity)
-         * smoothstep(0.9, 0.0, rb) * 0.35;
+    col += cosPalette(0.5, u)
+         * ((0.05 + 0.20 * u.bass * u.sensitivity) * smoothstep(0.9, 0.0, rb)
+            + 0.30 * u.beat * smoothstep(0.45, 0.0, rb)) * 0.35;
 
-    // kick shockwave: the beat envelope decays 1 → 0, so (1 - beat) is a ring
-    // radius that expands outward from the core after every kick and fades as
-    // it goes — the flat-screen half of the wave the kernel drives through the
-    // particles, erupting from the same bass orb.
-    float shockR = (1.0 - u.beat) * 1.5;
-    float shock = exp(-pow((rb - shockR) * 8.0, 2.0)) * u.beat * u.beat;
+    // shockwave: a ring that expands outward from the core after every beat and
+    // fades as it goes — the flat-screen half of the wave the kernel drives
+    // through the particles, erupting from the same bass orb. Its way begins where
+    // the picture is brightest already, and twice as wide it flashed there in Mono
+    // and with a light cover.
+    float shockway = nebulaShockway(u);
+    float shock = exp(-pow((rb - shockway * 1.5) * 14.0, 2.0))
+                * (1.0 - shockway) * (1.0 - shockway) * u.beatStrength;
     // the Impact slider scales the ring along with the particle wave
-    col += cosPalette(0.12 + u.centroid * 0.25, u.palette) * shock * 0.45 * u.p[kNebulaImpact];
+    col += cosPalette(0.12 + u.centroid * 0.25, u) * shock * 0.45 * u.p[kNebulaImpact];
 
     col *= smoothstep(2.0, 0.5, r);
     target.write(half4(half3(col), 1.0h), gid);
@@ -841,7 +886,7 @@ static NebulaLightOut nebulaRibbon(uint vid, int taps, float halfWidth, float3 l
 }
 
 static float3 nebulaScopeColor(constant VizUniforms& u) {
-    return cosPalette(0.35 + u.centroid * 0.4, u.palette) * (0.04 + 0.35 * u.level);
+    return cosPalette(0.35 + u.centroid * 0.4, u) * (0.04 + 0.35 * u.level);
 }
 
 vertex NebulaLightOut nebulaScopeVertex(uint vid [[vertex_id]],
@@ -906,9 +951,9 @@ static half3 nebulaHaze(half3 sky, half3 glow, constant VizUniforms& u) {
 // c / (1 + c) is 1 - y, and the smoothstep of that is 1 - y²(3 - 2y).
 //
 // The whole scene rises out of black at launch rather than popping in mid-motion
-// (see VizUniforms.intro; after that, crossfadeFragment does this job). The fade is a factor on every term, in
-// steps of 1/512, because then a half holds its multiples exactly and black
-// comes out black all the way up.
+// (see VizUniforms.intro; after that, crossfadeFragment does this job). The
+// fade is a factor on every term, in steps of 1/512, because then a half holds
+// its multiples exactly and black comes out black all the way up.
 //
 // The sky is mostly gradients of a few levels a thumb's width apart, so the 1
 // carries a dither one level wide, which is what keeps them from showing as

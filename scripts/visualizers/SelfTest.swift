@@ -11,7 +11,7 @@ enum SelfTest {
         var passes = true
         for control in Controls.all {
             let examiner = Examiner(control.descriptor, studio: studio) { _ in }
-            let seen = try examiner.watch(Passage.all[0], 960, 600)
+            let seen = try examiner.watch(Passage.all[0], 960, 600, .clock)
             var wrong: [String] = []
             for count in FlashCount.allCases {
                 let sees = seen.flashing[count]! > Examiner.flashing

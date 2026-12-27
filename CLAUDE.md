@@ -81,6 +81,7 @@ Synesthia/
 │   ├── SongClock.swift           Asked once per frame; decides which Sources are listened to
 │   └── SongOverlay.swift         `#if DEBUG`: all of it over the canvas (Debug ▸ Show Beat Clock)
 ├── Music/
+│   ├── CoverReader.swift         The colors of the cover that is showing, for the Palette Cover
 │   ├── NowPlayingObserver.swift  MediaPlayer catalog (Music, Spotify), distributed-notification
 │   │                             observers, userInfo dialect parsing, multi-player arbitration.
 │   │                             ZERO permissions; in both targets
@@ -98,15 +99,20 @@ Synesthia/
 │   └── ShazamCatalog.swift       Asks it. The only file that imports ShazamKit
 └── Visualizers/
     ├── VisualizerCore.swift      Visualizer and VisualizerPipelines protocols,
-    │                             VisualizerDescriptor/Option, VizUniforms, palettes, persisted
-    │                             VisualizerSettings, makeRenderPipeline/makeComputePipeline
+    │                             VisualizerFrame, VisualizerDescriptor/Option, VizUniforms,
+    │                             persisted VisualizerSettings,
+    │                             makeRenderPipeline/makeComputePipeline
     ├── VisualizerRegistry.swift  The visualizers in menu order, one line each, and their
     │                             shortcuts. take-screenshots.sh reads it
+    ├── Palettes.swift            The seven Palettes, on the CPU as in Shared.h
+    ├── CoverColors.swift         Four colors out of a cover, always the same four
+    ├── Afterglow.swift           The bands and levels, falling slowly: what anything large in a
+    │                             picture has to follow, or it flashes
     ├── ParticleSystem.swift      GPUParticleSystem: device-private ping-pong particle
     │                             buffers, GPU seed/step kernels, instanced sprite draw
-    ├── Shared.h                  MSL's VizUniforms, palettes, noise, bandAt and waveAt for any
-    │                             visualizer, and what else more than one uses. `static inline`,
-    │                             no entry points
+    ├── Shared.h                  MSL's VizUniforms, palettes, the beat's helpers, noise, bandAt
+    │                             and waveAt for any visualizer, and what else more than one uses.
+    │                             `static inline`, no entry points
     ├── Shared.metal              Entry points every pass can use: fullscreenVertex, the crossfade
     ├── {Nebula,Tunnel,Aurora,Bars,Holidays}.metal
     │                             Each visualizer's own shaders and kernels
@@ -124,9 +130,9 @@ Synesthia/
     ├── AutomaticSwitch.swift     When the canvas moves on by itself, and the settings for it
     ├── CanvasPower.swift         Frame rate and display sleep, by whether anybody is looking.
     │                             The 30 fps behind other apps is deliberate; leave it
-    ├── FrameComposer.swift       Snapshot + Tuning → VizUniforms, plus the state that takes
-    │                             (hit edges, counters, Reduce Motion smoother). Takes the
-    │                             clock as values, so it is deterministic and testable
+    ├── FrameComposer.swift       Snapshot + SongMoment + cover + Tuning → VizUniforms, plus the
+    │                             state that takes (hit edges, counters, Reduce Motion smoother).
+    │                             Takes the clock as values, so it is deterministic and testable
     ├── RenderScaleLadder.swift   The adaptive-resolution decision, from lost refreshes and
     │                             late frames, never GPU time; and what happens to it while two
     │                             visualizers draw
@@ -155,7 +161,11 @@ SynesthiaTests/                   Swift Testing bundle; AudioAnalyzer DSP, VizUn
                                   Crossfade, AutomaticSwitch, Lineup, VisualizerWorkshop,
                                   VisualizerRegistry, CanvasPower, and the CPU half of
                                   each visualizer (NebulaCloud, TunnelFlight, AuroraStar, Bars,
-                                  HearthFire and HearthLayout)
+                                  HearthFire and HearthLayout).
+                                  FrameClockTests play songs up to the floats that visualizers get
+                                  (SongFrames.swift), SharedShaderTests run the functions of
+                                  Shared.h on the GPU (SharedShader.swift), and CoverPictureTests
+                                  draw every visualizer under two covers
 SynesthiaTests/Songs/             House, drum and bass and a waltz whose every beat is known, as AAC,
                                   each with its truth, Readings, First Play and what Music
                                   Understanding says about all of it. `TestSong` in
@@ -174,8 +184,9 @@ scripts/                          make_demo_loop.py, build-appstore.sh, build-di
                                   release.env (shared), check-metadata.py,
                                   take-screenshots.sh + shotkit.swift
 scripts/visualizers/              `make visualizers`: draws the app's own visualizers without the app
-                                  and measures them. build.sh compiles it; a file in Visualizers/
-                                  that needs the running app goes on its `app_only` list
+                                  and measures them. build.sh compiles it; a file in Visualizers/,
+                                  Song/ or Audio/ that needs the running app goes on its `app_only`
+                                  list
 scripts/songs/                    Writes SynesthiaTests/Songs, and holds the references for the Beat
                                   Clock and the First Play, in Python (see its README).
                                   score-clock and song-map are tools made of the app's own sources.
@@ -191,15 +202,18 @@ web/functions/                    Pages Functions: /appcast.xml, /download, /dow
 
 Data flow: audio threads → `SoundIntake.take` → `AudioAnalyzer.append` (NSLock; the system-audio tap goes through `TapFeed`'s lock-free rings and a queue first) → render loop pulls `analyzer.latest(at:)` each frame. The intake also hands the sound to `SongListener`, whose `BeatClock` the render loop pulls through `SongClock.advance`. Every block of sound comes with its host time, and the analyzer, the listener and the clock never ask what time it is, so tests can play songs faster than they are. The exception is a new song that `AppState` or `FileSource` reports: it begins at the real time (a file asks `SoundIntake.now`, which tests replace), and older sound is thrown away. Beside the sound a file says where in it that is, which is what makes its Song Map worth anything. Audio never publishes into SwiftUI; only `NowPlayingObserver`/`PlayerRemote`/`AppState` are observable.
 
-**Plugin contract**: a visualizer = class conforming to `Visualizer` + its `Pipelines` + static `VisualizerDescriptor` (at most 8 options, 10 for Nebula, surfaced automatically in the UI, each delivered to the `p[16]` slot it declares via `VisualizerOption.slot`) + shader functions in a `.metal` file of its own that includes `Shared.h`. Give it a line in `VisualizerRegistry.swift`, a row in `VizUniformsTests` and a thumbnail. **It is built in two steps**, both `nonisolated` and off the main thread: `make` compiles pipelines and nothing else, because that runs for every visualizer after launch, and `Pipelines.prepare(device:width:height:)` makes the textures, the buffers and the state. A test fails if the first step makes a texture or a buffer. A visualizer may encode compute passes as well as render passes — `GPUParticleSystem` is the reusable scaffolding for GPU-resident simulations (Nebula runs on it), and `RenderPasses.swift` has the plumbing for everything else. Before writing a per-pixel effect, read "Keeping it cheap" in `docs/rendering.md`.
+**Plugin contract**: a visualizer = class conforming to `Visualizer` + its `Pipelines` + static `VisualizerDescriptor` (at most 8 options, 10 for Nebula, surfaced automatically in the UI, each delivered to the `p[16]` slot it declares via `VisualizerOption.slot`, and the Palette it starts with) + shader functions in a `.metal` file of its own that includes `Shared.h`. Give it a line in `VisualizerRegistry.swift`, a row in `VizUniformsTests` and a thumbnail. **It is built in two steps**, both `nonisolated` and off the main thread: `make` compiles pipelines and nothing else, because that runs for every visualizer after launch, and `Pipelines.prepare(device:width:height:)` makes the textures, the buffers and the state. A test fails if the first step makes a texture or a buffer. A visualizer may encode compute passes as well as render passes — `GPUParticleSystem` is the reusable scaffolding for GPU-resident simulations (Nebula runs on it), and `RenderPasses.swift` has the plumbing for everything else. Before writing a per-pixel effect, read "Keeping it cheap" in `docs/rendering.md`.
+
+**Only the Pulse (`u.beat`) may light up something large.** It comes three times a second at the most. The bands, the levels, `kick` and `trebleBeat` come far more often, and a picture that follows them flashes, however dim it is. Large things follow an `Afterglow` or travel; small ones can follow anything. "Showing the beat" in `docs/visualizers.md` has the ways to do it.
 
 `VizUniforms` in VisualizerCore.swift and the struct in Shared.h must stay
-byte-identical (currently 42 floats / 168 bytes). **Both sides now assert it** —
-`static_assert(sizeof(VizUniforms) == 168)` in Shared.h and
+byte-identical (currently 76 floats / 304 bytes). **Both sides now assert it** —
+`static_assert(sizeof(VizUniforms) == 304)` in Shared.h and
 `VizUniformsTests` on the Swift side — so a one-sided edit fails the build or the
 test suite instead of silently shifting every later field into the wrong shader
-variable. Append new fields at the end; the option block is the exception, and
-must stay contiguous because MSL declares it as `float p[16]` and indexes it.
+variable. Append new fields at the end, as plain floats; the option block is the
+exception, and must stay contiguous because MSL declares it as `float p[16]` and
+indexes it.
 There are `VizUniforms.parameterCount` (16) slots, and each visualizer
 names its own with `constant int k…` in its `.metal` file rather than writing
 `u.p[6]` inline.
@@ -286,7 +300,7 @@ Swift is formatted by **swift-format**, which ships inside the Xcode toolchain (
 `.swift-format` at the repo root is the config, and Xcode's own _Editor ▸ Structure ▸ Format File with swift-format_ picks up the same file. Where it deviates from swift-format's defaults, it does so to match the code that was already here:
 
 - **4-space indentation** (the default is 2) and a **110-column line length** (default 100).
-- **`DoNotUseSemicolons` and `OneVariableDeclarationPerLine` are off.** Both are on by default and both would explode the tabular literal blocks — `a = […]; b = […]; c = […]` in `Palettes.color`, `let a: SIMD3<Float>, b: …` — into one statement per line, which is strictly worse to read for a lookup table. Turn them back on only if you also want that rewrite.
+- **`DoNotUseSemicolons` and `OneVariableDeclarationPerLine` are off.** Both are on by default, and both would take apart the few short lines that read better in one piece, such as `guard let current = best else { best = candidate; continue }` in `shotkit.swift` and `let fMin = 30.0, fMax = …` in `AudioAnalyzer.swift`. Turn them back on only if you also want that rewrite.
 - **`UseSynthesizedInitializer` is off** (memberwise initializers here are written out deliberately) and `reflowMultilineStringLiterals` stays at `never`. swift-format does still re-indent multiline string _literals_ and hoist them onto their own argument line; that is expected and harmless.
 
 The `.metal` files and `Shared.h` are not Swift and no formatter touches them — keep them tidy by hand.
@@ -304,7 +318,7 @@ Two things the runner needs that a developer's machine already has:
 
 ### Checking visualizers
 
-**After any change to a visualizer or a shader, run `make visualizers ARGS=<id>` and look at `build/visualizers/latest/<id>/sheet.jpg`.** The tool compiles the app's own sources, draws three test songs frame by frame and puts every number next to its limit in `report.md`. It is deterministic: `--compare previous` proves that a change meant to be invisible is. The numbers depend on the Mac, so CI only compiles it (`make healthcheck`). One visualizer at a time is measured on the whole Mac, so runs from several checkouts take turns and each takes longer. A run measures what was compiled when it began, so go on editing meanwhile. `docs/visualizers.md` explains how to read it. Things to know before changing it:
+**After any change to a visualizer or a shader, run `make visualizers ARGS=<id>` and look at `build/visualizers/latest/<id>/sheet.jpg`.** The tool compiles the app's own sources, draws three test songs frame by frame and puts every number next to its limit in `report.md`. It is deterministic: `--compare previous` proves that a change meant to be invisible is. Beat and flashing are measured with the Beat Clock and by the Hits alone, and `flashes.jpg` shows where in the picture it flashes. The numbers depend on the Mac, so CI only compiles it (`make healthcheck`). One visualizer at a time is measured on the whole Mac, so runs from several checkouts take turns and each takes longer. A run measures what was compiled when it began, so go on editing meanwhile. `docs/visualizers.md` explains how to read it. Things to know before changing it:
 
 - **The clock is given and the songs are files, so nothing may depend on what time it is.** The Analyzer is told the time of every block and of every question, and fades when a quarter of a second between them had no sound. `Hearing` runs a whole song through it before anything is drawn and keeps what it said.
 - **Apple's AAC decoder doesn't always return the same samples.** The last bit of half of them depends on how the stack is aligned, so on the environment and the arguments. Nebula and the Tunnel make 46 of 255 out of that. `TestSong` decodes on a thread of its own, where the stack always begins in the same place, and `--compare` says so if two runs heard different sounds after all.

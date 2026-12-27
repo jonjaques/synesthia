@@ -74,8 +74,9 @@ struct VisualizerWorkshopTests {
             var uniforms = VizUniforms()
             uniforms.resolution = SIMD2(Float(canvas.width), Float(canvas.height))
             visualizer.draw(
-                into: FrameTarget(canvas), commandBuffer: commandBuffer, uniforms: uniforms,
-                snapshot: AudioSnapshot())
+                VisualizerFrame(
+                    target: FrameTarget(canvas), commandBuffer: commandBuffer, uniforms: uniforms,
+                    snapshot: AudioSnapshot()))
             commandBuffer.commit()
             #expect(device.memory == prepared, "\(descriptor.id)")
         }
@@ -116,10 +117,7 @@ private final class MadeUp: Visualizer {
 
     private nonisolated init() {}
 
-    func draw(
-        into target: FrameTarget, commandBuffer: MTLCommandBuffer, uniforms: VizUniforms,
-        snapshot: AudioSnapshot
-    ) {}
+    func draw(_ frame: VisualizerFrame) {}
 }
 
 /// Stands in for the GPU, passes everything on to the real one and writes down what it

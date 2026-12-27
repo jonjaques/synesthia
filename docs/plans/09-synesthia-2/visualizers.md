@@ -76,7 +76,8 @@ that begin at 37.9 and 32.8 begin with a Drop.
 1. **On the beat.** In every passage the beat share is at least 0.40, and the 50 ms with the most
    change begin within 50 ms of a true beat.
 2. **No flashing** in the passages, by [all four limits](measurements.md#flashing). It also passes
-   at 480 × 480, because a small window is harder. When macOS's detector says no, the tool asks it
+   at 480 × 480, because a small window is harder, and there in every Palette and with each slider at
+   either end. The passages come at different times after launch, up to fifty minutes. When macOS's detector says no, the tool asks it
    twice more, and two out of three count. The passages also pass without the clock, as
    [a shipped build](../09-synesthia-2.md#without-the-clock) draws system audio.
 3. **All three thirds of the spectrum.** With the bass, the middle or the treble filtered out of the

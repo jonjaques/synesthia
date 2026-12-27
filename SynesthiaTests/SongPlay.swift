@@ -28,13 +28,12 @@ nonisolated struct StoredReading: Decodable {
 }
 
 nonisolated extension [StoredReading] {
-    /// The last one that is over by the end of `window`, if the song began at the host time `start`. Nil if there is
-    /// none.
+    /// What Music Understanding would say about `window`, if the song began at the host time `start`: the last one that
+    /// is over by then, without what lies before the sound it is asked about. Nil if there is none.
     func reading(of window: SoundWindow, from start: Double) -> Reading? {
         guard let stored = last(where: { start + $0.end <= window.end + 0.01 }) else { return nil }
-        return Reading(
-            beats: stored.beats.map { start + $0 }, bars: stored.bars.map { start + $0 },
-            playing: stored.playing)
+        func heard(_ times: [Double]) -> [Double] { times.map { start + $0 }.filter { $0 >= window.start } }
+        return Reading(beats: heard(stored.beats), bars: heard(stored.bars), playing: stored.playing)
     }
 }
 

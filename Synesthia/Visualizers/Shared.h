@@ -31,8 +31,8 @@
 #include <metal_stdlib>
 using namespace metal;
 
-// Layout must match VizUniforms in VisualizerCore.swift exactly (42 floats /
-// 168 bytes). The CPU fills that Swift struct each frame and copies its raw
+// Layout must match VizUniforms in VisualizerCore.swift exactly (76 floats /
+// 304 bytes). The CPU fills that Swift struct each frame and copies its raw
 // bytes here; see VisualizerCore.swift for what each field means.
 //
 // `p` is the visualizer's own options, each in the slot its descriptor names —
@@ -60,19 +60,44 @@ struct VizUniforms {
     float trebleBeat;
     float flux;
     float centroid;
-    float beatHit;        // 1 on the frame a kick was detected, else 0
+    float beatHit;        // 1 on the frame in which a Pulse starts, else 0
     float trebleHit;      // 1 on the frame a hi-hat/snare transient landed
-    float beatCount;      // kicks counted since launch
+    float beatCount;      // Pulses since launch
     float frame;          // frames rendered since launch
     float reduceMotion;   // 1 when the system Reduce Motion setting is on
     float intro;          // 0 → 1 ramp of the first visualizer; 1 for one that arrives in a crossfade
+    // where the music is
+    float beats;          // the Count, with the way to the next beat behind the point
+    float beatPhase;      // … that way alone, exact however long the music has played
+    float beatStrength;   // how strong anything may be that a beat sets off; 0 without one
+    float beatInBar;      // which one of its bar this beat is, from 0
+    float beatsPerBar;
+    float bar;
+    float barPhase;
+    float bpm;
+    float clockConfidence;
+    // what the song is doing; all but `section` are at rest while nobody knows
+    float energy;
+    float build;          // 0 → 1 before a Drop; on a first play the Drop comes at about 0.5
+    float drop;           // 1 on a Drop, a third 1.2 s later
+    float sinceDrop;      // in beats, like the next; 1000 while nobody knows of one
+    float toDrop;
+    float section;        // Sections so far; by Hits, half minutes
+    float sectionPhase;   // the way through this one, 0 → 1
+    float vocal;          // how much each of them is playing, some seconds late
+    float drum;
+    float bassLine;
+    float other;
+    float kick;           // the bass itself: the Analyzer's Envelope …
+    float kickHit;        // … and 1 on the frame of every Hit
+    float cover[12];      // four colors, see `coverColor`
 };
 
-// The one invariant that used to be uncheckable: both structs are 42 floats,
+// The one invariant that used to be uncheckable: both structs are 76 floats,
 // and the Swift side is pinned by VizUniformsTests. Editing one without the
 // other now fails the build here or the test suite there, instead of silently
 // reading every field one slot over.
-static_assert(sizeof(VizUniforms) == 168,
+static_assert(sizeof(VizUniforms) == 304,
               "VizUniforms must stay byte-identical to the Swift struct in VisualizerCore.swift");
 
 struct FSQuadOut {
@@ -80,27 +105,120 @@ struct FSQuadOut {
     float2 uv;
 };
 
-// Cosine palette (Íñigo Quílez): a + b*cos(2π(c*t + d)) per channel maps any
-// scalar t to a smooth cyclic gradient. c is 1 in every palette, so it is left
-// out here. The others must stay in sync with the CPU mirror in
-// VisualizerCore.swift (Palettes.color).
+// ---- Colors
 //
-// `which` is always a uniform, so the choice of coefficients can happen once
-// per draw. Written as an if chain it stays in every pixel, and a table turns
-// into memory reads; as selects the compiler moves it out of the shader.
+// One of the four colors of the cover. They are there while the palette is Cover, which
+// the host never picks without one. While it is Own, they are four of the visualizer's.
+static inline float3 coverColor(constant VizUniforms& u, int i) {
+    return float3(u.cover[3 * i], u.cover[3 * i + 1], u.cover[3 * i + 2]);
+}
+
+// A palette is a smooth cyclic gradient, a color for any scalar t:
+//
+//     middle + cosine·cos(2πt) + sine·sin(2πt) + twice·cos(4πt)
+//
+// The five fixed ones are cosine palettes (Íñigo Quílez), a + b·cos(2π(t + d)) per
+// channel, and need no more than the first three. The fourth is what it takes to go
+// through any four colors a quarter turn apart, which is how a cover becomes a palette
+// like the others, and so do the visualizer's own colors. `PaletteWave` in Palettes.swift
+// is the same for the CPU, and a test compares the two.
+//
+// Everything in here is the same for the whole draw, so the compiler can work it out
+// once and not per pixel. Written as an if chain the choice stays in every pixel, and a
+// table turns into memory reads; as selects it moves out of the shader.
+struct PaletteWave {
+    float3 middle, cosine, sine, twice;
+};
+
 static inline float3 paletteRow(int p, float3 prism, float3 ember, float3 ocean, float3 violet, float3 mono) {
     return select(select(select(select(prism, ember, p == 1), ocean, p == 2), violet, p == 3), mono, p == 4);
 }
 
-static inline float3 cosPalette(float t, float which) {
-    int p = int(which + 0.5);
-    //                       Prism   Ember                     Ocean                     Violet                    Mono
-    float3 a = paletteRow(p, 0.50,   float3(0.55, 0.25, 0.12), float3(0.10, 0.35, 0.45), float3(0.40, 0.20, 0.50), 0.60);
-    float3 b = paletteRow(p, 0.50,   float3(0.45, 0.35, 0.20), float3(0.25, 0.35, 0.45), float3(0.50, 0.30, 0.50), 0.40);
-    float3 d = paletteRow(p, float3(0.00, 0.33, 0.67),
-                                     float3(0.00, 0.12, 0.25), float3(0.00, 0.10, 0.20), float3(0.80, 0.90, 0.30), 0.00);
-    return a + b * cos(6.28318 * (t + d));
+static inline PaletteWave paletteWave(constant VizUniforms& u) {
+    int p = int(u.palette + 0.5);
+    // Prism, Ember, Ocean, Violet and Mono
+    float3 a = paletteRow(p, float3(0.50), float3(0.55, 0.25, 0.12), float3(0.10, 0.35, 0.45),
+                          float3(0.40, 0.20, 0.50), float3(0.60));
+    float3 b = paletteRow(p, float3(0.50), float3(0.45, 0.35, 0.20), float3(0.25, 0.35, 0.45),
+                          float3(0.50, 0.30, 0.50), float3(0.40));
+    float3 d = paletteRow(p, float3(0.00, 0.33, 0.67), float3(0.00, 0.12, 0.25), float3(0.00, 0.10, 0.20),
+                          float3(0.80, 0.90, 0.30), float3(0.00));
+    float3 c0 = coverColor(u, 0), c1 = coverColor(u, 1), c2 = coverColor(u, 2), c3 = coverColor(u, 3);
+    bool hasFour = p >= 5;  // Own and Cover
+    PaletteWave w;
+    w.middle = select(a, 0.25 * (c0 + c1 + c2 + c3), hasFour);
+    w.cosine = select(b * cos(6.2831853 * d), 0.5 * (c0 - c2), hasFour);
+    w.sine = select(-b * sin(6.2831853 * d), 0.5 * (c1 - c3), hasFour);
+    w.twice = select(float3(0.0), 0.25 * (c0 - c1 + c2 - c3), hasFour);
+    return w;
 }
+
+static inline float3 paletteColor(PaletteWave w, float t) {
+    float c;
+    float s = sincos(6.2831853 * t, c);
+    return w.middle + w.cosine * c + w.sine * s + w.twice * (2.0 * c * c - 1.0);
+}
+
+// The chosen palette at t. Where that is Own, it runs through four colors of the swatch.
+static inline float3 cosPalette(float t, constant VizUniforms& u) { return paletteColor(paletteWave(u), t); }
+
+// The chosen palette at t, or `own` where that is set to Own: the color that the
+// visualizer was designed with for the same place. `tint(u, t, neon(t))` says it with a
+// gradient of its own, and `tint(u, 0.1, float3(1.0, 0.85, 0.6))` with a single color.
+// The swatches in its descriptor (`ownColors`) should look like what is passed in here.
+static inline float3 tint(constant VizUniforms& u, float t, float3 own) {
+    return select(cosPalette(t, u), own, int(u.palette + 0.5) == 5);
+}
+
+// Blue, violet, pink, orange and back, the colors that many of the newer visualizers were
+// designed with. `Palettes.neon` has the four for their swatches.
+static inline float3 neon(float t) {
+    t = fract(t) * 4.0;
+    float3 blue = float3(0.02, 0.55, 1.00), violet = float3(0.45, 0.12, 1.00);
+    float3 pink = float3(1.00, 0.06, 0.55), orange = float3(1.00, 0.42, 0.06);
+    float3 from = t < 1.0 ? blue : t < 2.0 ? violet : t < 3.0 ? pink : orange;
+    float3 to = t < 1.0 ? violet : t < 2.0 ? pink : t < 3.0 ? orange : blue;
+    return mix(from, to, smoothstep(0.0, 1.0, fract(t)));
+}
+
+// ---- The beat
+//
+// The clock says when, the bands say what and how hard. All of this works without the
+// Beat Clock too: then the Hits lead the Count.
+
+// Which one of its bar the beat number `n` of the Count is, from 0, for one that is past
+// or to come as well. A beat's own number doesn't say: beat 8 needn't begin a bar, and a
+// waltz has three to one. It goes by the bar that is playing, so further away it is a
+// guess, because a bar can turn out longer or shorter.
+static inline float inBar(constant VizUniforms& u, float n) {
+    float k = n - floor(u.beats) + u.beatInBar;
+    // The little bit keeps a beat that rounding has put just before a bar inside it.
+    return k - u.beatsPerBar * floor((k + 0.01) / u.beatsPerBar);
+}
+
+// The Count as something that jumps ahead on every beat and nearly rests until the next.
+// For whatever turns, flies or flows: moving on the beat shows it better than anything
+// that lights up. Without a beat to go by it runs evenly.
+static inline float leaps(constant VizUniforms& u) {
+    float rest = 1.0 - pow(1.0 - u.beatPhase, 5.0);
+    return floor(u.beats) + mix(u.beatPhase, rest, 0.85 * min(1.0, 1.6 * u.beatStrength));
+}
+
+// These three are in seconds, for what takes as long at any tempo: since the last beat,
+// until the next, and since the bar began. Where the Hits lead, the Count waits for the
+// next one just short of a beat, and so do they. Then something that travels by
+// `sinceBeat` would stop on its way and stand there, so fade it with `underway`.
+static inline float sinceBeat(constant VizUniforms& u) { return u.beatPhase * 60.0 / u.bpm; }
+static inline float toBeat(constant VizUniforms& u) { return (1.0 - u.beatPhase) * 60.0 / u.bpm; }
+static inline float sinceBar(constant VizUniforms& u) { return (u.beatInBar + u.beatPhase) * 60.0 / u.bpm; }
+
+// How strong something still is that the last beat has sent off: `beatStrength` for half of
+// the way to the next one, and nothing by the time that sends it off again.
+static inline float underway(constant VizUniforms& u) {
+    return u.beatStrength * (1.0 - smoothstep(0.55, 0.95, u.beatPhase));
+}
+
+// ---- The spectrum and the waveform
 
 // Samples the 64-band spectrum at a continuous position x in 0...1, linearly
 // interpolating between neighboring bands so sweeps look smooth.
@@ -118,6 +236,8 @@ static inline float waveAt(constant float* wave, float x) {
     int a = max(i - 1, 0), b = min(i + 1, 255);
     return (wave[a] + wave[i] + wave[b]) / 3.0;
 }
+
+// ---- Noise and shapes
 
 // Cheap 2D → pseudo-random hash in 0...1. Not statistically great, but fast
 // and stable per input — used to scatter stars/particles deterministically.

@@ -73,6 +73,7 @@ final class AppState {
     #endif
     let settings: VisualizerSettings
     let automaticSwitch: AutomaticSwitchSettings
+    private let covers = CoverReader()
 
     private let systemCapture: SystemAudioTap
     private let inputCapture: InputDeviceCapture
@@ -583,6 +584,15 @@ final class AppState {
         #else
         return nil
         #endif
+    }
+
+    /// The colors of the cover that is showing, for the palette Cover. Nil without one.
+    var coverColors: CoverColors? { covers.colors }
+
+    /// The same for the frame loop, which is what keeps them up to date.
+    func coverColors(at now: Double) -> CoverColors? {
+        covers.look(at: detectedTrack.flatMap(artwork(for:)), now: now)
+        return covers.colors
     }
 
     // MARK: - Transport

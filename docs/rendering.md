@@ -66,9 +66,9 @@ sequenceDiagram
     C->>AN: latest(at: now)
     AN-->>C: AudioSnapshot (value copy)
     C->>SC: advance(to: now, snapshot)
-    Note over C,SC: says where in the beat and the bar the music is,<br>which nothing draws by yet
-    C->>FC: advance(snapshot, clock…)
-    C->>AS: which visualizer is selected?
+    SC-->>C: SongMoment (where in the beat and the bar the music is)
+    C->>AS: which visualizer is selected, and the colors of the cover?
+    C->>FC: advance(snapshot, moment, cover, clock…)
     C->>L: advance(selected, clock, canvas size…)
     opt no switch is under way, and nobody has the options or a menu open
         L->>C: what does AutomaticSwitch say?
@@ -87,7 +87,7 @@ sequenceDiagram
         L->>C: draw this one, into this target
         C->>FC: uniforms(tuning, descriptor, resolution)
         FC-->>C: VizUniforms
-        C->>V: draw(into:commandBuffer:uniforms:snapshot:)
+        C->>V: draw(VisualizerFrame)
         V->>GPU: encode render pass (pipelines, bytes, draw calls)
     end
     C->>GPU: present(drawable), commit()
@@ -269,34 +269,40 @@ own MSL source and compile it at load time.
 
 ## The CPU→GPU contract: `VizUniforms`
 
-Each frame `FrameComposer` takes in the music and the clock once (`advance`), and then
-packs everything a shader might want into a `VizUniforms` struct for each visualizer it
-draws (`uniforms`), which is one, or two while a second one draws:
+Each frame `FrameComposer` takes in the music, where it is and the colors of the cover once
+(`advance`), and then packs everything a shader might want into a `VizUniforms` struct for
+each visualizer it draws (`uniforms`), which is one, or two while a second one draws:
 
 ```mermaid
 flowchart LR
     SNAP[("AudioSnapshot")] --> U
+    SONG[("SongMoment<br>beat, bar, Pulse")] --> U
     CLOCK["time, dt, resolution"] --> U
-    FRAME["derived frame state<br>beatHit, trebleHit, beatCount,<br>frame, reduceMotion, intro"] --> U
+    FRAME["derived frame state<br>beatHit, kickHit, trebleHit, beatCount,<br>frame, reduceMotion, intro"] --> U
+    COVER["CoverColors<br>four colors"] --> U
     TUNE["VisualizerSettings<br>sensitivity, speed, palette"] --> U
     OPTS["descriptor options → p[0…15]"] --> U
-    U["VizUniforms<br>42 floats / 168 bytes"] -- "raw byte copy<br>(setFragmentBytes / setBytes)" --> MSL["struct VizUniforms<br>in Shared.h"]
+    U["VizUniforms<br>76 floats / 304 bytes"] -- "raw byte copy<br>(setFragmentBytes / setBytes)" --> MSL["struct VizUniforms<br>in Shared.h"]
 ```
 
 The struct exists **twice**: once in Swift (`VisualizerCore.swift`) and once
 in MSL (`Shared.h`). The GPU receives the Swift struct's raw bytes
 and reinterprets them as the MSL struct, so _the two layouts must stay
-byte-identical_ — same fields, same order, currently 42 floats / 168 bytes.
+byte-identical_ — same fields, same order, currently 76 floats / 304 bytes.
 A mismatch doesn't crash: it silently shifts every subsequent field into the
 wrong shader variable, which reads as a visualizer that has gone inexplicably
 wrong. **Both sides therefore assert the layout**: MSL has
-`static_assert(sizeof(VizUniforms) == 168)`, and `VizUniformsTests` pins the
-Swift size, every field's offset, and the contiguity of the option block. A
-one-sided edit fails the build or the test suite.
+`static_assert(sizeof(VizUniforms) == 304)`, and `VizUniformsTests` pins the
+Swift size, every field's offset, and the contiguity of the option block. Two fields of
+the same size in the wrong order pass all of that, so another test compiles `Shared.h`,
+hands it a number in every field and lets a kernel read them back by name. A one-sided
+edit fails the build or the test suite.
 
 Growing the struct is the supported way to give every visualizer a new input.
 Two rules: **append at the end**, and update the byte count in both files and
-the test. The option block is the exception — it has to stay contiguous,
+the test. It is all plain floats for that reason: a `float3` would bring its own alignment
+and leave holes, so even the four colors of the cover are twelve floats, which
+`coverColor` puts together again. The option block is the exception to appending — it has to stay contiguous,
 because MSL declares it as `float p[16]` and _indexes_ it:
 
 - Sixteen slots, although a visualizer has at most eight options. Nebula had ten
@@ -309,21 +315,31 @@ because MSL declares it as `float p[16]` and _indexes_ it:
   (`constant int kNebulaTurbulence = 3;`), so shader bodies say
   `u.p[kNebulaTurbulence]` instead of `u.p[3]` plus a comment.
 
-Six fields carry **state the host derives once** rather than making every
-visualizer redo it — the host being `FrameComposer`, which keeps the previous
-frame's envelopes and the counters that go with them, and also does the Reduce
-Motion damping (transients cut to a quarter, the animation clock halved, the
-sustained features smoothed over about 0.4 s so brightness drifts rather than
-strobes). The important pair is `beatHit`/`trebleHit`: `beat` and
-`trebleBeat` are envelopes that decay smoothly, so nothing downstream can tell
-"loud-ish" from "a kick landed on _this_ frame" — and an impulse in a
-simulation has to be applied on exactly one frame. Detecting the rising edge
-needs the previous frame's value, which the host has and a GPU kernel does not.
-`beatCount` and `frame` only count up, so an effect can take a step on every kick or
-look different in every frame. `reduceMotion` lets an effect with no audio feature
-to damp (a particle sim's turbulence) tone itself down, and `intro` ramps 0 → 1
-for the first visualizer after launch, which has nothing to fade in from. One that
-arrives in a crossfade starts at 1.
+[What the uniforms know](visualizers.md#what-the-uniforms-know) goes through the fields.
+How they get there:
+
+- **The beat comes from `SongClock`**, ready to use: the Pulse, how strong it may be, the Count
+  and the bar. That is also where macOS's setting for dimming flashing lights comes in. The
+  Analyzer's own bass envelope, which used to be `beat`, is `kick`.
+- **What the song does comes from the same `SongMoment`**, out of a Song Map or a First Play
+  (see [the audio pipeline](audio-pipeline.md)). What nobody knows is at rest there.
+- **Some fields are state that the host derives once** rather than making every
+  visualizer redo it. The important ones are `beatHit`, `kickHit` and `trebleHit`: the envelopes
+  they belong to decay smoothly, so nothing downstream can tell "loud-ish" from "a kick
+  landed on _this_ frame" — and an impulse in a simulation has to be applied on exactly
+  one frame. Detecting the rising edge needs the previous frame's value, which the host has
+  and a GPU kernel does not. `beatCount` and `frame` only count up, so an effect can do
+  something else on every beat or look different in every frame. `intro` ramps 0 → 1 for the
+  first visualizer after launch, which has nothing to fade in from. One that arrives in a
+  crossfade starts at 1.
+- **Reduce Motion is damped here**: the transients and whatever a beat sets off are cut to a
+  quarter, the animation clock is halved, and the sustained features are smoothed over about
+  0.4 s, so that brightness drifts rather than strobes. `reduceMotion` lets an effect with no
+  audio feature to damp (a particle sim's turbulence) tone itself down.
+- **The colors of the cover** turn into those of the next one within 0.8 s. `CoverReader` finds
+  them off the main thread when a new cover shows. For four seconds without a cover they stay
+  as they are, because between two songs there is none until the Player has sent it. After that,
+  or where there never was one, a visualizer set to Cover gets its default Palette.
 
 Bulk data rides alongside the uniforms the same way: the 64-float band array
 and the 256-float waveform are passed with `setFragmentBytes` / `setBytes`,
@@ -406,12 +422,14 @@ These are the graphics idioms you'll meet in the shaders, all standard:
   that the screen is entirely inside it — cheaper and simpler than a
   two-triangle quad, and the vertices are generated from the vertex index,
   so no vertex buffer exists at all.
-- **Cosine palettes** (`cosPalette`): `a + b·cos(2π(c·t + d))` per RGB
-  channel turns one scalar into a smooth, cyclic gradient from four
-  coefficient vectors. The five palettes are just five coefficient sets (`c` is
-  1 in all of them, so the shader leaves it out), mirrored on the CPU in
-  `Palettes.color` for the palette swatches, the artwork tile and the light that
-  Bars' columns throw on the desk. Keep the two in sync.
+- **Palettes as waves** (`PaletteWave`, `cosPalette`): a constant, one turn of a cosine and
+  one of a sine per RGB channel turn one scalar into a smooth, cyclic gradient. The five fixed
+  Palettes are Íñigo Quílez's cosine palettes, `a + b·cos(2π(t + d))`, written that way. With a fourth
+  term that goes around twice, the same formula runs through any four colors a quarter turn
+  apart, which is how the four colors of a cover, or those of a visualizer's own, become a gradient
+  without a corner or a seam, for the price of the others. `Palettes.wave` is the same on the CPU, for the swatches, the
+  artwork tile and the light that Bars' columns throw on the desk. A test runs the shader's
+  and compares the two.
 - **Value noise / fBm** (`vnoise`, `fbm`): smoothly interpolated random
   values, then several octaves of it summed. The standard recipe for smoke,
   haze, and clouds.
@@ -503,16 +521,16 @@ Two traps when measuring:
 
 ## Where the pixels come from, per visualizer
 
-| Visualizer      | CPU work per frame              | When something changes                                    | GPU passes, every frame                                                                                                   |
-| --------------- | ------------------------------- | --------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
-| Nebula          | none (encode dispatches)        | how many particles each mote stands for, on a new Density | compute (simulation, sky) → haze, a sixth as wide and as tall → sharp light at full size, tone-mapped in the same pass    |
-| Spectrum Tunnel | the flight and the camera       | the rock, a stretch ahead of the flight                   | compute (the wall and the steam, then the light on every texel of it) → a mesh of the wall, with a depth buffer           |
-| Aurora          | none (just uniforms)            | more stars, on a canvas wider than any before             | compute (512 × 320 grid) → that grid over the canvas, a crest strip per ribbon, a sprite per star                         |
-| Bars            | console ballistics → one buffer | the unlit console, on a new size, palette or option       | that texture over the canvas, then an opaque quad per lit thing                                                           |
-| Holidays        | fuel history → one buffer       | the room and the wood, on a new size or Decorations       | compute (three sheets of flame) → meshes that light the bakes, then candles, bulbs and up to 232 sparks blended over them |
+| Visualizer      | CPU work per frame                                                 | When something changes                                       | GPU passes, every frame                                                                                                   |
+| --------------- | ------------------------------------------------------------------ | ------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------- |
+| Nebula          | an `Afterglow`                                                     | how many particles each mote stands for, on a new Density    | compute (simulation, sky) → haze, a sixth as wide and as tall → sharp light at full size, tone-mapped in the same pass    |
+| Spectrum Tunnel | an `Afterglow`, the flight and the camera                          | the rock, a stretch ahead of the flight                      | compute (the wall and the steam, then the light on every texel of it) → a mesh of the wall, with a depth buffer           |
+| Aurora          | an `Afterglow`, the last two seconds of each register → one buffer | more stars, on a canvas wider than any before                | compute (512 × 320 grid) → that grid over the canvas, a crest strip per ribbon, a sprite per star                         |
+| Bars            | console ballistics → one buffer                                    | the unlit console, on a new size, new colors or a new option | that texture over the canvas, then an opaque quad per lit thing                                                           |
+| Holidays        | fuel history → one buffer                                          | the room and the wood, on a new size or Decorations          | compute (three sheets of flame) → meshes that light the bakes, then candles, bulbs and up to 232 sparks blended over them |
 
-On an M5 at 2880 × 1800 a frame takes the GPU 0.11 to 0.19 ms, and filling the canvas
-with one flat color already takes 0.09. Before the work described under "Keeping it
-cheap" it took 1.6 ms (Bars) to 24 ms (Spectrum Tunnel).
+On an M6 at 2880 × 1800 a frame takes the GPU 0.09 to 0.13 ms. Before the work described
+under "Keeping it cheap" it took an M5 1.6 ms (Bars) to 24 ms (Spectrum Tunnel), and 0.11 to
+0.19 ms after it. Filling the canvas with one flat color took 0.09 there.
 
 See [Visualizers](visualizers.md) for how each one turns audio into imagery.

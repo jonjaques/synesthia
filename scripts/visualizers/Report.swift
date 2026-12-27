@@ -99,9 +99,28 @@ nonisolated struct Check: Codable {
 
     /// The one that is furthest off, out of the same number measured in several places.
     init(_ point: Int, _ what: String, worstOf all: [(String, Double)], _ unit: Unit, _ limit: Limit) {
+        // Without a limit none is further off than another, and the first would pass for the worst.
+        precondition(!limit.bounds.isEmpty, "\(what) has no limit. Say `lowestOf` or `highestOf`.")
         let worst = all.max { limit.excess($0.1) < limit.excess($1.1) }!
+        self.init(point, what, worst, of: all, unit, limit)
+    }
+
+    /// The lowest, of a number that has no limit.
+    init(_ point: Int, _ what: String, lowestOf all: [(String, Double)], _ unit: Unit) {
+        self.init(point, what, all.min { $0.1 < $1.1 }!, of: all, unit, .none)
+    }
+
+    /// The highest, of a number that has no limit.
+    init(_ point: Int, _ what: String, highestOf all: [(String, Double)], _ unit: Unit) {
+        self.init(point, what, all.max { $0.1 < $1.1 }!, of: all, unit, .none)
+    }
+
+    private init(
+        _ point: Int, _ what: String, _ one: (String, Double), of all: [(String, Double)], _ unit: Unit,
+        _ limit: Limit
+    ) {
         self.init(
-            point, what, worst.1, unit, limit, from: all.count > 1 ? worst.0 : nil,
+            point, what, one.1, unit, limit, from: all.count > 1 ? one.0 : nil,
             all: Dictionary(all) { $1 })
     }
 

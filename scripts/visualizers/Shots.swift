@@ -7,6 +7,7 @@ struct Shot {
     /// Nil is silence.
     var song: String? = "house"
     var time = Shot.verse
+    var timeline = Timeline.Kind.clock
     var width = 1920
     var height = 1200
     /// Loudness Normalization, which a comparison without a third of the sound can't have.
@@ -24,7 +25,11 @@ struct Shot {
         Shot(name: "Build", time: 36.58),
         Shot(name: "Drop", time: 38.0),
         Shot(name: "break", time: 62.36),
+        Shot(name: "drum and bass", song: "drum-and-bass", time: 15.0),
+        Shot(name: "waltz", song: "waltz", time: 25.4),
         Shot(name: "verse, Reduce Motion", reduceMotion: true),
+        Shot(name: "verse, no clock", timeline: .hits),
+        Shot(name: "Drop, no clock", time: 38.0, timeline: .hits),
         Shot(name: "verse, small window, 480 × 480", width: 480, height: 480),
         Shot(name: "verse, wide window, 32 × 9", width: 2560, height: 720),
         // The four of the last row are for comparing with one another, and not with the verse above.
@@ -34,29 +39,52 @@ struct Shot {
         Shot(name: "… without treble", isNormalized: false, without: .treble),
     ]
 
-    /// Every Option at both of its ends, and every Palette, each by itself.
-    static func options(of descriptor: VisualizerDescriptor) -> [Shot] {
-        let defaults = VisualizerTuning.defaults(for: descriptor)
-        let options = descriptor.options.flatMap { option -> [Shot] in
+    /// Everything that a user can set, at every end it has: Sensitivity, Speed and each Option.
+    static func ends(
+        of descriptor: VisualizerDescriptor
+    ) -> [(name: String, tune: (inout VisualizerTuning) -> Void)] {
+        func ends(of range: ClosedRange<Double>) -> [(String, Double)] {
+            [range.lowerBound, range.upperBound].map { ("\($0)", $0) }
+        }
+        let shared = [
+            ("Sensitivity", \VisualizerTuning.sensitivity, VisualizerTuning.sensitivities),
+            ("Speed", \VisualizerTuning.speed, VisualizerTuning.speeds),
+        ].flatMap { name, path, range in
+            ends(of: range).map { end, value in
+                ("\(name) \(end)", { (tuning: inout VisualizerTuning) in tuning[keyPath: path] = value })
+            }
+        }
+        let own = descriptor.options.flatMap { option in
             let values: [(String, Double)] =
                 switch option.kind {
-                case .slider: [option.range.lowerBound, option.range.upperBound].map { ("\($0)", $0) }
+                case .slider: ends(of: option.range)
                 case .toggle: [("off", 0), ("on", 1)]
                 case .choice(let names): names.enumerated().map { ($1, Double($0)) }
                 }
             return values.filter { $0.1 != option.defaultValue }.map { name, value in
-                Shot(name: "\(option.name) \(name)", width: 1280, height: 800) {
-                    $0.options[option.id] = value
-                }
+                (
+                    "\(option.name) \(name)",
+                    { (tuning: inout VisualizerTuning) in tuning.options[option.id] = value }
+                )
             }
         }
-        let palettes = Palettes.names.indices.filter { $0 != defaults.paletteIndex }.map { index in
+        return shared + own
+    }
+
+    /// All of those, and every Palette, each by itself.
+    static func options(of descriptor: VisualizerDescriptor) -> [Shot] {
+        let palettes = descriptor.palettes(hasCovers: true).filter { $0 != descriptor.palette }.map { index in
             Shot(name: "Palette \(Palettes.names[index])", width: 1280, height: 800) {
                 $0.paletteIndex = index
             }
         }
-        return options + palettes
+        return ends(of: descriptor).map { Shot(name: $0.name, width: 1280, height: 800, tune: $0.tune) }
+            + palettes
     }
+
+    /// For the Palette Cover: petrol, sand, rust and plum.
+    static let cover = CoverColors(
+        [0.10, 0.58, 0.62], [0.93, 0.80, 0.55], [0.90, 0.36, 0.20], [0.55, 0.28, 0.60])
 
     /// The name as part of a file's. A minus is a word there, or -1 and 1 would get the same file.
     var fileName: String {
@@ -73,9 +101,12 @@ struct Shot {
     ) throws -> Picture {
         let stage = try Stage(descriptor, width, height, studio: studio)
         stage.reduceMotion = reduceMotion
+        stage.cover = Self.cover
         tune(&stage.tuning)
-        let hearing = try song.map { try songs($0).hearing(without: without, normalized: isNormalized) }
-        try stage.play(hearing ?? .silence, from: max(time - warmUp, 0), to: time)
+        let song = try song.map(songs)
+        try stage.play(
+            song?.hearing(without: without, normalized: isNormalized) ?? .silence,
+            song?.timeline(timeline) ?? .silence, from: max(time - warmUp, 0), to: time)
         return Picture(try stage.picture(), width: width, height: height)
     }
 }

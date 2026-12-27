@@ -2,15 +2,18 @@ import Foundation
 
 /// A kind of work, in the order it is done in.
 enum Kind: String, CaseIterable {
-    case cost, sheet, options, beat, small, bands, rates, silence, long, start, entry
+    case cost, sheet, options, beat, small, palettes, sliders, bands, rates, silence, long, start, entry
 
     var explanation: String {
         switch self {
         case .cost: "4  GPU time at 2880 × 1800 and 5120 × 2880, and memory"
         case .sheet: "   the contact sheet, and each of its pictures without loss"
         case .options: "   a second sheet, with every Option at both ends and every Palette"
-        case .beat: "1, 2, 6  beat, flashing and brightness in the five passages, at 1920 × 1200"
-        case .small: "2  flashing in the same passages, at 480 × 480"
+        case .beat:
+            "1, 2, 6  beat, flashing and brightness in the five passages, at 1920 × 1200, and without a clock"
+        case .small: "2  flashing in the same passages, at 480 × 480, and without a clock"
+        case .palettes: "2  flashing at that size in every other Palette, and without a clock"
+        case .sliders: "2  flashing at that size with every slider at either end, one at a time"
         case .bands: "3  what changes without the bass, the middle or the treble"
         case .rates: "5  the same at 30 and at 120 frames a second"
         case .silence: "6  whether it moves when there is nothing to hear"
@@ -24,13 +27,9 @@ enum Kind: String, CaseIterable {
     /// promise too much.
     var gaps: [String] {
         switch self {
-        case .sheet: ["the contact sheet's picture without the clock, which comes with package 5"]
-        case .beat, .small: ["the passages without the clock, which come with package 5"]
-        case .entry:
-            [
-                "the default Palette, which Descriptors name from package 5 on",
-                "whether the CPU half has tests, if there is one",
-            ]
+        case .palettes: ["flashing in the other Palettes in a large window"]
+        case .sliders: ["flashing in between the ends of a slider, or with several of them moved"]
+        case .entry: ["whether the CPU half has tests, if there is one"]
         default: []
         }
     }
@@ -106,10 +105,11 @@ struct Command {
         \(Kind.allCases.map { "  \($0.rawValue.padding(toLength: 9, withPad: " ", startingAt: 0))\($0.explanation)" }.joined(separator: "\n"))
 
         Everything goes to a folder of its own in build/visualizers/runs, and build/visualizers/latest
-        is the last one. report.md has every number next to its limit. The pictures of a run take 35 MB
-        for each visualizer, so throw old ones away. A run measures what was compiled when it began, so
-        you can go on editing. Only one visualizer at a time is measured on this Mac, so two runs take
-        turns, and each takes about twice as long.
+        is the last one. report.md has every number next to its limit. flashes.jpg has the second of every
+        passage in which it flashes most, and where: yellow is close to too often, and red is too often.
+        The pictures of a run take 55 MB for each visualizer, so throw old ones away. A run measures
+        what was compiled when it began, so you can go on editing. Only one visualizer at a time is
+        measured on this Mac, so two runs take turns, and each takes about twice as long.
         """
     }
 }

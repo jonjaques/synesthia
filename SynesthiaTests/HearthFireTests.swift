@@ -54,9 +54,10 @@ struct HearthFireTests {
         #expect(HearthFire.Slot.glow == 803)
         #expect(HearthFire.Slot.embers == 804)
         #expect(HearthFire.Slot.lean == 805)
+        #expect(HearthFire.Slot.pace == 806)
         #expect(HearthFire.burstsPerKind == 4)
         #expect(HearthFire.ambientSparks == 48)
-        #expect(HearthFire.sparksPerKick == 36)
+        #expect(HearthFire.sparksPerBeat == 36)
         #expect(HearthFire.sparksPerCrackle == 10)
     }
 
@@ -124,21 +125,21 @@ struct HearthFireTests {
         for index in 0..<8 { #expect(burst(fire, index).age == HearthFire.burstLifetime) }
     }
 
-    /// Hi-hats land several times a second. They must not evict a kick whose
+    /// Hi-hats land several times a second. They must not evict a beat whose
     /// sparks are still rising.
-    @Test func crackleNeverEvictsAKick() {
+    @Test func crackleNeverEvictsABeat() {
         var fire = HearthFire()
         fire.advance(uniforms: uniforms(beatHit: true), snapshot: AudioSnapshot())
         for _ in 0..<12 {
             fire.advance(uniforms: uniforms(trebleHit: true), snapshot: AudioSnapshot())
         }
-        let kick = burst(fire, 0)
-        #expect(kick.strength > 0)
-        #expect(abs(kick.age - 12.0 / 60) < 0.001)
+        let shower = burst(fire, 0)
+        #expect(shower.strength > 0)
+        #expect(abs(shower.age - 12.0 / 60) < 0.001)
         for index in 4..<8 { #expect(burst(fire, index).age < HearthFire.burstLifetime) }
     }
 
-    /// The ring only holds four kicks. At the bottom of the Speed slider the
+    /// The ring only holds four beats. At the bottom of the Speed slider the
     /// first one still has to be nearly burnt out by the time the fifth lands
     /// on it, or its sparks all vanish at once in mid-air.
     @Test func aSlowFireDoesNotEvictABrightShower() {
@@ -179,7 +180,17 @@ struct HearthFireTests {
         for _ in 0..<60 { fire.advance(uniforms: uniforms(), snapshot: AudioSnapshot()) }
         let before = fire.state[HearthFire.Slot.clock]
         fire.advance(uniforms: uniforms(speed: 3), snapshot: AudioSnapshot())
-        #expect(abs(fire.state[HearthFire.Slot.clock] - before - 3.0 / 60) < 0.0001)
+        #expect(abs(fire.state[HearthFire.Slot.clock] - before - HearthFire.pace(3) / 60) < 0.0001)
+    }
+
+    /// Below 1 the slider means what it says. Above it the flames get faster too,
+    /// but at three times the pace they would flash.
+    @Test func theFlamesNeverRaceAlong() {
+        #expect(HearthFire.pace(0.2) == 0.2)
+        #expect(HearthFire.pace(1) == 1)
+        #expect(HearthFire.pace(2) > 1)
+        #expect(HearthFire.pace(3) > HearthFire.pace(2))
+        #expect(HearthFire.pace(3) <= 1.5)
     }
 
     /// An evening's burning stays inside the range the shader's noise is exact

@@ -9,7 +9,7 @@ import Metal
 /// of the flame burns on its own slice of the spectrum: the kick and the bass
 /// feed the middle, where a real fire is tallest, and the registers climb
 /// outward from there, alternating sides so the two halves never mirror each
-/// other. Kicks throw a shower of sparks off the logs, hi-hats crackle, and the
+/// other. Beats throw a shower of sparks off the logs, hi-hats crackle, and the
 /// room around the opening is lit by whatever the fire happens to be doing.
 ///
 /// Two controls set color, and they answer for different things. **Flame
@@ -55,6 +55,7 @@ final class HolidaysVisualizer: Visualizer {
         id: "holidays",
         name: "Holidays",
         tagline: "A Yule log that burns on the music, in natural or festive colors",
+        energy: 0...0.5, isBright: false,
         options: [
             .choice(
                 id: "flameColor", name: "Flame color", choices: flameColors, slot: Opt.flameColor),
@@ -202,12 +203,9 @@ final class HolidaysVisualizer: Visualizer {
         return texture
     }
 
-    func draw(
-        into target: FrameTarget,
-        commandBuffer: MTLCommandBuffer,
-        uniforms: VizUniforms,
-        snapshot: AudioSnapshot
-    ) {
+    func draw(_ frame: VisualizerFrame) {
+        let (target, commandBuffer) = (frame.target, frame.commandBuffer)
+        let (uniforms, snapshot) = (frame.uniforms, frame.snapshot)
         fire.advance(uniforms: uniforms, snapshot: snapshot)
 
         let wanted = Bake(uniforms)
@@ -394,20 +392,20 @@ nonisolated struct HearthFire {
     /// 120 Hz display.
     static let historySteps = 48
     static let tick: Float = 1.0 / 60
-    /// Showers in flight at once, for kicks and for hi-hats separately — in one
-    /// shared ring a busy hi-hat would keep evicting the kick's sparks while
+    /// Showers in flight at once, for beats and for hi-hats separately — in one
+    /// shared ring a busy hi-hat would keep evicting the beat's sparks while
     /// they were still rising.
     static let burstsPerKind = 4
     /// The slowest a shower may burn, whatever the Speed slider says. Below
-    /// this a steady kick drum laps its ring while the first shower is still
+    /// this a steady beat laps its ring while the first shower is still
     /// bright, and every spark in it blinks out at once.
     static let slowestShower: Float = 0.5
     /// Sparks per kind. Mirrored by the `kHearthSparks…` constants in
     /// Holidays.metal, which split the instance index up the same way.
     static let ambientSparks = 48
-    static let sparksPerKick = 36
+    static let sparksPerBeat = 36
     static let sparksPerCrackle = 10
-    static let sparkCount = ambientSparks + burstsPerKind * (sparksPerKick + sparksPerCrackle)
+    static let sparkCount = ambientSparks + burstsPerKind * (sparksPerBeat + sparksPerCrackle)
 
     /// The clock wraps here. The shaders' noise repeats every 256 cells, and every
     /// 32 in the tile the flames are cut from. Everything scrolls through it at a
@@ -422,13 +420,13 @@ nonisolated struct HearthFire {
     enum Slot {
         /// `historySteps` rows of `laneCount` strips, newest row first.
         static let fuel = 0
-        /// Eight showers of (age, seed, strength, origin x): four kicks, then
+        /// Eight showers of (age, seed, strength, origin x): four beats, then
         /// four crackles.
         static let bursts = HearthFire.historySteps * HearthFire.laneCount
         static let clock = bursts + 2 * HearthFire.burstsPerKind * 4
         /// How far the clock has run past the newest history row, in ticks.
         static let phase = clock + 1
-        /// A smoothed kick, 0…1.
+        /// The Pulse, smoothed, 0…1.
         static let flare = clock + 2
         /// How much light the whole fire is giving off, 0…~1.3.
         static let glow = clock + 3
@@ -436,7 +434,9 @@ nonisolated struct HearthFire {
         static let embers = clock + 4
         /// Where the fire's weight sits, −1 (left) … 1 (right).
         static let lean = clock + 5
-        static let count = clock + 6
+        /// How fast the clock runs, see `pace`.
+        static let pace = clock + 6
+        static let count = clock + 7
     }
 
     private(set) var state = [Float](repeating: 0, count: Slot.count)
@@ -445,7 +445,7 @@ nonisolated struct HearthFire {
     /// strip has been doing rather than against silence.
     private var averages = [Float](repeating: 0, count: laneCount)
     private var sinceTick: Float = 0
-    private var nextKick = 0
+    private var nextBeat = 0
     private var nextCrackle = 0
     private var showers: Float = 0
 
@@ -455,6 +455,12 @@ nonisolated struct HearthFire {
             state[Slot.bursts + burst * 4] = Self.burstLifetime
         }
     }
+
+    /// How fast the flames burn for what the Speed slider says. Above 1 it only
+    /// adds a fifth: every tongue that passes a spot lights it once and leaves it
+    /// dark once, and at three times the pace the whole fire flashed, ten times a
+    /// second and more. The sparks take the slider at its word.
+    static func pace(_ speed: Float) -> Float { speed < 1 ? max(speed, 0) : 1 + 0.2 * (speed - 1) }
 
     /// Past this age every spark in a shower has burnt out.
     static let burstLifetime: Float = 10
@@ -473,7 +479,8 @@ nonisolated struct HearthFire {
 
         // Integrated rather than `time * speed`, so moving the Speed slider
         // changes how fast the fire burns without jumping it to another frame.
-        state[Slot.clock] = (state[Slot.clock] + dt * max(u.speed, 0))
+        state[Slot.pace] = Self.pace(u.speed)
+        state[Slot.clock] = (state[Slot.clock] + dt * state[Slot.pace])
             .truncatingRemainder(dividingBy: Self.clockPeriod)
 
         advanceFuel(uniforms: u, snapshot: snapshot, dt: dt, calm: calm)
@@ -522,8 +529,8 @@ nonisolated struct HearthFire {
             averages[lane] += (energy - averages[lane]) * drift
             // A dense mix sits near the top of every band. Weighting the change
             // over the level is what keeps the flames dancing through it.
-            let kick = u.beat * max(0, 1 - pitch * 2.2) * 0.45
-            let target = min(1.35, 0.55 * energy + 1.7 * max(0, energy - averages[lane]) + kick)
+            let push = u.beat * max(0, 1 - pitch * 2.2) * 0.45
+            let target = min(1.35, 0.55 * energy + 1.7 * max(0, energy - averages[lane]) + push)
             lanes[lane] += (target - lanes[lane]) * (target > lanes[lane] ? attack : release)
         }
 
@@ -557,8 +564,8 @@ nonisolated struct HearthFire {
         // damp, so Reduce Motion leaves only the embers that drift up anyway.
         guard !calm else { return }
         if u.beatHit > 0.5 {
-            ignite(nextKick, strength: min(1.2, 0.5 + 0.7 * u.bass * u.sensitivity), spread: 0.30)
-            nextKick = (nextKick + 1) % Self.burstsPerKind
+            ignite(nextBeat, strength: min(1.2, 0.5 + 0.7 * u.bass * u.sensitivity), spread: 0.30)
+            nextBeat = (nextBeat + 1) % Self.burstsPerKind
         }
         if u.trebleHit > 0.5 {
             ignite(

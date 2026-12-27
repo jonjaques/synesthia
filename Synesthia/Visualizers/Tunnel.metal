@@ -15,10 +15,17 @@
 // overhead, mirror-folded so there is no seam) and loud bands physically
 // bulge the rock inward; the bass swells the whole bore; spiral ridges
 // corkscrew past at a rate set by the Twist slider with depth from the
-// low-mids; the waveform rings the bore along its length; every kick throws
-// a wall of light up the tunnel toward the camera; the mids, presence and
-// onsets pump the steam; and the scene's exposure breathes with the track's
-// overall loudness.
+// low-mids; the waveform rings the bore along its length; every beat gives the
+// flight a push and sends a ring of light down the tunnel; the mids and the
+// presence band pump the steam; and the scene's exposure breathes with the
+// track's overall loudness.
+//
+// The bands and the levels come from an Afterglow, which lets them down slowly.
+// All of the picture is wall, so a hi-hat that lit up its lanes or an exposure
+// that jumped with every onset made most of it flash. What still jumps is the
+// ring, which is narrow and on its way, and the glitter. And whatever brings more
+// crags past a spot, or brighter ones, takes some of their contrast away, see
+// tunnelLook.
 //
 // The wall is one radius per angle and depth, so it unrolls into a texture,
 // and all the work is done there, per texel of the wall rather than per
@@ -132,13 +139,16 @@ static_assert(sizeof(TunnelPatch) == 16, "TunnelPatch must stay byte-identical t
 struct TunnelLook {
     half3 middle, cosine, sine;  // the strata at hue t: middle
                                  //   + cosine * cos(2πt) - sine * sin(2πt)
+    half3 twice, crosswise;      //   + twice * cos(4πt) - crosswise * sin(4πt)
     half3 pulse, fog, steam;
-    half gain, haze;
+    half gain, haze, flare;
+    half relief;                 // how much the crags stand out, see tunnelCrevice
     float height;                // of the canvas, in pixels
+    float lamp;                  // how far off the rock is fully lit
     float2 edge;                 // how far out the picture goes, in half
                                  //   heights of the canvas
 };
-static_assert(sizeof(TunnelLook) == 64, "mirrored by TunnelVisualizer.lookStride");
+static_assert(sizeof(TunnelLook) == 88, "mirrored by TunnelVisualizer.lookStride");
 
 struct TunnelColumn {
     float2 direction;
@@ -313,34 +323,48 @@ kernel void tunnelLook(constant VizUniforms& u [[buffer(0)]],
     TunnelLook l;
     // Mineral coloring: a base hue steered by the timbre, on top of which
     // every texel adds its place between floor and ceiling and its strata.
-    // A palette is one sine per channel that goes around once as t goes from
-    // 0 to 1 (`c` in cosPalette is 1 for all of them), so three colors a
-    // quarter turn apart are enough to rebuild every other.
-    float hue = 0.06 + u.centroid * 0.30;
-    float3 a = cosPalette(hue, u.palette);
-    float3 b = cosPalette(hue + 0.25, u.palette);
-    float3 c = cosPalette(hue + 0.5, u.palette);
-    l.middle = half3(0.5 * (a + c));
-    l.cosine = half3(0.5 * (a - c));
-    l.sine = half3(0.5 * (a + c) - b);
+    // Turning the palette by the base hue here leaves each texel with one sine and
+    // cosine of its own place in it.
+    PaletteWave w = paletteWave(u);
+    float c, s = sincos(6.2831853 * (0.06 + u.centroid * 0.30), c);
+    l.middle = half3(w.middle);
+    l.cosine = half3(w.cosine * c + w.sine * s);
+    l.sine = half3(w.cosine * s - w.sine * c);
+    l.twice = half3(w.twice * (2.0 * c * c - 1.0));
+    l.crosswise = half3(w.twice * (2.0 * s * c));
 
-    // every kick throws a wall of light up the tunnel toward the camera —
-    // the Pulse slider scales it
-    l.pulse = half3(cosPalette(0.1 + u.centroid * 0.3, u.palette)
-                    * u.beat * u.p[kTunnelPulse] * (1.5 + 1.0 * u.bass));
-    // distance dissolves into palette haze pulsing with the low end (Fog
+    // every beat sends a ring of light down the tunnel, which the Pulse slider
+    // scales: some of it in a color of its own, and most of it brightens the
+    // rock that is there. Where Sensitivity or Glow leaves that dark, the ring gets
+    // darker with it, because next to nothing else on the canvas it would flash.
+    l.flare = half(underway(u) * min(u.sensitivity, 1.0) * min(u.p[kTunnelGlow], 1.0)
+                   * u.p[kTunnelPulse] * (1.6 + 0.8 * u.bass));
+    l.pulse = half3(cosPalette(0.1 + u.centroid * 0.3, u)) * l.flare * 0.2h;
+    // distance dissolves into palette haze that glows with the low end (Fog
     // slider) — the far end of the cave is never a picture, just glow
-    l.fog = half3(cosPalette(0.6 + u.centroid * 0.25 + f.hue, u.palette)
-                  * (0.06 + 0.45 * u.bass * u.sensitivity + 0.20 * u.flux));
+    l.fog = half3(cosPalette(0.6 + u.centroid * 0.25 + f.hue, u)
+                  * (0.06 + 0.45 * u.bass * u.sensitivity));
     l.haze = half(0.010 * u.p[kTunnelFog]);
-    // the mids, the presence band (vocals) and onsets pump the steam
-    l.steam = half3(cosPalette(0.55 + u.centroid * 0.3 + f.steamHue, u.palette)
+    // the mids and the presence band (vocals) pump the steam
+    l.steam = half3(cosPalette(0.55 + u.centroid * 0.3 + f.steamHue, u)
                     * (0.35 + 1.6 * clamp(u.mid * u.sensitivity, 0.0, 1.0)
-                       + 1.0 * clamp(u.presence * u.sensitivity, 0.0, 1.2) + 0.8 * u.flux));
+                       + 1.0 * clamp(u.presence * u.sensitivity, 0.0, 1.2)));
     // the whole scene breathes with the track's loudness (the demoscene
     // audio-exposure trick, driven by our smoothed RMS level)
-    l.gain = half((0.50 + 0.85 * u.level * u.sensitivity) * (1.0 + 0.20 * u.flux) * 1.6);
+    // A light palette would flash where a dark one doesn't, so it gets less light.
+    const float3 weights = float3(0.2126, 0.7152, 0.0722);
+    float brightest = dot(w.middle, weights) + length(float2(dot(w.cosine, weights), dot(w.sine, weights)))
+                    + fabs(dot(w.twice, weights));
+    l.gain = half((0.50 + 0.85 * u.level * u.sensitivity) * 1.6 * min(1.0, 0.75 / brightest));
     l.height = max(u.resolution.y, 1.0);
+    // The rock flies by faster than the eye can follow long before Speed is at its
+    // end. Every crag that passes a spot lights it up once, so what is close to the
+    // camera would flash. The faster it goes, the further ahead the lamp points
+    // and the smoother the rock is lit; and deep crags get no more contrast than
+    // the usual ones.
+    float slower = 1.0 / max(u.speed, 1.0);
+    l.lamp = 3.2 * (4.0 - 3.0 * slower);
+    l.relief = half(slower / max(u.p[kTunnelRipple], 1.0));
     // the vignette is black from kTunnelVignette on
     l.edge = float2(min(u.resolution.x / l.height, kTunnelVignette), 1.0);
     look = l;
@@ -378,11 +402,12 @@ kernel void tunnelColumns(constant VizUniforms& u [[buffer(0)]],
     e = clamp(energy, 0.0, 1.5);
     c.shine = half((0.35 + 3.0 * e * e) * glow);
     // ribs streaming past with the high-mids
-    c.rib = half3(cosPalette(0.5 + fold * 0.3, u.palette)
+    c.rib = half3(cosPalette(0.5 + fold * 0.3, u)
                   * (0.08 + 1.0 * clamp(u.highMid * u.sensitivity, 0.0, 1.2)) * glow);
-    // glitter answering hi-hats and air
-    c.spark = half3(cosPalette(0.85 + fold * 0.3 + u.centroid * 0.2, u.palette)
-                    * (1.4 * u.trebleBeat + 0.8 * u.air * u.sensitivity) * 2.0);
+    // glitter answering hi-hats and air. Hi-hats come too often to light up
+    // anything larger, and close to the camera even a spark is large.
+    c.spark = half3(cosPalette(0.85 + fold * 0.3 + u.centroid * 0.2, u)
+                    * (1.6 * u.trebleBeat + 0.8 * u.air * u.sensitivity) * 2.0);
     columns[id] = c;
 }
 
@@ -432,8 +457,12 @@ kernel void tunnelRows(constant VizUniforms& u [[buffer(0)]],
     float rib = fract(f.rib + z * 0.9);
     r.rib = half(smoothstep(0.10, 0.0, min(rib, 1.0 - rib))) * r.clear;
     r.twinkle = half(0.5 + 0.5 * sin(f.twinkle + z * 3.0)) * r.clear;
-    // beat 1 → 0 maps far → here
-    r.pulse = half(exp(-fabs(z - (1.5 + u.beat * 10.0)) * 0.6));
+    // The ring sets out a little way ahead. From the camera on it would first
+    // light up everything there is to see. Its length grows with the distance, so
+    // it stays as wide on the canvas, which is as wide as it can be without flashing
+    // in a light palette.
+    float ring = 3.0 + 15.0 * sinceBeat(u);
+    r.pulse = half(exp(-fabs(z - ring) / (0.10 * ring))) * r.clear;
     rows[id] = r;
 }
 
@@ -616,8 +645,10 @@ static half3 tunnelTone(half3 col) {
     return col * col * (3.0h - 2.0h * col);
 }
 
-static half tunnelCrevice(float count) {
-    return half(min(0.85, count / 42.0) + 0.06);
+// How much light a count is worth. At a `relief` of 1 that is all in the
+// crevices, and at 0 the rock is lit evenly, about as bright on the whole.
+static half tunnelCrevice(float count, half relief) {
+    return mix(0.45h, half(min(0.85, count / 42.0) + 0.06), relief);
 }
 
 // The finished color of a texel of the wall, as the camera sees it.
@@ -672,8 +703,10 @@ kernel void tunnelLight(constant TunnelFrame& f [[buffer(3)]],
     // run through the walls. `lit` is what the crevice light falls on.
     float layer = mix(kTunnelMeanStrata, tunnelStone(strata, id.x, r), float(r.clear));
     float cosine, sine = sincos(6.28318 * (float(c.hue) + 1.1 * layer), cosine);
-    half3 lit = (look.middle + look.cosine * half(cosine) - look.sine * half(sine)) * c.shine
-        + half3(c.rib) * r.rib;
+    half3 lit = (look.middle + look.cosine * half(cosine) - look.sine * half(sine)
+                 + look.twice * half(2.0 * cosine * cosine - 1.0)
+                 - look.crosswise * half(2.0 * sine * cosine))
+        * (c.shine + look.flare * r.pulse) + half3(c.rib) * r.rib;
 
     // glitter veins: soft pow-shaped noise spots tinted by the palette,
     // twinkling as they stream past (hard hash cells here read as flat gray
@@ -681,6 +714,10 @@ kernel void tunnelLight(constant TunnelFrame& f [[buffer(3)]],
     float3 vein = float3((at.xy + f.eye) * 13.0, f.glitter + r.z * 13.0);
     half spot = max(half(tunnelSmoke(lattice, vein)) - 0.72h, 0.0h) * 3.5h;
     half3 own = half3(c.spark) * (spot * spot * spot * r.twinkle) + look.pulse * r.pulse;
+
+    // What is about to go past the camera does so within a few frames, and bright
+    // crags would flicker there. So the lamp is on what lies ahead.
+    lit *= half(mix(0.25, 1.0, smoothstep(0.3, look.lamp, far)));
 
     half air = half(1.0 / (1.0 + far * far * float(look.haze)));
     lit *= air;
@@ -700,9 +737,12 @@ kernel void tunnelLight(constant TunnelFrame& f [[buffer(3)]],
     own = (own + look.steam * (thin * thin * thin)) * gain;
     half3 puff = look.steam * ((thick * thick * thick - thin * thin * thin) * gain);
 
-    half3 col = tunnelTone(lit * tunnelCrevice(count) + own);
-    half3 brighter = tunnelTone(lit * tunnelCrevice(count + 1.0) + own);
-    half3 steamier = tunnelTone(lit * tunnelCrevice(count) + own + puff);
+    // A lane so bright that the tone map has no more room for it gets less
+    // contrast instead, or its crags would go from black to white.
+    half relief = look.relief * min(1.0h, 1.2h / (c.shine * look.gain));
+    half3 col = tunnelTone(lit * tunnelCrevice(count, relief) + own);
+    half3 brighter = tunnelTone(lit * tunnelCrevice(count + 1.0, relief) + own);
+    half3 steamier = tunnelTone(lit * tunnelCrevice(count, relief) + own + puff);
     const half3 weights = half3(0.299, 0.587, 0.114);
     half2 more = half2(dot(brighter - col, weights), dot(steamier - col, weights));
 

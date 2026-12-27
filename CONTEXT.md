@@ -103,8 +103,8 @@ _Avoid_: effect, scene, mode, renderer
 
 **Descriptor**:
 The static value that describes a Visualizer — its identity, its user-facing name and
-tagline, its Options, and how to build it in two steps: its pipelines, then its textures,
-buffers and state. Descriptors exist even when their Visualizer does not.
+tagline, its colors, its Options, and how to build it in two steps: its pipelines, then its
+textures, buffers and state. Descriptors exist even when their Visualizer does not.
 _Avoid_: metadata, config, spec
 
 **Registry**:
@@ -138,11 +138,21 @@ shared between Visualizers; switching restores that Visualizer's own look.
 _Avoid_: settings, preferences, config, preset
 
 **Uniforms**:
-The per-frame constants handed to every shader: the clock, the Snapshot's features, the
-Tuning, and the state the host derives so no Visualizer has to keep it itself.
+The per-frame constants handed to every shader: the clock, the Snapshot's features, where the
+music is, the Tuning, and the state the host derives so no Visualizer has to keep it itself.
+
+**Afterglow**:
+The Snapshot as something large may follow it: its values come up within a moment and go down
+slowly, and Sensitivity lifts what is quiet and not what is loud. Apart from that only the Pulse may light up much of a picture.
+_Avoid_: smoothing, damping (that is Reduce Motion)
 
 **Palette**:
-One of the colour schemes. A Palette belongs to a Visualizer's Tuning, not to the app.
+One of the color schemes. A Palette belongs to a Visualizer's Tuning, not to the app, and
+every Descriptor names the one its Visualizer starts with. Two of them aren't the same
+everywhere: **Own** is the colors a Visualizer was designed with, and **Cover** runs through
+four colors of the cover that is showing. A Visualizer without colors of its own doesn't offer
+the first, and a build that never sees a cover doesn't offer the second.
+_Avoid_: theme
 
 **Render Scale**:
 The fraction of the panel's own resolution the drawable is rendered at. Steps down when the

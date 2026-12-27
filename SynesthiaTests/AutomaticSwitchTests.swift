@@ -30,7 +30,7 @@ struct AutomaticSwitchTests {
             let time = Double(frame) / 60
             let hit = Int(time / secondsPerBeat + 1e-9) > beat
             if hit { beat += 1 }
-            switch automatic.advance(current: current, hasBeatHit: hit, dt: 1.0 / 60, rules: rules) {
+            switch automatic.advance(current: current, isHit: hit, dt: 1.0 / 60, rules: rules) {
             case .stay: break
             case .prepare(let id, _):
                 if preparedAt == nil { preparedAt = time }
@@ -85,7 +85,7 @@ struct AutomaticSwitchTests {
             let time = Double(frame) / 60
             let kick = Double(kicks + 1) * pace + (kicks.isMultiple(of: 2) ? 0.02 : -0.02)
             if time >= kick { kicks += 1 }
-            switch automatic.advance(current: "a", hasBeatHit: time >= kick, dt: 1.0 / 60, rules: rules) {
+            switch automatic.advance(current: "a", isHit: time >= kick, dt: 1.0 / 60, rules: rules) {
             case .stay: break
             case .prepare(_, let left): said.append((time, left))
             case .go: switched = time
@@ -105,7 +105,7 @@ struct AutomaticSwitchTests {
         for frame in 1...(20 * 60) {
             let time = Double(frame) / 60
             let step = automatic.advance(
-                current: "a", hasBeatHit: frame.isMultiple(of: 30), dt: 1.0 / 60, rules: rules())
+                current: "a", isHit: frame.isMultiple(of: 30), dt: 1.0 / 60, rules: rules())
             if case .prepare(_, let left) = step { said.append((time, left)) }
             if case .go = step {
                 #expect(said.count > 300)
@@ -123,12 +123,12 @@ struct AutomaticSwitchTests {
         var automatic = AutomaticSwitch()
         let rules = rules(beats: 16, seconds: 0)
         for frame in 1...(7 * 60) {
-            _ = automatic.advance(current: "a", hasBeatHit: frame % 30 == 0, dt: 1.0 / 60, rules: rules)
+            _ = automatic.advance(current: "a", isHit: frame % 30 == 0, dt: 1.0 / 60, rules: rules)
         }
         var left: [Double] = []
         for frame in 1...(21 * 60) {
             let step = automatic.advance(
-                current: "a", hasBeatHit: frame == 21 * 60, dt: 1.0 / 60, rules: rules)
+                current: "a", isHit: frame == 21 * 60, dt: 1.0 / 60, rules: rules)
             guard case .prepare("b", let seconds) = step else {
                 Issue.record("\(step) in frame \(frame)")
                 return
@@ -148,23 +148,23 @@ struct AutomaticSwitchTests {
     @Test func aMissedBeatIsFollowedByTheNext() {
         var automatic = AutomaticSwitch()
         let rules = rules(beats: 2, seconds: 0)
-        _ = automatic.advance(current: "a", hasBeatHit: true, dt: 1, rules: rules)
-        #expect(automatic.advance(current: "a", hasBeatHit: true, dt: 1, rules: rules) == .go("b"))
-        let step = automatic.advance(current: "a", hasBeatHit: false, dt: 1, rules: rules)
+        _ = automatic.advance(current: "a", isHit: true, dt: 1, rules: rules)
+        #expect(automatic.advance(current: "a", isHit: true, dt: 1, rules: rules) == .go("b"))
+        let step = automatic.advance(current: "a", isHit: false, dt: 1, rules: rules)
         #expect(step == .prepare("b", in: 0), "a kick is due right now")
-        #expect(automatic.advance(current: "a", hasBeatHit: true, dt: 1, rules: rules) == .go("b"))
+        #expect(automatic.advance(current: "a", isHit: true, dt: 1, rules: rules) == .go("b"))
     }
 
     /// Whoever has just picked a visualizer gets to look at it.
     @Test func aPickByHandStartsTheCountOver() {
         var automatic = AutomaticSwitch()
         let rules = rules(beats: 20, seconds: 20)
-        for _ in 0..<19 { _ = automatic.advance(current: "a", hasBeatHit: true, dt: 1, rules: rules) }
+        for _ in 0..<19 { _ = automatic.advance(current: "a", isHit: true, dt: 1, rules: rules) }
         for beat in 1...19 {
-            let step = automatic.advance(current: "c", hasBeatHit: true, dt: 1, rules: rules)
+            let step = automatic.advance(current: "c", isHit: true, dt: 1, rules: rules)
             #expect(step == (beat < 12 ? .stay : .prepare("d", in: Double(20 - beat))), "beat \(beat)")
         }
-        #expect(automatic.advance(current: "c", hasBeatHit: true, dt: 1, rules: rules) == .go("d"))
+        #expect(automatic.advance(current: "c", isHit: true, dt: 1, rules: rules) == .go("d"))
     }
 
     // MARK: - Where to
@@ -192,10 +192,10 @@ struct AutomaticSwitchTests {
         var automatic = AutomaticSwitch()
         for _ in 0..<100 {
             #expect(
-                automatic.advance(current: "a", hasBeatHit: true, dt: 1, rules: rules(isOn: false)) == .stay)
+                automatic.advance(current: "a", isHit: true, dt: 1, rules: rules(isOn: false)) == .stay)
         }
         // Turned on, it doesn't go off at once.
-        #expect(automatic.advance(current: "a", hasBeatHit: true, dt: 1, rules: rules(beats: 32)) == .stay)
+        #expect(automatic.advance(current: "a", isHit: true, dt: 1, rules: rules(beats: 32)) == .stay)
     }
 
     // MARK: - The settings

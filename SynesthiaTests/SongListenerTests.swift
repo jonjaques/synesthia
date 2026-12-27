@@ -45,7 +45,7 @@ nonisolated struct SongListenerTests {
 
     /// What Music Understanding said about each of the songs, put where they are in the playback.
     private nonisolated final class Playlist: Sendable {
-        /// The stored Readings don't say who plays.
+        /// The same in every Reading, so that it is easy to recognize.
         static let playing = Reading.Playing(vocal: 0.1, drum: 0.9, bass: 0.8, other: 0.4)
         private let songs = Mutex<[(start: Double, readings: [StoredReading])]>([])
 
@@ -56,12 +56,10 @@ nonisolated struct SongListenerTests {
 
         func reading(of window: SoundWindow) throws -> Reading {
             let song = try #require(songs.withLock { $0.last { $0.start <= window.start + 0.01 } })
-            let stored = try #require(
-                song.readings.last { song.start + $0.end <= window.end + 0.01 },
-                "\(window.start), \(window.end)")
-            return Reading(
-                beats: stored.beats.map { song.start + $0 }, bars: stored.bars.map { song.start + $0 },
-                playing: Self.playing)
+            var reading = try #require(
+                song.readings.reading(of: window, from: song.start), "\(window.start), \(window.end)")
+            reading.playing = Self.playing
+            return reading
         }
     }
 
