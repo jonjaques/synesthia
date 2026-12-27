@@ -37,6 +37,8 @@ Synesthia/
 ├── Icon.icon                     App icon (Icon Composer); Release + Direct
 ├── IconDebug.icon                …same glyph, orange gradient; Debug only, excluded from ship
 ├── Resources/DemoLoop.m4a        Generated demo track (scripts/make_demo_loop.py)
+├── Resources/Thumbnails/         <id>.jpg of every visualizer, 640 × 400, written by
+│                                 `make visualizers ARGS=--thumbnails`. Nothing shows them yet
 ├── Audio/
 │   ├── AudioAnalyzer.swift       nonisolated, lock-guarded vDSP FFT → AudioSnapshot (64 bands,
 │   │                             waveform, bass/mid/treble/level, beat envelope); slow auto-gain
@@ -108,6 +110,9 @@ SynesthiaTests/                   Swift Testing bundle; AudioAnalyzer DSP, VizUn
                                   Crossfade, AutomaticSwitch, CanvasPower, and the CPU half of
                                   each visualizer (NebulaCloud, TunnelFlight, AuroraStar, Bars,
                                   HearthFire and HearthLayout)
+SynesthiaTests/Songs/             House, drum and bass and a waltz whose every beat is known, as AAC,
+                                  each with its truth, Readings and first play. `TestSong` in
+                                  SongTests.swift reads them; scripts/songs writes them
 Makefile                          Single entry point for every command (see below)
 VERSION                           "<marketing> (<build>)" — a mirror of project.pbxproj,
                                   rewritten and re-asserted by bump-version.sh
@@ -119,6 +124,11 @@ scripts/                          make_demo_loop.py, build-appstore.sh, build-di
                                   publish-release.sh, sparkle-keys.sh,
                                   release.env (shared), check-metadata.py,
                                   take-screenshots.sh + shotkit.swift
+scripts/visualizers/              `make visualizers`: draws the app's own visualizers without the app
+                                  and measures them. build.sh compiles it; a file in Visualizers/
+                                  that needs the running app goes on its `app_only` list
+scripts/songs/                    Writes SynesthiaTests/Songs, and holds the references for the Beat
+                                  Clock and the first play, in Python (see its README)
 Synesthia-Info.plist              NSAudioCaptureUsageDescription (App Store target)
 Synesthia-Direct-Info.plist       The same key and Sparkle's 3 (Direct target)
 Synesthia*.entitlements           One file per configuration (see Entitlements)
@@ -174,12 +184,18 @@ make clean            # xcodebuild clean + rm -rf build/
 make app-path         # print the built .app path for CONFIGURATION
 
 make install          # npm install at the root (Prettier only; web/ installs itself)
-make healthcheck      # the PR gate: metal-toolchain + lint + test, then Release and Direct + check-build
+make healthcheck      # the PR gate: metal-toolchain + lint + check-judge + build-visualizers + test,
+                      # then Release and Direct + check-build
 make check-build      # scripts/check-build.sh: is the built app what CONFIGURATION is meant to be?
+make check-judge      # does the score of the Beat Clock tell a good clock from a bad one?
 make lint             # prettier --check, then `swift format lint --strict`
 make format           # prettier --write, then `swift format --in-place`
 
+make visualizers      # draw and measure the visualizers; ARGS="nebula --only sheet", ARGS=--help
+make build-visualizers # compile the tool behind it, without running it
+
 make demo-track       # python3 scripts/make_demo_loop.py
+make test-songs       # write SynesthiaTests/Songs again (needs uv; only after changing a song)
 make screenshots      # scripts/take-screenshots.sh → web/src/assets/screenshots/<run>
 make check-metadata   # scripts/check-metadata.py
 
@@ -209,7 +225,7 @@ make publish-release  # upload DMGs + appcast + latest.json to R2 (publish-dry-r
 
 ### Formatting
 
-Swift is formatted by **swift-format**, which ships inside the Xcode toolchain (`swift format`) — nothing to install, no SPM dependency, no `Package.swift`. `make format` runs Prettier and then rewrites `Synesthia/`, `SynesthiaTests/` and `scripts/shotkit.swift` in place; `make lint` is the read-only half and passes `--strict`, so **any** diagnostic (including plain indentation) is an error.
+Swift is formatted by **swift-format**, which ships inside the Xcode toolchain (`swift format`) — nothing to install, no SPM dependency, no `Package.swift`. `make format` runs Prettier and then rewrites `Synesthia/`, `SynesthiaTests/` and the Swift in `scripts/` in place; `make lint` is the read-only half and passes `--strict`, so **any** diagnostic (including plain indentation) is an error.
 
 `.swift-format` at the repo root is the config, and Xcode's own _Editor ▸ Structure ▸ Format File with swift-format_ picks up the same file. Where it deviates from swift-format's defaults, it does so to match the code that was already here:
 
@@ -229,6 +245,15 @@ Two things the runner needs that a developer's machine already has:
 
 - **No signing identity.** `CODE_SIGN_STYLE=Automatic` + `DEVELOPMENT_TEAM` fails on a runner with no certificate or profile, so the Makefile appends `$(SIGNING)` — ad-hoc signing (`CODE_SIGN_IDENTITY=-`) — to `build`, `build-direct` and `test` whenever `CI` is set, which Actions does. Ad-hoc is enough for the sandbox to launch the test host; it disables the hardened runtime, which is why the real releases still go through `scripts/build-direct.sh` on a machine with the certificates.
 - **The Metal toolchain**, since `Shaders.metal` compiles at build time. The workflow runs `xcodebuild -downloadComponent MetalToolchain` before building, and `make healthcheck` opens with a `metal-toolchain` preflight that asserts `xcodebuild -showComponent MetalToolchain` reports `Status: installed`, so a missing toolchain fails first and names its cause, on CI and locally alike, instead of surfacing later as a `Shaders.metal` error; drop the download step if the runner images start shipping it.
+
+### Checking visualizers
+
+**After any change to a visualizer or a shader, run `make visualizers ARGS=<id>` and look at `build/visualizers/latest/<id>/sheet.jpg`.** The tool compiles the app's own sources, draws three test songs frame by frame and puts every number next to its limit in `report.md`. It is deterministic: `--compare previous` proves that a change meant to be invisible is. The numbers depend on the Mac, so CI only compiles it (`make healthcheck`). One visualizer at a time is measured on the whole Mac, so runs from several checkouts take turns and each takes longer. A run measures what was compiled when it began, so go on editing meanwhile. `docs/visualizers.md` explains how to read it. Things to know before changing it:
+
+- **The clock is given and the songs are files, so nothing may depend on what time it is.** `AudioAnalyzer.latest()` does, and fades when no sound has come for a quarter of a second of real time. So `Hearing` runs a whole song through the Analyzer before anything is drawn, keeps what it said, and starts over if the Mac was held up in between.
+- **Apple's AAC decoder doesn't always return the same samples.** The last bit of half of them depends on how the stack is aligned, so on the environment and the arguments. Nebula and the Tunnel make 46 of 255 out of that. `TestSong` decodes on a thread of its own, where the stack always begins in the same place, and `--compare` says so if two runs heard different sounds after all.
+- **macOS's flash detector prints to stdout from its own code**, addresses included. `Voice` keeps the real stdout for the tool and sends everybody else's to `log.txt`.
+- **`--self-test` checks the checks**: strobes, each with the counts in `Flash.swift` that have to see it and no others, and pulses that have to pass or be late. Run it after touching `Beat.swift`, `Flash.swift` or a limit. A new count needs a strobe that only it finds, or nobody notices when it stops working.
 
 ### Screenshots
 

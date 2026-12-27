@@ -258,7 +258,10 @@ nonisolated final class MacDetector {
         input.unlock(options: [], seed: nil)
         frame += 1
         // What macOS can't judge hasn't passed.
-        guard processor.canProcessSurface(input) else { return strongest = 100 }
+        guard processor.canProcessSurface(input) else {
+            strongest = 100
+            return
+        }
         let seen = processor.processSurface(
             input, outSurface: &output, timestamp: 1000 + frame / 60, options: nil)
         strongest = seen.surfaceProcessed ? max(strongest, seen.intensityLevel) : 100

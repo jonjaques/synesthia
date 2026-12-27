@@ -16,9 +16,7 @@ import Metal
 nonisolated func mainRun() throws {
     var a = Array(CommandLine.arguments.dropFirst())
     var names = a.removeFirst().split(separator: ",").map(String.init)
-    if names == ["all"] {
-        names = registry.map(\.0).filter { !$0.hasPrefix("strobe") && !$0.hasPrefix("pulse") }
-    }
+    if names == ["all"] { names = registry.map(\.0) }
     let wav = a.removeFirst()
     let js = a.removeFirst()
     let out = a.removeFirst()

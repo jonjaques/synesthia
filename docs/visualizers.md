@@ -469,7 +469,7 @@ it is a lit room, not a glow on black.
    build one: `makeRenderPipeline` throws `VisualizerError.missingFunction`, the
    host logs it, and the visualizer you came from stays on the canvas. If the
    broken one was already selected at launch, there is none to stay, and the
-   canvas is black. Check a new one by eye.
+   canvas is black. Step 4 finds that out.
 
    **Write a class conforming to `Visualizer` when you need more than one pass.**
    That is where every built-in has ended up, because it is what makes a picture
@@ -492,10 +492,52 @@ it is a lit room, not a glow on black.
    That test compares its slots with the row, so copy the numbers from the constants
    in `Shaders.metal`. It fails until the row is there.
 
+4. **Check it.** `make visualizers ARGS=ripple` draws it to three test songs, without the
+   app, and measures it. See [Checking a visualizer](#checking-a-visualizer).
+
 That's the whole job: create the file anywhere under `Synesthia/` (the Xcode
 project auto-includes it — don't edit `project.pbxproj`), and the picker
 menu, ⌘-number shortcut, options UI, and settings persistence all follow
 from the descriptor.
+
+### Checking a visualizer
+
+`make visualizers` compiles the app's shaders and visualizers into a small tool and draws from
+that, so what it shows is what the app will show. All of it takes 40 to 60 seconds for one
+visualizer, and just the pictures a few.
+
+```bash
+make visualizers ARGS="ripple --only sheet"          # its contact sheet, to look at
+make visualizers ARGS=ripple                         # every check there is
+make visualizers ARGS="ripple --only beat,small"     # beat and flashing again
+make visualizers ARGS="ripple --only entry --thumbnails"
+make visualizers ARGS=--help
+```
+
+- **Look at `sheet.jpg` first.** It has the same visualizer in silence, a verse, a Build, a Drop
+  and a break, with Reduce Motion, in a small and in a wide window, and without the bass, the
+  middle and the treble. `options.jpg` has every option at both ends and every palette.
+- **Then read `report.md`.** Each number stands next to its limit: whether the picture follows the
+  beat, whether it flashes, what it does with each third of the spectrum, what it costs, and
+  whether it holds up at 30 and 120 frames a second, in silence and after ten minutes.
+  [When one is done](plans/09-synesthia-2/visualizers.md#when-one-is-done) explains the limits.
+  All five built-ins are older than those and miss some. Nebula, Spectrum Tunnel and Aurora
+  still flash too much. "Not checked", above the table, is what you have to see to yourself.
+- **A visualizer that breaks** gets the end of its log in the report. The others are measured all the
+  same, and the run ends with an error.
+- **Flashing is the one that can hurt somebody.** Don't add a visualizer that misses it. The check
+  finds strobes. It doesn't show that a visualizer conforms to WCAG, so nothing a user reads may
+  say that.
+- **`--thumbnails`** writes the visualizer's picture to `Synesthia/Resources/Thumbnails/`, at the
+  moment that `Thumbnail.moments` in `scripts/visualizers/Shots.swift` says. Look at it, and pick
+  another moment if it does the visualizer no justice.
+- **`--compare previous`** says how far the pictures are from those of the last run that has them.
+  Two runs of the same code draw the same pixels. After a change that shouldn't be seen, that proves
+  it. With `--strict` a picture that only one of the two runs has counts as a difference.
+
+Everything lands in `build/visualizers/runs/`, a folder per run and about 35 MB per visualizer.
+`build/visualizers/latest` is the last one. Costs only compare on one Mac, and while it has nothing
+else to do.
 
 ### Ground rules
 

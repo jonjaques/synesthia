@@ -90,8 +90,8 @@ What was decided along the way, and where it is in the code.
 
 ## Worth knowing
 
-- `docs/plans/09-synesthia-2/sketches/build.sh` builds the sketches into `build/sketches` and makes
-  the three test songs. It takes less than a minute.
+- `docs/plans/09-synesthia-2/sketches/build.sh` builds the sketches into `build/sketches` and puts
+  the three test songs next to them. It takes a few seconds.
 - The Mac mini is the M6 whose GPU times count. Spotify wasn't installed on it when the plan was
   written.
 - `SynesthiaTests` has its own copy of the app's compilation conditions in `project.pbxproj`. A test

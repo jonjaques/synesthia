@@ -431,8 +431,9 @@ Two traps when measuring:
 
 - **GPU time in the running app says little.** macOS lowers the GPU's clock until
   even a light load fills most of the refresh, so half the work can measure the
-  same. Render many frames back to back into a texture instead, with nothing else
-  using the GPU.
+  same. `make visualizers ARGS="<id> --only cost"` renders many frames back to back
+  into a texture instead, and gives the time and the memory. Leave the Mac alone
+  while it runs. See [Checking a visualizer](visualizers.md#checking-a-visualizer).
 - **Look at the picture in motion.** Every shortcut above can leave something
   that a still frame hides: a shimmer on an edge, a glow that jumps from texel to
   texel, a bake that is one option behind.

@@ -376,25 +376,6 @@ nonisolated final class Rain: Sketch {
         return o
     }
 }
-nonisolated class Flat: Sketch {
-    let o: MTLTexture
-    var f: String { "strobe5FS" }
-    var bloom: Bool { false }
-    required init(_ k: Kit) { o = k.tex(k.W, k.H) }
-    func frame(_ k: Kit) -> MTLTexture {
-        k.fs(f, to: o)
-        return o
-    }
-}
-nonisolated final class Flat2: Flat { override var f: String { "pulseFS" } }
-nonisolated final class Flat3: Flat { override var f: String { "strobeCornerFS" } }
-nonisolated final class Flat4: Flat { override var f: String { "strobeGrayFS" } }
-nonisolated final class Flat5: Flat { override var f: String { "strobeRedFS" } }
-nonisolated final class Flat6: Flat { override var f: String { "strobeStripesFS" } }
-nonisolated final class Flat7: Flat { override var f: String { "pulseOnBeatFS" } }
-nonisolated final class Flat8: Flat { override var f: String { "pulseLateFS" } }
-nonisolated final class Flat9: Flat { override var f: String { "strobeRed15FS" } }
-nonisolated final class Flat10: Flat { override var f: String { "strobeStripes15FS" } }
 
 nonisolated(unsafe) var registry: [(String, Sketch.Type)] = [
     ("mycelium", Mycelium.self), ("event-horizon", EventHorizon.self), ("ferrofluid", Ferrofluid.self),
@@ -402,8 +383,4 @@ nonisolated(unsafe) var registry: [(String, Sketch.Type)] = [
     ("marbling", Marbling.self), ("fireworks", Fireworks.self), ("cymatics", Cymatics.self),
     ("laser-show", LaserShow.self), ("murmuration", Murmuration.self), ("pulsar", Pulsar.self),
     ("lissajous", Lissajous.self), ("cathedral", Cathedral.self), ("medusa", Medusa.self), ("rain", Rain.self),
-    ("strobe-5hz", Flat.self), ("pulse", Flat2.self), ("strobe-corner", Flat3.self),
-    ("strobe-gray", Flat4.self), ("strobe-red", Flat5.self), ("strobe-stripes", Flat6.self),
-    ("strobe-red-15hz", Flat9.self), ("strobe-stripes-15hz", Flat10.self),
-    ("pulse-on-beat", Flat7.self), ("pulse-late", Flat8.self),
 ]

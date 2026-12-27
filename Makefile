@@ -44,9 +44,10 @@ BUILT_PRODUCTS_DIR = $(shell xcodebuild -project $(PROJECT) -scheme $(SCHEME) \
 
 # swift-format ships inside the Xcode toolchain (`swift format`, no install
 # step), configured by .swift-format at the repo root. Everything Swift we own
-# — the app, the tests, the probes, and the standalone screenshot helper.
+# — the app, the tests, and the tools in scripts/.
 SWIFT_FORMAT  := swift format
-SWIFT_SOURCES := Synesthia SynesthiaTests scripts/probes scripts/shotkit.swift
+SWIFT_SOURCES := Synesthia SynesthiaTests scripts/shotkit.swift scripts/songs scripts/visualizers \
+	scripts/probes
 
 # CI runners have no signing identity and no provisioning profile, so automatic
 # signing fails before a single file compiles. Ad-hoc signing (`-`) still
@@ -57,8 +58,9 @@ SIGNING := CODE_SIGN_STYLE=Manual CODE_SIGN_IDENTITY=- DEVELOPMENT_TEAM= PROVISI
 endif
 
 .PHONY: help build bump build-direct run test clean app-path \
-        install healthcheck check-build metal-toolchain lint format \
-        demo-track screenshots probes check-metadata \
+        install healthcheck check-build check-judge metal-toolchain lint format \
+        visualizers build-visualizers probes \
+        demo-track test-songs screenshots check-metadata \
         appstore appstore-upload direct direct-fast bump version \
         sparkle-keys appcast publish-release publish-dry-run \
         mirror-release mirror-release-dry-run \
@@ -90,7 +92,7 @@ run: build ## Build and launch the app
 test: ## Run the SynesthiaTests suite
 	xcodebuild test -project $(PROJECT) -scheme $(SCHEME) -destination '$(DESTINATION)' $(SIGNING)
 
-clean: ## Clean the Xcode build and the release output in build/
+clean: ## Clean the Xcode build and everything in build/, the runs of `make visualizers` too
 	xcodebuild -project $(PROJECT) -scheme $(SCHEME) clean
 	rm -rf build
 
@@ -106,6 +108,9 @@ install: ## Install npm dependencies: root formatting tools
 # macOS side, as `make install && make healthcheck`. Order matters — the cheap
 # check fails first. `web/` is its own project and is gated separately.
 #
+# `build-visualizers` only compiles that tool. What it measures depends on the Mac and
+# takes minutes, so running it is up to whoever changes a visualizer.
+#
 # After the tests it builds the two apps as they ship. Release is the only one that
 # compiles without MUSIC_APP_SOURCE. Then `check-build` looks into those two and
 # into the Debug app that `make test` left behind.
@@ -113,7 +118,7 @@ install: ## Install npm dependencies: root formatting tools
 # The last step gives it that Debug app as a Direct one. It has to object, to the flag
 # and to the way the app gets at the Players, or it is looking in the wrong place and
 # would pass anything.
-healthcheck: metal-toolchain lint test ## Everything a PR has to pass: toolchain, lint, tests, both apps as they ship
+healthcheck: metal-toolchain lint check-judge build-visualizers test ## Everything a PR has to pass: toolchain, lint, tests, both apps as they ship
 	$(MAKE) build check-build CONFIGURATION=Release
 	$(MAKE) build-direct check-build CONFIGURATION=Direct
 	$(MAKE) check-build CONFIGURATION=Debug
@@ -129,6 +134,11 @@ healthcheck: metal-toolchain lint test ## Everything a PR has to pass: toolchain
 
 check-build: ## Check the built app: macOS, processor, and nothing in it that only local builds have
 	./scripts/check-build.sh "$(BUILT_PRODUCTS_DIR)/Synesthia.app" $(CONFIGURATION)
+
+# Whether what counts how good a Beat Clock is can itself be trusted. It is plain Python, so
+# that it needs nothing that CI doesn't have. The songs themselves are checked by `make test`.
+check-judge: ## Check the judge of the Beat Clock with clocks whose score is known
+	python3 scripts/songs/test_judge.py
 
 # Shaders.metal compiles at build time, and without the Metal Toolchain the
 # build fails on it with nothing to say the toolchain is the cause; it reads as
@@ -154,10 +164,21 @@ format: ## Reformat in place: Prettier, then swift-format (.swift-format)
 	npm run format && $(SWIFT_FORMAT) --configuration .swift-format \
 		--recursive --parallel --in-place $(SWIFT_SOURCES)
 
+# ==== Visualizers  (docs/visualizers.md)
+
+visualizers: build-visualizers ## Draw and measure the visualizers (ARGS="nebula --only sheet"; ARGS=--help explains)
+	./build/visualizers/tool/visualizers $(ARGS)
+
+build-visualizers: ## Compile the tool behind `make visualizers`, without running it
+	./scripts/visualizers/build.sh
+
 # ==== Assets
 
 demo-track: ## Regenerate Synesthia/Resources/DemoLoop.m4a (deterministic)
 	python3 scripts/make_demo_loop.py
+
+test-songs: ## Regenerate the songs in SynesthiaTests/Songs and what is known about them (needs uv)
+	./scripts/songs/make.sh
 
 screenshots: ## Capture every visualizer into web/src/assets/screenshots/<run>, incl. App Store sizes
 	./scripts/take-screenshots.sh $(ARGS)

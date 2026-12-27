@@ -18,7 +18,8 @@ shaders, Apple Events, sandboxing…) are introduced where they're used.
 3. **[Rendering](rendering.md)** — how frames get drawn: Metal in a nutshell,
    the render loop, and the CPU→GPU data contract.
 4. **[Visualizers](visualizers.md)** — the plugin system, how the five
-   built-in visualizers work, and a step-by-step guide to writing a new one.
+   built-in visualizers work, and a step-by-step guide to writing a new one and
+   checking it.
 5. **[macOS integration](macos-integration.md)** — permissions, sandboxing,
    reading and driving other apps' playback, window chrome, and the Xcode project's
    non-obvious configuration choices.
@@ -55,6 +56,7 @@ Synesthia/
 ├── WindowChrome.swift            Strips the title bar off the AppKit window
 ├── Updater.swift                 Sparkle glue; direct-download build only
 ├── Resources/DemoLoop.m4a        Bundled demo track (needs no permissions)
+├── Resources/Thumbnails/         A picture of each visualizer; nothing shows them yet
 ├── Audio/
 │   ├── AudioAnalyzer.swift       FFT analysis; produces AudioSnapshot
 │   ├── AudioSources.swift        The audio capture/playback engines
@@ -100,9 +102,12 @@ Synesthia/
 SynesthiaTests/                   Swift Testing bundle; audio analysis, now-playing, the
                                   frame loop's decisions, and what the visualizers
                                   share with their shaders
+SynesthiaTests/Songs/             Three test songs, and where their beats are
 Makefile                          Every build/asset/release command in one place
 VERSION                           Current marketing version and build number, at a glance
 scripts/                          Demo-track generator, screenshot capture, release pipelines
+scripts/visualizers/              The tool that draws and measures visualizers without the app
+scripts/songs/                    Writes the test songs, and the references for the Beat Clock
 docs/releases/                    Release notes, one file per version — what Sparkle shows
 web/                              Astro marketing site
 ```

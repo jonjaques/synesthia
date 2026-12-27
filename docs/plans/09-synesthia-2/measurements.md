@@ -2,8 +2,9 @@
 
 Part of [Plan 9](../09-synesthia-2.md). Everything here ran on one Mac, a Mac mini with an M6 and
 macOS 27.2.1, on December 24, 2026, with programs written for the purpose. They are in
-[`clock/`](clock/) and [`sketches/`](sketches/README.md), and `build.sh` there makes three songs of
-its own to repeat most of it. The [last section](#not-measured) lists what nobody has measured yet.
+[`sketches/`](sketches/README.md), [`scripts/songs`](../../../scripts/songs/README.md) and
+[`scripts/visualizers`](../../../scripts/visualizers/), with three songs of their own to repeat most
+of it. The [last section](#not-measured) lists what nobody has measured yet.
 
 ## The songs
 
@@ -13,13 +14,14 @@ Eleven songs, 55 to 213 seconds long, all of them with a steady tempo.
   at 120. They were put together from Apple's loops on an exact grid, so every beat, every bar line
   and both Drops of each are known.
 - **Seven recordings** of finished music that comes with Apple's apps, called BRIGHT, MODERN, NEON,
-  NEWS, PLAYFUL, SIMPLE and TRAVEL below. [`steady.py`](clock/steady.py) found their beats from the
-  sound alone, because Music Understanding can't be its own judge. On the four built songs it was at
-  most 6 ms off. The bar lines of the recordings do come from Music Understanding, so take those
-  with care.
+  NEWS, PLAYFUL, SIMPLE and TRAVEL below. [`steady.py`](../../../scripts/songs/steady.py) found
+  their beats from the sound alone, because Music Understanding can't be its own judge. On the four
+  built songs it was at most 6 ms off. The bar lines of the recordings do come from Music
+  Understanding, so take those with care.
 
-None of them can go into the repository. [`songs.py`](clock/songs.py) writes three that can: house
-at 128 BPM and drum and bass at 178, each with two Drops, and a waltz at 140 with one.
+None of them can go into the repository. [`songs.py`](../../../scripts/songs/songs.py) writes three
+that can: house at 128 BPM and drum and bass at 178, each with two Drops, and a waltz at 140 with
+one.
 
 ## The beat
 
@@ -38,12 +40,13 @@ between beats.
 
 ### The Beat Clock
 
-[`beat_clock.py`](clock/beat_clock.py) keeps a grid from one Reading of the last 16 seconds after
-another, and announces beats ahead of time. [`score.py`](clock/score.py) pairs each announced beat
-with one true beat. It is right when it is at most 35 ms off. The clock gets ten seconds to start,
-and from then on it has to find the beats, all at the song's tempo or all at half of it. A clock
-that changes its mind halfway loses. A Reading counts as ready 0.25 s after its sound ends. The
-sound was mono at 16 kHz, as the app would keep it.
+[`beat_clock.py`](../../../scripts/songs/beat_clock.py) keeps a grid from one Reading of the last 16
+seconds after another, and announces beats ahead of time.
+[`score.py`](../../../scripts/songs/score.py) pairs each announced beat with one true beat. It is
+right when it is at most 35 ms off. The clock gets ten seconds to start, and from then on it has to
+find the beats, all at the song's tempo or all at half of it. A clock that changes its mind halfway
+loses. A Reading counts as ready 0.25 s after its sound ends. The sound was mono at 16 kHz, as the
+app would keep it.
 
 | Song    | Runs after | Median error | Announced and right | Found after 10 s | Bar lines right |
 | ------- | ---------: | -----------: | ------------------: | ---------------: | --------------: |
@@ -87,7 +90,9 @@ three, divided by three.
   it keeps the one it had when it was first sure.
 - **The three songs from `songs.py`.** In house and in the waltz it finds every beat and is right
   every time. So are 98% and 100% of the bar lines it announces. Drum and bass is counted at 89 BPM.
-  All 117 announced beats are right, and they are half of the true ones.
+  All 117 announced beats are right, and they are half of the true ones. That was with the songs as
+  WAV. From the AAC in `SynesthiaTests/Songs` house and drum and bass do as well. In the waltz the
+  clock changes its grid twice before the 13th second and finds 97.2%, all of them right.
 - **Fast songs.** House at 170, 180 and 200 BPM, drum and bass at 190 and waltzes at 180, 200 and
   220 are all counted at half their tempo, and every beat is right. Only the waltz at 200 gets no
   more than 94%, because the clock counts its first six seconds at a third.
@@ -114,8 +119,8 @@ within 35 ms) and a grid search over 12 s of onsets (82%).
 
 ## What a first play knows
 
-[`first_play.py`](clock/first_play.py) works out every value in the order of time and never looks
-ahead. The sketches were drawn from its output.
+[`first_play.py`](../../../scripts/songs/first_play.py) works out every value in the order of time
+and never looks ahead. The sketches were drawn from its output.
 
 ### Drops
 
@@ -247,10 +252,10 @@ Player that is wrong by up to that much.
 
 ## Whether one can see the beat
 
-[`Beat.swift`](sketches/Beat.swift) adds up everything that gets brighter from one frame to the
-next, and everything that gets darker, over a grid of 40 × 25 cells. Then it sorts the frames by
-their place in the beat. The beats are the true ones, which the script that wrote the song knows, so
-a clock that is wrong would show here as well. That gives two numbers.
+[`Beat.swift`](../../../scripts/visualizers/Beat.swift) adds up everything that gets brighter from
+one frame to the next, and everything that gets darker, over a grid of 40 × 25 cells. Then it sorts
+the frames by their place in the beat. The beats are the true ones, which the script that wrote the
+song knows, so a clock that is wrong would show here as well. That gives two numbers.
 
 - **Beat share.** How much of the ups and downs the place in the beat explains. A picture that does
   the same on every beat has 1, and one that ignores the beat has 0. Moving on every second beat is
@@ -368,8 +373,8 @@ before the last change to the count, which moved the beat share of some sketches
 
 ## Flashing
 
-[`Flash.swift`](sketches/Flash.swift) has four limits. Three come from WCAG 2.2, and the fourth is
-macOS's. To pass them is a good sign and no proof of conforming to WCAG.
+[`Flash.swift`](../../../scripts/visualizers/Flash.swift) has four limits. Three come from WCAG 2.2,
+and the fourth is macOS's. To pass them is a good sign and no proof of conforming to WCAG.
 
 **WCAG.**
 [Success criterion 2.3.1](https://www.w3.org/WAI/WCAG22/Understanding/three-flashes-or-below-threshold.html)
@@ -403,7 +408,9 @@ allowed there and gets 53 here.
 - **Ten pictures check the check.** Seven strobes all fail with 100%. They cover everything or one
   corner, or change between two grays, between two reds or as stripes that trade places, and the
   last two come at 5 and at 15 Hz. Three soft pulses get 0%. macOS's detector misses the grays, the
-  reds and the stripes, which is why there are four limits.
+  reds and the stripes, which is why there are four limits. `make visualizers ARGS=--self-test` has an
+  eleventh, patches that flash out of step, which only the count in patches finds. It asks for each
+  count by itself, so that none can break unnoticed.
 - **More strobes, made up in code.** Six forms from 4 to 30 Hz all fail, as long as 60 frames a
   second can show enough of their swing. At 2 Hz all six pass, as they should.
 - **It found something.** Until lately it missed flicker above 10 Hz. With that repaired, Kaleido

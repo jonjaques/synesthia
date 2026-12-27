@@ -1,0 +1,104 @@
+import Foundation
+
+/// One picture of the contact sheet: a moment, and what is different about it. To get another one onto every
+/// sheet, add a row to `Shot.sheet`.
+struct Shot {
+    let name: String
+    /// Nil is silence.
+    var song: String? = "house"
+    var time = Shot.verse
+    var width = 1920
+    var height = 1200
+    /// Loudness Normalization, which a comparison without a third of the sound can't have.
+    var isNormalized = true
+    var without: Third?
+    var reduceMotion = false
+    /// What a user changed.
+    var tune: (inout VisualizerTuning) -> Void = { _ in }
+
+    /// A little after a beat, so that a pulse is seen on its way down.
+    static let verse = 20.18
+    static let sheet = [
+        Shot(name: "silence", song: nil, time: 12),
+        Shot(name: "verse"),
+        Shot(name: "Build", time: 36.58),
+        Shot(name: "Drop", time: 38.0),
+        Shot(name: "break", time: 62.36),
+        Shot(name: "verse, Reduce Motion", reduceMotion: true),
+        Shot(name: "verse, small window, 480 × 480", width: 480, height: 480),
+        Shot(name: "verse, wide window, 32 × 9", width: 2560, height: 720),
+        // The four of the last row are for comparing with one another, and not with the verse above.
+        Shot(name: "verse, not normalized", isNormalized: false),
+        Shot(name: "… without bass", isNormalized: false, without: .bass),
+        Shot(name: "… without middle", isNormalized: false, without: .middle),
+        Shot(name: "… without treble", isNormalized: false, without: .treble),
+    ]
+
+    /// Every Option at both of its ends, and every Palette, each by itself.
+    static func options(of descriptor: VisualizerDescriptor) -> [Shot] {
+        let defaults = VisualizerTuning.defaults(for: descriptor)
+        let options = descriptor.options.flatMap { option -> [Shot] in
+            let values: [(String, Double)] =
+                switch option.kind {
+                case .slider: [option.range.lowerBound, option.range.upperBound].map { ("\($0)", $0) }
+                case .toggle: [("off", 0), ("on", 1)]
+                case .choice(let names): names.enumerated().map { ($1, Double($0)) }
+                }
+            return values.filter { $0.1 != option.defaultValue }.map { name, value in
+                Shot(name: "\(option.name) \(name)", width: 1280, height: 800) {
+                    $0.options[option.id] = value
+                }
+            }
+        }
+        let palettes = Palettes.names.indices.filter { $0 != defaults.paletteIndex }.map { index in
+            Shot(name: "Palette \(Palettes.names[index])", width: 1280, height: 800) {
+                $0.paletteIndex = index
+            }
+        }
+        return options + palettes
+    }
+
+    /// The name as part of a file's. A minus is a word there, or -1 and 1 would get the same file.
+    var fileName: String {
+        String(
+            name.replacing(" -", with: " minus ").lowercased()
+                .map { $0.isASCII && $0.isLetter || $0.isNumber || $0 == "." ? $0 : "-" }
+        )
+        .split(separator: "-").joined(separator: "-")
+    }
+
+    func take(
+        of descriptor: VisualizerDescriptor, studio: Studio, songs: (String) throws -> TestSong,
+        after warmUp: Double
+    ) throws -> Picture {
+        let stage = try Stage(descriptor, width, height, studio: studio)
+        stage.reduceMotion = reduceMotion
+        tune(&stage.tuning)
+        let hearing = try song.map { try songs($0).hearing(without: without, normalized: isNormalized) }
+        try stage.play(hearing ?? .silence, from: max(time - warmUp, 0), to: time)
+        return Picture(try stage.picture(), width: width, height: height)
+    }
+}
+
+/// The picture that the app shows of a visualizer where one is picked.
+enum Thumbnail {
+    static let width = 640
+    static let height = 400
+    /// Seconds into the house. Where nothing is said, it is the usual one.
+    static let moments = ["nebula": 22.05]
+    static let usual = 38.4
+
+    static func url(for id: String) -> URL {
+        Repository.root.appending(path: "Synesthia/Resources/Thumbnails/\(id).jpg")
+    }
+
+    /// Drawn at twice the size, as on a Retina display.
+    static func take(
+        of descriptor: VisualizerDescriptor, studio: Studio, songs: (String) throws -> TestSong
+    ) throws {
+        let shot = Shot(
+            name: "thumbnail", time: moments[descriptor.id] ?? usual, width: 2 * width, height: 2 * height)
+        let picture = try shot.take(of: descriptor, studio: studio, songs: songs, after: 12)
+        try picture.scaled(to: width, height).write(to: url(for: descriptor.id), quality: 0.85)
+    }
+}

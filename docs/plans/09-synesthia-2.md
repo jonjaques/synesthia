@@ -198,7 +198,7 @@ the tap does when nobody can see the canvas. The frame loop asks the clock on ev
 asks the Analyzer. Nothing is pushed at it (decision record 0001).
 
 `BeatClock` makes a steady grid of the Readings.
-[`beat_clock.py`](09-synesthia-2/clock/beat_clock.py) is the reference and gets ported as it is. It
+[`beat_clock.py`](../../scripts/songs/beat_clock.py) is the reference and gets ported as it is. It
 starts when two Readings agree, moves toward each later one instead of jumping to it, and lets them
 vote on whether to count half or double time, on the beats per bar and on where the bar begins. Once
 three have agreed, it counts the song in that one way to its end. When three in a row don't fit, it
@@ -211,7 +211,7 @@ seconds, and again after an update. There is no call for that. So at launch the 
 seconds of the Demo Track analyzed in the background, and throws the result away.
 
 What visualizers see is not the clock but a count that follows it. `Count` in
-[`first_play.py`](09-synesthia-2/clock/first_play.py) is the reference.
+[`first_play.py`](../../scripts/songs/first_play.py) is the reference.
 
 - **The count never jumps.** On a new grid it goes for the nearest beat, up to 25% faster or slower,
   which takes two beats at most. Above 141 BPM it may only speed up so far that its beats stay 340
@@ -301,7 +301,7 @@ ahead.
 - **Drops** follow one rule in both cases. The bass comes back on a bar line, 6 dB louder than on
   any beat of the four bars before, and nearly as loud as it ever was. On any other beat it takes 12
   dB, because the clock can be wrong about the bar. The next Drop can't come for eight bars.
-  `DropEar` in [`first_play.py`](09-synesthia-2/clock/first_play.py) is the reference, and `Energy`
+  `DropEar` in [`first_play.py`](../../scripts/songs/first_play.py) is the reference, and `Energy`
   next to it. The listener filters the bass for it, because the Analyzer's bands have been through
   the automatic gain.
 - **Files** are analyzed when they are opened. A song of three minutes takes about 3 seconds. Files
@@ -471,9 +471,9 @@ Package 3.
 Package 2.
 
 `make visualizers` draws them from the app's own sources, without the app. It compiles the `.metal`
-files with `xcrun metal`, and an explicit list of Swift files next to a small `main.swift`. I tried
-that with 1.4. Twelve of its files and the Analyzer are enough, and a `main.swift` of 65 lines draws
-all five. For each visualizer, or only for the ones named in `ARGS`, it reports
+files with `xcrun metal`, and every Swift file in `Synesthia/Visualizers` that doesn't need the
+running app next to a small `main.swift`. For each visualizer, or only for the ones named in `ARGS`,
+it reports
 
 - a contact sheet: silence, verse, build, Drop, break, the same without bass, without middle and
   without treble, without a clock, a small window, a wide one, Reduce Motion
@@ -486,7 +486,7 @@ The limits were found with `Beat.swift`, `Flash.swift` and the filters in `Song.
 move into the tool as they are.
 
 There are three test songs, house at 128 BPM with builds and Drops, drum and bass at 178, and a
-waltz. [`songs.py`](09-synesthia-2/clock/songs.py) wrote them. They go into `SynesthiaTests/Songs/`,
+waltz. [`songs.py`](../../scripts/songs/songs.py) wrote them. They go into `SynesthiaTests/Songs/`,
 as AAC of about 1.5 MB each. Next to each lie its true beats, bar lines and Drops, its Readings, and
 what `first_play.py` makes of those. The Readings are taken from the AAC, which is the sound that
 tests and visualizers get. The scripts only read WAV, so for them it is decoded again. `make test`
@@ -710,7 +710,7 @@ about what the App Store allows.
   for 90 seconds each, with their tempo looked up. The probe keeps the sound in memory and writes
   only numbers, the Readings and the true beats. It finds those the way `steady.py` does, and plays
   ten seconds back with a click on each. If the clicks are off, that song says nothing about the
-  clock, and another takes its place. Then [`score.py`](09-synesthia-2/clock/score.py) judges. Seven
+  clock, and another takes its place. Then [`score.py`](../../scripts/songs/score.py) judges. Seven
   of the ten have to pass both of its limits: 90% of the announced beats are within 35 ms, and 90%
   of the beats after the first ten seconds were announced, at the song's tempo or at half of it. Of
   the eleven songs measured so far, eight do.

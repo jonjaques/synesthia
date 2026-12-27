@@ -1,0 +1,147 @@
+import AVFAudio
+import CryptoKit
+import Foundation
+
+/// A third of the spectrum, for `Filters.cut`.
+nonisolated enum Third: Int, CaseIterable {
+    case bass, middle, treble
+}
+
+/// One of the songs in `SynesthiaTests/Songs`: its sound, and what a script knows about it because it wrote it.
+///
+/// Everything here is worked out from the file, so two runs hear the same.
+final class TestSong {
+    let name: String
+    /// The true beats and Drops, in seconds.
+    let beats: [Double]
+    let drops: [Double]
+    /// Seconds from one beat to the next.
+    let period: Double
+    /// The same in two runs that heard the same.
+    let fingerprint: String
+
+    private let sound: [Float]
+    private let rate: Double
+    private var heard: [String: Hearing] = [:]
+
+    init(_ name: String) throws {
+        self.name = name
+        let folder = Repository.root.appending(path: "SynesthiaTests/Songs")
+        (sound, rate) = try Self.decode(folder.appending(path: "\(name).m4a"))
+        fingerprint = sound.withUnsafeBytes { SHA256.hash(data: $0) }.prefix(4)
+            .map { String(format: "%02x", $0) }.joined()
+
+        struct Truth: Decodable {
+            let beats: [Double]
+            let drops: [Double]
+        }
+        let json = try Data(contentsOf: folder.appending(path: "\(name)-truth.json"))
+        let truth = try JSONDecoder().decode(Truth.self, from: json)
+        (beats, drops) = (truth.beats, truth.drops)
+        period = (truth.beats[20] - truth.beats[4]) / 16
+    }
+
+    /// The sound of a file, as one channel.
+    ///
+    /// On a thread of its own, because what Apple's AAC decoder returns depends on where the stack is. In every
+    /// fourth process or so the main thread's begins at another multiple of 16 bytes. Then the last bit of half
+    /// the samples is different, and Nebula's particles go somewhere else. A new thread's stack always begins at
+    /// the same one.
+    private static func decode(_ url: URL) throws -> ([Float], Double) {
+        nonisolated(unsafe) var result: Result<([Float], Double), any Error>?
+        let done = DispatchSemaphore(value: 0)
+        Thread.detachNewThread {
+            result = Result { try read(url) }
+            done.signal()
+        }
+        done.wait()
+        return try result!.mapError { Complaint("Can't read \(url.path). \($0)") }.get()
+    }
+
+    nonisolated private static func read(_ url: URL) throws -> ([Float], Double) {
+        let file = try AVAudioFile(forReading: url)
+        let buffer = AVAudioPCMBuffer(
+            pcmFormat: file.processingFormat, frameCapacity: AVAudioFrameCount(file.length))!
+        try file.read(into: buffer)
+        let channels = Int(file.processingFormat.channelCount)
+        let sound = (0..<Int(buffer.frameLength)).map { frame in
+            (0..<channels).reduce(0) { $0 + buffer.floatChannelData![$1][frame] } / Float(channels)
+        }
+        return (sound, file.processingFormat.sampleRate)
+    }
+
+    /// What the Analyzer says about it. To compare a song with one that lacks a third of its spectrum, neither
+    /// may be normalized, or the one without bass gets more of everything else.
+    func hearing(without third: Third? = nil, normalized: Bool = true) -> Hearing {
+        let key = "\(third?.rawValue ?? -1) \(normalized)"
+        if let known = heard[key] { return known }
+        let sound = third.map { Filters.cut($0.rawValue, from: sound, rate: rate) } ?? sound
+        let hearing = Hearing(sound, rate: rate, normalized: normalized)
+        heard[key] = hearing
+        return hearing
+    }
+
+    /// How many beats there have been at a moment, by the song and not by the picture.
+    func beat(at time: Double) -> Double {
+        let next = beats.firstIndex { $0 > time } ?? beats.count - 1
+        let last = max(next - 1, 0)
+        return Double(last) + (time - beats[last]) / period
+    }
+
+    /// Seconds since the last Drop. A thousand before the first one.
+    func sinceDrop(at time: Double) -> Double {
+        drops.last { $0 <= time }.map { time - $0 } ?? 1000
+    }
+}
+
+/// Everything an `AudioAnalyzer` says about a piece of sound, from beginning to end.
+struct Hearing {
+    /// One for each of its passes, and how long the sound between two of them is.
+    private let snapshots: [AudioSnapshot]
+    private let hop: Double
+
+    init(_ sound: [Float], rate: Double, normalized: Bool) {
+        // The Analyzer looks at the clock on the wall, and fades when nothing came for a quarter of a second. What
+        // a picture looks like must not depend on whether the Mac was held up in between, so then it starts over.
+        let passes = sound.count / Self.block
+        var snapshots: [AudioSnapshot] = []
+        while snapshots.count < passes {
+            snapshots = []
+            let analyzer = AudioAnalyzer()
+            analyzer.setAutoGainEnabled(normalized)
+            sound.withUnsafeBufferPointer { sound in
+                for pass in 0..<passes {
+                    let before = CFAbsoluteTimeGetCurrent()
+                    analyzer.append(
+                        sound.baseAddress! + pass * Self.block, count: Self.block, sampleRate: rate)
+                    let snapshot = analyzer.latest()
+                    guard CFAbsoluteTimeGetCurrent() - before < 0.2 else { return }
+                    snapshots.append(snapshot)
+                }
+            }
+        }
+        self.snapshots = snapshots
+        hop = Double(Self.block) / rate
+    }
+
+    /// As much sound as sets off one pass, and what the tap asks macOS for.
+    private static let block = 1024
+
+    /// The newest snapshot there is at a moment.
+    func snapshot(at time: Double) -> AudioSnapshot {
+        let passes = Int(time / hop)
+        return passes > 0 ? snapshots[min(passes, snapshots.count) - 1] : AudioSnapshot()
+    }
+
+    /// Nothing to hear, for as long as anybody listens.
+    static let silence = Hearing([Float](repeating: 0, count: 20 * 48_000), rate: 48_000, normalized: true)
+}
+
+/// Where things are.
+nonisolated enum Repository {
+    static let root = URL(filePath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+        .deletingLastPathComponent()
+    static let output = root.appending(path: "build/visualizers")
+    /// This program, with its shaders next to it. `build.sh` puts them into `output`, and a run copies them.
+    static let tool = Bundle.main.executableURL!.deletingLastPathComponent()
+}

@@ -1,0 +1,115 @@
+import Foundation
+
+/// A kind of work, in the order it is done in.
+enum Kind: String, CaseIterable {
+    case cost, sheet, options, beat, small, bands, rates, silence, long, start, entry
+
+    var explanation: String {
+        switch self {
+        case .cost: "4  GPU time at 2880 × 1800 and 5120 × 2880, and memory"
+        case .sheet: "   the contact sheet, and each of its pictures without loss"
+        case .options: "   a second sheet, with every Option at both ends and every Palette"
+        case .beat: "1, 2, 6  beat, flashing and brightness in the five passages, at 1920 × 1200"
+        case .small: "2  flashing in the same passages, at 480 × 480"
+        case .bands: "3  what changes without the bass, the middle or the treble"
+        case .rates: "5  the same at 30 and at 120 frames a second"
+        case .silence: "6  whether it moves when there is nothing to hear"
+        case .long: "7  whether it still looks the same after ten minutes"
+        case .start: "8  whether it looks right a second after it came in"
+        case .entry: "9  its Options, tagline, thumbnail and row in VizUniformsTests"
+        }
+    }
+
+    /// What its point asks for as well and nothing here looks at. Every report says so, or "all ok" would
+    /// promise too much.
+    var gaps: [String] {
+        switch self {
+        case .sheet: ["the contact sheet's picture without the clock, which comes with package 5"]
+        case .beat, .small: ["the passages without the clock, which come with package 5"]
+        case .entry:
+            [
+                "the default Palette, which Descriptors name from package 5 on",
+                "whether the CPU half has tests, if there is one",
+            ]
+        default: []
+        }
+    }
+}
+
+/// What was asked for.
+struct Command {
+    private(set) var visualizers: [VisualizerDescriptor] = []
+    private(set) var kinds = Set(Kind.allCases)
+    private(set) var comparison: String?
+    private(set) var takesThumbnails = false
+    private(set) var isStrict = false
+    private(set) var checksItself = false
+    private(set) var wantsHelp = false
+
+    init(_ arguments: [String]) throws {
+        var rest = arguments[...]
+        func value(of flag: String) throws -> String {
+            guard let value = rest.popFirst(), !value.hasPrefix("--") else {
+                throw Complaint("\(flag) wants something after it. --help explains.")
+            }
+            return value
+        }
+        while let argument = rest.popFirst() {
+            switch argument {
+            case "--help", "-h": wantsHelp = true
+            case "--self-test": checksItself = true
+            case "--strict": isStrict = true
+            case "--thumbnails": takesThumbnails = true
+            case "--compare": comparison = try value(of: argument)
+            case "--only":
+                kinds = try Set(
+                    value(of: argument).split(separator: ",").map { name in
+                        guard let kind = Kind(rawValue: String(name)) else {
+                            let known = Kind.allCases.map(\.rawValue).joined(separator: ", ")
+                            throw Complaint("There is no kind of work called \(name). There is \(known).")
+                        }
+                        return kind
+                    })
+            case _ where argument.hasPrefix("-"):
+                throw Complaint("\(argument) means nothing here. --help explains.")
+            default:
+                guard let descriptor = VisualizerRegistry.descriptor(id: argument) else {
+                    let known = VisualizerRegistry.all.map(\.id).joined(separator: ", ")
+                    throw Complaint("There is no visualizer called \(argument). There is \(known).")
+                }
+                visualizers.append(descriptor)
+            }
+        }
+        if visualizers.isEmpty { visualizers = VisualizerRegistry.all }
+    }
+
+    static var help: String {
+        """
+        make visualizers ARGS="[<visualizer> …] [--only <kind>,…] [--compare <run>]
+                               [--thumbnails] [--strict]"
+        make visualizers ARGS=--self-test
+
+        Draws visualizers from the app's own sources and measures them, one after another. Without a
+        name it takes all of them: \(VisualizerRegistry.all.map(\.id).joined(separator: ", ")).
+
+        --only        does only this, out of the kinds below
+        --compare     holds the pictures against those of an earlier run: a folder's name in
+                      build/visualizers/runs, the full path of one in another checkout, or "previous"
+                      for the last one that has these pictures. They may differ by \(Difference.allowed) of 255.
+        --thumbnails  also writes Synesthia/Resources/Thumbnails/<visualizer>.jpg
+        --strict      fails if any number misses its limit, or if any picture is off or has none to be
+                      compared with. A visualizer that breaks fails the run without it too.
+        --self-test   checks the checks, with strobes that have to fail and pulses that have to pass
+
+        The kinds, with their points in "When one is done" (docs/plans/09-synesthia-2/visualizers.md):
+
+        \(Kind.allCases.map { "  \($0.rawValue.padding(toLength: 9, withPad: " ", startingAt: 0))\($0.explanation)" }.joined(separator: "\n"))
+
+        Everything goes to a folder of its own in build/visualizers/runs, and build/visualizers/latest
+        is the last one. report.md has every number next to its limit. The pictures of a run take 35 MB
+        for each visualizer, so throw old ones away. A run measures what was compiled when it began, so
+        you can go on editing. Only one visualizer at a time is measured on this Mac, so two runs take
+        turns, and each takes about twice as long.
+        """
+    }
+}

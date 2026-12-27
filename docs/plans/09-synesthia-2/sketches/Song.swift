@@ -1,5 +1,4 @@
 import AVFoundation
-import Accelerate
 import Foundation
 
 /// What a visualizer would be told each frame, computed from a file, the app's own analyzer, and either what
@@ -50,7 +49,7 @@ nonisolated final class Song {
         let rate = sr
         let channels = [0, fmt.channelCount > 1 ? 1 : 0].map { channel in
             let sound = Array(UnsafeBufferPointer(start: b.floatChannelData![channel], count: n))
-            return third.map { Self.cut($0, from: sound, rate: rate) } ?? sound
+            return third.map { Filters.cut($0, from: sound, rate: rate) } ?? sound
         }
         (L, R) = (channels[0], channels[1])
         let o =
@@ -164,30 +163,6 @@ nonisolated final class Song {
             ]
             for (name, value) in zip(names, values) { firstPlay[name]!.append(value) }
             pulses.append(exp(-since * 7))
-        }
-    }
-    /// The sound without everything up to 240 Hz, or up to 2 kHz, or above. It goes through the filters
-    /// forward and backward, so that nothing moves in time.
-    private static func cut(_ third: Int, from sound: [Float], rate: Double) -> [Float] {
-        func part(_ frequency: Double, above: Bool) -> [Float] {
-            let w = 2 * Double.pi * frequency / rate
-            let sections = [0.541, 1.307].flatMap { q -> [Double] in
-                let (alpha, cosine) = (sin(w) / (2 * q), cos(w))
-                let side = (above ? 1 + cosine : 1 - cosine) / 2
-                let middle = above ? -1 - cosine : 1 - cosine
-                return [side, middle, side, -2 * cosine, 1 - alpha].map { $0 / (1 + alpha) }
-            }
-            func filter(_ x: [Float]) -> [Float] {
-                var filter = vDSP.Biquad(
-                    coefficients: sections, channelCount: 1, sectionCount: 2, ofType: Float.self)!
-                return filter.apply(input: x)
-            }
-            return filter(filter(sound).reversed()).reversed()
-        }
-        switch third {
-        case 0: return vDSP.subtract(sound, part(240, above: false))
-        case 1: return vDSP.add(part(240, above: false), part(2000, above: true))
-        default: return vDSP.subtract(sound, part(2000, above: true))
         }
     }
     func last(_ a: [Double], _ t: Double) -> Int {

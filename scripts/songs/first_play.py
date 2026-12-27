@@ -1,7 +1,7 @@
 """first_play.py <song.wav> <readings.json> [<out.json>]: what the app knows about a song it never heard.
 
-Prints every Drop when it is known. The file holds every value 60 times a second, and the sketches
-take it in place of an analysis of the whole song. `analyze <song> 16 1` writes the readings.
+Prints every Drop when it is known. The file holds every value 60 times a second, and pictures are
+drawn from it. `analyze <song> 16 1` writes the readings.
 
 Everything happens in the order of time. Readings arrive a quarter of a second after their sound,
 and nothing looks ahead. The classes are the reference for the ones in the app.
@@ -274,5 +274,11 @@ if __name__ == "__main__":
             beat, build = drop
             print(f"Drop at {beat:.2f} s, known {1000 * (now - beat):.0f} ms later, build {build:.2f} before")
     if len(sys.argv) > 3:
-        columns = {name: [round(float(frame[name]), 4) for frame in frames] for name in frames[0]}
-        json.dump({"firstPlay": columns}, open(sys.argv[3], "w"))
+        # A tenth of a millisecond for what is a moment, and a thousandth for what is a level.
+        exact = ("beats", "period", "bar_phase", "section_phase")
+        columns = {
+            name: [int(v) if v % 1 == 0 else round(float(v), 4 if name in exact else 3) for v in values]
+            for name, values in ((name, [frame[name] for frame in frames]) for name in frames[0])
+        }
+        with open(sys.argv[3], "w") as file:
+            json.dump({"firstPlay": columns}, file, separators=(",", ":"))

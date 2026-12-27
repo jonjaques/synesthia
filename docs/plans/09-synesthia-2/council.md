@@ -39,7 +39,8 @@ four. So look at why a song fails before the count decides anything.
 Package 2. Astra.
 
 A clock that finds every second beat, and now and then one in between, used to get 100%. `score.py`
-gives it 80% now, which fails. Keep that case as a test when the script moves to `scripts/`.
+gives it 80% now, which fails. Keep that case as a test when the script moves to `scripts/`. It is one
+of those in [`test_judge.py`](../../../scripts/songs/test_judge.py), which `make healthcheck` runs.
 
 ### Drawing along may come too early
 

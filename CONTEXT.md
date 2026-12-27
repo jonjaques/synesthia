@@ -118,6 +118,22 @@ One of the colour schemes. A Palette belongs to a Visualizer's Tuning, not to th
 The fraction of the panel's own resolution the drawable is rendered at. Steps down when the
 GPU loses frames, and tries the next size up again after a calm spell.
 
+### The song
+
+**Reading**:
+What Music Understanding, a framework of Apple's, says about the last 16 seconds of a song:
+where its beats and its bar lines are. Two Readings of the same sound differ a little.
+_Avoid_: analysis, result
+
+**Drop**:
+A bar line on which the bass comes back after some time without it.
+_Avoid_: climax, chorus
+
+**Build**:
+The way to a Drop, on which a song grows. With a capital, because a build without one is a
+version of the app.
+_Avoid_: riser, build-up
+
 ### Media players
 
 **Player**:

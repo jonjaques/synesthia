@@ -23,9 +23,8 @@ here=$(cd "$(dirname "$0")" && pwd)
 root=$(cd "$here/../.." && pwd)
 out=$root/build/probes
 
-# Where score.py, steady.py and songs.py are. Package 2 of the plan moves them to
-# scripts/songs, and then this line is the only one to change.
-CLOCK=${CLOCK:-$root/docs/plans/09-synesthia-2/clock}
+# Where score.py, steady.py and songs.py are.
+CLOCK=${CLOCK:-$root/scripts/songs}
 # The sketches, for `cost`. They go with the plan, and `cost` with them. By then `make
 # visualizers` gives the GPU time of the real ones.
 SKETCHES=${SKETCHES:-$root/docs/plans/09-synesthia-2/sketches}

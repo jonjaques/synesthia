@@ -18,10 +18,9 @@ sys.dont_write_bytecode = True
 
 import numpy as np
 from beat_clock import BeatClock
+from judge import CLOSE, START, judge, pair
 
 DELAY = 0.25  # from the end of the sound until a reading of it is ready
-CLOSE = 0.035  # seconds that a beat may be off
-START = 10  # seconds until the clock has to run
 
 
 def announce(readings, end):
@@ -49,29 +48,6 @@ def announce(readings, end):
     return np.asarray(said), began, clock, used
 
 
-def pair(announced, true, within):
-    """Which announced times are right, when each may be used once, and by how much they are off."""
-    right, off = np.zeros(len(announced), bool), []
-    for t in true:
-        i = int(np.argmin(np.abs(announced - t)))
-        if not right[i] and abs(announced[i] - t) <= within:
-            right[i] = True
-            off.append(abs(announced[i] - t))
-    return right, off
-
-
-def judge(announced, true):
-    """The share of the announced beats that is right, the share of the beats after the start that was
-    announced, and whether that is at half tempo."""
-    ways = []
-    for every, first in ((1, 0), (2, 0), (2, 1)):
-        beats = true[first::every]
-        right, _ = pair(announced, beats[beats >= announced[0] - 0.05], CLOSE)
-        late = beats[beats >= START]
-        ways.append((right.mean(), pair(announced, late, CLOSE)[0].sum() / len(late), every == 2))
-    return max(ways, key=lambda way: (round(min(way[:2]), 2), not way[2]))
-
-
 if __name__ == "__main__":
     readings, truth = (json.load(open(path)) for path in sys.argv[1:3])
     beats = np.asarray(truth["beats"])
@@ -81,6 +57,7 @@ if __name__ == "__main__":
     times, on_bar_line, sure = said[:, 0], said[:, 1] > 0, said[:, 2] == 1
     due = beats[beats >= times[0] - 0.05]
     right, off = pair(times, due, CLOSE)
+    right = np.asarray(right)
     print(f"runs after {began:.1f} s, ends at {60 / clock.period:.1f} BPM" if clock.period else "stopped")
     print(f"beats within 35 ms: {right.mean():.0%} of {len(times)} announced, {right.sum() / len(due):.0%} of {len(due)} true")
     print(f"  off by {1000 * np.median(off):.1f} ms (median); {right[sure].mean():.1%} of {sure.sum()} right when it is sure")
@@ -88,7 +65,9 @@ if __name__ == "__main__":
         bars = np.asarray(truth["bars"])
         bars = bars[bars >= times[0] - 0.05]
         right_bars, _ = pair(times[on_bar_line], bars, 0.07)
-        print(f"bar lines: {right_bars.mean():.0%} of {len(right_bars)} announced, {right_bars.sum() / len(bars):.0%} of {len(bars)} true")
+        print(
+            f"bar lines: {np.mean(right_bars):.0%} of {len(right_bars)} announced, {sum(right_bars) / len(bars):.0%} of {len(bars)} true"
+        )
     print(f"{used} of {len(readings)} readings used, {clock.grids - 1} changes of grid")
     right, found, half = judge(times, beats)
     print(f"announced and right {right:.1%}, found after {START} s {found:.1%}{', at half tempo' if half else ''}")
