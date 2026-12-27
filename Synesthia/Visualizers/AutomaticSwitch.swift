@@ -4,10 +4,10 @@ import Observation
 /// Decides when the canvas moves on to another visualizer by itself, and to which.
 ///
 /// It goes on a kick, once the visualizer has had both its beats and its seconds.
-/// The beats are the kicks the Analyzer hears, one by one. A fill or a break makes the
-/// count come out a little different from what a drummer would say, and music without a
-/// kick stays where it is. How fast they come is only used to guess when to get the
-/// next visualizer ready.
+/// The beats are the kicks the Analyzer hears, one by one, and not yet those of the
+/// Beat Clock. A fill or a break makes the count come out a little different from what a
+/// drummer would say, and music without a kick stays where it is. How fast they come is
+/// only used to guess when to get the next visualizer ready.
 ///
 /// A plain value that is told about each frame, so the tests can run a song past it.
 struct AutomaticSwitch {

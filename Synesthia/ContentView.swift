@@ -75,6 +75,9 @@ struct ContentView: View {
                 MetalUnavailableView()
                     .ignoresSafeArea()
             }
+            #if DEBUG
+            SongOverlay(songClock: appState.songClock)
+            #endif
 
             VStack(spacing: 8) {
                 if let message = appState.statusMessage {

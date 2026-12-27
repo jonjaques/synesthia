@@ -89,7 +89,7 @@ struct WelcomeView: View {
                 .foregroundStyle(.tint)
                 .accessibilityHidden(true)
             Text(
-                "Synesthia draws with the sound as it arrives and keeps nothing — no recordings, no uploads. The permission for system audio covers sound only, never your screen. [Privacy Policy…](https://synesthia.app/privacy)"
+                "Synesthia draws with the sound as it arrives. It never holds more than the last 16 seconds, in memory on your Mac, and saves and uploads nothing. The permission for system audio covers sound only, never your screen. [Privacy Policy…](https://synesthia.app/privacy)"
             )
             .font(.caption)
             .foregroundStyle(.secondary)

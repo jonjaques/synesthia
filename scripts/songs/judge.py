@@ -1,6 +1,7 @@
 """What score.py goes by: which announced beats are right, and how many of the true ones they are.
 
 It stands by itself and does without NumPy, so that `make healthcheck` can run test_judge.py on any Mac.
+SynesthiaTests/SongJudge.swift is the same rule in Swift, for `make test` and `make score-clock`.
 """
 
 CLOSE = 0.035  # seconds that a beat may be off

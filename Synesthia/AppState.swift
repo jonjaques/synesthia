@@ -54,6 +54,8 @@ final class AppState {
     static let shared = AppState()
 
     let analyzer = AudioAnalyzer.shared
+    /// Says where the beat is. The render loop asks it, like the analyzer.
+    let songClock: SongClock
     /// Passive, permission-free detection of what any known media player is
     /// playing. Runs in every build; see `NowPlayingObserver`.
     let nowPlayingObserver = NowPlayingObserver()
@@ -126,12 +128,12 @@ final class AppState {
             // The engine reads its device id at `start` only, so keeping the
             // two in step here is what makes "restart the source" enough.
             inputCapture.deviceID = selectedInputDeviceID
-            guard selectedInputDeviceID != oldValue, sourceKind == .inputDevice, isLive
-            else { return }
-            Task {
-                inputCapture.stop()
-                await startCapture()
-            }
+            guard selectedInputDeviceID != oldValue, sourceKind == .inputDevice else { return }
+            // Before the clock starts over, or the last sound of the old one begins the new song.
+            inputCapture.stop()
+            songClock.change(to: .inputDevice)
+            guard isLive else { return }
+            Task { await startCapture() }
         }
     }
     private(set) var fileURL: URL?
@@ -194,12 +196,13 @@ final class AppState {
     private static let heardSystemAudioKey = "hasHeardSystemAudio"
     private static let systemAudioScopeKey = "systemAudioScope"
 
-    /// For `shared`, and for tests, which bring a store and a tap of their own. The app
-    /// has no second one.
+    /// For `shared`, and for tests, which bring a store, a clock and a tap of their own.
+    /// The app has no second one.
     init(
         defaults: UserDefaults = .standard,
-        systemCapture makeSystemCapture: (SystemAudioScope) -> SystemAudioTap = {
-            SystemAudioTap(analyzer: AudioAnalyzer.shared, scope: $0)
+        songClock makeSongClock: (AudioSourceKind) -> SongClock = { SongClock(source: $0) },
+        systemCapture makeSystemCapture: (SystemAudioScope, SoundIntake) -> SystemAudioTap = {
+            SystemAudioTap(intake: $1, scope: $0)
         }
     ) {
         self.defaults = defaults
@@ -207,19 +210,25 @@ final class AppState {
         automaticSwitch = AutomaticSwitchSettings(defaults: defaults)
         let scope = SystemAudioScope(stored: defaults.string(forKey: Self.systemAudioScopeKey))
         systemAudioScope = scope
-        systemCapture = makeSystemCapture(scope)
-        inputCapture = InputDeviceCapture(analyzer: AudioAnalyzer.shared)
-        fileSource = FileSource(analyzer: AudioAnalyzer.shared)
-        demoSource = FileSource(analyzer: AudioAnalyzer.shared)
+        // First launch defaults to the bundled demo: it needs no permission,
+        // so the canvas is alive before anything can be denied.
+        let stored = defaults.string(forKey: Self.sourceKindKey) ?? ""
+        let kind = AudioSourceKind(rawValue: Self.migrated(stored)) ?? .demo
+        sourceKind = kind
+        let clock = makeSongClock(kind)
+        songClock = clock
+        func intake(_ kind: AudioSourceKind) -> SoundIntake {
+            clock.intake(for: kind, analyzer: .shared)
+        }
+        systemCapture = makeSystemCapture(scope, intake(.systemAudio))
+        inputCapture = InputDeviceCapture(intake: intake(.inputDevice))
+        fileSource = FileSource(intake: intake(.audioFile))
+        demoSource = FileSource(intake: intake(.demo))
         #if MUSIC_APP_SOURCE
         remote = PlayerRemote(
             observer: nowPlayingObserver, linkedCovers: .spotify(isOn: PlayerIntegration.isOn),
             defaults: defaults)
         #endif
-        // First launch defaults to the bundled demo: it needs no permission,
-        // so the canvas is alive before anything can be denied.
-        let stored = defaults.string(forKey: Self.sourceKindKey) ?? ""
-        sourceKind = AudioSourceKind(rawValue: Self.migrated(stored)) ?? .demo
         let storedViz = defaults.string(forKey: Self.visualizerIDKey) ?? ""
         visualizerID =
             VisualizerRegistry.shared.descriptor(id: storedViz)?.id ?? VisualizerRegistry.shared.all[0].id
@@ -297,8 +306,9 @@ final class AppState {
 
     // MARK: - The four sources
 
-    /// The one remaining place the source taxonomy is spelled out.
-    private func source(for kind: AudioSourceKind) -> any AudioSource {
+    /// The one remaining place the source taxonomy is spelled out. Not private, so
+    /// that a test can ask each of them where it puts its sound.
+    func source(for kind: AudioSourceKind) -> any AudioSource {
         switch kind {
         case .demo: demoSource
         case .systemAudio: systemCapture
@@ -339,15 +349,12 @@ final class AppState {
     }
 
     func onAppear() {
+        guard !Self.hostsTests else { return }
         refreshInputDevices()
+        prepareModels()
+        followPlayers()
         // Detection runs regardless of source and costs nothing — no
         // permission, no polling, one callback per track change.
-        nowPlayingObserver.onTrackChange = { [weak self] _, track in
-            #if MUSIC_APP_SOURCE
-            self?.remote.trackChanged()
-            #endif
-            if track.isPlaying { self?.systemCapture.recheck() }
-        }
         nowPlayingObserver.start()
         #if MUSIC_APP_SOURCE
         remote.start()
@@ -363,6 +370,37 @@ final class AppState {
         case .start: Task { await startActiveSource() }
         case .waitForWelcome, .doNothing: break
         }
+    }
+
+    /// Whether this is the app that hosts the tests. It draws its canvas and leaves the rest of the Mac alone.
+    ///
+    /// It used to go on with whatever Source a Debug build had played last. So every `make test` opened a real
+    /// system-audio tap, and Core Audio once stopped answering the whole Mac just as one came up. Tests that need a
+    /// Source make an `AppState` of their own, with a tap that hears nothing.
+    static var hostsTests: Bool {
+        #if DEBUG
+        ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil
+        #else
+        false
+        #endif
+    }
+
+    /// What happens when a Player reports a Track, or that it was paused or goes on. Player Control sees to the cover
+    /// and the position, the clock starts over with a new song, and a tap that has heard nothing so far is looked at
+    /// again.
+    func followPlayers() {
+        nowPlayingObserver.onTrackChange = { [weak self] _, track in
+            #if MUSIC_APP_SOURCE
+            self?.remote.trackChanged()
+            #endif
+            self?.songClock.playerReports(track)
+            if track.isPlaying { self?.systemCapture.recheck() }
+        }
+    }
+
+    /// Gets Music Understanding ready for the first question about the beat.
+    func prepareModels() {
+        if let url = DemoTrack.url { songClock.listener.prepare(with: url) }
     }
 
     // MARK: - Derived UI state
@@ -864,6 +902,7 @@ final class AppState {
             for source in allSources { await source.stop() }
             syncLiveState()
             analyzer.reset()
+            songClock.change(to: sourceKind)
             statusMessage = nil
             blockedPermission = nil
 
@@ -907,16 +946,22 @@ final class AppState {
     ///
     /// While none is in view the tap rests: nobody sees what the sound would do, and
     /// macOS shows its recording indicator for as long as it runs. The other sources
-    /// go on. A file is there to be heard, and a microphone takes longer to start.
+    /// go on. A file is there to be heard, and a microphone takes longer to start. But
+    /// nobody works out the beat in them.
     func setCanvas(_ canvas: ObjectIdentifier, isVisible: Bool) {
         if isVisible { visibleCanvases.insert(canvas) } else { visibleCanvases.remove(canvas) }
         restTask?.cancel()
-        guard visibleCanvases.isEmpty else { return systemCapture.rest(false) }
+        guard visibleCanvases.isEmpty else { return rest(false) }
         // Mission Control and Spaces cover a window for a moment.
         restTask = Task {
             try? await Task.sleep(for: .seconds(3))
-            if !Task.isCancelled { systemCapture.rest(true) }
+            if !Task.isCancelled { rest(true) }
         }
+    }
+
+    private func rest(_ rests: Bool) {
+        systemCapture.rest(rests)
+        songClock.listener.rest(rests)
     }
 
     /// A canvas has got something to watch, or no longer has (see

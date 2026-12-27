@@ -147,6 +147,10 @@ struct SynesthiaApp: App {
                 .keyboardShortcut("r", modifiers: [.command, .shift])
             }
 
+            #if DEBUG
+            CommandMenu("Debug") { SongOverlayToggle() }
+            #endif
+
             // A named way back to the canvas when its window has been closed.
             // Every macOS app that can end up windowless offers one; without
             // it the only route is File ▸ New Window, which reads as "make a

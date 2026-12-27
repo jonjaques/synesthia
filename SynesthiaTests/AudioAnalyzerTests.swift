@@ -19,6 +19,8 @@ import Testing
 /// - Band values are asymmetrically smoothed (65% attack per pass), so a
 ///   single pass lands at 65% of the true value. The helpers feed several
 ///   passes to let the envelope converge.
+/// - Every block is from the same moment, and that is when the snapshot is
+///   asked for. Time only matters to an analyzer that has run out of sound.
 /// - Phase is carried across passes so the input is a continuous tone rather
 ///   than a series of discontinuities, which would smear energy everywhere.
 struct AudioAnalyzerTests {
@@ -46,10 +48,10 @@ struct AudioAnalyzerTests {
                 phase += delta
             }
             buffer.withUnsafeBufferPointer {
-                analyzer.append($0.baseAddress!, count: Self.windowSize, sampleRate: sampleRate)
+                analyzer.append($0.baseAddress!, count: Self.windowSize, sampleRate: sampleRate, at: 0)
             }
         }
-        return analyzer.latest()
+        return analyzer.latest(at: 0)
     }
 
     private func feedSilence(
@@ -59,10 +61,10 @@ struct AudioAnalyzerTests {
         let buffer = [Float](repeating: 0, count: Self.windowSize)
         for _ in 0..<passes {
             buffer.withUnsafeBufferPointer {
-                analyzer.append($0.baseAddress!, count: Self.windowSize, sampleRate: Self.sampleRate)
+                analyzer.append($0.baseAddress!, count: Self.windowSize, sampleRate: Self.sampleRate, at: 0)
             }
         }
-        return analyzer.latest()
+        return analyzer.latest(at: 0)
     }
 
     /// The band a frequency should land in under *pure* geometric spacing.
@@ -101,10 +103,10 @@ struct AudioAnalyzerTests {
                 buffer[i] = amplitude * unit * 2
             }
             buffer.withUnsafeBufferPointer {
-                analyzer.append($0.baseAddress!, count: Self.windowSize, sampleRate: Self.sampleRate)
+                analyzer.append($0.baseAddress!, count: Self.windowSize, sampleRate: Self.sampleRate, at: 0)
             }
         }
-        return analyzer.latest()
+        return analyzer.latest(at: 0)
     }
 
     private func peakBand(_ snapshot: AudioSnapshot) -> Int {
@@ -311,12 +313,13 @@ struct AudioAnalyzerTests {
         #expect(!CanvasPower.isAudible(feedSilence(into: analyzer).loudness, from: .systemAudio))
     }
 
-    /// A source that has stopped leaves no last loud sample behind.
-    @Test func aStoppedSourceIsSilent() async throws {
+    /// A source that has stopped leaves no last loud sample behind. The sound ended 43 ms
+    /// after its time.
+    @Test func aStoppedSourceIsSilent() {
         let analyzer = AudioAnalyzer()
         #expect(feedNoise(into: analyzer).loudness > -20)
-        try await Task.sleep(for: .milliseconds(300))
-        #expect(analyzer.latest().loudness == AudioSnapshot.silence)
+        #expect(analyzer.latest(at: 0.29).loudness > -20)
+        #expect(analyzer.latest(at: 0.30).loudness == AudioSnapshot.silence)
     }
 
     /// Disabling mid-flight ramps the gain back to zero, restoring the fixed
@@ -393,7 +396,7 @@ struct AudioAnalyzerTests {
         #expect(loud.level > 0)
 
         analyzer.reset()
-        let cleared = analyzer.latest()
+        let cleared = analyzer.latest(at: 0)
         #expect(cleared.level == 0)
         #expect(cleared.bass == 0)
         #expect(cleared.beat == 0)
@@ -414,10 +417,10 @@ struct AudioAnalyzerTests {
                 phase += delta
             }
             buffer.withUnsafeBufferPointer {
-                analyzer.append($0.baseAddress!, count: count, sampleRate: Self.sampleRate)
+                analyzer.append($0.baseAddress!, count: count, sampleRate: Self.sampleRate, at: 0)
             }
         }
-        let snapshot = analyzer.latest()
+        let snapshot = analyzer.latest(at: 0)
         #expect(snapshot.bands.count == AudioSnapshot.bandCount)
         #expect(snapshot.bands.allSatisfy { $0 >= 0 && $0 <= 1 })
     }
@@ -451,8 +454,8 @@ struct AudioAnalyzerTests {
                 }
             }
             let analyzer = AudioAnalyzer()
-            analyzer.appendMono(from: pcm)
-            return analyzer.latest()
+            SoundIntake(analyzer: analyzer).take(pcm, at: AVAudioTime(hostTime: 1))
+            return analyzer.latest(at: 0)
         }
         let equal = try mixed(right: 1)
         #expect(abs(equal.waveform.map(abs).max()! - 0.5) < 0.01)
@@ -467,8 +470,8 @@ struct AudioAnalyzerTests {
             // A zero-length append must be a no-op, not a crash.
             analyzer.append(
                 $0.baseAddress ?? UnsafePointer(bitPattern: 0x1000)!,
-                count: 0, sampleRate: Self.sampleRate)
+                count: 0, sampleRate: Self.sampleRate, at: 0)
         }
-        #expect(analyzer.latest().level == 0)
+        #expect(analyzer.latest(at: 0).level == 0)
     }
 }

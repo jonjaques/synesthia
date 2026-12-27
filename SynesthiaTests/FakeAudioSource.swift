@@ -17,6 +17,7 @@ import Foundation
 /// main-actor isolated, like everything else here), but a refinement whose
 /// conformance *depends* on an isolated one has to say so out loud.
 final class FakeAudioSource: @MainActor RestartableSource {
+    let intake = SoundIntake(analyzer: AudioAnalyzer())
     var isRunning = false
     var onStopped: (() -> Void)?
     /// Set to make the next `start()` throw, standing in for a denied
@@ -52,6 +53,7 @@ final class FakeAudioSource: @MainActor RestartableSource {
 /// A source with no top to go back to, like a microphone. Exists so the
 /// `RestartableSource` cast has something to *fail* on.
 final class FakeLiveSource: AudioSource {
+    let intake = SoundIntake(analyzer: AudioAnalyzer())
     var isRunning = false
     var onStopped: (() -> Void)?
 

@@ -55,6 +55,9 @@ SWIFT_SOURCES := Synesthia SynesthiaTests scripts/shotkit.swift scripts/songs sc
 # most other CI) exports CI=true; locally this is empty and nothing changes.
 ifdef CI
 SIGNING := CODE_SIGN_STYLE=Manual CODE_SIGN_IDENTITY=- DEVELOPMENT_TEAM= PROVISIONING_PROFILE_SPECIFIER=
+# xcodebuild hands the tests what begins like this, without the prefix. The one that asks
+# Music Understanding itself doesn't run there.
+export TEST_RUNNER_CI := $(CI)
 endif
 
 .PHONY: help build bump build-direct run test clean app-path \
@@ -118,7 +121,7 @@ install: ## Install npm dependencies: root formatting tools
 # The last step gives it that Debug app as a Direct one. It has to object, to the flag
 # and to the way the app gets at the Players, or it is looking in the wrong place and
 # would pass anything.
-healthcheck: metal-toolchain lint check-judge check-registry build-visualizers test ## Everything a PR has to pass: toolchain, lint, tests, both apps as they ship
+healthcheck: metal-toolchain lint check-judge check-registry build-visualizers build-score-clock test ## Everything a PR has to pass: toolchain, lint, tests, both apps as they ship
 	$(MAKE) build check-build CONFIGURATION=Release
 	$(MAKE) build-direct check-build CONFIGURATION=Direct
 	$(MAKE) check-build CONFIGURATION=Debug
@@ -175,6 +178,23 @@ visualizers: build-visualizers ## Draw and measure the visualizers (ARGS="nebula
 
 build-visualizers: ## Compile the tool behind `make visualizers`, without running it
 	./scripts/visualizers/build.sh
+
+# ==== Songs  (scripts/songs/README.md)
+
+.PHONY: score-clock print-score build-score-clock
+
+score-clock: ## Say how well the app's Beat Clock does on the test songs (ARGS="house"); fails below 95%
+	@./scripts/songs/score-clock.sh $(ARGS)
+
+# `make visualizers` prints it first and goes on, however bad it is. Whoever has ARGS for it is
+# after something else.
+visualizers: $(if $(ARGS),,print-score)
+
+print-score:
+	-@./scripts/songs/score-clock.sh
+
+build-score-clock: ## Compile the tool behind `make score-clock`, without running it
+	@./scripts/songs/score-clock.sh --build-only
 
 # ==== Assets
 

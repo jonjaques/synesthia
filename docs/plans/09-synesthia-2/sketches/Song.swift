@@ -100,10 +100,10 @@ nonisolated final class Song {
             for k in 0..<frames {
                 let until = Int(Double(k) / fps * sr)
                 while fed + 512 <= until {
-                    an.append(p.baseAddress! + fed, count: 512, sampleRate: sr)
+                    an.append(p.baseAddress! + fed, count: 512, sampleRate: sr, at: Double(fed) / sr)
                     fed += 512
                 }
-                let s = an.latest()
+                let s = an.latest(at: Double(k) / fps)
                 bands.append(s.bands)
                 snap.append((s.bass, s.mid, s.treble, s.level, s.flux, s.centroid, s.beat, s.trebleBeat))
             }

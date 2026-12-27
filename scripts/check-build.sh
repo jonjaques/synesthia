@@ -26,7 +26,8 @@ set -euo pipefail
 # checked at all: a row that looks for the wrong thing would pass on the other two
 # forever.
 #
-# `PLAYER_INTEGRATION is built in` is what PlayerIntegration.log() says. Without
+# `PLAYER_INTEGRATION is built in` is what PlayerIntegration.log() says, and `not
+# listened to` is from the panel that shows what the Beat Clock knows. Without
 # NSAudioCaptureUsageDescription macOS never asks for the permission, and system
 # audio is silence. Xcode drops it from the build settings without a warning, so
 # it comes from the two Info.plist files.
@@ -39,8 +40,10 @@ EXPECTATIONS='
 # kind       | what                                 | Debug | Release | Direct
 string       | PLAYER_INTEGRATION is built in       | yes   | no      | no
 string       | Covers come from i.scdn.co           | yes   | no      | no
+string       | not listened to, goes by the Hits    | yes   | no      | no
 link         | Sparkle.framework                    | any   | no      | yes
 symbol       | AESendMessage                        | yes   | no      | yes
+link         | MusicUnderstanding.framework         | yes   | yes     | yes
 entitlement  | com.apple.security.app-sandbox       | yes   | yes     | yes
 entitlement  | com.apple.security.automation.apple-events | yes | no  | yes
 plist        | NSAppleEventsUsageDescription        | yes   | no      | yes

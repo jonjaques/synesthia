@@ -101,27 +101,18 @@ struct Hearing {
     private let hop: Double
 
     init(_ sound: [Float], rate: Double, normalized: Bool) {
-        // The Analyzer looks at the clock on the wall, and fades when nothing came for a quarter of a second. What
-        // a picture looks like must not depend on whether the Mac was held up in between, so then it starts over.
-        let passes = sound.count / Self.block
-        var snapshots: [AudioSnapshot] = []
-        while snapshots.count < passes {
-            snapshots = []
-            let analyzer = AudioAnalyzer()
-            analyzer.setAutoGainEnabled(normalized)
-            sound.withUnsafeBufferPointer { sound in
-                for pass in 0..<passes {
-                    let before = CFAbsoluteTimeGetCurrent()
-                    analyzer.append(
-                        sound.baseAddress! + pass * Self.block, count: Self.block, sampleRate: rate)
-                    let snapshot = analyzer.latest()
-                    guard CFAbsoluteTimeGetCurrent() - before < 0.2 else { return }
-                    snapshots.append(snapshot)
-                }
+        let hop = Double(Self.block) / rate
+        let analyzer = AudioAnalyzer()
+        analyzer.setAutoGainEnabled(normalized)
+        snapshots = sound.withUnsafeBufferPointer { sound in
+            (0..<sound.count / Self.block).map { pass in
+                analyzer.append(
+                    sound.baseAddress! + pass * Self.block, count: Self.block, sampleRate: rate,
+                    at: Double(pass) * hop)
+                return analyzer.latest(at: Double(pass + 1) * hop)
             }
         }
-        self.snapshots = snapshots
-        hop = Double(Self.block) / rate
+        self.hop = hop
     }
 
     /// As much sound as sets off one pass, and what the tap asks macOS for.

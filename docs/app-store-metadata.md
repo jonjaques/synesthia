@@ -97,8 +97,7 @@ BUILT FOR MACOS
 PRIVATE BY DESIGN
 
 No accounts, no analytics, no networking, no third-party SDKs. Audio is
-analyzed in memory and never recorded, stored, or transmitted. Nothing leaves
-your Mac.
+analyzed in memory and never saved or transmitted. Nothing leaves your Mac.
 ```
 
 ## What's New in This Version
@@ -182,8 +181,9 @@ source.
 MICROPHONE (OPTIONAL FEATURE)
 
 Requested only if you select the "Audio input" source, so a mic or line-in can
-drive the visuals. Input is analyzed in memory and never recorded or played
-back.
+drive the visuals. The last 16 seconds are held in memory to find the beat, with
+Apple's Music Understanding framework, on the Mac itself. Input is never saved,
+sent anywhere or played back.
 
 NOW PLAYING NEEDS NO PERMISSION
 

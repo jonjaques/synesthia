@@ -22,6 +22,7 @@ then runs `check-demo.sh` on them.
 | `judge.py`      | the rule behind that score. `make healthcheck` tests it, in plain Python         |
 | `check_demo.py` | says whether the Demo Track is heard as it was written                           |
 | `steady.py`     | finds the beats of a song nobody wrote down, if its tempo is steady and known    |
+| `score-clock`   | `make score-clock`: the app's own Beat Clock on these songs, with fresh Readings |
 
 The [measurements](../../docs/plans/09-synesthia-2/measurements.md) for Synesthia 2.0 were made with
 these.

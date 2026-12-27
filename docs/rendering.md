@@ -57,13 +57,16 @@ sequenceDiagram
     participant W as VisualizerWorkshop
     participant AS as AppState
     participant AN as AudioAnalyzer
+    participant SC as SongClock
     participant FC as FrameComposer
     participant V as Active Visualizer(s)
     participant GPU as GPU
 
     MTK->>C: draw(in:)
-    C->>AN: latest()
+    C->>AN: latest(at: now)
     AN-->>C: AudioSnapshot (value copy)
+    C->>SC: advance(to: now, snapshot)
+    Note over C,SC: says where in the beat and the bar the music is,<br>which nothing draws by yet
     C->>FC: advance(snapshot, clock…)
     C->>AS: which visualizer is selected?
     C->>L: advance(selected, clock, canvas size…)
@@ -202,9 +205,9 @@ by itself. It is off until somebody turns it on, and always off with Reduce Moti
 - It goes **on a kick**, on the very frame it lands, once the visualizer has had its
   number of beats _and_ its number of seconds. Both are needed: 32 kicks are over in
   eleven seconds of drum and bass, and take a minute of a ballad.
-- The beats are the kicks the Analyzer hears, one by one, and not a tempo. So a fill
-  counts for more than a drummer would say, and a break for less. Music without a kick
-  doesn't switch.
+- The beats are the kicks the Analyzer hears, one by one, and not yet those of the Beat
+  Clock. So a fill counts for more than a drummer would say, and a break for less. Music
+  without a kick doesn't switch.
 - It says what comes next **eight seconds ahead**. A visualizer can take half a second to
   build, and then it draws along. When that is, it guesses from the pace of the last few
   kicks. If the next one isn't ready when the kick lands, the switch waits for the one after.

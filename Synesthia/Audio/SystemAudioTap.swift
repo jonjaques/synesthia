@@ -1,5 +1,7 @@
+import AVFAudio
 import CoreAudio
 import Foundation
+import QuartzCore
 import Synchronization
 
 /// Hears what the Mac plays, or only the Players, through a Core Audio process tap:
@@ -18,8 +20,8 @@ import Synchronization
 /// For the same reason a tap keeps the apps it was made for. Another `scope` is
 /// another tap.
 final class SystemAudioTap: AudioSource {
-    private let analyzer: AudioAnalyzer
-    private let openTap: @Sendable (TapRequest, AudioAnalyzer) throws -> any OpenTap
+    let intake: SoundIntake
+    private let openTap: @Sendable (TapRequest, SoundIntake) throws -> any OpenTap
     private let appsPlaying: @Sendable () -> [String]
     /// Everything that talks to Core Audio runs here, in order. Reading a tap for
     /// the first time brings up the permission prompt, and the call doesn't return
@@ -53,13 +55,13 @@ final class SystemAudioTap: AudioSource {
     /// a real tap and can't have other apps play. The second gives the bundle IDs of the
     /// apps that have the speakers, without this one.
     init(
-        analyzer: AudioAnalyzer, scope: SystemAudioScope, watch: TapWatch = TapWatch(),
-        openTap: @escaping @Sendable (TapRequest, AudioAnalyzer) throws -> any OpenTap = {
-            try TapSession(request: $0, analyzer: $1)
+        intake: SoundIntake, scope: SystemAudioScope, watch: TapWatch = TapWatch(),
+        openTap: @escaping @Sendable (TapRequest, SoundIntake) throws -> any OpenTap = {
+            try TapSession(request: $0, intake: $1)
         },
         appsPlaying: @escaping @Sendable () -> [String] = { AudioObjectID.system.appsPlaying }
     ) {
-        self.analyzer = analyzer
+        self.intake = intake
         self.scope = scope
         newWatch = watch
         self.watch = watch
@@ -80,7 +82,7 @@ final class SystemAudioTap: AudioSource {
     private func open() async throws {
         defer { starting = nil }
         let request = scope.request
-        session = try await queue.run { [analyzer, openTap] in try openTap(request, analyzer) }
+        session = try await queue.run { [intake, openTap] in try openTap(request, intake) }
         hears = request
         watch = newWatch
         applyRest()
@@ -138,9 +140,9 @@ final class SystemAudioTap: AudioSource {
         // The renewal before this one may have brought the scope along already.
         if onlyForScope, old.request == request { return }
         hears = nil
-        let new = try? await queue.run { [analyzer, openTap] in
+        let new = try? await queue.run { [intake, openTap] in
             old.close()
-            return try openTap(request, analyzer)
+            return try openTap(request, intake)
         }
         // Stopped in the meantime.
         guard session === old else {
@@ -235,9 +237,9 @@ nonisolated final class TapSession: OpenTap, @unchecked Sendable {
     private var reader: AudioDeviceIOProcID?
     private var isClosed = false
 
-    init(request: TapRequest, analyzer: AudioAnalyzer) throws {
+    init(request: TapRequest, intake: SoundIntake) throws {
         self.request = request
-        feed = TapFeed(analyzer: analyzer)
+        feed = TapFeed(intake: intake)
         context = Unmanaged.passRetained(feed)
         do { try open() } catch {
             close()
@@ -327,29 +329,50 @@ nonisolated final class TapSession: OpenTap, @unchecked Sendable {
     }
 }
 
-/// Carries the tap's samples from the audio thread to the Analyzer.
+/// Carries the tap's samples from the audio thread to the Analyzer and the
+/// SongListener, each block with the time it was played at.
 ///
 /// The audio thread has a deadline every few milliseconds, and code that misses it
-/// loses sound. So it must not allocate or wait for a lock, and the Analyzer does
-/// both. It only writes into a ring here, which a queue empties.
+/// loses sound. So it must not allocate or wait for a lock, and those two do both. It
+/// only writes into two rings here, one of samples and one of blocks, which a queue
+/// empties.
 nonisolated final class TapFeed: @unchecked Sendable {
-    private let analyzer: AudioAnalyzer
-    /// Most of a second. A power of two, so that a position wraps with a mask.
+    /// A piece of `samples` that came in one call.
+    private struct Block {
+        /// Samples since the beginning.
+        var start = 0
+        var count = 0
+        /// The host time of the first one, in seconds.
+        var time = 0.0
+        var rate = 0.0
+    }
+
+    private let intake: SoundIntake
+    /// Most of a second. A power of two like the next one, so that a position wraps
+    /// with a mask.
     private static let capacity = 1 << 15
-    private let ring = UnsafeMutablePointer<Float>.allocate(capacity: capacity)
-    /// Samples since the beginning. Only the audio thread moves the first, and only
-    /// the queue the second.
+    /// As many blocks as fit, with 32 samples in each.
+    private static let blockCapacity = 1 << 10
+    private let samples = UnsafeMutablePointer<Float>.allocate(capacity: capacity)
+    private let blocks = UnsafeMutablePointer<Block>.allocate(capacity: blockCapacity)
+    /// Blocks since the beginning. Only the audio thread moves the first, and only the
+    /// queue the second.
     private let written = Atomic(0)
     private let read = Atomic(0)
+    /// Samples since the beginning. The audio thread's own.
+    private var end = 0
     private let rate = Atomic(48_000.0)
+    /// What turns host time into seconds, worked out before the audio thread needs it.
+    private let secondsPerTick = AVAudioTime.seconds(forHostTime: 1)
     /// When there was last a sample that wasn't zero, and whether there ever was.
     private let lastSound = Atomic(DispatchTime.now().uptimeNanoseconds)
     private let heard = Atomic(false)
     private let arrivals: any DispatchSourceUserDataAdd
 
-    init(analyzer: AudioAnalyzer) {
-        self.analyzer = analyzer
-        ring.initialize(repeating: 0, count: Self.capacity)
+    init(intake: SoundIntake) {
+        self.intake = intake
+        samples.initialize(repeating: 0, count: Self.capacity)
+        blocks.initialize(repeating: Block(), count: Self.blockCapacity)
         arrivals = DispatchSource.makeUserDataAddSource(
             queue: DispatchQueue(label: "synesthia.system-audio.feed", qos: .userInteractive))
         arrivals.setEventHandler { [weak self] in self?.drain() }
@@ -358,8 +381,12 @@ nonisolated final class TapFeed: @unchecked Sendable {
 
     deinit {
         arrivals.cancel()
-        ring.deallocate()
+        samples.deallocate()
+        blocks.deallocate()
     }
+
+    /// How many blocks the queue hasn't taken yet.
+    var backlog: Int { written.load(ordering: .acquiring) - read.load(ordering: .acquiring) }
 
     var hasHeard: Bool { heard.load(ordering: .relaxed) }
 
@@ -375,13 +402,15 @@ nonisolated final class TapFeed: @unchecked Sendable {
     }
 
     func updateRate(from device: AudioObjectID) {
-        if let current = device.nominalRate { rate.store(current, ordering: .relaxed) }
+        if let current = device.nominalRate { setRate(current) }
     }
 
-    /// Mixes one block down to mono, whichever way its channels are laid out. On
-    /// the audio thread, so without `for`: in a Debug build every turn of one
-    /// allocates.
-    func write(_ list: UnsafePointer<AudioBufferList>) {
+    func setRate(_ current: Double) { rate.store(current, ordering: .relaxed) }
+
+    /// Mixes one block down to mono, whichever way its channels are laid out. `stamp`
+    /// is when its first sample was played. On the audio thread, so without `for`: in a
+    /// Debug build every turn of one allocates.
+    func write(_ list: UnsafePointer<AudioBufferList>, at stamp: AudioTimeStamp) {
         let buffers = UnsafeMutableAudioBufferListPointer(UnsafeMutablePointer(mutating: list))
         let bufferCount = buffers.count
         var channels = 0
@@ -396,10 +425,13 @@ nonisolated final class TapFeed: @unchecked Sendable {
             }
             index += 1
         }
-        let start = written.load(ordering: .relaxed)
+        let number = written.load(ordering: .relaxed)
+        let oldest = read.load(ordering: .acquiring)
+        let start = end
+        let unread = oldest == number ? 0 : start - blocks[oldest & (Self.blockCapacity - 1)].start
         // No room is the queue being far behind. It gets the next block.
-        guard channels > 0, frames > 0,
-            start + frames - read.load(ordering: .acquiring) <= Self.capacity
+        guard channels > 0, frames > 0, unread + frames <= Self.capacity,
+            number - oldest < Self.blockCapacity
         else { return }
         let share = 1 / Float(channels)
         let mask = Self.capacity - 1
@@ -418,41 +450,59 @@ nonisolated final class TapFeed: @unchecked Sendable {
                 }
                 index += 1
             }
-            ring[(start + frame) & mask] = sum * share
+            samples[(start + frame) & mask] = sum * share
             frame += 1
         }
-        written.store(start + frames, ordering: .releasing)
+        let rate = rate.load(ordering: .relaxed)
+        // Core Audio says which of a stamp's fields it has filled in. Without this one,
+        // the block ended just now.
+        let isStamped = stamp.mFlags.rawValue & AudioTimeStampFlags.hostTimeValid.rawValue != 0
+        let time =
+            isStamped
+            ? Double(stamp.mHostTime) * secondsPerTick
+            : CACurrentMediaTime() - Double(frames) / rate
+        blocks[number & (Self.blockCapacity - 1)] = Block(start: start, count: frames, time: time, rate: rate)
+        end = start + frames
+        written.store(number + 1, ordering: .releasing)
         arrivals.add(data: 1)
     }
 
     private func drain() {
-        let end = written.load(ordering: .acquiring)
-        var position = read.load(ordering: .relaxed)
-        while position < end {
-            let offset = position & (Self.capacity - 1)
-            let count = min(end - position, Self.capacity - offset)
-            let samples = UnsafeBufferPointer(start: ring + offset, count: count)
-            if samples.contains(where: { $0 != 0 }) {
-                startCounting()
-                heard.store(true, ordering: .relaxed)
+        let last = written.load(ordering: .acquiring)
+        var number = read.load(ordering: .relaxed)
+        while number < last {
+            let block = blocks[number & (Self.blockCapacity - 1)]
+            var done = 0
+            while done < block.count {
+                let offset = (block.start + done) & (Self.capacity - 1)
+                let count = min(block.count - done, Self.capacity - offset)
+                if UnsafeBufferPointer(start: samples + offset, count: count).contains(where: { $0 != 0 }) {
+                    startCounting()
+                    heard.store(true, ordering: .relaxed)
+                }
+                intake.take(
+                    samples + offset, count: count, sampleRate: block.rate,
+                    at: block.time + Double(done) / block.rate)
+                done += count
             }
-            analyzer.append(ring + offset, count: count, sampleRate: rate.load(ordering: .relaxed))
-            position += count
+            number += 1
+            read.store(number, ordering: .releasing)
         }
-        read.store(end, ordering: .releasing)
     }
 }
 
 /// Core Audio's callback. A C function and not a closure, because a closure would be
 /// the main actor's in this project, and would trap on the audio thread (see
-/// `makeAnalyzerTap`).
+/// `makeIntakeTap`).
 private nonisolated func readTap(
     _ device: AudioObjectID, _ now: UnsafePointer<AudioTimeStamp>,
     _ input: UnsafePointer<AudioBufferList>, _ inputTime: UnsafePointer<AudioTimeStamp>,
     _ output: UnsafeMutablePointer<AudioBufferList>, _ outputTime: UnsafePointer<AudioTimeStamp>,
     _ feed: UnsafeMutableRawPointer?
 ) -> OSStatus {
-    if let feed { Unmanaged<TapFeed>.fromOpaque(feed).takeUnretainedValue().write(input) }
+    if let feed {
+        Unmanaged<TapFeed>.fromOpaque(feed).takeUnretainedValue().write(input, at: inputTime.pointee)
+    }
     return noErr
 }
 

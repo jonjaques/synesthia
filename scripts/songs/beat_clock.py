@@ -1,4 +1,5 @@
-"""The Beat Clock, in the form it was tested in. Port this to Swift; score.py says how well it does.
+"""The Beat Clock, in the form it was tested in. score.py says how well it does. The app's is
+Synesthia/Song/BeatClock.swift, and a test compares the two. So a change begins here and goes there.
 
 Music Understanding reads the last 16 seconds of sound again and again. A reading is a list of
 beats and one of bar lines, in seconds. A reading can be wrong for a moment, it can count at half

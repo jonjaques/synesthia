@@ -1,10 +1,11 @@
 # The audio pipeline
 
 This document covers the left half of the system: getting audio into the
-app, and turning raw samples into the `AudioSnapshot` that every visualizer
-consumes. Code: `AudioSources.swift`, `SystemAudioTap.swift`,
-`SystemAudioScope.swift`, `TapWatch.swift` and `AudioAnalyzer.swift` in
-`Synesthia/Audio/`.
+app, turning raw samples into the `AudioSnapshot` that every visualizer
+consumes, and working out where the beat is. Code: `AudioSources.swift`,
+`SystemAudioTap.swift`, `SystemAudioScope.swift`, `TapWatch.swift`,
+`SoundIntake.swift` and `AudioAnalyzer.swift` in `Synesthia/Audio/`, and
+everything in `Synesthia/Song/`.
 
 ## A 60-second audio primer
 
@@ -22,9 +23,9 @@ derives everything the visuals need from it.
 
 ## Part 1: the four sources
 
-All four sources do the same thing in the end — hand their samples to
-`AudioAnalyzer` as they arrive — but they get their audio in very different
-ways:
+All four sources do the same thing in the end — hand their samples to a
+`SoundIntake` as they arrive, with the time of the first one — but they get
+their audio in very different ways:
 
 ```mermaid
 flowchart TD
@@ -32,13 +33,20 @@ flowchart TD
     SYS["<b>System audio</b><br>Core Audio tap"]
     INPUT["<b>Audio input</b><br>AVAudioEngine input-node tap"]
     FILEP["<b>Audio file</b><br>AVAudioEngine player + mixer tap"]
-    AN["AudioAnalyzer"]
+    IN["SoundIntake"]
+    AN["AudioAnalyzer<br><i>part 2</i>"]
+    LI["SongListener<br><i>part 3</i>"]
 
-    DEMO --> AN
-    SYS --> AN
-    INPUT --> AN
-    FILEP --> AN
+    DEMO --> IN
+    SYS --> IN
+    INPUT --> IN
+    FILEP --> IN
+    IN --> AN
+    IN -- "if the app listens<br>for the beat" --> LI
 ```
+
+The analyzer and the listener both get one channel. Neither spectrum nor beat cares
+about stereo, so everything is mixed down on the way.
 
 They also all answer to one interface. `AudioSource` is four methods —
 `isRunning`, `onStopped`, `start()`, `stop()` — and it exists because
@@ -60,8 +68,8 @@ else. Its permission is called _System Audio Recording_ and doesn't cover the sc
 A tap can't be read by itself. `TapSession` puts it into a private aggregate device,
 which is read like a microphone: Core Audio calls `readTap` on its own thread with a
 block of samples every 10.7 ms. That thread may not allocate or wait for a lock, and
-the analyzer does both. So `TapFeed` only copies the samples into a ring there, and a
-queue takes them on to the analyzer.
+the analyzer does both. So `TapFeed` only copies the samples into a ring there, with the
+time that Core Audio gives for the block in a second one, and a queue takes them on.
 
 What to know before changing it:
 
@@ -172,6 +180,11 @@ The mixer's tap hands over 100 ms at a time, 4800 samples at 48 kHz, although 10
 asked for. So the analyzer makes its passes in bursts of four or five here, and a
 frame only ever sees the last of them.
 
+The time that comes with a block is right to a few microseconds here, because the mixer
+runs at the rate of the speakers. A tap on a mixer at another rate got times that ran
+away by 1.25 ms every second, as long as a resampler came after it. So don't fix the
+mixer's rate to spare the analyzer some work.
+
 ### Demo Track — `FileSource` again
 
 The same engine plays `DemoLoop.m4a` out of the bundle, which takes no permission. It is
@@ -203,15 +216,15 @@ writes both files and then asks Music Understanding, which has to hear the same.
 
 ## Part 2: the analyzer
 
-`AudioAnalyzer` is the single funnel. It's thread-safe (one `NSLock`), keeps
-a sliding window of the most recent 2048 samples, and runs one analysis pass
-every 1024 new samples — so consecutive FFTs overlap by 50%, giving ~47
-snapshots per second at 48 kHz.
+`AudioAnalyzer` gets every Source's sound from the `SoundIntake`, whether or not
+the app listens for the beat. It's thread-safe (one `NSLock`), keeps a sliding
+window of the most recent 2048 samples, and runs one analysis pass every 1024 new
+samples — so consecutive FFTs overlap by 50%, giving ~47 snapshots per second at
+48 kHz.
 
 ```mermaid
 flowchart TD
-    IN["PCM buffers (any thread, any format)"] --> MONO["Mix down to mono<br><i>analysis doesn't care about stereo</i>"]
-    MONO --> WIN["Sliding window:<br>last 2048 samples (~43 ms)"]
+    IN["Mono samples and their time,<br>from the SoundIntake"] --> WIN["Sliding window:<br>last 2048 samples (~43 ms)"]
     WIN -- "every 1024 new samples" --> HANN["Hann window<br><i>fade chunk edges to avoid spectral leakage</i>"]
     HANN --> FFT["2048-point FFT (vDSP)<br>→ 1024 magnitude bins"]
     FFT --> BANDS["64 log-spaced bands, 30 Hz–16 kHz<br><i>matches how pitch is perceived</i>"]
@@ -322,12 +335,75 @@ a sustained tone fires once and settles. `trebleBeat` uses the same latch.
 
 ### Silence behavior
 
-If no samples arrive for 250 ms (source stopped, permission revoked),
-`latest()` decays every value by elapsed wall time instead of freezing the
+If the last samples ended more than 250 ms ago (source stopped, permission
+revoked), `latest(at:)` decays every value by elapsed time instead of freezing the
 last loud frame on screen — the visuals gracefully dim to black at the same
 speed whether the render loop pulls at 30 or 120 fps. Switching
 sources calls `reset()`, clearing everything instantly so the previous
 source's tail doesn't bleed into the new one.
+
+## Part 3: where the beat is
+
+The analyzer's `beat` says that the bass has just jumped. That is late by
+nature, and in our songs it was one beat in five. The Beat Clock says where in
+the beat and the bar the music is, and when the next beats will be
+([decision record 0006](adr/0006-the-beat-comes-from-the-last-16-seconds.md)).
+
+```mermaid
+flowchart LR
+    IN["SoundIntake"] --> SOUND["SongSound<br>the last 16 s,<br>mono, 16 kHz"]
+    SOUND -- "every 1 to 6 s" --> MU["Music Understanding"]
+    MU -- "a Reading" --> BC["BeatClock"]
+    BC -- "once per frame" --> COUNT["BeatCount, Pulse"]
+    HITS["Hits, where nobody<br>listens or knows"] --> COUNT
+    COUNT --> MOMENT[("SongMoment")]
+```
+
+- **`SongListener`** keeps the sound and asks for the Readings, one at a time and off
+  the main thread. It asks every second until the clock runs, every two until three
+  Readings agree, and then every six. After ten in vain it asks every three. During
+  silence, and while no canvas is visible, it doesn't ask.
+- **`BeatClock`** makes one steady grid of them. It starts when two agree, moves toward
+  each later one instead of jumping to it, and stops when three in a row don't fit.
+  Readings that count a song at half or twice the tempo fit too. The clock lets them
+  vote on that, on the beats per bar and on where the bar begins. Once it was sure, it
+  keeps its way of counting until the song ends. It is `scripts/songs/beat_clock.py` in
+  Swift, and a test compares the two.
+- **`BeatCount`** is what visualizers see. On a new grid it goes for the nearest beat, up
+  to a quarter faster or slower, so it never jumps or goes back. No two Pulses are closer
+  than 340 ms, whether a beat or a Hit set them off, because more than three flashes in a
+  second can hurt people. When System Settings is set to dim flashing lights, they are a
+  quarter as strong.
+- **`SongClock`** is asked once per frame, right after the analyzer.
+
+**A new song starts it over.** That is another Source, file or input device, a Player that
+reports another Track, and ten seconds without a sound, whether silence comes in or nothing
+at all. The sound of the old song and its grid are gone then, and a Reading of it that is
+still under way is thrown away. A Player that is paused and goes on with the same Track
+within ten seconds doesn't start anything over.
+
+**System audio is listened to in local builds only**, behind `PLAYER_INTEGRATION`. In the
+others the tap's `SoundIntake` has no listener in it, so the sound can't get there. The
+count then goes by the Hits (`HitCount`): each one takes it to its next beat within 50 ms,
+and in between it goes on at their pace. The other Sources are listened to in every build.
+
+**The time of every block** is host time, the clock that Core Audio and Metal use too, in
+seconds as `CACurrentMediaTime()` gives them. The Analyzer, the listener, the Beat Clock and
+`SongClock.advance` never ask what time it is. So the tests play whole songs through
+`TapFeed` and the listener in seconds, with stored Readings. Two things do ask. A block that
+comes without a time ended just now. And when `AppState` or `FileSource` says that another song
+begins, it begins just now, and sound from before that is thrown away. So a test that goes
+through one of those has to play its sound at the real time.
+
+**macOS prepares the models** of Music Understanding when an app first uses them, which
+takes about 20 seconds, and again after an update of macOS. So at launch the app has a few
+seconds of the Demo Track read, and forgets the result.
+
+To see all of it, choose Debug ▸ Show Beat Clock in a Debug build, or start one with it:
+`open "$(make -s app-path)" --args -showsBeatClock YES`. The panel also counts the refreshes
+of the display that got no picture, and how many of those fell into a Reading.
+`make score-clock` has the clock listen to the three test songs, with Music Understanding
+answering anew, prints how many of the beats it found, and fails below 95%.
 
 ## Design notes
 
@@ -337,8 +413,8 @@ source's tail doesn't bleed into the new one.
   the same instant).
 - **Why is the analyzer a singleton?** There is exactly one audio pipeline
   by design; sources are switched, not mixed. The capture engines all take
-  the analyzer as an init parameter, so testing with a fresh instance
-  remains possible.
+  a `SoundIntake` with the analyzer in it as an init parameter, so testing with
+  a fresh instance remains possible.
 - **Why vDSP?** Accelerate's vDSP routines (FFT, vector multiply, RMS) are
   SIMD-optimized; the whole analysis pass costs well under a millisecond,
   cheap enough to run under the lock on the audio thread.

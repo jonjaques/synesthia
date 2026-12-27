@@ -21,7 +21,7 @@ import Foundation
 ///   docs/macos-integration.md.
 /// - `inputDevice`: a microphone/line-in, tapped with AVAudioEngine.
 /// - `audioFile`: a local file played by this app itself.
-enum AudioSourceKind: String, CaseIterable, Identifiable, Codable {
+nonisolated enum AudioSourceKind: String, CaseIterable, Identifiable, Codable {
     case demo
     case systemAudio
     case inputDevice
@@ -101,9 +101,9 @@ enum PrivacyPermission: String, Identifiable, CaseIterable {
         switch self {
         case .systemAudio:
             // It can't say that the permission is missing, because macOS doesn't.
-            "Synesthia isn't hearing anything from the other apps on your Mac. If music is playing, turn Synesthia on in System Settings, in the list called System Audio Recording Only. The sound is drawn as it arrives and never recorded."
+            "Synesthia isn't hearing anything from the other apps on your Mac. If music is playing, turn Synesthia on in System Settings, in the list called System Audio Recording Only. The sound stays in memory on your Mac. It is never saved or sent anywhere."
         case .microphone:
-            "Lets Synesthia listen to a microphone, line-in, or instrument interface. The sound drives the visuals as it arrives and is never recorded."
+            "Lets Synesthia listen to a microphone, line-in, or instrument interface. It keeps the last 16 seconds in memory to find the beat. The sound is never saved or sent anywhere."
         }
     }
 
@@ -171,6 +171,8 @@ enum AudioSourceError: LocalizedError {
 /// sites, and only one engine could report an external stop at all — so
 /// unplugging a USB interface left the app claiming to be listening forever.
 protocol AudioSource: AnyObject {
+    /// Where its sound goes.
+    var intake: SoundIntake { get }
     var isRunning: Bool { get }
     /// Fired when the source stopped without being asked to — an interface
     /// unplugged, a tap that couldn't be replaced. Never for a normal `stop()`.
@@ -200,10 +202,10 @@ protocol RestartableSource: AudioSource {
 /// the block out here, outside any actor, is what keeps it off the main actor.
 ///
 /// Same reasoning as `nonisolated final class AudioAnalyzer` — see CLAUDE.md.
-private nonisolated func makeAnalyzerTap(
-    _ analyzer: AudioAnalyzer
+private nonisolated func makeIntakeTap(
+    _ intake: SoundIntake
 ) -> @Sendable (AVReadOnlyAudioPCMBuffer, AVAudioTime) -> Void {
-    { buffer, _ in analyzer.appendMono(from: buffer) }
+    { buffer, time in intake.take(buffer, at: time) }
 }
 
 // MARK: - Input device (mic / line-in)
@@ -267,7 +269,7 @@ enum AudioInputDeviceList {
 /// connected downstream, so the input is analyzed but never played back
 /// (no feedback squeal when using the built-in mic).
 final class InputDeviceCapture: AudioSource {
-    private let analyzer: AudioAnalyzer
+    let intake: SoundIntake
     private var engine: AVAudioEngine?
     private(set) var isRunning = false
     /// Which device to open. Read at `start`; changing it while running has no
@@ -278,8 +280,8 @@ final class InputDeviceCapture: AudioSource {
     /// Watches for the device disappearing underneath a running engine.
     private var configurationObserver: NSObjectProtocol?
 
-    init(analyzer: AudioAnalyzer) {
-        self.analyzer = analyzer
+    init(intake: SoundIntake) {
+        self.intake = intake
     }
 
     func start() async throws {
@@ -307,11 +309,11 @@ final class InputDeviceCapture: AudioSource {
             throw AudioSourceError.noInputDevice
         }
         // The tap block runs on an audio thread, so it is built by a
-        // nonisolated factory (see makeAnalyzerTap) rather than written inline;
-        // it captures only the analyzer, never `self`.
+        // nonisolated factory (see makeIntakeTap) rather than written inline;
+        // it captures only the intake, never `self`.
         try input.installAudioTap(
             onBus: 0, bufferSize: 1024, format: format,
-            tapProvider: makeAnalyzerTap(analyzer))
+            tapProvider: makeIntakeTap(intake))
         engine.prepare()
         try engine.start()
         self.engine = engine
@@ -374,8 +376,8 @@ final class InputDeviceCapture: AudioSource {
 /// pass completes, the completion handler schedules the next (see
 /// `scheduleLoop`).
 final class FileSource {
-    private let analyzer: AudioAnalyzer
-    private let engine = AVAudioEngine()
+    let intake: SoundIntake
+    private let engine: AVAudioEngine
     private let player = AVAudioPlayerNode()
     private var file: AVAudioFile?
     private var tapInstalled = false
@@ -394,8 +396,10 @@ final class FileSource {
     /// not schedule into the new one.
     private var generation = 0
 
-    init(analyzer: AudioAnalyzer) {
-        self.analyzer = analyzer
+    /// The tests bring an engine that needs no speakers and makes no sound.
+    init(intake: SoundIntake, engine: AVAudioEngine = AVAudioEngine()) {
+        self.intake = intake
+        self.engine = engine
         engine.attach(player)
     }
 
@@ -420,11 +424,14 @@ final class FileSource {
 
     func play() throws {
         guard let file else { throw AudioSourceError.noFileLoaded }
+        // Another file, another go at this one, or the same place after a while. Either
+        // way its beats aren't where they were.
+        if !isPlaying { intake.startOver() }
         if !engine.isRunning {
             if !tapInstalled {
                 try engine.mainMixerNode.installAudioTap(
                     onBus: 0, bufferSize: 1024, format: nil,
-                    tapProvider: makeAnalyzerTap(analyzer))
+                    tapProvider: makeIntakeTap(intake))
                 tapInstalled = true
             }
             engine.prepare()
@@ -475,7 +482,7 @@ final class FileSource {
 
     /// The completion block AVAudioEngine calls when one pass finishes.
     ///
-    /// `nonisolated` for the same reason as `makeAnalyzerTap`: AVFAudio invokes
+    /// `nonisolated` for the same reason as `makeIntakeTap`: AVFAudio invokes
     /// this from its own queue, and a block created in a main-actor context
     /// would trap on Swift 6's isolation check *before* reaching the `Task`
     /// that hops back. Building it here means the hop actually happens.

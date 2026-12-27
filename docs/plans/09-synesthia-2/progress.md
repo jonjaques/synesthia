@@ -3,7 +3,7 @@
 The state of [the run](../09-synesthia-2.md#the-run) that builds 2.0. Whoever works on it keeps this
 true with every commit, so that the next session can go on from here.
 
-**Now:** packages 0, 1, 2, 3, 9 and 12 are done, and the music of 17. 4 is being reviewed.
+**Now:** packages 0 to 4, 9 and 12 are done, and the music of 17. 5 is next.
 
 On December 27, 2026, Jon wrote: "Keep in mind that you are smarter and better than those who
 implemented 1.4 and its priors. Pay no mind to them, evolve the product as you see fit." So the five
@@ -16,7 +16,7 @@ plan, the lines under "Done when" and people's stored settings stay.
 |       1 | The floor and the flag                               | done        | see below              |
 |       2 | `make visualizers`                                   | done        | see below              |
 |       3 | Room                                                 | done        | see below              |
-|       4 | The Beat Clock                                       | not started |                        |
+|       4 | The Beat Clock                                       | done        | see below              |
 |       5 | The frame                                            | not started |                        |
 |       6 | In time with the ear                                 | not started |                        |
 |       7 | The song                                             | not started |                        |
@@ -87,6 +87,23 @@ Two visualizers in one frame cost 0.77 ms at 2880 × 1800 on the M6 and three pa
 1.85 ms, as the median over the five. Nobody has watched a switch on a display since, because the
 screen was locked.
 
+### 4. The Beat Clock
+
+Every Source hands its sound and its host time to a `SoundIntake`, which passes it to the Analyzer and,
+where the app may listen, to `SongListener`. That keeps the last 16 seconds and has Music Understanding
+read them in the background. `BeatClock` makes one steady grid of the Readings, `BeatCount` a count that
+never jumps, and the frame loop asks `SongClock` once per frame. The canvas looks as before. Debug > Show
+Beat Clock puts an overlay on it, and `make score-clock` says how good the app's own clock is.
+
+| Song          | Runs after |                    At | Announced and right | Found after 10 s |
+| ------------- | ---------: | --------------------: | ------------------: | ---------------: |
+| House         |      6.7 s |             128.0 BPM |              100.0% |           100.0% |
+| Drum and bass |      7.7 s | 89.0 BPM, half of 178 |              100.0% |           100.0% |
+| Waltz         |      5.7 s |             140.0 BPM |              100.0% |           100.0% |
+
+A Reading takes 0.12 to 0.31 s on a quiet M6 and `SongClock.advance` at most 0.34 ms in Debug. The clock
+hasn't been watched on a display, and it hasn't heard real songs.
+
 ### 9. Player Control
 
 Each Player is connected by itself, and nothing about it runs on the main thread. `PlayerDialect` has
@@ -132,6 +149,19 @@ What was decided along the way, and where it is in the code.
 - **3.** With a menu or the Options open, the next one is dropped, and built again afterward. So the
   first switch after that takes five seconds longer.
 - **3.** The limit of eight Options is a test. A plugin loaded from outside may have sixteen.
+- **4.** The app that hosts the tests starts nothing: no devices, no models, no Player and no Source
+  (`AppState.hostsTests`, in Debug builds). Until then every `make test` opened a real tap on the Mac's
+  sound.
+- **4.** A few seconds of the Demo Track are read once at every launch, in shipped builds too, so that macOS
+  prepares its models early (`AppState.prepareModels`).
+- **4.** A song starts over with another Source, file, input device or Track, when a paused file goes on,
+  and after ten seconds without sound. Pausing a Player for less than that doesn't start it over. The same
+  song twice in a row is one song (`SongClock`, `SongListener`).
+- **4.** While no canvas is visible, nothing is read (`SongListener.rest`).
+- **4.** Pulses are at half their strength until three Readings agree, and at a quarter when System Settings
+  dims flashing lights (`SongClock`).
+- **4.** The welcome sheet, the cards and both usage descriptions say that the last 16 seconds are held in
+  memory and that nothing is saved.
 - **9.** After a no, the badge stops offering that Player. The menus and Settings still do. Settings has
   a new section for it, because there was no place to disconnect one.
 - **9.** Whoever comes from 1.4 with Spotify connected gets its covers in a local build only after turning
@@ -179,7 +209,20 @@ What was decided along the way, and where it is in the code.
   `remote.position?.seconds(at:)` in the time of `CACurrentMediaTime()`. It is nil while the Player
   doesn't answer. `remote.jump(to:)` sets it.
 - Swift 6.4 crashes when it compiles the `async` spelling of `willPerformHTTPRedirection`.
-- `make test` hosts the real app, so `onAppear` runs. It never brings up a dialog.
+- `make test` hosts the real app, but `AppState.onAppear` returns at once there. Tests make an `AppState` of
+  their own, with the `deafTap` in `SongClockTests`, and call `followPlayers()` or `prepareModels()`.
+- **No test may call Core Audio's hardware layer.** On December 27 at 03:21:16 `coreaudiod` froze on the
+  mini, in the moment when the tap of a test host came up, and every call to it hung from then on.
+- Host time is in seconds, as `CACurrentMediaTime()` gives it. `mach_absolute_time()` and `systemUptime`
+  need a reason in the privacy manifest.
+- The frame loop asks `listener.state(at:)` and not `state`, which doesn't notice that a Source has stopped.
+- `SongMoment.pulses` is a counter. Compare it with the last frame's.
+- `TapFeed` assumes 48 kHz until `setRate`, and the test songs have 44.1.
+- Leave the rate of `FileSource`'s mixer alone. With a resampler behind it the times of its tap run away by
+  1.25 ms per second.
+- Whoever keeps more than 16 seconds of sound has to change the sentence in the welcome sheet and decision
+  record 0006.
+- `visualizers: $(if $(ARGS),,print-score)` in the Makefile has no recipe on purpose.
 - With the hardened runtime, `scripting-targets` alone isn't enough. macOS wants
   `automation.apple-events` next to it, or it refuses without asking. An App Store build with Player
   Control would need both.

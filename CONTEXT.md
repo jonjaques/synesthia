@@ -34,7 +34,8 @@ making (system audio, audio input).
 _Avoid_: capturing, capture active, recording, running (at app level — see Source)
 
 **Analyzer**:
-The single funnel every Source ends in. Runs the FFT and publishes Snapshots.
+Where the sound of every Source ends up. Runs the FFT and makes Snapshots. It knows what can be
+heard now, and nothing of what comes next. That is what the Listener is for.
 _Avoid_: DSP, processor, engine
 
 **Snapshot**:
@@ -64,6 +65,37 @@ _Avoid_: AGC, auto-gain, leveling
 Which apps system audio hears: everything, or only the Players. A choice within that Source,
 not a Source Kind of its own. The user sees it as "Listen To".
 _Avoid_: filter, mode, app list
+
+### The beat
+
+**Listener**:
+Hears the last 16 seconds of a Source, in memory, and has Readings made of them. It hears system
+audio only with `PLAYER_INTEGRATION`, and everything else in every build.
+_Avoid_: recorder, beat detector
+
+**Reading**:
+What Music Understanding says about the last 16 seconds: the beats, those that begin a bar, and
+who is playing. There is another one every few seconds, and one in a while is wrong.
+_Avoid_: analysis, result, detection
+
+**Beat Clock**:
+Says where in the beat and the bar the music is, now and a few seconds ahead. It keeps one steady
+grid through all Readings of a song and starts over with the next one.
+_Avoid_: beat tracker, tempo detector, metronome
+
+**Count**:
+The beats so far, as Visualizers get them. It follows the Beat Clock, or the Hits where there is
+none, and never jumps or goes back.
+_Avoid_: beat number, phase (for the whole of it)
+
+**Pulse**:
+What a beat sets off in a picture, or a Hit as long as nobody knows the beat. It comes at least
+340 ms after the last one, because more than three in a second would be flashing.
+_Avoid_: flash, beat (for what is seen)
+
+**Section**:
+A part of a song, such as a verse. Every song begins one.
+_Avoid_: part, segment, phrase
 
 ### Rendering
 

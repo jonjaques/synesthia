@@ -14,7 +14,8 @@ shaders, Apple Events, sandboxing…) are introduced where they're used.
 1. **[Architecture](architecture.md)** — the big picture: the components,
    how data flows between them, and the threading model. Start here.
 2. **[Audio pipeline](audio-pipeline.md)** — where audio comes from and how
-   raw samples become the `AudioSnapshot` that drives every visual.
+   raw samples become the `AudioSnapshot` that drives every visual, and how the
+   app knows where the beat is.
 3. **[Rendering](rendering.md)** — how frames get drawn: Metal in a nutshell,
    the render loop, and the CPU→GPU data contract.
 4. **[Visualizers](visualizers.md)** — the plugin system, how the five
@@ -60,9 +61,19 @@ Synesthia/
 ├── Audio/
 │   ├── AudioAnalyzer.swift       FFT analysis; produces AudioSnapshot
 │   ├── AudioSources.swift        The audio capture/playback engines
+│   ├── SoundIntake.swift         Where they put their sound: Analyzer and SongListener
 │   ├── SystemAudioTap.swift      The Mac's own sound, without the screen
 │   ├── SystemAudioScope.swift    …all of it, or only Music and Spotify
 │   └── TapWatch.swift            What it means when a tap hears nothing
+├── Song/
+│   ├── SongListener.swift        Has the last 16 seconds read, again and again
+│   ├── SongSound.swift           Those 16 seconds
+│   ├── Reading.swift             What Music Understanding says about them
+│   ├── BeatClock.swift           One steady grid of beats out of all that
+│   ├── BeatCount.swift           The count and the pulses that visualizers get
+│   ├── HitCount.swift            The same count where nobody listens for the beat
+│   ├── SongClock.swift           Says where the music is, once per frame
+│   └── SongOverlay.swift         Shows all of it over the canvas; Debug builds only
 ├── Music/
 │   ├── NowPlayingObserver.swift  Reads what Music/Spotify are playing from their
 │   │                             distributed notifications — no permission at all
@@ -103,7 +114,7 @@ Synesthia/
     ├── BarsVisualizer.swift      Studio-console visualizer
     └── HolidaysVisualizer.swift  Yule-log visualizer
 
-SynesthiaTests/                   Swift Testing bundle; audio analysis, now-playing, the
+SynesthiaTests/                   Swift Testing bundle; audio analysis, the beat, now-playing, the
                                   frame loop's decisions, and what the visualizers
                                   share with their shaders
 SynesthiaTests/Songs/             Three test songs, and where their beats and the Demo Track's are

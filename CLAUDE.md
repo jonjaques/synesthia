@@ -49,9 +49,22 @@ Synesthia/
 │   ├── SystemAudioScope.swift    Everything or only the Players, and which tap each asks for
 │   ├── TapWatch.swift            What a silent tap means: nothing to hear, a tap gone deaf, or
 │   │                             no permission
-│   └── AudioSources.swift        AudioSourceKind, PrivacyPermission, the AudioSource interface,
-│                                 InputDeviceCapture, FileSource, CoreAudio input-device
-│                                 enumeration
+│   ├── AudioSources.swift        AudioSourceKind, PrivacyPermission, the AudioSource interface,
+│   │                             InputDeviceCapture, FileSource, CoreAudio input-device
+│   │                             enumeration
+│   └── SoundIntake.swift         Where every Source puts its sound: the Analyzer, and the
+│                                 SongListener where the app listens for the beat
+├── Song/                         Where the beat is. Read "Part 3" in docs/audio-pipeline.md
+│   ├── SongListener.swift        Has Music Understanding read the last 16 seconds, again and
+│   │                             again, in the background
+│   ├── SongSound.swift           Those 16 seconds, mono at 16 kHz, in memory only
+│   ├── Reading.swift             What comes of it, and the one place that asks the framework
+│   ├── BeatClock.swift           One steady grid out of all Readings. A port of
+│   │                             scripts/songs/beat_clock.py; change that first
+│   ├── BeatCount.swift           The Count and the Pulses that visualizers get
+│   ├── HitCount.swift            The same Count by the Hits, where nobody listens
+│   ├── SongClock.swift           Asked once per frame; decides which Sources are listened to
+│   └── SongOverlay.swift         `#if DEBUG`: all of it over the canvas (Debug ▸ Show Beat Clock)
 ├── Music/
 │   ├── NowPlayingObserver.swift  MediaPlayer catalog (Music, Spotify), distributed-notification
 │   │                             observers, userInfo dialect parsing, multi-player arbitration.
@@ -115,6 +128,7 @@ SynesthiaTests/                   Swift Testing bundle; AudioAnalyzer DSP, VizUn
                                   with made-up Players, SpotifyCovers, the audio-source contract,
                                   PlaybackPolicy, PlayerIntegration, TapFeed, FrameComposer,
                                   SystemAudioTap and TapWatch without a real tap,
+                                  whole songs through TapFeed and the Beat Clock,
                                   RenderScaleLadder, FrameBacklog, DisplayPace, PanelPixels,
                                   Crossfade, AutomaticSwitch, Lineup, VisualizerWorkshop,
                                   VisualizerRegistry, CanvasPower, and the CPU half of
@@ -150,7 +164,7 @@ web/functions/                    Pages Functions: /appcast.xml, /download, /dow
                                   version is an upload, not a site rebuild
 ```
 
-Data flow: audio threads → `AudioAnalyzer.appendMono` (NSLock; the system-audio tap goes through `TapFeed`'s lock-free ring and a queue first) → render loop pulls `analyzer.latest()` each frame. Audio never publishes into SwiftUI; only `NowPlayingObserver`/`PlayerRemote`/`AppState` are observable.
+Data flow: audio threads → `SoundIntake.take` → `AudioAnalyzer.append` (NSLock; the system-audio tap goes through `TapFeed`'s lock-free rings and a queue first) → render loop pulls `analyzer.latest(at:)` each frame. The intake also hands the sound to `SongListener`, whose `BeatClock` the render loop pulls through `SongClock.advance`. Every block of sound comes with its host time, and the analyzer, the listener and the clock never ask what time it is, so tests can play songs faster than they are. The exception is a new song that `AppState` or `FileSource` reports: it begins at the real time, and older sound is thrown away. Audio never publishes into SwiftUI; only `NowPlayingObserver`/`PlayerRemote`/`AppState` are observable.
 
 **Plugin contract**: a visualizer = class conforming to `Visualizer` + its `Pipelines` + static `VisualizerDescriptor` (at most 8 options, 10 for Nebula, surfaced automatically in the UI, each delivered to the `p[16]` slot it declares via `VisualizerOption.slot`) + shader functions in a `.metal` file of its own that includes `Shared.h`. Give it a line in `VisualizerRegistry.swift`, a row in `VizUniformsTests` and a thumbnail. **It is built in two steps**, both `nonisolated` and off the main thread: `make` compiles pipelines and nothing else, because that runs for every visualizer after launch, and `Pipelines.prepare(device:width:height:)` makes the textures, the buffers and the state. A test fails if the first step makes a texture or a buffer. A visualizer may encode compute passes as well as render passes — `GPUParticleSystem` is the reusable scaffolding for GPU-resident simulations (Nebula runs on it), and `RenderPasses.swift` has the plumbing for everything else. Before writing a per-pixel effect, read "Keeping it cheap" in `docs/rendering.md`.
 
@@ -197,7 +211,7 @@ make app-path         # print the built .app path for CONFIGURATION
 
 make install          # npm install at the root (Prettier only; web/ installs itself)
 make healthcheck      # the PR gate: metal-toolchain + lint + check-judge + check-registry +
-                      # build-visualizers + test, then Release and Direct + check-build
+                      # build-visualizers + build-score-clock + test, then Release and Direct + check-build
 make check-build      # scripts/check-build.sh: is the built app what CONFIGURATION is meant to be?
 make check-judge      # does the score of the Beat Clock tell a good clock from a bad one?
 make check-registry   # does `make screenshots` find every visualizer? (take-screenshots.sh --list)
@@ -206,6 +220,7 @@ make format           # prettier --write, then `swift format --in-place`
 
 make visualizers      # draw and measure the visualizers; ARGS="nebula --only sheet", ARGS=--help
 make build-visualizers # compile the tool behind it, without running it
+make score-clock      # the app's Beat Clock on the test songs, with fresh Readings; make visualizers has it too
 
 make demo-track       # write the Demo Track and its truth, and check that it is heard that way (needs uv)
 make test-songs       # write SynesthiaTests/Songs again (needs uv; only after changing a song)
@@ -234,7 +249,7 @@ make publish-release  # upload DMGs + appcast + latest.json to R2 (publish-dry-r
 
 `ARGS=` forwards flags to the wrapped script (`make screenshots ARGS="--only nebula --1x"`). `BUILT_PRODUCTS_DIR` is resolved from `xcodebuild -showBuildSettings`, not globbed out of DerivedData, so `run`/`app-path` are correct for any configuration.
 
-`SynesthiaTests` is a **Swift Testing** bundle (`import Testing`, `@Test`, `#expect`), hosted by the app target, covering `AudioAnalyzer`, the `VizUniforms` byte layout / option-slot contract, and the pure seams listed under `SynesthiaTests/` above.
+`SynesthiaTests` is a **Swift Testing** bundle (`import Testing`, `@Test`, `#expect`), hosted by the app target. The app around the tests draws its canvas and nothing else: `AppState.onAppear` returns at once when `AppState.hostsTests`, so no Source starts, no Player is asked and no real tap opens. A test that needs a Source makes an `AppState` of its own. The bundle covers `AudioAnalyzer`, the `VizUniforms` byte layout / option-slot contract, and the pure seams listed under `SynesthiaTests/` above.
 
 ### Formatting
 
@@ -263,7 +278,7 @@ Two things the runner needs that a developer's machine already has:
 
 **After any change to a visualizer or a shader, run `make visualizers ARGS=<id>` and look at `build/visualizers/latest/<id>/sheet.jpg`.** The tool compiles the app's own sources, draws three test songs frame by frame and puts every number next to its limit in `report.md`. It is deterministic: `--compare previous` proves that a change meant to be invisible is. The numbers depend on the Mac, so CI only compiles it (`make healthcheck`). One visualizer at a time is measured on the whole Mac, so runs from several checkouts take turns and each takes longer. A run measures what was compiled when it began, so go on editing meanwhile. `docs/visualizers.md` explains how to read it. Things to know before changing it:
 
-- **The clock is given and the songs are files, so nothing may depend on what time it is.** `AudioAnalyzer.latest()` does, and fades when no sound has come for a quarter of a second of real time. So `Hearing` runs a whole song through the Analyzer before anything is drawn, keeps what it said, and starts over if the Mac was held up in between.
+- **The clock is given and the songs are files, so nothing may depend on what time it is.** The Analyzer is told the time of every block and of every question, and fades when a quarter of a second between them had no sound. `Hearing` runs a whole song through it before anything is drawn and keeps what it said.
 - **Apple's AAC decoder doesn't always return the same samples.** The last bit of half of them depends on how the stack is aligned, so on the environment and the arguments. Nebula and the Tunnel make 46 of 255 out of that. `TestSong` decodes on a thread of its own, where the stack always begins in the same place, and `--compare` says so if two runs heard different sounds after all.
 - **macOS's flash detector prints to stdout from its own code**, addresses included. `Voice` keeps the real stdout for the tool and sends everybody else's to `log.txt`.
 - **`--self-test` checks the checks**: strobes, each with the counts in `Flash.swift` that have to see it and no others, and pulses that have to pass or be late. Run it after touching `Beat.swift`, `Flash.swift` or a limit. A new count needs a strobe that only it finds, or nobody notices when it stops working.
@@ -291,7 +306,7 @@ Two things the runner needs that a developer's machine already has:
 
 **Shaders compile at build time.** The Metal Toolchain is a separate download **per Xcode release** — it was installed for 26.6 in 2026-07 and had to be fetched again for 27.1 and for 27.3 (`xcodebuild -downloadComponent MetalToolchain`; `-showComponent MetalToolchain` reports `Status: uninstalled` until then, and the build fails on the `.metal` files with nothing else wrong). Once it is present, they build normally. All shader source lives in `Synesthia/Visualizers/`, a file per visualizer plus `Shared.h` and `Shared.metal`, compiled into the app's default library and loaded via `device.makeDefaultLibrary()`. (Historical: the toolchain used to be missing, so shaders lived in a `ShaderSource.swift` string compiled at launch — don't resurrect that for built-ins; `makeLibrary(source:)` remains the intended path only for future external plugin bundles.)
 
-**AVFAudio callbacks must be built in a `nonisolated` context, or they trap.** `SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor` means a closure written inline inside a main-actor method is _itself_ inferred main-actor. AVAudioEngine calls tap blocks and `scheduleFile` completion handlers on a realtime audio thread, so Swift 6's isolation check fires and the app dies with `EXC_BREAKPOINT` in `swift_task_checkIsolatedSwift` — on the very first buffer, with a stack that blames AVFAudio rather than the closure. Build these blocks from a `nonisolated` factory (`makeAnalyzerTap`, `FileSource.loopCompletion()`), never inline. Wrapping the body in `Task { @MainActor in … }` does **not** help: the trap happens on entry, before the `Task` is ever reached. Spell the return type `@Sendable () -> Void`; the `AVAudioNodeCompletionHandler` typealias isn't marked `@Sendable` and the call site warns.
+**AVFAudio callbacks must be built in a `nonisolated` context, or they trap.** `SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor` means a closure written inline inside a main-actor method is _itself_ inferred main-actor. AVAudioEngine calls tap blocks and `scheduleFile` completion handlers on a realtime audio thread, so Swift 6's isolation check fires and the app dies with `EXC_BREAKPOINT` in `swift_task_checkIsolatedSwift` — on the very first buffer, with a stack that blames AVFAudio rather than the closure. Build these blocks from a `nonisolated` factory (`makeIntakeTap`, `FileSource.loopCompletion()`), never inline. Wrapping the body in `Task { @MainActor in … }` does **not** help: the trap happens on entry, before the `Task` is ever reached. Spell the return type `@Sendable () -> Void`; the `AVAudioNodeCompletionHandler` typealias isn't marked `@Sendable` and the call site warns.
 
 **Never pipe into `grep -q` in a `set -o pipefail` script.** `grep -q` exits the instant it matches, which closes the pipe, kills the producer with SIGPIPE (exit 141), and — because every release script sets `pipefail` — turns a _successful_ match into a failed pipeline. This has bitten twice, and the second time was worse than the first:
 
@@ -317,6 +332,10 @@ Capture first, match against the variable: `OUT=$(producer 2>&1 || true)` then `
 **A denied system-audio tap is silent, and there is no safe way to ask.** `SystemAudioTap` needs System Audio Recording, and without it every Core Audio call succeeds and delivers zeros. The first sample that isn't zero is the only proof of the permission. Writing `kAudioTapPropertyDescription` back to a tap looks like a way to check and can freeze the sound of the whole Mac. The same goes for `AudioHardwareTap.setDescription`, so another `SystemAudioScope` is another tap, and a test looks for both in the source. A grant counts only for a tap made after it. `NSAudioCaptureUsageDescription` must be in both `Synesthia-Info.plist` and `Synesthia-Direct-Info.plist`, or macOS never asks at all; `scripts/check-build.sh` asserts it.
 
 **A start can wait a minute for a permission prompt**, so `AppState.handlePlay` sends the toggle to the player before it attaches system audio. The other way round, the toggle arrives late and pauses what the user has started in the meantime.
+
+**A song that ends must not leave anything behind.** A Reading takes a moment, and by then another song may be playing. `SongListener` numbers the songs and throws away the Reading of another one. The time it is given also decides what sound belongs to the new song, because blocks from before can still come in after it.
+
+**An engine's tap gives times that run away if its mixer isn't at the speakers' rate.** With a mixer at 44.1 kHz and a resampler after it, the times that `installAudioTap` hands over drifted by 1.25 ms per second of music, which the Beat Clock can't tell from another tempo. At the speakers' own rate they stay within a few microseconds. `FileSource` leaves the format of the mixer alone for that reason.
 
 ## Build configurations
 

@@ -4,7 +4,8 @@
 
 Audio arrives from one of four sources on background audio threads and is
 funneled into a single analyzer, which continuously distills it into a small
-value-type summary (`AudioSnapshot`). Once a frame, the render loop
+value-type summary (`AudioSnapshot`). Next to it a listener keeps the last 16
+seconds and works out where the beat is. Once a frame, the render loop
 _pulls_ the latest snapshot and hands it to the currently selected
 visualizer, which draws it on the GPU. A thin SwiftUI layer floats on
 top for controls, coordinated by one observable `AppState` object. The two
@@ -23,6 +24,7 @@ flowchart LR
     subgraph analysis["Analysis (lock-guarded, any thread)"]
         AN["AudioAnalyzer<br>FFT + feature extraction"]
         SNAP[("AudioSnapshot<br>(value type)")]
+        LI["SongListener<br>last 16 s → BeatClock"]
     end
 
     subgraph render["Render loop (main thread, every frame)"]
@@ -41,8 +43,10 @@ flowchart LR
     TAP --> AN
     MIC --> AN
     FILE --> AN
+    sources --> LI
     AN --> SNAP
     SNAP -- "pulled once per frame" --> MVV
+    LI -- "pulled once per frame,<br>by SongClock" --> MVV
     MVV --> VIZ --> GPU
     AS -- "start/stop" --> sources
     AS --- MC
@@ -60,6 +64,8 @@ the audio threads cheap and the UI free of 47-times-a-second updates.
 | Type                                      | Role                                                                           | Mutability model                   |
 | ----------------------------------------- | ------------------------------------------------------------------------------ | ---------------------------------- |
 | `AudioSnapshot`                           | One frame of analyzed audio (spectrum bands, waveform, loudness, beat…)        | Immutable value copy per frame     |
+| `BeatClock`                               | Where the beats and bar lines are, now and a few seconds ahead                 | Value, copied out once per frame   |
+| `SongMoment`                              | Where in the beat, the bar and the song the music is, as visualizers get it    | Built fresh each frame             |
 | `VizUniforms`                             | The per-frame constants sent to the GPU (audio features + clock + user tuning) | Built fresh each frame             |
 | `AppState`                                | Which source/visualizer is active; transport state; error banners              | `@Observable`, main actor          |
 | `PlaybackPolicy`                          | `AppState`'s decisions without their effects: retry rule, first run, gating    | Immutable value, built per read    |
@@ -71,20 +77,28 @@ the audio threads cheap and the UI free of 47-times-a-second updates.
 
 macOS audio APIs deliver buffers on their own high-priority threads, and
 those callbacks must do minimal work — no allocation, no UI. Synesthia's
-answer is a single synchronization point:
+answer is one lock on the way to the picture, and another for the beat:
 
 ```mermaid
 flowchart TD
     subgraph audioThreads["Audio callback threads (real-time-ish)"]
-        CB["Capture callbacks<br>appendMono(...)"]
+        CB["Capture callbacks<br>SoundIntake.take(...)"]
+    end
+    subgraph background["Background task"]
+        MU["Music Understanding<br>makes a Reading"]
     end
     subgraph mainThread["Main thread"]
-        DRAW["MTKView draw callback<br>latest()"]
+        DRAW["MTKView draw callback<br>latest(at:), SongClock.advance"]
         UI2["SwiftUI + AppState + NowPlayingObserver"]
     end
     LOCK{{"NSLock inside AudioAnalyzer"}}
+    LOCK2{{"Two locks inside SongListener:<br>one for the sound, one for the clock"}}
     CB -- "append samples,<br>run FFT every 1024" --> LOCK
     DRAW -- "copy newest snapshot" --> LOCK
+    CB -- "keep the last 16 s" --> LOCK2
+    LOCK2 -- "every few seconds" --> MU
+    MU -- "beats and bar lines" --> LOCK2
+    DRAW -- "copy the clock" --> LOCK2
 ```
 
 - **`AudioAnalyzer`** is where the audio threads and the rest of the app meet.
@@ -94,6 +108,12 @@ flowchart TD
   all its state with one `NSLock`. Both sides hold the lock only briefly;
   the FFT itself (~a few hundred microseconds) runs under it, which is fine
   at these sizes.
+- **`SongListener`** is the other place where they meet. It keeps the sound under one
+  lock and what is known about the beat under another, so that the render loop doesn't
+  wait for a block of sound to be resampled. Only when a song ends does the main thread
+  take the first one, because then the sound has to go. A Reading takes about an eighth
+  of a second, in a background task and with no lock held. System audio only gets there
+  in a build with `PLAYER_INTEGRATION`.
 - **Everything else is main-actor.** The Xcode project sets
   `SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor`, so every type that doesn't
   opt out runs on the main thread. Background work has to opt out explicitly

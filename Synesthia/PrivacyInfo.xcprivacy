@@ -3,8 +3,8 @@
 <plist version="1.0">
 <dict>
 	<!--
-	  Synesthia is entirely local: audio is analysed in-process and never
-	  stored or transmitted, there are no third-party SDKs, no networking, and
+	  Synesthia is entirely local: audio is analysed in memory and never
+	  saved or transmitted, there are no third-party SDKs, no networking, and
 	  no analytics. Everything below is therefore empty by design — keep it
 	  that way, or update this file (and the App Store Connect privacy
 	  answers, which must match) in the same commit.

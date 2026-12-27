@@ -1,11 +1,10 @@
-import AVFoundation
 import Accelerate
 import Foundation
 
 /// One frame of analyzed audio, safe to hand to the render thread.
 ///
 /// This is a plain value type on purpose: the render loop takes a *copy* once
-/// per frame via `AudioAnalyzer.latest()`, so it can read every field for the
+/// per frame via `AudioAnalyzer.latest(at:)`, so it can read every field for the
 /// rest of the frame with no locking and no chance of the audio thread
 /// mutating it mid-read.
 ///
@@ -64,25 +63,32 @@ nonisolated struct AudioSnapshot: Sendable {
     /// spectrum. Low = dark/bassy sound, high = bright/airy. Useful for
     /// steering color temperature.
     var centroid: Float = 0
+
+    /// Whether a Hit has landed since `beat` was at `previous`. A jump and not any rise, because the envelope
+    /// wobbles a little on its way down.
+    func hasHit(since previous: Float) -> Bool { beat > previous + 0.25 }
 }
 
 /// Streams mono samples in from any audio thread, runs a windowed FFT, and
 /// exposes the latest `AudioSnapshot` under a lock.
 ///
 /// ### The pipeline
-/// 1. Capture code (any thread) calls `appendMono(from:)` with raw PCM
-///    buffers as they arrive.
+/// 1. Every Source hands its samples to a `SoundIntake`, which calls `append`
+///    from whatever thread they came in on.
 /// 2. The analyzer keeps a sliding window of the most recent 2048 samples
 ///    (~43 ms at 48 kHz). Every 1024 new samples (the "hop") it runs one
 ///    analysis pass: Hann window → FFT → 64 log-spaced bands → auto-gain
 ///    dB mapping → smoothing → derived features (beat, flux, centroid, …).
-/// 3. The render loop (main thread) calls `latest()` each frame
+/// 3. The render loop (main thread) calls `latest(at:)` each frame
 ///    and gets a value-type copy of the newest snapshot.
+///
+/// It never looks at a clock itself. Every block comes with the host time of its
+/// first sample, and whoever asks for a snapshot says for which moment.
 ///
 /// ### Threading model
 /// This class is deliberately *not* on the main actor (`nonisolated`) and is
 /// shared between the capture threads and the render thread. One `NSLock`
-/// guards all mutable state; both `append` and `latest()` hold it briefly.
+/// guards all mutable state; both `append` and `latest(at:)` hold it briefly.
 /// Audio never publishes into SwiftUI — the render loop *pulls*, which keeps
 /// per-buffer work tiny and allocation-free on the audio thread.
 ///
@@ -182,12 +188,12 @@ nonisolated final class AudioAnalyzer: @unchecked Sendable {
     /// within a song brighten over seconds, so musical dynamics survive.
     private static let agcPeakDecayDB: Float = 0.053
 
-    /// When samples last arrived; lets `latest()` fade the visuals out
-    /// instead of freezing when the source stops.
-    private var lastAppendTime: CFAbsoluteTime = 0
-    /// When `latest()` last ran, so the idle fade below can decay by elapsed
-    /// wall time instead of by call count.
-    private var lastLatestTime: CFAbsoluteTime = 0
+    /// The host time up to which there has been sound; lets `latest(at:)` fade
+    /// the visuals out instead of freezing when the source stops.
+    private var heardUntil = 0.0
+    /// The moment `latest(at:)` was last asked about, so the idle fade below can
+    /// decay by elapsed time instead of by call count.
+    private var askedAt = 0.0
 
     init() {
         fftSetup = vDSP_create_fftsetup(log2n, FFTRadix(kFFTRadix2))!
@@ -195,20 +201,20 @@ nonisolated final class AudioAnalyzer: @unchecked Sendable {
         rebuildBandEdges()
     }
 
-    /// Returns a copy of the newest snapshot. Called once per rendered frame.
-    func latest() -> AudioSnapshot {
+    /// Returns a copy of the newest snapshot, as it is at the host time `now`.
+    /// Called once per rendered frame.
+    func latest(at now: Double) -> AudioSnapshot {
         lock.lock()
         defer { lock.unlock() }
         // Decay toward silence if the source stopped feeding us: without this
         // the last frame of audio would freeze on screen when capture stops.
-        // The decay factors are exponentials of *elapsed wall time*, not
+        // The decay factors are exponentials of *elapsed time*, not
         // fixed per-call constants: this runs once per rendered frame, so a
         // per-call factor would fade twice as fast on a 120 Hz display as on
         // a 60 Hz one (the time constants below match the old per-frame
         // factors at the original 60 fps).
-        let now = CFAbsoluteTimeGetCurrent()
-        if now - lastAppendTime > 0.25 {
-            let elapsed = Float(min(max(now - lastLatestTime, 0), 0.1))
+        if now - heardUntil > 0.25 {
+            let elapsed = Float(min(max(now - askedAt, 0), 0.1))
             let slow = exp(-elapsed / 0.20)  // ≈ ×0.92 per 60 fps frame
             let mid = exp(-elapsed / 0.16)  // ≈ ×0.90
             let fast = exp(-elapsed / 0.10)  // ≈ ×0.85
@@ -228,7 +234,7 @@ nonisolated final class AudioAnalyzer: @unchecked Sendable {
             for i in snapshot.components.indices { snapshot.components[i] *= slow }
             for i in snapshot.waveform.indices { snapshot.waveform[i] *= mid }
         }
-        lastLatestTime = now
+        askedAt = now
         return snapshot
     }
 
@@ -263,41 +269,17 @@ nonisolated final class AudioAnalyzer: @unchecked Sendable {
         agcGainDB = 0
     }
 
-    /// Mixes an arbitrary PCM buffer down to mono and appends it. Callable from any thread.
-    ///
-    /// Analysis only cares about spectral content, not stereo placement, so
-    /// channels are averaged into one signal before the FFT.
-    func appendMono(from buffer: AVReadOnlyAudioPCMBuffer) {
-        let n = buffer.frameLength
-        let channelCount = Int(buffer.format.channelCount)
-        guard n > 0, channelCount > 0 else { return }
-        // Sum all channels then scale by 1/channelCount, using vDSP
-        // (Accelerate's SIMD vector math) to stay cheap on the audio thread.
-        var mono = [Float](repeating: 0, count: n)
-        for c in 0..<channelCount {
-            guard case .float(let samples) = buffer.channelData(c) else { return }
-            samples.withUnsafeBufferPointer {
-                vDSP_vadd(mono, 1, $0.baseAddress!, buffer.stride, &mono, 1, vDSP_Length(n))
-            }
-        }
-        var scale = 1.0 / Float(channelCount)
-        vDSP_vsmul(mono, 1, &scale, &mono, 1, vDSP_Length(n))
-        mono.withUnsafeBufferPointer {
-            append($0.baseAddress!, count: n, sampleRate: buffer.format.sampleRate)
-        }
-    }
-
-    /// Appends mono samples to the sliding window and, once enough have
-    /// accumulated (one hop of 1024), runs an analysis pass while still
-    /// holding the lock.
-    func append(_ samples: UnsafePointer<Float>, count: Int, sampleRate: Double) {
-        guard count > 0 else { return }
+    /// Appends mono samples to the sliding window, the first of them from the
+    /// host time `time`. Once enough have accumulated (one hop of 1024), runs an
+    /// analysis pass while still holding the lock. Callable from any thread.
+    func append(_ samples: UnsafePointer<Float>, count: Int, sampleRate: Double, at time: Double) {
+        guard count > 0, sampleRate > 0 else { return }
         lock.lock()
         defer { lock.unlock() }
-        lastAppendTime = CFAbsoluteTimeGetCurrent()
+        heardUntil = time + Double(count) / sampleRate
         // Band edges depend on the sample rate (bin N means a different
         // frequency at 44.1 kHz than at 48 kHz), so rebuild them if it changes.
-        if sampleRate != self.sampleRate, sampleRate > 0 {
+        if sampleRate != self.sampleRate {
             self.sampleRate = sampleRate
             rebuildBandEdges()
         }

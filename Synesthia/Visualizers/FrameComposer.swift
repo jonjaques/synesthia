@@ -121,9 +121,8 @@ struct FrameComposer {
     /// applies forever. Detecting the jump needs the previous frame's value,
     /// which the host has and the GPU does not.
     private mutating func count(_ snapshot: AudioSnapshot) {
-        // Thresholds, not `>`: the envelopes wobble slightly while decaying,
-        // and a bare comparison would fire on the wobble.
-        let beatHit = snapshot.beat > previousBeat + 0.25
+        let beatHit = snapshot.hasHit(since: previousBeat)
+        // A threshold, not `>`, as in `hasHit`.
         let trebleHit = snapshot.trebleBeat > previousTrebleBeat + 0.30
         previousBeat = snapshot.beat
         previousTrebleBeat = snapshot.trebleBeat

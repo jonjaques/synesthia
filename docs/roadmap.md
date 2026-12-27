@@ -126,9 +126,10 @@ should wait longest — the third-party screen saver story on macOS 26 is in bad
   [rendering.md](rendering.md#one-visualizer-into-another) describes both. How the
   assessment held up:
 
-  - **"Every N beats with a minimum-interval floor" was the right v1.** It counts kicks
-    and no tempo, and nobody has to know what a bar is. Without the floor a fast song
-    would change the canvas every few seconds.
+  - **"Every N beats with a minimum-interval floor" was the right v1.** It counts the
+    kicks that the analyzer hears, and nobody has to know what a bar is. The Beat Clock
+    does know, but this doesn't ask it yet. Without the floor a fast song would change
+    the canvas every few seconds.
   - **Asking ahead of the beat** works as predicted: the next visualizer is built in the
     background a few seconds early, and the switch then happens on the frame the kick
     lands on.

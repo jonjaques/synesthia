@@ -94,10 +94,10 @@ struct SystemAudioTapTests {
             let audio: FakeAudio
             let isClosed = Atomic(false)
 
-            init(_ request: TapRequest, _ analyzer: AudioAnalyzer, _ audio: FakeAudio) {
+            init(_ request: TapRequest, _ intake: SoundIntake, _ audio: FakeAudio) {
                 self.request = request
                 self.audio = audio
-                feed = TapFeed(analyzer: analyzer)
+                feed = TapFeed(intake: intake)
                 audio.events.withLock { $0.append(.opened(request)) }
             }
 
@@ -109,12 +109,12 @@ struct SystemAudioTapTests {
             }
         }
 
-        func open(_ request: TapRequest, _ analyzer: AudioAnalyzer) -> any OpenTap {
+        func open(_ request: TapRequest, _ intake: SoundIntake) -> any OpenTap {
             while isPrompting.load(ordering: .relaxed) {
                 isAsking.store(true, ordering: .relaxed)
                 usleep(1000)
             }
-            return Tap(request, analyzer, self)
+            return Tap(request, intake, self)
         }
 
         func appsPlaying() -> [String] {
@@ -132,7 +132,8 @@ struct SystemAudioTapTests {
     /// second.
     private func tap(_ scope: SystemAudioScope, with audio: FakeAudio) -> SystemAudioTap {
         SystemAudioTap(
-            analyzer: AudioAnalyzer(), scope: scope, watch: TapWatch(interval: .milliseconds(10)),
+            intake: SoundIntake(analyzer: AudioAnalyzer()), scope: scope,
+            watch: TapWatch(interval: .milliseconds(10)),
             openTap: { audio.open($0, $1) }, appsPlaying: { audio.appsPlaying() })
     }
 
@@ -281,7 +282,7 @@ struct SystemAudioTapTests {
     /// An app that listens to system audio, with a store and taps of its own.
     private func app(_ store: UserDefaults, with audio: FakeAudio) async -> AppState {
         store.set(AudioSourceKind.systemAudio.rawValue, forKey: "sourceKind")
-        let app = AppState(defaults: store) { tap($0, with: audio) }
+        let app = AppState(defaults: store, systemCapture: { scope, _ in tap(scope, with: audio) })
         app.toggleSource()
         await settle { app.isLive }
         return app

@@ -246,7 +246,13 @@ struct MetalVisualizerView: NSViewRepresentable {
             let dt = min(max(now - lastFrameTime, 0), 0.1)
             lastFrameTime = now
 
-            let snapshot = appState.analyzer.latest()
+            let snapshot = appState.analyzer.latest(at: now)
+            // Nobody draws by it yet but the overlay.
+            appState.songClock.advance(to: now, hearing: snapshot)
+            #if DEBUG
+            appState.songClock.refreshes.note(
+                drawnAt: now, every: tick * Double(pace.ticks), state: appState.songClock.listener.state)
+            #endif
             if CanvasPower.isAudible(snapshot.loudness, from: appState.sourceKind) { lastSound = now }
             updateWatched(isVisible: true)
             composer.advance(
