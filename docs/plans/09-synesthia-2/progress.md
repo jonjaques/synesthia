@@ -3,12 +3,12 @@
 The state of [the run](../09-synesthia-2.md#the-run) that builds 2.0. Whoever works on it keeps this
 true with every commit, so that the next session can go on from here.
 
-**Now:** packages 0, 1, 9 and 12 are done. 2 and 4 are being built.
+**Now:** packages 0, 1, 2, 9 and 12 are done. 3 and 4 are being built.
 
 | Package | What                                                 | State       | Commit, numbers, notes |
 | ------: | ---------------------------------------------------- | ----------- | ---------------------- |
 |       1 | The floor and the flag                               | done        | see below              |
-|       2 | `make visualizers`                                   | not started |                        |
+|       2 | `make visualizers`                                   | done        | see below              |
 |       3 | Room                                                 | not started |                        |
 |       4 | The Beat Clock                                       | not started |                        |
 |       5 | The frame                                            | not started |                        |
@@ -48,6 +48,26 @@ to which packages 9, 10 and 13 add rows. The gate builds `Release` and `Direct` 
 closes #22, and expects the Debug app to be refused as `Direct`. Decision records 0004 and 0005 say
 why. The gate takes 25 s after a change and 13 s when nothing changed, against 14 s before.
 
+### 2. `make visualizers`
+
+The tool is in `scripts/visualizers/`, the songs are in `SynesthiaTests/Songs/` and what wrote them in
+`scripts/songs/`. `make visualizers ARGS=--help` explains it. It takes every Swift file in
+`Synesthia/Visualizers` except the two that need the running app, so a new visualizer needs no line
+there. Every run gets a folder in `build/visualizers/runs`, of about 35 MB per visualizer.
+
+The five of 1.4, by Hits as they are now, on the M6 with macOS 27.2.1 (run 2026-12-27-015849):
+
+| Visualizer      | GPU ms at 2880 × 1800 / 5120 × 2880 | Memory | Beat share | Off the beat | Flashing / in 480 × 480 | Without bass / middle / treble |
+| --------------- | ----------------------------------: | -----: | ---------: | -----------: | ----------------------: | -----------------------------: |
+| Nebula          |                         0.13 / 0.30 |  46 MB |   **0.29** |        21 ms |       **30%** / **44%** |            8.1 / 6.8 / **2.8** |
+| Spectrum Tunnel |                         0.13 / 0.25 |  53 MB |       0.56 |        21 ms |       **91%** / **95%** |           17.3 / 9.0 / **0.9** |
+| Aurora          |                         0.09 / 0.23 |  45 MB |   **0.32** |        29 ms |       **84%** / **84%** |           10.5 / 6.7 / **0.6** |
+| Bars            |                         0.12 / 0.33 |  65 MB |       0.51 |        28 ms |                 5% / 6% |             33.6 / 51.5 / 30.7 |
+| Holidays        |                         0.13 / 0.35 |  81 MB |   **0.18** |   **147 ms** |                5% / 13% |           8.9 / 12.4 / **1.9** |
+
+Bold misses a limit for the new ones. For these five only the flashing is a condition, in package 5.
+So three of the visualizers people have today flash more than they should.
+
 ### 9. Player Control
 
 Each Player is connected by itself, and nothing about it runs on the main thread. `PlayerDialect` has
@@ -72,6 +92,11 @@ What was decided along the way, and where it is in the code.
   the target with Sparkle, so that the two targets never mix in one folder (`Makefile`).
 - **1.** A stored `playerIntegration` value can turn the flag off as well as the launch argument. Neither
   can turn it on (`PlayerIntegration.swift`).
+- **2.** A visualizer that breaks ends a run with status 2 after the others are measured. `--strict` also
+  fails when a picture is missing in one of two runs that are compared (`Run.swift`, `Report.swift`).
+- **2.** GPU time is the best of several medians of 60 frames, with the larger size in between, so that
+  the GPU has clocked up (`Checks.swift`).
+- **2.** Nebula may keep its ten Options. The limit of eight is for everything else.
 - **9.** After a no, the badge stops offering that Player. The menus and Settings still do. Settings has
   a new section for it, because there was no place to disconnect one.
 - **9.** Whoever comes from 1.4 with Spotify connected gets its covers in a local build only after turning
@@ -131,3 +156,11 @@ Position` in seconds, and that nothing is posted after a seek. Not checked here.
   the `.sdef` files.
 - With the display asleep `presentedTime` is 0 and a display link stops after about ten frames. So the
   way to the glass can't be measured in an unattended run.
+- Before a change that mustn't change pictures: `make visualizers ARGS="--only sheet,options"`, then
+  the same with `--strict --compare <that folder>`. The difference is 0 of 255 today.
+- `Kind.gaps` in `scripts/visualizers/Command.swift` has what the report says it didn't look at.
+- Decoding an AAC isn't bit-exact from one process to the next. Compare what comes of it with some
+  tolerance.
+- Resources in subfolders land flat in the bundle, so file names must not repeat.
+- In Bars at 480 × 480 the LEDs overlap the scope, Spectrum Tunnel leaves the sides black at 32:9, and
+  Nebula is nearly black in silence. All of that is as in 1.4.
