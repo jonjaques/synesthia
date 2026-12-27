@@ -3,7 +3,8 @@ import Accelerate
 import QuartzCore
 
 /// Where every Source puts its sound: into the Analyzer, and where the app listens for the beat, into the
-/// `SongListener` as well. Which of the two is `SongClock`'s decision.
+/// `SongListener` as well. In a local build system audio also goes to a `TrackRecorder`, which does nothing with it
+/// unless it was told to. Who gets it is `SongClock`'s decision.
 ///
 /// Every piece of sound comes with the host time of its first sample. The Beat Clock can't do without it, and a
 /// picture that is drawn for the ear has to know which sound belongs to it. A file also says which place in the song
@@ -14,6 +15,9 @@ import QuartzCore
 nonisolated struct SoundIntake: Sendable {
     let analyzer: AudioAnalyzer
     var listener: SongListener?
+    #if PLAYER_INTEGRATION
+    var recorder: TrackRecorder?
+    #endif
     /// What a time of AVAudioEngine's is in host time. An engine that draws into memory has none, so the tests give it
     /// one.
     var hostTime: @Sendable (AVAudioTime) -> Double? = {
@@ -31,6 +35,9 @@ nonisolated struct SoundIntake: Sendable {
         func hand(_ samples: UnsafePointer<Float>) {
             analyzer.append(samples, count: count, sampleRate: sampleRate, at: time)
             listener?.hear(samples, count: count, sampleRate: sampleRate, at: time, position: position)
+            #if PLAYER_INTEGRATION
+            recorder?.hear(samples, count: count, sampleRate: sampleRate, at: time)
+            #endif
         }
         // There can be anything in a file, and in what another app plays.
         if let repaired = UnsafeBufferPointer(start: samples, count: count).repaired {

@@ -17,6 +17,7 @@ configurations**. Understanding that split is the key to everything else here.
 | Buttons and position in the Player | absent                             | opt-in                                    | opt-in                         |
 | Covers                             | absent                             | from Music, opt-in                        | from both, opt-in              |
 | Names from Shazam                  | absent                             | absent                                    | opt-in                         |
+| Remembers songs                    | absent                             | absent                                    | opt-in                         |
 | Apple Events code compiled in      | **none**                           | yes                                       | yes                            |
 | ShazamKit linked                   | **never**                          | **never**                                 | yes                            |
 | Sparkle linked                     | **never**                          | yes                                       | Direct target only             |
@@ -75,6 +76,8 @@ says whether it is what that configuration is meant to be:
 - what `EXPECTATIONS`, a table at the top of the script, says about strings in the code,
   linked libraries, functions of the system that the code calls, entitlements and
   Info.plist keys, with a yes, no or any for each configuration
+- the sentence in macOS's dialog about system audio ends with "never saved or sent anywhere",
+  and in `Debug` goes on with what is kept of a song
 - the entitlements for Apple Events name exactly the Players with `isScriptable` in
   `MediaPlayer`, and in the way that configuration does it, and the sentence in macOS's
   dialog names them too. The script reads that table in the source, so there is no second
@@ -358,7 +361,9 @@ base, and the generated keys are merged on top.
 `Synesthia-Info.plist` hold `NSAudioCaptureUsageDescription`, which Xcode's list
 is missing although the key is Apple's. Without it macOS never asks for System Audio
 Recording and the app hears silence, so both release scripts check the built app for
-it. Everything else is still a build setting.
+it. In a local build the sentence goes on with what song memory keeps. That part is the build
+setting `AUDIO_CAPTURE_NOTE`, which only the project's `Debug` configuration has, so that it can't
+be in an app that ships. Everything else is still a build setting.
 
 ### Sandboxing
 

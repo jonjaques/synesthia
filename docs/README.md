@@ -85,6 +85,15 @@ Synesthia/
 │   ├── SongMoment.swift          …and this is what visualizers get
 │   ├── SongClock.swift           Asked once per frame; decides who is listened to
 │   └── SongOverlay.swift         Shows all of it over the canvas; Debug builds only
+├── Memory/                       Songs that have played before; only with PLAYER_INTEGRATION
+│   ├── SongMemory.swift          Runs all of it, and has the switch
+│   ├── PlayersWord.swift         What Players say about a Track: where it is, played whole or not
+│   ├── TrackRecorder.swift       The sound of one Track, in memory
+│   ├── SongLearner.swift         Makes a map and a signature of that, and checks them
+│   ├── SongStore.swift           The files, the catalog made of them, and forgetting
+│   ├── SongFinder.swift          Makes signatures and looks them up, with ShazamKit
+│   ├── SongRecognizer.swift      Two lookups in a row, or four
+│   └── SongMemoryViews.swift     The section in Settings and the offer above the badge
 ├── Music/
 │   ├── CoverReader.swift         The colors of the cover that is showing
 │   ├── NowPlayingObserver.swift  Reads what Music/Spotify are playing from their

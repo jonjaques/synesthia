@@ -25,9 +25,13 @@ nonisolated final class MadeUpPlayers: PlayerLine {
         var quitsOn: String?
         var state: ScriptingCode = "kPSP"
         var title = "heart pt. 6"
+        var artist = "Kendrick Lamar"
+        var album = "GNX"
         /// As scripting spells it, which for Music is hexadecimal.
         var identity = "3D8BE099537BFE4F"
         var seconds = 30.0
+        /// Where it is at the moment, for one that really goes on. Without an answer it is at `seconds`.
+        var place: (@Sendable () -> Double?)?
         /// What it answers when asked for a property of the cover. Nothing is an error.
         var cover: [String: Cover] = [:]
 
@@ -112,10 +116,10 @@ nonisolated final class MadeUpPlayers: PlayerLine {
         switch what {
         case "get pPlS": return NSAppleEventDescriptor(enumCode: player.state.value)
         case "get pnam": return NSAppleEventDescriptor(string: player.title)
-        case "get pArt": return NSAppleEventDescriptor(string: "Kendrick Lamar")
-        case "get pAlb": return NSAppleEventDescriptor(string: "GNX")
+        case "get pArt": return NSAppleEventDescriptor(string: player.artist)
+        case "get pAlb": return NSAppleEventDescriptor(string: player.album)
         case "get pPIS", "get ID  ": return NSAppleEventDescriptor(string: player.identity)
-        case "get pPos": return NSAppleEventDescriptor(double: player.seconds)
+        case "get pPos": return NSAppleEventDescriptor(double: player.place?() ?? player.seconds)
         case "get pRaw", "get pPCT", "get aUrl":
             switch player.cover[what] {
             case .picture(let data):

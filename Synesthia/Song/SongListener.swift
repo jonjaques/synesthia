@@ -88,6 +88,10 @@ nonisolated final class SongListener: Sendable {
         private var mapsSoFar = 0
         var isResting = false
         var isPrepared = false
+        #if PLAYER_INTEGRATION
+        /// Those of the last Reading.
+        var beats: [Double] = []
+        #endif
 
         /// As long as nobody has heard anything of a song, there is nothing to forget and no other one can begin.
         mutating func startOver() {
@@ -97,6 +101,9 @@ nonisolated final class SongListener: Sendable {
             state.song += 1
             state.playing = .init()
             (due, soundUntil) = (-.infinity, nil)
+            #if PLAYER_INTEGRATION
+            beats = []
+            #endif
         }
 
         /// Somebody has said where the music is.
@@ -235,7 +242,7 @@ nonisolated final class SongListener: Sendable {
     }
 
     #if PLAYER_INTEGRATION
-    // MARK: - For whoever wants to know the name of the song
+    // MARK: - For whoever wants to know which song it is
 
     /// What there is of a song at one moment.
     struct Heard: Sendable {
@@ -261,6 +268,17 @@ nonisolated final class SongListener: Sendable {
                     silence: soundUntil.map { time - $0 } ?? .infinity)
             }
         }
+    }
+
+    /// The song that is playing, if it has a map, whether that is trusted or not.
+    var song: KnownSong? { work.withLock { $0.song } }
+
+    /// Holds what the last Reading has heard since the host time `since` against a map, as if this was its song and the
+    /// music was at this place in it. Nil if that is too little to tell.
+    func hold(_ map: SongMap, at place: SongPlace, since: Double) -> KnownSong.Verdict? {
+        let start = SongPlace(position: place.position - (place.time - since), time: since)
+        var song = KnownSong(map, number: 0, at: start, repeats: false)
+        return song.hold(work.withLock { $0.beats }, clockFits: true)
     }
 
     /// The last `seconds` of sound, or what there is of them, and the number of the song that they are from.
@@ -328,6 +346,9 @@ nonisolated final class SongListener: Sendable {
                 guard work.state.song == song else { return }
                 let verdict = work.state.clock.read(beats: reading.beats, bars: reading.bars, end: window.end)
                 work.state.playing = reading.playing
+                #if PLAYER_INTEGRATION
+                work.beats = reading.beats
+                #endif
                 let map = work.song?.hold(reading.beats, clockFits: verdict != .misses)
                 // Nothing can be held against a Reading without a beat. If it is the first one, the next comes soon.
                 let isInDoubt = work.state.known.map { map == nil && $0.fitting == 0 } ?? true

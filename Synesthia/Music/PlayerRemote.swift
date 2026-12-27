@@ -100,6 +100,7 @@ final class PlayerRemote {
     private let defaults: UserDefaults
     private let limits: Limits
     private let isRunning: (MediaPlayer) -> Bool
+    private let now: @Sendable () -> Double
     private let log = Logger(subsystem: "com.jonjaques.Synesthia", category: "player-control")
 
     /// 1.4 had one switch for every Player.
@@ -108,21 +109,23 @@ final class PlayerRemote {
     private static func coversKey(_ id: MediaPlayer.ID) -> String { "playerCovers.\(id)" }
 
     /// `linkedCovers` is nil unless the app may fetch covers from the web, which only
-    /// local builds do.
+    /// local builds do. `now` is what positions are timed by.
     init(
         observer: NowPlayingObserver, line: any PlayerLine = AppleEventLine(),
         linkedCovers: LinkedCovers?, defaults: UserDefaults, limits: Limits = Limits(),
-        isRunning: @escaping (MediaPlayer) -> Bool = { $0.isRunning }
+        isRunning: @escaping (MediaPlayer) -> Bool = { $0.isRunning },
+        now: @escaping @Sendable () -> Double = CACurrentMediaTime
     ) {
         self.observer = observer
         self.linkedCovers = linkedCovers
         self.defaults = defaults
         self.limits = limits
         self.isRunning = isRunning
+        self.now = now
         var channels: [MediaPlayer.ID: PlayerChannel] = [:]
         for player in MediaPlayer.all where player.isScriptable {
             guard let dialect = PlayerDialect.of(player) else { continue }
-            channels[player.id] = PlayerChannel(player: player, dialect: dialect, line: line)
+            channels[player.id] = PlayerChannel(player: player, dialect: dialect, line: line, now: now)
         }
         self.channels = channels
         for id in channels.keys where defaults.object(forKey: Self.answerKey(id)) != nil {
@@ -324,7 +327,7 @@ final class PlayerRemote {
     /// The Player's answer goes where its broadcasts go. If that is nothing new, or no
     /// answer came, there is still no cover yet.
     private func take(_ update: PlayerUpdate?, from player: MediaPlayer) {
-        observer.ingest(update, from: player)
+        observer.take(answer: update, from: player)
         if let current = observer.current, current.player == player { trackChanged() }
     }
 
@@ -351,7 +354,7 @@ final class PlayerRemote {
         if case .success = result, followers > 0, observer.current?.player == current.player {
             position = PlayerPosition(
                 seconds: seconds, isPlaying: observer.current?.track.isPlaying ?? false,
-                readAt: CACurrentMediaTime())
+                readAt: now())
         }
         return result
     }
@@ -375,8 +378,9 @@ final class PlayerRemote {
     // MARK: - Position
 
     /// Keeps `position` true to about a second for as long as the calling task runs, and
-    /// costs the Player two events a second. A view calls it from `.task`, and other code
-    /// from a `Task` that it cancels. Between reads, `PlayerPosition.seconds(at:)` knows.
+    /// costs the Player two events a second. A view would call it from `.task`. Other code,
+    /// such as `SongMemory`, does it from a `Task` that it cancels. Between reads,
+    /// `PlayerPosition.seconds(at:)` knows.
     func followPosition() async {
         followers += 1
         if followers == 1 { readPositions() }
@@ -388,7 +392,9 @@ final class PlayerRemote {
         }
     }
 
-    private func readPositions() {
+    /// At once, and then again and again, as long as somebody follows.
+    func readPositions() {
+        guard followers > 0 else { return }
         positionTask?.cancel()
         positionTask = Task { [weak self, limits] in
             while !Task.isCancelled {
@@ -435,7 +441,7 @@ final class PlayerRemote {
         guard let (player, track) = observer.current else { return }
         // One that says something is running, whether or not macOS has said so yet.
         look()
-        if followers > 0 { readPositions() }
+        readPositions()
 
         let key = track.artworkKey
         if artworkKey != key { position = nil }

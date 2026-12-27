@@ -109,7 +109,7 @@ polling. It is the reason the Mac App Store build can show a now-playing badge
 at all, and it replaced a 1 Hz Apple Events poll that needed an entitlement the
 store build could not have.
 
-Four things worth knowing before touching it:
+Five things worth knowing before touching it:
 
 - **The sandbox does not strip `userInfo`.** This is widely claimed and is
   wrong. The documented restriction is on sandboxed _senders_ — a sandboxed app
@@ -136,6 +136,16 @@ Four things worth knowing before touching it:
   store build simply picks the badge up a song late, and nothing else in its UI
   depends on it. In a local build [Shazam](#asking-shazam-songnames) does: a Player
   that hasn't said anything can't keep it from being asked.
+
+- **There is more in them than the badge needs.** The length of the track is in Music's
+  `Total Time` and in Spotify's `Duration`, both said to be in milliseconds, and Spotify adds
+  `Playback Position` in seconds. In a local build `PlayerReport` reads them for
+  [song memory](audio-pipeline.md#part-5-songs-that-have-played-before), which can't do without the
+  length. **The table above doesn't vouch for them.** We have seen Music's in one notification on
+  macOS 26.5: 292,504 for a song of 4:52. What Spotify sends we only know from other people's notes,
+  and none of it is documented. So a number that makes no sense counts as not said, and if song memory
+  never counts a song, `PlayerReport` is the first place to look. When somebody goes to another place
+  in a track, neither Player is known to say anything.
 
 `.stopped` is kept distinct from a paused track: players post it when playback
 ends altogether, and it means the badge should _go away_ rather than freeze on
@@ -201,8 +211,12 @@ else. Music may have to load the cover of a streamed song first, and "Next" must
 line behind that. When the song changes, the cover of the one before is no longer asked for.
 
 **Position.** `followPosition()` keeps `position` up to date for as long as the task that
-calls it runs, and the Player is asked once a second only while there is one. A view
-calls it from `.task`. Between two reads, `PlayerPosition.seconds(at:)` works out where
+calls it runs, and the Player is asked once a second only while there is one. Each time
+that is two events, one for the state and one for the position. So far no view needs it, and
+one that does would call it from `.task`. In a local build
+[song memory](audio-pipeline.md#part-5-songs-that-have-played-before) does, with "Remember
+Songs" turned on, for as long as it listens. A connected Player that is in the badge then gets
+two events a second for hours. Between two reads, `PlayerPosition.seconds(at:)` works out where
 the song is, on the clock of `CACurrentMediaTime()`. `jump(to:)` sets it. To compare it
 with the Player, start the app with `-logPosition YES` and watch the log:
 
@@ -263,10 +277,10 @@ flowchart LR
     NS -- "if it is still the same song" --> AS["AppState.nowPlaying"]
 ```
 
-| File                  | What it knows                                                                                                                                                         |
-| --------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `SongNames.swift`     | `NameSearch`, a pure value that says when to ask and what becomes of an answer. `SongNames`, which does it. The switch in Settings                                    |
-| `ShazamCatalog.swift` | how to make a signature and ask with it. The only file that imports ShazamKit. `SongCatalog` is the seam where tests put a made-up one, so no test ever asks Shazam's |
+| File                  | What it knows                                                                                                                                                                                                                                      |
+| --------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `SongNames.swift`     | `NameSearch`, a pure value that says when to ask and what becomes of an answer. `SongNames`, which does it. The switch in Settings                                                                                                                 |
+| `ShazamCatalog.swift` | how to make a signature and ask with it. Apart from song memory's `SongFinder.swift`, which has a catalog of its own, the only file that imports ShazamKit. `SongCatalog` is the seam where tests put a made-up one, so no test ever asks Shazam's |
 
 **When it asks.** The Source is an audio input, or system audio that hears everything. No
 Player says that it is playing. The canvas can be seen. And there have been twelve seconds
@@ -335,7 +349,8 @@ it, so nothing in the project changes.
 - When macOS asks for system audio, it shows `NSAudioCaptureUsageDescription` from the two
   Info.plist files, which says that the sound "is never saved or sent anywhere". So do the two
   cards about a missing permission (`PrivacyPermission`). That is true of the sound and not of its
-  fingerprint, and somebody who reads it can't tell the difference.
+  fingerprint, and somebody who reads it can't tell the difference. A local build already adds what
+  song memory keeps, in the dialog, on the card about system audio and in the welcome sheet.
 - `com.jonjaques.Synesthia` needs the tick too, and the App Store build `network.client`.
 
 ## Window chrome (`WindowChrome.swift`)

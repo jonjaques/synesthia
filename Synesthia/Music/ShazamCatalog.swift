@@ -46,22 +46,28 @@ nonisolated struct ShazamCatalog: SongCatalog {
     }
 
     static func signature(of sound: SoundWindow) throws -> SHSignature {
-        let count = sound.samples.count
-        guard
-            let format = AVAudioFormat(
-                commonFormat: .pcmFormatInt16, sampleRate: SongSound.rate, channels: 1, interleaved: true),
-            let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: AVAudioFrameCount(count))
-        else { throw SHError(.invalidAudioFormat) }
-        buffer.int16ChannelData![0].update(from: sound.samples, count: count)
-        buffer.frameLength = AVAudioFrameCount(count)
         let generator = SHSignatureGenerator()
-        try generator.append(buffer, at: nil)
+        try generator.append(sound.buffer(), at: nil)
         return generator.signature()
     }
 
     private static func name(of item: SHMediaItem) -> SongName? {
         guard let title = item.title, !title.isEmpty else { return nil }
         return SongName(title: title, artist: item.artist ?? "", page: item.appleMusicURL)
+    }
+}
+
+nonisolated extension SoundWindow {
+    /// As ShazamKit wants it.
+    func buffer() throws -> AVAudioPCMBuffer {
+        guard
+            let format = AVAudioFormat(
+                commonFormat: .pcmFormatInt16, sampleRate: SongSound.rate, channels: 1, interleaved: true),
+            let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: AVAudioFrameCount(samples.count))
+        else { throw SHError(.invalidAudioFormat) }
+        buffer.int16ChannelData![0].update(from: samples, count: samples.count)
+        buffer.frameLength = AVAudioFrameCount(samples.count)
+        return buffer
     }
 }
 

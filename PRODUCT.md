@@ -125,7 +125,10 @@ same work:
   preferences plus one file bookmark. `PrivacyInfo.xcprivacy` declares no tracking and
   no collected data. With `PLAYER_INTEGRATION`, which only local builds have, the app also
   loads Spotify's covers and, for whoever turns it on, sends Apple a fingerprint to ask
-  Shazam what is playing.
+  Shazam what is playing. Remember Songs, a switch of its own, is the exception to the 16
+  seconds: a song from Music or Spotify, 12 minutes at most, stays in memory until its map
+  is made. What the app keeps on the Mac after that is a fingerprint of the song and a map
+  of its beats, without sound or titles (`docs/adr/0007-song-memory-keeps-no-sound.md`).
 
 **Durable constraints**
 

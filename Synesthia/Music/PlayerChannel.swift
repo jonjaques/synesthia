@@ -80,15 +80,21 @@ nonisolated final class PlayerChannel: Sendable {
     let player: MediaPlayer
     let dialect: PlayerDialect
     private let line: any PlayerLine
+    private let now: @Sendable () -> Double
     private let queue: DispatchQueue
     /// A cover can take seconds when the song is being streamed, because Music has to load
     /// it first. In the other queue "Next" would wait for that, and then not be sent.
     private let coverQueue: DispatchQueue
 
-    init(player: MediaPlayer, dialect: PlayerDialect, line: any PlayerLine) {
+    /// `now` is the host time.
+    init(
+        player: MediaPlayer, dialect: PlayerDialect, line: any PlayerLine,
+        now: @escaping @Sendable () -> Double
+    ) {
         self.player = player
         self.dialect = dialect
         self.line = line
+        self.now = now
         queue = DispatchQueue(label: "com.jonjaques.Synesthia.player.\(player.id)", qos: .userInitiated)
         coverQueue = DispatchQueue(label: "com.jonjaques.Synesthia.cover.\(player.id)", qos: .userInitiated)
     }
@@ -154,6 +160,7 @@ nonisolated final class PlayerChannel: Sendable {
 
         var player: MediaPlayer { channel.player }
         var dialect: PlayerDialect { channel.dialect }
+        var time: Double { channel.now() }
 
         @discardableResult
         func ask(
@@ -217,10 +224,10 @@ nonisolated extension PlayerChannel.Exchange {
     func position() throws(AppleEventError) -> PlayerPosition? {
         guard let state = try state(), state != .stopped else { return nil }
         // The Player answers somewhere between the two.
-        let before = CACurrentMediaTime()
+        let before = time
         guard let seconds = PlayerDialect.number(try ask(.position)) else { return nil }
         return PlayerPosition(
-            seconds: seconds, isPlaying: state == .playing, readAt: (before + CACurrentMediaTime()) / 2)
+            seconds: seconds, isPlaying: state == .playing, readAt: (before + time) / 2)
     }
 
     /// The picture itself, from a Player that hands it over.

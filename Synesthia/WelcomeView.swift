@@ -89,9 +89,7 @@ struct WelcomeView: View {
                 .foregroundStyle(.tint)
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 6) {
-                Text(
-                    "Synesthia draws with the sound as it arrives and keeps no more than the last 16 seconds of it, in memory. A file you open is analyzed as a whole. All of that happens on your Mac, and nothing is saved or uploaded. The permission for system audio covers sound only, never your screen. [Privacy Policy…](https://synesthia.app/privacy)"
-                )
+                Text(Self.whatIsKept(remembersSongs: PlayerIntegration.isOn))
                 #if PLAYER_INTEGRATION
                 if appState.songNames.asks { Text(SongNames.privacyNote) }
                 #endif
@@ -100,6 +98,15 @@ struct WelcomeView: View {
             .foregroundStyle(.secondary)
             .fixedSize(horizontal: false, vertical: true)
         }
+    }
+
+    /// In an app that can remember songs, or in one that can't.
+    static func whatIsKept(remembersSongs: Bool) -> LocalizedStringKey {
+        #if PLAYER_INTEGRATION
+        if remembersSongs { return SongMemory.privacyNote }
+        #endif
+        return
+            "Synesthia draws with the sound as it arrives and keeps no more than the last 16 seconds of it, in memory. A file you open is analyzed as a whole. All of that happens on your Mac, and nothing is saved or uploaded. The permission for system audio covers sound only, never your screen. [Privacy Policy…](https://synesthia.app/privacy)"
     }
 
     private var footer: some View {

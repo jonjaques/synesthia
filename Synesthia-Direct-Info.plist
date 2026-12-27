@@ -37,8 +37,8 @@
 
 	<!-- What macOS shows when it asks whether the app may hear the Mac's sound.
 	     Without it macOS never asks, and the app hears silence. Keep it the same as
-	     in Synesthia-Info.plist. -->
+	     in Synesthia-Info.plist, which also says what AUDIO_CAPTURE_NOTE is. -->
 	<key>NSAudioCaptureUsageDescription</key>
-	<string>Synesthia draws the sound your Mac is playing as you hear it. It is never saved or sent anywhere.</string>
+	<string>Synesthia draws the sound your Mac is playing as you hear it. It is never saved or sent anywhere.$(AUDIO_CAPTURE_NOTE)</string>
 </dict>
 </plist>

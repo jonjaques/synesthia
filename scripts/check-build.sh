@@ -35,7 +35,9 @@ set -euo pipefail
 # AESendMessage is how PlayerRemote sends every Apple Event, whichever Player it is
 # for, so it stands for all of MUSIC_APP_SOURCE. "Covers come from i.scdn.co" is the
 # note under "Connect Spotify", which can't be there without the code that loads them.
-# "Ask Shazam for Names" is the switch in Settings. One `import ShazamKit` outside the
+# "Ask Shazam for Names" is the switch in Settings. "Remembered Songs" is the folder that
+# song memory keeps its files in, and SongMemory the type it is about, whose name is in the
+# app for as long as the type is. One `import ShazamKit` outside the
 # condition is enough to link the framework, and `otool -L` lists weak and delayed links as
 # well as the ordinary ones.
 # Which Players the entitlements name is compared further down.
@@ -45,6 +47,8 @@ string       | PLAYER_INTEGRATION is built in       | yes   | no      | no
 string       | Covers come from i.scdn.co           | yes   | no      | no
 string       | not listened to, goes by the Hits    | yes   | no      | no
 string       | Ask Shazam for Names                 | yes   | no      | no
+string       | Remembered Songs                     | yes   | no      | no
+string       | SongMemory                           | yes   | no      | no
 link         | ShazamKit.framework                  | yes   | no      | no
 link         | Sparkle.framework                    | any   | no      | yes
 symbol       | AESendMessage                        | yes   | no      | yes
@@ -176,6 +180,20 @@ while IFS='|' read -r kind what debug release direct; do
 		echo "        $MIXED"
 	fi
 done <<<"$EXPECTATIONS"
+
+# What an app that ships says about the sound has to be all there is to say. A local build
+# remembers songs, and says so in the same place.
+KEPT="It is never saved or sent anywhere."
+sentence=$(plutil -extract NSAudioCaptureUsageDescription raw -o - "$APP/Contents/Info.plist" 2>/dev/null || true)
+case "$CONFIGURATION" in
+	Debug) pattern="*$KEPT*fingerprint*" ;;
+	*) pattern="*$KEPT" ;;
+esac
+# shellcheck disable=SC2254
+case "$sentence" in
+	$pattern) good "the dialog about system audio says what is kept" ;;
+	*) bad "the dialog about system audio doesn't say what a $CONFIGURATION build keeps: \"$sentence\"" ;;
+esac
 
 # Apple Events need the same Players named in three more places, which nothing in the
 # build compares: the way macOS lets this build reach them, and the sentence in its

@@ -32,8 +32,10 @@ seconds are, and 6% of those of eight.
 The app keeps sound, which it never did before. It is half a megabyte in memory, for 16 seconds at
 the most, and it is gone when the Source changes or another song begins. Nothing is written to disk
 and no sound leaves the Mac. The welcome sheet says so. Whoever wants to keep more of it has to change
-that sentence and this record. In a local build with "Ask Shazam for Names" on, a fingerprint of the
-last twelve seconds goes to Apple, and the sheet says so right below that sentence.
+that sentence and this record. Local builds do, for those who turn on "Remember Songs"
+([0007](0007-song-memory-keeps-no-sound.md)), and have another sentence. In a local build with "Ask
+Shazam for Names" on, a fingerprint of the last twelve seconds goes to Apple, and the sheet says so
+right below that.
 
 A file is read from beginning to end when it is opened, for its Song Map. Its sound is on the Mac
 already, and the app keeps the map in memory and none of the sound. The Demo Track comes with its map

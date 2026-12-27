@@ -102,10 +102,18 @@ enum PrivacyPermission: String, Identifiable, CaseIterable {
         switch self {
         case .systemAudio:
             // It can't say that the permission is missing, because macOS doesn't.
-            "Synesthia isn't hearing anything from the other apps on your Mac. If music is playing, turn Synesthia on in System Settings, in the list called System Audio Recording Only. The sound stays in memory on your Mac. It is never saved or sent anywhere."
+            "Synesthia isn't hearing anything from the other apps on your Mac. If music is playing, turn Synesthia on in System Settings, in the list called System Audio Recording Only. \(Self.whatIsKept(remembersSongs: PlayerIntegration.isOn))"
         case .microphone:
             "Lets Synesthia listen to a microphone, line-in, or instrument interface. It keeps the last 16 seconds in memory to find the beat. The sound is never saved or sent anywhere."
         }
+    }
+
+    /// Of what system audio brings in, in an app that can remember songs or in one that can't.
+    static func whatIsKept(remembersSongs: Bool) -> String {
+        #if PLAYER_INTEGRATION
+        if remembersSongs { return SongMemory.permissionNote }
+        #endif
+        return "The sound stays in memory on your Mac. It is never saved or sent anywhere."
     }
 
     var symbol: String {
@@ -637,13 +645,13 @@ final class FileSource {
 
 /// Where in its file a `FileSource` is, for the thread that its tap is on.
 nonisolated final class Playhead: Sendable {
-    private struct Sighting {
+    private struct Bearing {
         /// How far the file is ahead of the mixer, in seconds.
         var ahead: Double
         var mixer: Double
     }
     private struct State {
-        var last: Sighting?
+        var last: Bearing?
         var ahead: Double?
     }
     private let state = Mutex(State())
@@ -655,12 +663,12 @@ nonisolated final class Playhead: Sendable {
     /// The file was at `position` when the mixer's time was `mixer`. It takes two that agree, with time between them,
     /// because in the first cycle after a start the times can be from before it.
     func sight(_ position: Double, at mixer: Double) {
-        let sighting = Sighting(ahead: position - mixer, mixer: mixer)
+        let bearing = Bearing(ahead: position - mixer, mixer: mixer)
         state.withLock { state in
-            if let last = state.last, last.mixer < mixer, abs(last.ahead - sighting.ahead) < 0.002 {
-                state.ahead = sighting.ahead
+            if let last = state.last, last.mixer < mixer, abs(last.ahead - bearing.ahead) < 0.002 {
+                state.ahead = bearing.ahead
             }
-            state.last = sighting
+            state.last = bearing
         }
     }
 

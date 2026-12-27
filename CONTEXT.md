@@ -71,7 +71,7 @@ _Avoid_: filter, mode, app list
 **Listener**:
 Hears the last 16 seconds of a Source, in memory, and has Readings made of them. It hears system
 audio only with `PLAYER_INTEGRATION`, and everything else in every build.
-_Avoid_: recorder, beat detector
+_Avoid_: beat detector, recorder (see Recording)
 
 **Reading**:
 What Music Understanding says about the last 16 seconds: the beats, those that begin a bar, and
@@ -185,7 +185,8 @@ _Avoid_: unknown song, live analysis
 
 **Position**:
 Where in the song the music is, in seconds from its start. A file says so with every block of its
-sound.
+sound. A Player may say so by itself when a Track begins, is paused or goes on, as Spotify does, and
+a Connected one when it is asked. A Sighting says so of a song that is remembered.
 _Avoid_: time, offset, progress
 
 **Section**:
@@ -203,6 +204,27 @@ The way to a Drop, on which a song grows. With a capital, because a build withou
 version of the app.
 _Avoid_: riser, build-up
 
+**Song Memory**:
+The songs from Music and Spotify that the app knows when they come on again. Of each it keeps a
+Song Map and a Signature, and neither sound nor names. Only with `PLAYER_INTEGRATION`, and only for
+those who turn on "Remember Songs".
+_Avoid_: library, history, cache
+
+**Recording**:
+The sound of one Track in memory, from its first second to its last, until its Song Map is made. It
+is for Song Memory, at most 12 minutes long, and never written to the disk.
+_Avoid_: capture, file
+
+**To learn**, **to recognize**, **to forget**:
+What Song Memory does with a song. It learns one that was played whole. It recognizes one when
+several Sightings in a row agree. To forget takes all of them, with whatever is under way.
+_Avoid_: save, index, match, delete
+
+**Sighting**:
+What comes of looking up the last six seconds: a song that is remembered, and a Position in it. One
+alone proves nothing.
+_Avoid_: match, hit, result
+
 **Energy**:
 How much is going on in a song, from 0 to 1: how loud it is next to its loudest, and how much
 drums there are. It has nothing to do with Sensitivity.
@@ -216,7 +238,8 @@ playback of a file or the Demo Track; those are Sources.
 _Avoid_: media player, music app, source. **Never** use for the app's own file playback.
 
 **Track**:
-What a Player is playing: title, artist, album, and whether it is playing or paused.
+What a Player is playing: title, artist, album, and whether it is playing or paused. The Player may
+also say how long it is. A Track that took that long was played whole.
 
 **Now Playing**:
 What the badge shows — the Track from the winning Player when there is one, or the Demo
@@ -231,8 +254,9 @@ whether it is playing or paused.
 _Avoid_: match, recognition, result
 
 **Signature**:
-What goes to Shazam in place of the sound, about 2 KB for twelve seconds. ShazamKit makes it, and
-it can't be turned back into sound. The user reads "fingerprint".
+What stands for sound when a song is to be found by it, about 180 bytes for every second. ShazamKit
+makes it, and it can't be turned back into sound. One of twelve seconds goes to Shazam to ask for a
+Name. Song Memory keeps one of every whole song. The user reads "fingerprint".
 _Avoid_: hash, sample
 
 **Player Control**:

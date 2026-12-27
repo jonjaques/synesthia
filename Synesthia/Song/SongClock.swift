@@ -13,6 +13,10 @@ import QuartzCore
 /// song through it while the app draws.
 nonisolated final class SongClock {
     let listener: SongListener
+    #if PLAYER_INTEGRATION
+    /// For `SongMemory`, which tells it when to keep the sound of a Track.
+    let recorder = TrackRecorder()
+    #endif
     /// The Source whose sound this is about.
     private(set) var source: AudioSourceKind
     /// What it said last.
@@ -24,7 +28,7 @@ nonisolated final class SongClock {
     private let playerIntegration: Bool
     private let dimsFlashing: () -> Bool
     private var follower = SongFollower()
-    /// What a Player played last, whether the app was listening to it or not: its title, artist and album.
+    /// What a Player played last, whether the app was listening to it or not.
     private var track: [String]?
 
     /// `playerIntegration` is whether the app may listen for the beat in system audio.
@@ -51,7 +55,12 @@ nonisolated final class SongClock {
     /// Where a Source puts its sound. Without the listener in it, no sound can get there by mistake.
     func intake(for source: AudioSourceKind, analyzer: AudioAnalyzer) -> SoundIntake {
         let listens = Self.listens(to: source, playerIntegration: playerIntegration)
-        return SoundIntake(analyzer: analyzer, listener: listens ? listener : nil)
+        var intake = SoundIntake(analyzer: analyzer, listener: listens ? listener : nil)
+        #if PLAYER_INTEGRATION
+        // Songs are learned from system audio and from nothing else.
+        if source == .systemAudio, playerIntegration { intake.recorder = recorder }
+        #endif
+        return intake
     }
 
     /// Another Source plays another song, and its Hits have nothing to do with those of the last one.
@@ -63,17 +72,13 @@ nonisolated final class SongClock {
 
     /// A Player says what it is playing. Another Track is another song, but pausing one and going on with it
     /// isn't. Neither is a paused one that nobody hears yet.
-    ///
-    /// The Player's own id for the Track doesn't count, because it isn't always the same in what a Player broadcasts
-    /// and in what it answers when it is asked. Neither do spaces, which only the broadcast has lost.
     func playerReports(_ track: NowPlayingTrack, at time: Double = CACurrentMediaTime()) {
-        let name = [track.title, track.artist, track.album].map { $0.trimmingCharacters(in: .whitespaces) }
         guard track.isPlaying else {
-            if self.track == nil { self.track = name }
+            if self.track == nil { self.track = track.names }
             return
         }
-        guard name != self.track else { return }
-        self.track = name
+        guard track.names != self.track else { return }
+        self.track = track.names
         if source == .systemAudio { listener.startOver(at: time) }
     }
 

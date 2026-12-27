@@ -200,8 +200,14 @@ nonisolated struct KnownSong: Sendable {
         // In between, a beat may be a bit off.
         let position = spot(at: drop + 0.001).position
         let number = map.beat(at: position).rounded()
-        guard levels.end > drop + map.period(at: number) else { return true }
+        let period = map.period(at: number)
+        guard levels.end > drop + period else { return true }
         checked = drop + 0.1
+        // Somebody has turned it all the way down before the beat was over. Nobody has heard then whether the bass came.
+        let quarters = (0..<4).map { drop + Double($0) / 4 * period }
+        guard quarters.allSatisfy({ levels.loudness(from: $0, to: $0 + period / 4) > Energy.silence }) else {
+            return true
+        }
         /// The bass of the beat that is so many before the Drop.
         func bass(_ before: Int) -> BeatBass {
             let beat = drop + map.position(of: number - Double(before)) - position

@@ -32,7 +32,7 @@ Synesthia/
 │                                 + OptionsPanel
 ├── SettingsView.swift            App-wide Settings window: Normalize Loudness, Change with the
 │                                 Music, a switch for each Player and, with
-│                                 `PLAYER_INTEGRATION`, the one for Shazam
+│                                 `PLAYER_INTEGRATION`, those for Shazam and song memory
 ├── DirectorSettings.swift        Whether the Director is on, hidden visualizers and favorites, and
 │                                 what the first launch makes of 1.4's settings
 ├── WelcomeView.swift             First-run explainer: sources, permissions, System Settings links
@@ -56,8 +56,9 @@ Synesthia/
 │   ├── AudioSources.swift        AudioSourceKind, PrivacyPermission, the AudioSource interface,
 │   │                             InputDeviceCapture, FileSource, CoreAudio input-device
 │   │                             enumeration
-│   └── SoundIntake.swift         Where every Source puts its sound: the Analyzer, and the
-│                                 SongListener where the app listens for the beat
+│   └── SoundIntake.swift         Where every Source puts its sound: the Analyzer, the
+│                                 SongListener where the app listens for the beat, and the
+│                                 TrackRecorder
 ├── Song/                         Where the beat is, and what the song is doing. Read parts 3 and 4
 │   │                             of docs/audio-pipeline.md
 │   ├── SongListener.swift        Has Music Understanding read the last 16 seconds, again and
@@ -82,6 +83,17 @@ Synesthia/
 │   ├── SongMoment.swift          What visualizers get
 │   ├── SongClock.swift           Asked once per frame; decides which Sources are listened to
 │   └── SongOverlay.swift         `#if DEBUG`: all of it over the canvas (Debug ▸ Show Beat Clock)
+├── Memory/                       `#if PLAYER_INTEGRATION`, all of it: songs that have played before.
+│   │                             Read part 5 of docs/audio-pipeline.md
+│   ├── SongMemory.swift          Runs it, and has the switch. Looks twice a second how things are
+│   ├── PlayersWord.swift         What the Players say about a Track: where it is, and whether all of
+│   │                             it was played. A value that is told the time
+│   ├── TrackRecorder.swift       The sound of one Track, in memory only
+│   ├── SongLearner.swift         Makes a SongMap and a signature of it, and has Readings check the map
+│   ├── SongStore.swift           The files, the catalog made of them, and forgetting
+│   ├── SongFinder.swift          Signatures and lookups with ShazamKit, and where tests come in
+│   ├── SongRecognizer.swift      Two lookups in a row, or four. A value as well
+│   └── SongMemoryViews.swift     The section in Settings, and the offer above the badge
 ├── Music/
 │   ├── CoverReader.swift         The colors of the cover that is showing, for the Palette Cover
 │   ├── NowPlayingObserver.swift  MediaPlayer catalog (Music, Spotify), distributed-notification
@@ -98,7 +110,7 @@ Synesthia/
 │   ├── SongNames.swift           `#if PLAYER_INTEGRATION`, like the next: when to ask Shazam what no
 │   │                             Player says, what becomes of the answer, and the switch. Read
 │   │                             "Asking Shazam" in docs/macos-integration.md before changing it
-│   └── ShazamCatalog.swift       Asks it. The only file that imports ShazamKit
+│   └── ShazamCatalog.swift       Asks it, and makes signatures of a few seconds
 └── Visualizers/
     ├── VisualizerCore.swift      Visualizer and VisualizerPipelines protocols,
     │                             VisualizerFrame, VisualizerDescriptor/Option, VizUniforms,
@@ -162,7 +174,8 @@ SynesthiaTests/                   Swift Testing bundle; AudioAnalyzer DSP, VizUn
                                   SystemAudioTap and TapWatch without a real tap,
                                   whole songs through TapFeed and the Beat Clock, a First Play
                                   against the Python, SongMap, KnownSong, SongFollower, FileSource
-                                  on an engine that makes no sound,
+                                  on an engine that makes no sound, song memory with a Player, a
+                                  clock and a ShazamKit that are made up (MemoryStage),
                                   RenderScaleLadder, FrameBacklog, DisplayPace, PanelPixels,
                                   Crossfade, Lineup, Director, SharedDirector, Cast, DirectorSettings,
                                   VisualizerWorkshop, VisualizerRegistry, CanvasPower, and the CPU half of
@@ -206,7 +219,7 @@ web/functions/                    Pages Functions: /appcast.xml, /download, /dow
                                   version is an upload, not a site rebuild
 ```
 
-Data flow: audio threads → `SoundIntake.take` → `AudioAnalyzer.append` (NSLock; the system-audio tap goes through `TapFeed`'s lock-free rings and a queue first) → render loop pulls `analyzer.latest(at:)` each frame. The intake also hands the sound to `SongListener`, whose `BeatClock` the render loop pulls through `SongClock.advance`. Every block of sound comes with its host time, and the analyzer, the listener and the clock never ask what time it is, so tests can play songs faster than they are. The exception is a new song that `AppState` or `FileSource` reports: it begins at the real time (a file asks `SoundIntake.now`, which tests replace), and older sound is thrown away. Beside the sound a file says where in it that is, which is what makes its Song Map worth anything. Audio never publishes into SwiftUI; only `NowPlayingObserver`/`PlayerRemote`/`AppState` are observable.
+Data flow: audio threads → `SoundIntake.take` → `AudioAnalyzer.append` (NSLock; the system-audio tap goes through `TapFeed`'s lock-free rings and a queue first) → render loop pulls `analyzer.latest(at:)` each frame. The intake also hands the sound to `SongListener`, whose `BeatClock` the render loop pulls through `SongClock.advance`, and that of system audio in a local build to the `TrackRecorder` of song memory. Every block of sound comes with its host time, and the analyzer, the listener and the clock never ask what time it is, so tests can play songs faster than they are. The exception is a new song that `AppState` or `FileSource` reports: it begins at the real time (a file asks `SoundIntake.now`, which tests replace), and older sound is thrown away. Beside the sound a file says where in it that is, which is what makes its Song Map worth anything. Audio never publishes into SwiftUI; only what changes at human speed is observable: `AppState`, `NowPlayingObserver`, `PlayerRemote`, `SongNames`, `SongMemory` and the settings.
 
 **Plugin contract**: a visualizer = class conforming to `Visualizer` + its `Pipelines` + static `VisualizerDescriptor` (at most 8 options, 10 for Nebula, surfaced automatically in the UI, each delivered to the `p[16]` slot it declares via `VisualizerOption.slot`, and the Palette it starts with) + shader functions in a `.metal` file of its own that includes `Shared.h`. Give it a line in `VisualizerRegistry.swift`, a row in `VizUniformsTests` and a thumbnail. **It is built in two steps**, both `nonisolated` and off the main thread: `make` compiles pipelines and nothing else, because that runs for every visualizer after launch, and `Pipelines.prepare(device:width:height:)` makes the textures, the buffers and the state. A test fails if the first step makes a texture or a buffer. A visualizer may encode compute passes as well as render passes — `GPUParticleSystem` is the reusable scaffolding for GPU-resident simulations (Nebula runs on it), and `RenderPasses.swift` has the plumbing for everything else. Before writing a per-pixel effect, read "Keeping it cheap" in `docs/rendering.md`.
 
@@ -385,6 +398,10 @@ Capture first, match against the variable: `OUT=$(producer 2>&1 || true)` then `
 
 **What Shazam says is written nowhere.** Not in the preferences, not in the log and not in the title of the window, which macOS may save. A test looks for a song's title in all of them and in the container. No test may ask Shazam itself, which would send a fingerprint to Apple; `SongCatalog` is where a made-up catalog goes in.
 
+**ShazamKit's own catalogs have sharp edges.** A question to a session whose `SHCustomCatalog` is empty throws an Objective-C exception, which Swift can't catch. A catalog that has been asked takes no more songs, and none ever lets go of one, so `SongStore` makes a new one from the files. The first question to a session has it make an index, half a second for a thousand songs, so there is one session for each catalog and not one for each question.
+
+**To forget means that nothing comes after it.** An analysis that was under way when somebody forgot the songs could still write one. So `SongStore.forget` changes the ticket that `add` asks for, `Recording.erase` empties the sound for everybody who still has it, and the files are written under the same lock. Take the ticket when learning begins, not when it ends. Tests hand in a folder of their own, because `SongStore.folder` is the real one, in the container of the Debug app.
+
 **An engine's tap gives times that run away if its mixer isn't at the speakers' rate.** With a mixer at 44.1 kHz and a resampler after it, the times that `installAudioTap` hands over drifted by 1.25 ms per second of music, which the Beat Clock can't tell from another tempo. At the speakers' own rate they stay within a few microseconds. `FileSource` leaves the format of the mixer alone for that reason.
 
 **Never ask an engine anything from its own tap.** `lastRenderTime` and `playerTime(forNodeTime:)` take the engine's lock, the engine waits for the tap, and both stand still for good. So `FileSource` asks on the main thread and leaves the answer in `Playhead`. And `playerTime(forNodeTime:)` throws an Objective-C exception, which Swift can't catch, if the time has no sample time in it. That is so until the engine has drawn its first cycle.
@@ -407,6 +424,7 @@ Three configurations, two app targets. **`Synesthia`/`Release` is the Mac App St
 | Now-playing badge         | yes (no permission)       | yes                             | yes                            |
 | Buttons, position, covers | no                        | opt-in, no Spotify covers       | opt-in                         |
 | Names from Shazam         | no                        | no                              | opt-in                         |
+| Remembers songs           | no                        | no                              | opt-in                         |
 | Sparkle                   | never                     | linked                          | Direct target only             |
 | Entitlements              | `Synesthia.entitlements`  | `Synesthia-Direct.entitlements` | `Synesthia-Debug.entitlements` |
 | Apple Events entitlements | none                      | automation + exception          | automation + access groups     |
@@ -443,7 +461,7 @@ Nothing in the app is wrong and no source change can fix it, which is what makes
 
 **`@MainActor` is the default.** `SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor` and `SWIFT_APPROACHABLE_CONCURRENCY = YES` are set project-wide: every unannotated type, function, and closure is main-actor isolated. Background work must be opted out explicitly — see `nonisolated final class AudioAnalyzer`, `nonisolated struct AudioSnapshot`, and `TapSession` and `TapFeed` in `SystemAudioTap.swift`. Don't add `@MainActor` annotations; they're redundant. `SWIFT_VERSION = 6.0`, so isolation violations are **errors**, not warnings: anything reachable from the audio thread or the Metal draw callback must be explicitly `nonisolated`. Marking the _type_ `nonisolated` (rather than each member) is the cheap fix — that is why `AudioSnapshot` carries the annotation even though its members look inert.
 
-**`INFOPLIST_KEY_*` only accepts Apple's known keys — arbitrary suffixes are silently dropped.** `GENERATE_INFOPLIST_FILE = YES` and most plist keys go in as `INFOPLIST_KEY_*` build settings: `NSAppleEventsUsageDescription`, `NSMicrophoneUsageDescription`, `NSHumanReadableCopyright`, `LSApplicationCategoryType`, `ITSAppUsesNonExemptEncryption = NO` (that last one pre-answers App Store Connect's export-compliance prompt on every upload). But a _third-party_ key like `SUFeedURL` never reaches the built Info.plist — no warning, no build failure, and `INFOPLIST_KEY_SUFeedURL` sat in this project doing nothing until it was caught by inspecting a built bundle. For those, set **both** `INFOPLIST_FILE` and `GENERATE_INFOPLIST_FILE = YES`: the file is the base and the generated keys merge on top. `NSAudioCaptureUsageDescription` isn't on the list either, although it is Apple's own. So each app target has such a file: `Synesthia-Info.plist` holds that one key, and `Synesthia-Direct-Info.plist` holds it and Sparkle's three. Keep the sentence the same in both.
+**`INFOPLIST_KEY_*` only accepts Apple's known keys — arbitrary suffixes are silently dropped.** `GENERATE_INFOPLIST_FILE = YES` and most plist keys go in as `INFOPLIST_KEY_*` build settings: `NSAppleEventsUsageDescription`, `NSMicrophoneUsageDescription`, `NSHumanReadableCopyright`, `LSApplicationCategoryType`, `ITSAppUsesNonExemptEncryption = NO` (that last one pre-answers App Store Connect's export-compliance prompt on every upload). But a _third-party_ key like `SUFeedURL` never reaches the built Info.plist — no warning, no build failure, and `INFOPLIST_KEY_SUFeedURL` sat in this project doing nothing until it was caught by inspecting a built bundle. For those, set **both** `INFOPLIST_FILE` and `GENERATE_INFOPLIST_FILE = YES`: the file is the base and the generated keys merge on top. `NSAudioCaptureUsageDescription` isn't on the list either, although it is Apple's own. So each app target has such a file: `Synesthia-Info.plist` holds that one key, and `Synesthia-Direct-Info.plist` holds it and Sparkle's three. Keep the sentence the same in both. It ends with `$(AUDIO_CAPTURE_NOTE)`, a build setting that only the project's `Debug` configuration has: there the app can remember songs, and the dialog says what is kept. `scripts/check-build.sh` reads the sentence in the built app.
 
 **Privacy manifest**: `Synesthia/PrivacyInfo.xcprivacy` declares no tracking, no collected data, and one `UserDefaults` access reason. It is picked up automatically by the synchronized group. Its contents must stay in sync with the App Store Connect privacy answers.
 

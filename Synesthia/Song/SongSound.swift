@@ -2,7 +2,8 @@ import AVFAudio
 import Accelerate
 
 /// The last 16 seconds of sound, as Music Understanding wants them: one channel, 16,000 samples a second. In 16
-/// bits each, that is half a megabyte, and it is all the sound that the app ever keeps.
+/// bits each, that is half a megabyte, and it is all the sound that an app that ships ever keeps. A local build can
+/// keep a whole Track while it plays (see `TrackRecorder`).
 ///
 /// What it is told about the time of a block is never more than a fraction of a millisecond off, but a source can
 /// pause, and the clock of a sound card isn't the Mac's. So the end of it always goes by the last block. A short
@@ -118,7 +119,7 @@ nonisolated struct SongSound: ~Copyable, @unchecked Sendable {
     }
 
     /// Goes from one sample rate to 16,000, block by block and without a seam.
-    private final class Resampler {
+    final class Resampler {
         let rate: Double
         private let converter: AVAudioConverter
         private let input: AVAudioPCMBuffer

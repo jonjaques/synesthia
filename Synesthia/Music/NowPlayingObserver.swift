@@ -1,5 +1,6 @@
 import AppKit
 import Observation
+import QuartzCore
 
 // MARK: - Player catalog
 
@@ -100,6 +101,14 @@ nonisolated struct NowPlayingTrack: Equatable, Sendable {
         identity.isEmpty ? "\(title)|\(artist)|\(album)" : identity
     }
 
+    /// What tells one song from the next in everything a player says. Not its own
+    /// id for the track, because that isn't always the same in what it broadcasts
+    /// and in what it answers when it is asked. Neither are the spaces at the ends,
+    /// which only the broadcast has lost.
+    var names: [String] {
+        [title, artist, album].map { $0.trimmingCharacters(in: .whitespaces) }
+    }
+
     /// What the badge's gradient tile is derived from — the album, so every
     /// track on one record shares a colour and the badge stops flickering
     /// through a hue per song. Falls back to the title for singles and for
@@ -159,6 +168,13 @@ final class NowPlayingObserver {
     /// Called after `current` changes, so the owner can chase cover art for
     /// the newly-detected track. Never fires for a no-op notification.
     var onTrackChange: ((MediaPlayer, NowPlayingTrack) -> Void)?
+    #if PLAYER_INTEGRATION
+    /// Called after every notification, also when it says nothing new, after every
+    /// answer of a connected player, and when one quits.
+    var onReport: ((MediaPlayer, PlayerReport) -> Void)?
+    /// What time it is, for whatever comes without. Tests have a time of their own.
+    var now: () -> Double = CACurrentMediaTime
+    #endif
 
     /// Registers for every known player's notifications. Idempotent.
     ///
@@ -173,12 +189,7 @@ final class NowPlayingObserver {
         let center = DistributedNotificationCenter.default()
         for player in MediaPlayer.all {
             for name in player.notificationNames {
-                let relay = NotificationRelay { [weak self] userInfo in
-                    // Parsed off the main actor into a Sendable value, so only
-                    // that crosses the hop — `userInfo` itself never does.
-                    let update = Self.update(from: userInfo)
-                    Task { @MainActor in self?.ingest(update, from: player) }
-                }
+                let relay = NotificationRelay { [weak self] in self?.receive($0, from: player) }
                 center.addObserver(
                     relay, selector: #selector(NotificationRelay.receive(_:)),
                     name: Notification.Name(name), object: nil,
@@ -200,6 +211,21 @@ final class NowPlayingObserver {
     }
 
     // MARK: - Ingest
+
+    /// A notification has come in, on whichever thread delivered it.
+    ///
+    /// Parsed there into a Sendable value, so only that crosses the hop to the main
+    /// actor — `userInfo` itself never does.
+    nonisolated func receive(_ userInfo: [AnyHashable: Any]?, from player: MediaPlayer) {
+        #if PLAYER_INTEGRATION
+        // With the time, because the hop can take a while.
+        let report = PlayerReport(userInfo, at: CACurrentMediaTime())
+        Task { @MainActor [weak self] in self?.hear(report, from: player) }
+        #else
+        let update = Self.update(from: userInfo)
+        Task { @MainActor [weak self] in self?.ingest(update, from: player) }
+        #endif
+    }
 
     /// Folds one player's update into the published state. Idempotent: an
     /// update that says nothing new leaves `sequence` and `current` alone, so
@@ -228,7 +254,27 @@ final class NowPlayingObserver {
             reports.removeValue(forKey: player.id) != nil
         else { return }
         republish()
+        #if PLAYER_INTEGRATION
+        onReport?(player, PlayerReport(.stopped, at: now()))
+        #endif
     }
+
+    /// What a connected player has answered when it was asked what is playing. The
+    /// badge takes it like a notification.
+    func take(answer update: PlayerUpdate?, from player: MediaPlayer) {
+        ingest(update, from: player)
+        #if PLAYER_INTEGRATION
+        if let update { onReport?(player, PlayerReport(update, at: now(), isAnswer: true)) }
+        #endif
+    }
+
+    #if PLAYER_INTEGRATION
+    /// A notification with everything in it, also what the badge doesn't need.
+    func hear(_ report: PlayerReport?, from player: MediaPlayer) {
+        ingest(report?.update, from: player)
+        if let report { onReport?(player, report) }
+    }
+    #endif
 
     /// Ranks the reports and publishes the winner: whoever most recently said
     /// "playing", else whoever reported most recently at all. Two players

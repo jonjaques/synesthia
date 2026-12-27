@@ -51,15 +51,17 @@ struct ContentView: View {
     @State private var hideChromeTask: Task<Void, Never>?
     @State private var pointerOverControls = false
     @State private var pointerOverVisualizer = false
+    @State private var pointerOverOffer = false
     @State private var optionsShown = false
     @State private var viewportWidth: CGFloat = 1100
 
     private var layout: ChromeLayout { ChromeLayout(width: viewportWidth) }
 
     /// The chrome can't fade out from under an interaction: pointer resting on
-    /// one of the pods, or the options popover open.
+    /// one of the pods or on an offer that somebody is reading, or the options
+    /// popover open.
     private var chromePinned: Bool {
-        pointerOverControls || pointerOverVisualizer || optionsShown
+        pointerOverControls || pointerOverVisualizer || pointerOverOffer || optionsShown
     }
 
     var body: some View {
@@ -227,16 +229,31 @@ struct ContentView: View {
         return descriptor.swatch(for: tuning.paletteIndex, cover: appState.coverColors)
     }
 
+    /// With the offer to remember songs above it, while there is one. Without a track there is no badge, and nothing that
+    /// takes up room.
     @ViewBuilder
     private var badge: some View {
         if let info = appState.nowPlaying {
-            NowPlayingBadge(
-                info: info,
-                palette: swatch,
-                compact: layout == .compact,
-                connect: { appState.connect($0) }
-            )
-            .frame(maxWidth: badgeMaxWidth, alignment: .leading)
+            VStack(alignment: layout == .compact ? .center : .leading, spacing: 10) {
+                #if PLAYER_INTEGRATION
+                if appState.songMemory.isAsking, appState.detectedPlayer != nil {
+                    SongMemoryOffer { appState.songMemory.answer($0) }
+                        .onHover { pointerOverOffer = $0 }
+                        // It goes with the click that answers it, and that isn't reported as a hover.
+                        .onDisappear { pointerOverOffer = false }
+                        .onChange(of: chromeVisible, initial: true) { _, isVisible in
+                            if isVisible { appState.songMemory.offerIsSeen() }
+                        }
+                }
+                #endif
+                NowPlayingBadge(
+                    info: info,
+                    palette: swatch,
+                    compact: layout == .compact,
+                    connect: { appState.connect($0) }
+                )
+                .frame(maxWidth: badgeMaxWidth, alignment: layout == .compact ? .center : .leading)
+            }
             // A track that arrives mid-session shouldn't just pop into
             // existence next to the other pods.
             .transition(.opacity.combined(with: .move(edge: .leading)))
@@ -254,10 +271,8 @@ struct ContentView: View {
     }
 
     /// Keeps the badge clear of the centered transport pod in the wide layout,
-    /// and merely readable in the others. Never `.infinity`: a full-width frame
-    /// pins the badge to the leading edge while the pods below it center, which
-    /// is exactly the lopsidedness the compact layout is trying to avoid. A
-    /// finite cap lets the frame shrink to the badge and the stack center it.
+    /// and merely readable in the others. The frame takes all of it, so in the
+    /// compact layout the badge has to be centered in there, like the pods below.
     private var badgeMaxWidth: CGFloat {
         switch layout {
         // Without the transport buttons the pod in the middle is 140 points narrower,

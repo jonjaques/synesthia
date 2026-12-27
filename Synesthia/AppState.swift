@@ -64,12 +64,15 @@ final class AppState {
     /// playing. Runs in every build; see `NowPlayingObserver`.
     let nowPlayingObserver = NowPlayingObserver()
     #if MUSIC_APP_SOURCE
-    /// The opt-in Apple Events layer: transport control, position and cover art.
-    let remote: PlayerRemote
+    /// The opt-in Apple Events layer: transport control, position and cover art. Tests put one here whose Players are
+    /// made up.
+    @ObservationIgnored var remote: PlayerRemote
     #endif
     #if PLAYER_INTEGRATION
     /// Asks Shazam what is playing when no player says so.
     @ObservationIgnored private(set) var songNames: SongNames
+    /// Knows songs from Music and Spotify that have been played before.
+    @ObservationIgnored private(set) var songMemory: SongMemory
     #endif
     let settings: VisualizerSettings
     let director: DirectorSettings
@@ -119,6 +122,10 @@ final class AppState {
         didSet {
             guard systemAudioScope != oldValue else { return }
             defaults.set(systemAudioScope.rawValue, forKey: Self.systemAudioScopeKey)
+            #if PLAYER_INTEGRATION
+            // Before the tap hears anything else.
+            songMemory.look()
+            #endif
             systemCapture.scope = systemAudioScope
             // The card was about the tap that goes now.
             if blockedPermission == .systemAudio { blockedPermission = nil }
@@ -237,6 +244,9 @@ final class AppState {
         demoSource = FileSource(intake: intake(.demo))
         #if PLAYER_INTEGRATION
         songNames = SongNames(listener: clock.listener, defaults: defaults)
+        songMemory = SongMemory(
+            listener: clock.listener, recorder: clock.recorder, store: SongStore(folder: Self.songFolder),
+            defaults: defaults)
         #endif
         #if MUSIC_APP_SOURCE
         remote = PlayerRemote(
@@ -264,6 +274,7 @@ final class AppState {
         systemCapture.playerIsPlaying = { [weak self] in self?.detectedTrack?.isPlaying == true }
         #if PLAYER_INTEGRATION
         nameSongs(with: songNames)
+        rememberSongs(with: songMemory)
         #endif
         refreshPermissions()
         // didSet doesn't fire during init, so push the stored values once.
@@ -384,6 +395,7 @@ final class AppState {
         #endif
         #if PLAYER_INTEGRATION
         songNames.start()
+        songMemory.start()
         #endif
         // First run: the canvas stays quiet until the welcome sheet is
         // answered (`.waitForWelcome`). `completeWelcome` and `selectSource`
@@ -418,6 +430,11 @@ final class AppState {
             self?.songClock.playerReports(track)
             if track.isPlaying { self?.systemCapture.recheck() }
         }
+        #if PLAYER_INTEGRATION
+        nowPlayingObserver.onReport = { [weak self] player, report in
+            self?.songMemory.hear(report, from: player)
+        }
+        #endif
     }
 
     /// Gets Music Understanding ready for the first question about the beat.
@@ -451,6 +468,29 @@ final class AppState {
             nowPlayingObserver.current?.track.isPlaying != true
         else { return nil }
         return name
+    }
+
+    // MARK: - Songs that have been played before
+
+    /// Tells `memory` what is being heard and where a connected player is. Tests bring one with a folder of their own.
+    func rememberSongs(with memory: SongMemory) {
+        songMemory = memory
+        memory.surroundings = { [weak self] in
+            guard let self else { return .init() }
+            return .init(
+                chosen: sourceKind, heard: songClock.source, isLive: isLive, scope: systemAudioScope,
+                tap: systemCapture.hears,
+                place: remote.position.flatMap {
+                    $0.isPlaying ? SongPlace(position: $0.seconds, time: $0.readAt) : nil
+                })
+        }
+        memory.whenTurnedOn = { [weak self] in self?.systemAudioScope = .players }
+        memory.followPosition = { [weak self] in await self?.remote.followPosition() }
+    }
+
+    /// The app around the tests must not touch anybody's songs.
+    private static var songFolder: URL {
+        hostsTests ? .temporaryDirectory.appending(path: UUID().uuidString) : SongStore.folder
     }
     #endif
 
@@ -972,6 +1012,9 @@ final class AppState {
     /// source needs. Stopping every source unconditionally is still simpler
     /// than tracking which one was running, and now it is one line.
     private func handleSourceChange() {
+        #if PLAYER_INTEGRATION
+        songMemory.look()
+        #endif
         Task {
             for source in allSources { await source.stop() }
             syncLiveState()
@@ -1039,6 +1082,9 @@ final class AppState {
     private func rest(_ rests: Bool) {
         systemCapture.rest(rests)
         songClock.listener.rest(rests)
+        #if PLAYER_INTEGRATION
+        songMemory.look()
+        #endif
     }
 
     /// A canvas has got something to watch, or no longer has (see

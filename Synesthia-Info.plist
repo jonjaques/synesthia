@@ -6,10 +6,13 @@
      because it isn't on its list (see Synesthia-Direct-Info.plist, which has the
      same key for the other target). Without it macOS never asks for the permission
      and the tap hears silence. Everything else is generated from build settings and
-     merged on top. -->
+     merged on top.
+
+     A Debug build remembers songs, so it has to say what it keeps of them. That is
+     AUDIO_CAPTURE_NOTE, which only the project's Debug configuration has. -->
 <plist version="1.0">
 <dict>
 	<key>NSAudioCaptureUsageDescription</key>
-	<string>Synesthia draws the sound your Mac is playing as you hear it. It is never saved or sent anywhere.</string>
+	<string>Synesthia draws the sound your Mac is playing as you hear it. It is never saved or sent anywhere.$(AUDIO_CAPTURE_NOTE)</string>
 </dict>
 </plist>

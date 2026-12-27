@@ -120,7 +120,10 @@ flowchart TD
   in a background task and with no lock held. The Song Map of a file is made in the
   background too, in a second or two. The Demo Track's lies in the bundle, and the main
   thread reads it in less than a millisecond. System audio only gets to the listener in a
-  build with `PLAYER_INTEGRATION`.
+  build with `PLAYER_INTEGRATION`. There a `TrackRecorder` can take it as well (see
+  [Song memory](audio-pipeline.md#part-5-songs-that-have-played-before)). It has a lock, and the
+  `Recording` that it writes to has another, because an analysis may read from that one or take it
+  away. They are taken in this order, after the listener's and never together with them.
 - **Everything else is main-actor.** The Xcode project sets
   `SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor`, so every type that doesn't
   opt out runs on the main thread. Background work has to opt out explicitly
@@ -153,8 +156,8 @@ keeping audio data out of the observation system entirely:
 - The audio thread never blocks on anything slower than a short lock.
 
 Only `AppState`, `NowPlayingObserver`, `PlayerRemote`, `VisualizerSettings`,
-`DirectorSettings` and, with `PLAYER_INTEGRATION`, `SongNames` are `@Observable`, and they
-hold _control_ state, which changes at human speed.
+`DirectorSettings` and, with `PLAYER_INTEGRATION`, `SongNames` and `SongMemory` are `@Observable`,
+and they hold _control_ state, which changes at human speed.
 Now-playing is event-driven rather than polled, so it invalidates views once
 per track change — a handful of times an hour, not per frame. The position in the
 song is the exception: `PlayerRemote` reads it once a second, while something needs it.

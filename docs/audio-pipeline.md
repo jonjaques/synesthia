@@ -5,7 +5,8 @@ app, turning raw samples into the `AudioSnapshot` that every visualizer
 consumes, and working out where the beat is. Code: `AudioSources.swift`,
 `SystemAudioTap.swift`, `SystemAudioScope.swift`, `TapWatch.swift`,
 `SoundIntake.swift` and `AudioAnalyzer.swift` in `Synesthia/Audio/`, and
-everything in `Synesthia/Song/`.
+everything in `Synesthia/Song/`. Local builds also know songs again that have played
+before. That is Part 5, and its code is in `Synesthia/Memory/`.
 
 ## A 60-second audio primer
 
@@ -430,9 +431,10 @@ others the tap's `SoundIntake` has no listener in it, so the sound can't get the
 count then goes by the Hits (`HitCount`): each one takes it to its next beat within 50 ms,
 and in between it goes on at their pace. The other Sources are listened to in every build.
 
-**Local builds have one more reader** of the last 16 seconds,
-[`SongNames`](macos-integration.md#asking-shazam-songnames), which asks Shazam for the name of
-the song once somebody has turned that on. It goes by the listener's numbers for the songs too.
+**Local builds have two more readers** of the last 16 seconds, each with a switch of its own that is
+off at first. [`SongNames`](macos-integration.md#asking-shazam-songnames) asks Shazam for the name of
+the song. [Song memory](#part-5-songs-that-have-played-before) looks for it among the songs that have
+played before. Both go by the listener's numbers for the songs too.
 
 **The time of every block** is host time, the clock that Core Audio and Metal use too, in
 seconds as `CACurrentMediaTime()` gives them. The Analyzer, the listener, the Beat Clock and
@@ -534,7 +536,8 @@ six seconds, and `KnownSong` holds their beats against the map. It is put aside
   without a drum Music Understanding hears another beat every time, and that says nothing
   about the map.
 - when a Drop goes by and the bass isn't even 3 dB louder. That is measured as it was when
-  the map was made, or a right one would fail at its own Drops.
+  the map was made, or a right one would fail at its own Drops. If it was silent during that
+  beat, somebody has turned the sound off, and nobody can say whether the bass came.
 
 The Beat Clock has been going along all the time and takes over.
 
@@ -562,6 +565,151 @@ itself, but that way goes through Core Audio's devices, and stands still when on
 
 To see what the app makes of a song, open it and choose Debug ▸ Show Beat Clock, or run
 `make song-map ARGS="<file>"`.
+
+## Part 5: songs that have played before
+
+Only in builds with `PLAYER_INTEGRATION`, and only for those who turn on _Settings ▸ Songs ▸
+Remember Songs_. When somebody plays a song from Music or Spotify again, the app knows it after a
+few seconds and has its Song Map
+([decision record 0007](adr/0007-song-memory-keeps-no-sound.md)).
+
+```mermaid
+flowchart LR
+    NP["what the Players say"] --> WORD["PlayersWord<br>one Track alone, all of it?"]
+    IN["SoundIntake"] --> REC["TrackRecorder<br>all of a Track, 16 kHz"]
+    WORD -- "begin, finish, drop" --> REC
+    REC -- "a Recording" --> LEARN["SongLearner"]
+    LEARN -- "map and signature" --> STORE[("SongStore<br>a file each")]
+    LIST["SongListener<br>the last 6 s"] --> STORE
+    STORE -- "Sightings" --> RULE["SongRecognizer<br>two in a row, or four"]
+    WORD -- "position, length" --> RULE
+    RULE -- "know(map, at:)" --> LIST
+```
+
+`SongMemory` runs all of it on the main thread and looks twice a second how things are. The parts
+that decide, `PlayersWord` and `SongRecognizer`, are values that are told the time. Whatever takes
+long happens in the background.
+
+**When it listens.** The switch is on, the Source is system audio, the tap is open and hears nothing
+but the Players, nobody has just chosen something else, and somebody can see the canvas. When one of
+these ends, the Recording goes, an analysis that is under way stops, and so do the lookups. The
+files stay.
+
+### Learning
+
+A Track is learned when one Player alone has played all of it. `PlayersWord` gets that from the
+notifications: the Track began, nothing came between, and it took as long as it is, to within two
+seconds. A pause, another Player, a jump that a connected Player gives away, a gap in the sound of
+more than 20 ms, a Track that goes on for longer than it is, or a moment without a canvas, and its
+sound is dropped. A Track without a length isn't recorded at all, and neither are those of less than
+30 seconds or more than 12 minutes.
+
+Then `SongLearner` has Music Understanding hear the Recording once, with the same rules for the
+Song Map as for a file. It takes about two seconds for every minute of song on a Mac that has other
+things to do. The map is kept only if three Readings of the same sound fit it before a second one
+doesn't, because one analysis we saw was 184 ms off from beginning to end. After 60 seconds an
+analysis is given up. Nearly all are done long before. But when another app asks Music Understanding
+at the same time, a song of two minutes can take longer than that, and once nine minutes of somebody
+talking weren't done after seven. An analysis is also given up when the next Track is over, because
+there is no room for two. Music Understanding stops when its task is cancelled: with music
+after 0.14 seconds at most, with speech after 1.7.
+
+A song that is remembered already isn't learned again. If it wasn't recognized while it played,
+three places in its Recording are looked up first.
+
+### The folder
+
+`Library/Application Support/Remembered Songs` in the container, with a property list for each song:
+the version of the rules, the length, the map and the signature, about 300 bytes for every second.
+The name is random. Both dates of the file say when the song was last heard. Beyond a thousand songs,
+the one not heard for longest goes. A file that can't be read, or that older rules have made, is
+thrown away.
+
+`SongStore` has a ShazamKit catalog of all signatures in memory. ShazamKit can neither take another
+song into one that has been asked nor let go of one, so when a song comes or goes the catalog is made
+anew. That takes 40 ms for a thousand songs, and the first question after it half a second, because
+ShazamKit makes an index then. Every later one takes 5 ms. A thousand songs with their index are
+210 MB in memory.
+
+**To forget** is one call that comes back when it is done. The folder is gone then, the Recording is
+empty for everybody who still has it, and the analysis has been told to stop. Whoever began to learn
+a song before that has a ticket that no longer counts, so nothing can come after it. Turning the
+switch off forgets as well.
+
+### Recognizing
+
+Every six seconds the last six are looked up. What comes of it is a Sighting: which song it is and
+where in it the music is, to within 10 ms. But songs repeat, so one can be wrong about the place.
+`SongRecognizer` wants
+
+- two in a row that name the same song at places as far apart as the lookups were, to 0.2 seconds, if
+  everything else agrees: the Player says that the music is there, to within two seconds, the Track is
+  as long as that song, to within four, and the last Reading has heard the beats of its map there. If
+  nobody knows how long the Track is, that isn't held against the song, and the beats and the place
+  have to do. So it is with a connected Player that was already playing when the app came up, because
+  its answer has no length
+- four in a row otherwise, and also if the map that goes along agrees with the Player.
+
+So a song is known after 12 seconds, or after 24, or in between if the first Readings were wrong.
+Every song that has just begun is at the same place, and many are about as long as another. So the
+Player's word says little against a wrong one, and that is what the beats are for. Among 163 songs,
+253 times from the start or from somewhere in the middle, with the Player's word:
+
+|                          | after 12 s | 18 s | 24 s | 30 s | never |
+| ------------------------ | ---------- | ---- | ---- | ---- | ----- |
+| without the beats        | 219        | 7    | 13   | 2    | 12    |
+| with the beats, as it is | 197        | 17   | 24   | 2    | 13    |
+
+Of the maps of other songs that are as long and would be at the same place, 97% had other beats
+(4,529 of 4,651). And this is what the lookups themselves say, with all of these songs in the catalog.
+Another cut is a remix, a longer version or the album's, with the same recording in it:
+
+|                                     | right | another cut | other music |
+| ----------------------------------- | ----- | ----------- | ----------- |
+| one lookup                          | 2,406 | 225         | 7           |
+| two in a row                        | 2,004 | 30          | 0           |
+| two in a row, at the Player's place | 2,004 | 21          | 0           |
+| four in a row                       | 1,369 | 2           | 0           |
+
+The places were 8 ms off at most. At 40% of the loudness hardly any of that changes.
+
+Two cuts of one recording sound alike until one of them goes on differently. Of those the one counts
+whose length is closest to the Track's. If they are equally long, or if only one of them is
+remembered, the wrong map can go along until its beats or its Drops give it away.
+
+After a jump all of it begins again. If a Player has said that it jumped, the map goes at once. If
+not, it goes when two Readings are against it. A jump by a whole number of beats fits every Reading,
+so if nobody says anything about that one, the map goes along at the old place until the fourth
+lookup at the new one. Without a map the Beat Clock carries on, as it does with every song that
+nobody knows.
+
+If the place is confirmed and a Drop of the map still didn't come, the map is wrong. Its file is
+thrown away then, and the song is learned anew the next time.
+
+**Where the Player is** comes from the notifications, in which Spotify says so. A Track that has just
+begun is at its start. After that the time goes on. A connected Player is asked every second as well,
+which is the only way to hear of a jump at once, and to tell one from a Track that Music merely
+reports again. When the app comes up in the middle of a Track, a connected Player also answers which
+one it is, and then the song can be recognized but not learned. Once a Player has said something by
+itself, such an answer doesn't count any more, because it can be older than that. Neither does a
+position that was read before the Player last said something. A Player that isn't connected and has
+been playing since before the app came up is one that nobody knows of until its next Track.
+
+**The offer.** After the first Track that was played whole, the badge asks whether to remember songs,
+and says what is kept. Nothing has been recorded for that, because what the Player says is enough to
+know it. The offer stays until somebody answers or quits the app, and whoever has seen it once isn't
+asked again. To say yes also sets system audio to "Only Music and Spotify".
+
+The log says when something about the files goes wrong, and never which song it was:
+
+```bash
+log stream --predicate 'category == "song-memory"'
+```
+
+In the tests, `MemoryStage` has Players, a clock and a finder that are made up, so a whole playlist
+goes by faster than it plays. A connected one answers Apple Events, so its position gets to song
+memory in the same way as in the app. Two tests ask the real ShazamKit and the real Music
+Understanding, and are skipped on CI.
 
 ## Design notes
 

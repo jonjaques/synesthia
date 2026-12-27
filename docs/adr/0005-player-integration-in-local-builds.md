@@ -60,10 +60,22 @@ So it also has a switch, which is off at first, and it doesn't ask while a Playe
 playing. A Player that was already playing when the app came up may not have said so yet, and
 then Apple gets one of its song.
 
+Song memory is the only part that writes anything down. It has a switch of its own that is off at
+first, and [0007](0007-song-memory-keeps-no-sound.md) says what it keeps.
+
 Lifting the flag means defining it in `Direct`, and `Release` when its turn comes, and
 changing the rows in the script. What else has to be settled first is under "Lifting the
 flag" in the plan for 2.0 (`docs/plans/09-synesthia-2.md`), and in `docs/roadmap.md` once
 that plan is done and deleted. What Apple wants from an app that asks Shazam, and which sentences
 stop being true, is at the end of [Asking Shazam](../macos-integration.md#asking-shazam-songnames).
+
+Song memory brings two more things that nothing reminds of:
+
+- `AUDIO_CAPTURE_NOTE`, the end of the sentence in macOS's dialog that says what is kept, is a build
+  setting that only the project's `Debug` configuration has. A configuration that gets the flag needs
+  it too. `scripts/check-build.sh` looks for it with a `case` below the table, which has to expect it
+  there as well, or it asks for the sentence that is no longer true.
+- It goes by the dates of its own files. `PrivacyInfo.xcprivacy` has to say so, as it does about
+  `UserDefaults` (`NSPrivacyAccessedAPICategoryFileTimestamp`, reason `C617.1`).
 
 See `docs/distribution.md` for the matrix of targets and configurations.

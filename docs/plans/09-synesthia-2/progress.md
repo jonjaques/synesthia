@@ -3,8 +3,8 @@
 The state of [the run](../09-synesthia-2.md#the-run) that builds 2.0. Whoever works on it keeps this
 true with every commit, so that the next session can go on from here.
 
-**Now:** packages 0 to 5, 7, 9, 10, 12, 14 and 17 are done, but the flash check of 5 is still open (see
-there). 6, 13 and Night Drive are being built.
+**Now:** packages 0 to 5, 7, 9, 10, 12, 13, 14 and 17 are done, but the flash check of 5 is still open (see
+there). 6 and Night Drive are being built.
 
 On December 27, 2026, Jon wrote: "Keep in mind that you are smarter and better than those who
 implemented 1.4 and its priors. Pay no mind to them, evolve the product as you see fit." So the five
@@ -28,7 +28,7 @@ plan, the lines under "Done when" and people's stored settings stay.
 |      10 | Naming songs                                         | done        | see below               |
 |      11 | Ink, Ferrofluid, Pulsar, Kaleido, Laser Show, Medusa | not started |                         |
 |      12 | Hearing only the Players                             | done        | see below               |
-|      13 | Song memory                                          | not started |                         |
+|      13 | Song memory                                          | done        | see below               |
 |      14 | The Director                                         | done        | see below               |
 |      15 | Choosing                                             | not started |                         |
 |      16 | Marbling, Murmuration, Cathedral, Lissajous, Rain    | not started |                         |
@@ -175,6 +175,26 @@ been named yet.
 says which tap each one asks for, and `TapWatch` what it means when a tap is silent. Nobody has heard
 it or seen the menu yet, because that takes a tap and with it Jon's consent.
 
+### 13. Song memory
+
+Settings > Songs > Remember Songs, in local builds only and off at first. After the first Track that was
+played whole the badge offers it once. `Synesthia/Memory/` has all of it. `PlayersWord` works out whether
+one Player alone has played all of a Track, `TrackRecorder` keeps its sound in memory, `SongLearner` makes a
+Song Map and a signature, `SongStore` keeps a file per song under a random name, and `SongRecognizer`
+decides from a lookup every six seconds. `SongMemory` runs it. Decision record 0007 says what is kept.
+
+A playlist of the three test songs is known the second time around, also with the real Music Understanding
+and ShazamKit. Among 163 other pieces, played 253 times:
+
+|                                | after 12 s | 18 s | 24 s | 30 s | never |
+| ------------------------------ | ---------: | ---: | ---: | ---: | ----: |
+| known, with the Player's word  |        197 |   17 |   24 |    2 |    13 |
+| by the plan's rule of two only |        219 |    7 |   13 |    2 |    12 |
+
+Two lookups in a row were never another song (0 of 2,034), and 21 to 30 times another cut of the same
+recording. A song of four minutes takes 73 KB. 42 of 205 pieces weren't learned, because Music Understanding
+didn't agree with itself about them. No real Player and no tap has taken part yet.
+
 ### 14. The Director
 
 `Director` decides when the canvas goes on, to whom and how, and `Cast` who can come. A Drop that a Song
@@ -281,6 +301,18 @@ What was decided along the way, and where it is in the code.
   their word isn't enough. One of them also has to have the speakers of this Mac, because Spotify may
   be playing on a phone (`TapWatch.swift`).
 - **12.** The choice stands only in the source menu, and the control bar says "System Audio" with either.
+- **13.** Two lookups are enough only if the last Reading has also heard the beats of the map there, and the
+  Track is within 4 s of the song's length. The plan has the Player's position alone. But every song that
+  has just begun is at the same place, so that says little against a wrong one (decision record 0007).
+- **13.** Turning the switch off forgets every song. The switch in Settings also counts as an answer to the
+  offer, and turning it on sets system audio to "Only Music and Spotify".
+- **13.** The offer stays until somebody answers or quits. Whoever has seen it isn't asked again.
+- **13.** A Track was played whole if it took as long as the Player says, to within 2 s. So with a crossfade of
+  more than that in the Player nothing is learned. Neither are Tracks under 30 s.
+- **13.** An analysis is given up after 60 s, or when the next Track is over (`SongMemory.patience`).
+- **13.** The end of the sentence in macOS's dialog is a build setting that only `Debug` has
+  (`AUDIO_CAPTURE_NOTE`). So it is there with `-playerIntegration NO` as well.
+- **13.** In a narrow window the badge is centered now, in every build.
 - **14.** The 20 seconds begin when a visualizer has the canvas to itself, and end when there is something to
   see of the next one. Before a known Drop a switch needs half a second more, because the tempo can bend.
 - **14.** The Cut after a Drop that nobody saw coming stays in groups of four bars, so it can come up to three
@@ -385,6 +417,12 @@ What was decided along the way, and where it is in the code.
 - In tests a new song begins with `state.clock.startOver()` and not with a new `BeatClock()`.
 - `CanvasRehearsal`, `MadeUpMusic` and `Playlist` in `SynesthiaTests` run the canvas and songs without the app.
 - README.md and `web/` still say "Switch Automatically". Package 18 changes that.
+- `MemoryStage` in `SynesthiaTests` is a whole app with made-up Players, a clock of its own and a finder. A
+  connected Player there answers Apple Events.
+- `PlayerRemote.position` can be a second old. Go by its `readAt`. With Remember Songs on, a connected Player
+  gets two Apple Events a second.
+- ShazamKit throws an Objective-C exception when a session with an empty catalog is asked.
+- When two apps ask Music Understanding at once, a song of two minutes can take it more than one.
 - When a rule in `SongMapper` changes, count `SongMap.version` up and write bundled maps again. Change
   `first_play.py` before `DropEar` and `FirstPlay`.
 - Suites run on the main actor by default, and a long one there holds up all others. On CI that made tests of

@@ -23,6 +23,10 @@ struct SettingsView: View {
             PlayerControlSection(remote: appState.remote, connect: { appState.connect($0) })
             #endif
             #if PLAYER_INTEGRATION
+            if appState.songMemory.isAvailable {
+                SongMemorySection(
+                    memory: appState.songMemory, hearsOnlyPlayers: appState.systemAudioScope == .players)
+            }
             if appState.songNames.isOffered { SongNamesSection(names: appState.songNames) }
             #endif
 

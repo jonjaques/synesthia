@@ -37,7 +37,7 @@ nonisolated struct SongMapper: Sendable {
         return (try? Data(contentsOf: place)).flatMap { try? SongMap(propertyList: $0) }
     }
 
-    static func levels(of sound: MonoFile) throws -> Levels {
+    static func levels(of sound: any WholeSound) throws -> Levels {
         var (levels, meter, position) = (Levels(), LevelMeter(rate: sound.rate), 0.0)
         while let block = try sound.next() {
             let steps = meter.measure(block, count: block.count)
@@ -204,8 +204,9 @@ nonisolated protocol SongAnalyst: Sendable {
 /// It gets the sound and not the file, so that its times are those of whoever plays the file with AVAudioFile. It
 /// would also read files by itself, but that goes through Core Audio's devices and stands still when one of them does.
 nonisolated struct MusicUnderstandingAnalyst: SongAnalyst {
-    func analyze(_ file: URL) async throws -> SongAnalysis {
-        let sound = try MonoFile(file)
+    func analyze(_ file: URL) async throws -> SongAnalysis { try await analyze(MonoFile(file)) }
+
+    func analyze(_ sound: any WholeSound) async throws -> SongAnalysis {
         let session = MusicUnderstandingSession(
             audioProvider: AsyncStream(unfolding: {
                 // Nil is the end, also when somebody has opened another file.
@@ -214,6 +215,7 @@ nonisolated struct MusicUnderstandingAnalyst: SongAnalyst {
                     $0.update(from: block, count: block.count)
                 }
             }))
+        // It stops within a moment when the task is cancelled, wherever it is by then.
         let result = try await session.analyze(for: [.rhythm, .structure, .instrumentActivity])
         try Task.checkCancellation()
         let activity = result.instrumentActivity?.activity ?? [:]
@@ -228,10 +230,18 @@ nonisolated struct MusicUnderstandingAnalyst: SongAnalyst {
     }
 }
 
-/// A file as one channel, a second at a time. One thread reads it, and never two at once.
-nonisolated final class MonoFile: @unchecked Sendable {
-    let rate: Double
+/// All of a song as one channel, a second at a time. One thread reads it, and never two at once.
+nonisolated protocol WholeSound: AnyObject, Sendable {
+    var rate: Double { get }
     /// In seconds.
+    var length: Double { get }
+    /// The next second, or what is left. Nil at the end.
+    func next() throws -> [Float]?
+}
+
+/// That of a file.
+nonisolated final class MonoFile: WholeSound, @unchecked Sendable {
+    let rate: Double
     let length: Double
     private let file: AVAudioFile
     private let buffer: AVAudioPCMBuffer
@@ -247,7 +257,7 @@ nonisolated final class MonoFile: @unchecked Sendable {
         length = Double(file.length) / format.sampleRate
     }
 
-    /// The next second, or what is left, and nothing in it but numbers. Nil at the end.
+    /// There is nothing in it but numbers.
     func next() throws -> [Float]? {
         guard file.framePosition < file.length else { return nil }
         try file.read(into: buffer)

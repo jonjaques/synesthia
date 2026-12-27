@@ -11,7 +11,8 @@ import Testing
 /// which a Player is called from the main thread.
 ///
 /// Not in `#if MUSIC_APP_SOURCE`, and `PlayerDialectTests` says why.
-@Suite(.timeLimit(.minutes(1)))
+// Only so that one which hangs comes to an end. On CI all of them together take most of a minute.
+@Suite(.timeLimit(.minutes(5)))
 struct PlayerRemoteTests {
     /// Music plays, and Spotify is open but silent.
     private let players = MadeUpPlayers(spotify: MadeUpPlayers.Player(state: "kPSS"))
