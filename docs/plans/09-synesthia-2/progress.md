@@ -3,7 +3,7 @@
 The state of [the run](../09-synesthia-2.md#the-run) that builds 2.0. Whoever works on it keeps this
 true with every commit, so that the next session can go on from here.
 
-**Now:** packages 1, 9 and 12 are done. 2, 4 and 0 are being built.
+**Now:** packages 0, 1, 9 and 12 are done. 2 and 4 are being built.
 
 | Package | What                                                 | State       | Commit, numbers, notes |
 | ------: | ---------------------------------------------------- | ----------- | ---------------------- |
@@ -25,10 +25,20 @@ true with every commit, so that the next session can go on from here.
 |      15 | Choosing                                             | not started |                        |
 |      16 | Marbling, Murmuration, Cathedral, Lissajous, Rain    | not started |                        |
 |      17 | Demo Track                                           | not started |                        |
-|       0 | Probes                                               | not started |                        |
+|       0 | Probes                                               | done        | see below              |
 |      18 | Get ready, on `synesthia-2-release`                  | not started |                        |
 
 ## What was built
+
+### 0. Probes
+
+`scripts/probes/` is an app with six pages and a README that says how to go through them in an hour.
+What needs no person has run (`make probes ARGS=check`). The clock is right on all beats of the three
+test songs there too, at most 5.1 ms from the truth. The rest is open until Jon has done it, and until
+then the assumptions of the plan stand.
+
+What the seventeen sketches cost on the M6 is 1.03 times the plan's table. If two visualizers are to
+fit into a frame of 60 a second during a Crossfade, none may take more than about 8 ms.
 
 ### 1. The floor and the flag
 
@@ -108,3 +118,16 @@ What was decided along the way, and where it is in the code.
   doesn't answer. `remote.jump(to:)` sets it.
 - Swift 6.4 crashes when it compiles the `async` spelling of `willPerformHTTPRedirection`.
 - `make test` hosts the real app, so `onAppear` runs. It never brings up a dialog.
+- With the hardened runtime, `scripting-targets` alone isn't enough. macOS wants
+  `automation.apple-events` next to it, or it refuses without asking. An App Store build with Player
+  Control would need both.
+- -600 from an Apple Event can mean that the app isn't signed for that Player, and not only that it
+  isn't running.
+- Somebody else's notes on Spotify 1.3.5 say that its notification has `Duration` in ms and `Playback
+Position` in seconds, and that nothing is posted after a seek. Not checked here.
+- A Player's notification can come before the answer to the Apple Event that caused it. Take the time
+  before sending.
+- Never run `sdef` over installed apps. It starts those that make up their dictionary at run time. Read
+  the `.sdef` files.
+- With the display asleep `presentedTime` is 0 and a display link stops after about ten frames. So the
+  way to the glass can't be measured in an unattended run.

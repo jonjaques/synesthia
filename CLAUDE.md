@@ -183,6 +183,8 @@ make demo-track       # python3 scripts/make_demo_loop.py
 make screenshots      # scripts/take-screenshots.sh → web/src/assets/screenshots/<run>
 make check-metadata   # scripts/check-metadata.py
 
+make probes           # the app that asks what plan 9 left open; ARGS=events|check|cost|score
+
 make sync-labels      # apply .github/labels.yml to GitHub (idempotent, never deletes)
 ./scripts/risk-check.sh   # may an agent merge this branch? reads .github/risk-paths.txt
 
