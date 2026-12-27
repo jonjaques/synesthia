@@ -195,6 +195,8 @@ final class AppState {
     private var statusClearTask: Task<Void, Never>?
     /// How often the source has changed.
     @ObservationIgnored private var sourceChanges = 0
+    /// What goes on because of the last one. Only the tests wait for it.
+    @ObservationIgnored private(set) var sourceChange: Task<Void, Never>?
     /// Held while there is something to watch, so the display doesn't sleep
     /// mid-song.
     private var powerAssertion: NSObjectProtocol?
@@ -1040,19 +1042,21 @@ final class AppState {
     /// source needs. Stopping every source unconditionally is still simpler
     /// than tracking which one was running, and now it is one line.
     ///
-    /// Stopping can take a while, and the user can have chosen another one by then. Only the last change goes on from
-    /// there. Two would start the same source and the clock with it, and the second would take away the song that the
-    /// first had begun.
+    /// Stopping can take a while, and the user can have chosen another one by then. Then only the last change goes on, and
+    /// it needn't be the last to get anywhere. An older one that came after it would stop the source that it has started,
+    /// or take away the song that has begun.
     private func handleSourceChange() {
         sourceChanges += 1
         let own = sourceChanges
         #if PLAYER_INTEGRATION
         songMemory.look()
         #endif
-        Task {
-            for source in allSources { await source.stop() }
+        sourceChange = Task {
+            for source in allSources {
+                await source.stop()
+                guard own == sourceChanges else { return }
+            }
             syncLiveState()
-            guard own == sourceChanges else { return }
             analyzer.reset()
             songClock.change(to: sourceKind)
             #if PLAYER_INTEGRATION

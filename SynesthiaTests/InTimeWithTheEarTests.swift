@@ -576,9 +576,9 @@ struct OtherDevicesTests {
         await eventually { !app.isLive }
     }
 
-    /// Two changes of the source right after one another. The Demo Track takes a while to stop, and when the first of
-    /// them gets on with it, the second is still waiting. It must not take the song away that the first has begun.
-    @Test func onlyTheLastChangeOfTheSourceBeginsASong() async {
+    /// Two changes of the source right after one another, while the Demo Track takes its time to stop. On a busy Mac either
+    /// of them can be through with that first. Whichever it is, the last one decides, and the other takes nothing away.
+    @Test func onlyTheLastOfTwoChangesOfTheSourceCounts() async {
         let (store, pauses, gate) = (stores.make(), DispatchSemaphore(value: 0), DispatchSemaphore(value: 0))
         store.set(true, forKey: "hasSeenWelcome")
         let app = makeApp(MadeUpHardware(), store, speakers: MadeUpSpeakers(pauses: pauses)) {
@@ -586,16 +586,23 @@ struct OtherDevicesTests {
         }
         app.playDemo()
         await eventually { app.isLive }
-        app.sourceKind = .inputDevice
-        app.sourceKind = .systemAudio
-        pauses.signal()
-        await eventually { !app.isLive }
-        // The first one knows by now that the Demo Track has stopped, and would have begun a song in the same moment.
-        let heard = app.songClock.source
-        #expect(heard == .demo)
-        pauses.signal()
-        await eventually { app.isLive }
-        #expect(app.songClock.source == .systemAudio && app.songClock.listener.held > 0)
+        var through = 0
+        for kind in [AudioSourceKind.inputDevice, .systemAudio] {
+            app.sourceKind = kind
+            let change = app.sourceChange
+            Task {
+                await change?.value
+                through += 1
+            }
+        }
+        // One of them is through with everything before the other goes on.
+        for count in 1...2 {
+            pauses.signal()
+            await eventually { through == count }
+        }
+        // The tap has let the listener hear something at once, and it is still there.
+        let (source, held) = (app.songClock.source, app.songClock.listener.held)
+        #expect(source == .systemAudio && held > 0 && app.isLive)
         gate.signal()
         app.toggleSource()
         await eventually { !app.isLive }
