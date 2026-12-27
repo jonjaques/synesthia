@@ -3,7 +3,13 @@
 The state of [the run](../09-synesthia-2.md#the-run) that builds 2.0. Whoever works on it keeps this
 true with every commit, so that the next session can go on from here.
 
-**Now:** packages 0, 1, 2, 9 and 12 are done. 3 and 4 are being built.
+**Now:** packages 0, 1, 2, 9 and 12 are done. 3, 4 and the music of 17 are being built.
+
+On December 27, 2026, Jon wrote: "Keep in mind that you are smarter and better than those who
+implemented 1.4 and its priors. Pay no mind to them, evolve the product as you see fit." So the five
+visualizers of 1.4 get made new after Night Drive (row 8c), by the same nine points as the others, and
+package 15 looks at everything around the canvas and not only at the gallery. What Jon decided in the
+plan, the lines under "Done when" and people's stored settings stay.
 
 | Package | What                                                 | State       | Commit, numbers, notes |
 | ------: | ---------------------------------------------------- | ----------- | ---------------------- |
@@ -16,6 +22,7 @@ true with every commit, so that the next session can go on from here.
 |       7 | The song                                             | not started |                        |
 |      8a | Night Drive                                          | not started |                        |
 |      8b | Event Horizon, Silk, Cymatics, Fireworks, Mycelium   | not started |                        |
+|      8c | Nebula, Spectrum Tunnel, Aurora, Bars, Holidays anew | not started |                        |
 |       9 | Player Control                                       | done        | see below              |
 |      10 | Naming songs                                         | not started |                        |
 |      11 | Ink, Ferrofluid, Pulsar, Kaleido, Laser Show, Medusa | not started |                        |
