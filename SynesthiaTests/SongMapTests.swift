@@ -217,6 +217,22 @@ nonisolated struct SongMapTests {
         #expect(SongMapper.map(of: .init(beats: Self.beats), levels: Levels(), length: 10)?.beats.last == 9.5)
     }
 
+    /// A loop is cut on a beat. Heard at its end, that one is the first of the next round, and a song that goes round
+    /// has it already. If the loop begins with something else, it hasn't.
+    @Test(arguments: [59.9999, 60.0001, 59.97])
+    func aLoopDoesNotEndWithItsFirstBeat(end: Double) throws {
+        let beats = Array(stride(from: 0, to: 59.9, by: 0.5))
+        let bars = Array(stride(from: 0, to: 59.9, by: 2))
+        let map = try made(.init(beats: beats + [end], bars: bars + [end]))
+        #expect(map.beats == beats && map.bars == bars)
+        let song = KnownSong(map, number: 1, at: SongPlace(position: 0, time: 0), repeats: true)
+        #expect(try abs(#require(song.when(119.5, near: 59.9)) - 59.75) < 1e-9)
+        #expect(try abs(#require(song.beat(at: 60.25)) - 0.5) < 1e-9)
+
+        let late = beats.map { $0 + 0.25 }.filter { $0 < 59.8 }
+        #expect(try made(.init(beats: late + [59.95])).beats == late + [59.95])
+    }
+
     /// Two analyses of one file are never quite the same, and it is one song all the same.
     @Test func itKnowsItself() throws {
         let analysis = SongAnalysis(beats: Self.beats)
@@ -314,23 +330,17 @@ nonisolated struct SongMapTests {
         for (now, before) in zip(broken.loudness, whole.loudness) { #expect(abs(now - before) < 0.1) }
     }
 
-    /// The app can bring the map of a song along. That goes for its own songs only, and nobody is asked then.
-    @Test func aSongOfTheAppHasItsMapNextToIt() async throws {
+    /// The app can bring the map of a song along. That goes for its own songs only.
+    @Test func aSongOfTheAppHasItsMapNextToIt() throws {
         let folder = FileManager.default.temporaryDirectory.appending(path: "\(UUID())")
         defer { try? FileManager.default.removeItem(at: folder) }
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         let map = try TestSong(name: "waltz").map()
         try map.propertyList().write(to: folder.appending(path: "Song.\(SongMapper.suffix)"))
-        let song = folder.appending(path: "Song.m4a")
-        try Data(contentsOf: TestSong(name: "waltz").file()).write(to: song)
-        let witness = Witness()
-        #expect(await SongMapper(analyst: witness, app: folder.path).map(of: song) == map)
-        #expect(witness.count == 0)
-        #expect(await SongMapper(analyst: witness).map(of: song) == nil)
-        let other = folder.appending(path: "Other.m4a")
-        try FileManager.default.copyItem(at: song, to: other)
-        #expect(await SongMapper(analyst: witness, app: folder.path).map(of: other) == nil)
-        #expect(witness.count == 2)
+        let (song, other) = (folder.appending(path: "Song.m4a"), folder.appending(path: "Other.m4a"))
+        #expect(SongMapper(app: folder.path).bundledMap(of: song) == map)
+        #expect(SongMapper(app: folder.path).bundledMap(of: other) == nil)
+        #expect(SongMapper().bundledMap(of: song) == nil)
     }
 
     /// All the others would pass if it had stopped answering, or did it differently for a whole song. A runner on CI
@@ -350,20 +360,5 @@ nonisolated struct SongMapTests {
         #expect(map.playing.count == expected.playing.count)
         let apart = zip(map.playing, expected.playing).count { abs(Int($0) - Int($1)) > 13 }
         #expect(apart < expected.playing.count / 100, "\(apart)")
-    }
-
-    /// The Demo Track has eight more Sections than one, and two Drops.
-    @MainActor
-    @Test(.enabled(if: ProcessInfo.processInfo.environment["CI"] == nil))
-    func theDemoTrackIsHeardAsItWasWritten() async throws {
-        let truth = try DemoSong.shared.get().truth
-        let file = try #require(DemoTrack.url)
-        let map = try #require(await SongMapper().map(of: file))
-        #expect(map.drops.count == truth.drops.count && map.sections.count == truth.sections.count)
-        for (heard, written) in zip(map.drops, truth.drops) { #expect(abs(heard - written) < 0.005) }
-        for (heard, written) in zip(map.sections, truth.sections) {
-            #expect(abs(heard - written.start) < 0.005)
-        }
-        #expect(map.beats.count == truth.beats.count && map.bars.count == truth.bars.count)
     }
 }

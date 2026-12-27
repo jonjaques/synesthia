@@ -5,9 +5,14 @@ Three songs that a script wrote, so that every beat, bar line and Drop in them i
 They are in `SynesthiaTests/Songs`, as AAC, each with what is known about it. The tests and
 `make visualizers` use them.
 
-What is known about the Demo Track lies there as well, in `demo-truth.json`. The song itself is
-`Synesthia/Resources/DemoLoop.m4a`. `scripts/make_demo_loop.py` writes both, and `make demo-track`
-then runs `check-demo.sh` on them.
+What is known about the Demo Track lies there as well. The song itself is
+`Synesthia/Resources/DemoLoop.m4a`, and `make demo-track` writes all of it, in two steps:
+
+- `scripts/make_demo_loop.py` writes the song and `demo-truth.json`, with its beats, bar lines, Sections
+  and Drops.
+- `demo-map.sh` writes the Song Map that the app brings along, and `demo-analysis.json`, which is what
+  Music Understanding said about the song. If the map isn't right, neither is written. After a change to
+  the rules in `SongMapper`, `make demo-map` does only this step.
 
 `make test-songs` writes the three again, which only a change to a song needs. It wants
 [uv](https://docs.astral.sh/uv/), which fetches the NumPy. `make.sh` says what each file is.
@@ -20,14 +25,19 @@ then runs `check-demo.sh` on them.
 | `first_play.py` | the reference for what a visualizer is told the first time a song plays          |
 | `score.py`      | says how well the clock does on a song whose beats are known                     |
 | `judge.py`      | the rule behind that score. `make healthcheck` tests it, in plain Python         |
-| `check_demo.py` | says whether the Demo Track is heard as it was written                           |
+| `demo-map.sh`   | `make demo-map`: writes the Demo Track's Song Map, if it is right                |
+| `check_demo.py` | says whether that is so, and whether the song is heard right without a map too   |
 | `steady.py`     | finds the beats of a song nobody wrote down, if its tempo is steady and known    |
 | `score-clock`   | `make score-clock`: the app's own Beat Clock on these songs, with fresh Readings |
 | `song-map`      | `make song-map`: the Song Map that the app makes of any file, and what is in it  |
 | `compile.sh`    | makes those two out of the app's sources                                         |
 
 `make song-map ARGS="--map <folder> <file>"` also writes the map as the app stores it. If it lies next to
-its song in the app, as `<name>.songmap`, the app takes that one and doesn't analyze the song.
+its song in the app, as `<name>.songmap`, the app takes that one and doesn't analyze the song. The Demo
+Track has one.
+
+None of these needs speakers. They hand Music Understanding the sound, as the app does, because with a file
+it asks Core Audio for the devices first, and waits for good when those don't answer.
 
 The [measurements](../../docs/plans/09-synesthia-2/measurements.md) for Synesthia 2.0 were made with
 these.

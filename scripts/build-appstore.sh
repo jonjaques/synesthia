@@ -94,7 +94,9 @@ echo "  privacy manifest     : present"
 
 [[ -f "$ARCHIVED_APP/Contents/Resources/DemoLoop.m4a" ]] \
 	|| fail "the bundled demo track is missing — the zero-permission path would be dead"
-echo "  demo track           : present"
+[[ -f "$ARCHIVED_APP/Contents/Resources/DemoLoop.songmap" ]] \
+	|| fail "the demo track's Song Map is missing — run \`make demo-map\`"
+echo "  demo track           : present, with its Song Map"
 
 /usr/libexec/PlistBuddy -c "Print :ITSAppUsesNonExemptEncryption" \
 	"$ARCHIVED_APP/Contents/Info.plist" >/dev/null 2>&1 \

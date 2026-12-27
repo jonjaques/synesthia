@@ -11,11 +11,15 @@ in the open in the first Drop, slowly on an electric piano in the break, and in 
 climb instead of falling. The kick and the bass stay out of both Builds, because a Drop is where the bass comes
 back.
 
-    python3 scripts/make_demo_loop.py                   # `make demo-track` also checks the result
+    make demo-track                                     # writes both, and the song's Song Map
+    python3 scripts/make_demo_loop.py                   # without the map
     python3 scripts/make_demo_loop.py --stems <folder>  # every part by itself, as WAV, to mix or to look at
 
+After a change to the music only the first will do. The app takes whatever map lies next to the song, and the
+old one has the beats and Drops of the old song.
+
 Every run gives the same samples and the same file, but for a bit that Apple's encoder sometimes gets different.
-It takes about a minute and wants nothing else but the standard library.
+This script takes about a minute and wants nothing but the standard library. The map also wants uv.
 """
 
 import argparse

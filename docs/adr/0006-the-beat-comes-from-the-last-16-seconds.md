@@ -36,8 +36,9 @@ that sentence and this record. In a local build with "Ask Shazam for Names" on, 
 last twelve seconds goes to Apple, and the sheet says so right below that sentence.
 
 A file is read from beginning to end when it is opened, for its Song Map. Its sound is on the Mac
-already, and the app keeps the map in memory and none of the sound. The clock goes on listening all the
-same, because a map can be wrong and the Readings are what notices.
+already, and the app keeps the map in memory and none of the sound. The Demo Track comes with its map
+and isn't read for one. The clock goes on listening all the same, because a map can be wrong and the
+Readings are what notices.
 
 The Beat Clock counts in host time, so every piece of sound has to come with the time of its first
 sample. That is why `TapFeed` carries a second ring with the times, and why the Analyzer is told the

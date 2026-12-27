@@ -130,8 +130,9 @@ enum PrivacyPermission: String, Identifiable, CaseIterable {
 
 /// The music bundled with the app, which loops and is nobody else's. It comes from
 /// `scripts/make_demo_loop.py`. Playing it needs no permission of any kind,
-/// so it is what a brand-new user (or an App Review tester) sees first.
-enum DemoTrack {
+/// so it is what a brand-new user (or an App Review tester) sees first. Its Song
+/// Map lies next to it, so its first Drop is known before the first note.
+nonisolated enum DemoTrack {
     static let title = "Synesthia Demo Track"
     static let subtitle = "Bundled demo — no permissions needed"
 
@@ -380,7 +381,8 @@ final class InputDeviceCapture: AudioSource {
 /// `schedule`).
 ///
 /// It has the Song Map of every file made in the background when it is opened.
-/// Until that is there, and for good if there is none, the Beat Clock listens.
+/// Until that is there, and for good if there is none, the Beat Clock listens. The
+/// Demo Track brings its own, so nobody waits for anything there.
 /// A map needs to know where in the song the music is, so every piece of sound
 /// comes with its position (see `Playhead`).
 final class FileSource {
@@ -573,11 +575,13 @@ final class FileSource {
 
     // MARK: - The map
 
-    /// Has the file analyzed while it plays. Whoever opens another one in the
-    /// meantime doesn't need this one any more.
+    /// Takes the map that comes with the app, if there is one, or has the file
+    /// analyzed while it plays. Whoever opens another one in the meantime doesn't
+    /// need this one any more.
     private func makeMap(of url: URL) {
         mapping?.cancel()
-        map = nil
+        map = mapper.bundledMap(of: url)
+        guard map == nil else { return }
         mapping = Task { [mapper, weak self] in
             let map = await mapper.map(of: url)
             guard !Task.isCancelled, let self, let map else { return }

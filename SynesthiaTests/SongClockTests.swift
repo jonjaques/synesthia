@@ -498,16 +498,13 @@ struct SongClockTests {
     /// Another go at a file, or the same place after a while, isn't where its beats were. The engine draws into memory
     /// here, so this needs no speakers and makes no sound. What it draws goes through the file's own tap.
     @Test func aFileThatIsPlayedAgainStartsOver() async throws {
-        struct Nobody: SongAnalyst {
-            func analyze(_ file: URL) async throws -> SongAnalysis { throw CancellationError() }
-        }
         let (engine, analyzer) = (AVAudioEngine(), AudioAnalyzer())
         let format = try #require(AVAudioFormat(standardFormatWithSampleRate: 48_000, channels: 2))
         try engine.enableManualRenderingMode(.offline, format: format, maximumFrameCount: 4_096)
         let listener = SongListener(reader: Metronome())
         let file = FileSource(
             intake: SoundIntake(analyzer: analyzer, listener: listener), engine: engine,
-            mapper: SongMapper(analyst: Nobody()))
+            mapper: SongMapper(analyst: NobodyAsks()))
         let picture = try #require(AVAudioPCMBuffer(pcmFormat: format, frameCapacity: 4_096))
         func render() async throws {
             for _ in 0..<24 { #expect(try engine.renderOffline(4_096, to: picture) == .success) }

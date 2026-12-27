@@ -38,6 +38,7 @@ Synesthia/
 ├── Icon.icon                     App icon (Icon Composer); Release + Direct
 ├── IconDebug.icon                …same glyph, orange gradient; Debug only, excluded from ship
 ├── Resources/DemoLoop.m4a        The Demo Track, two minutes written by scripts/make_demo_loop.py
+├── Resources/DemoLoop.songmap    …and its Song Map, written by `make demo-map` and never by hand
 ├── Resources/Thumbnails/         <id>.jpg of every visualizer, 640 × 400, written by
 │                                 `make visualizers ARGS=--thumbnails`. Nothing shows them yet
 ├── Audio/
@@ -159,7 +160,8 @@ SynesthiaTests/Songs/             House, drum and bass and a waltz whose every b
                                   each with its truth, Readings, First Play and what Music
                                   Understanding says about all of it. `TestSong` in
                                   SongTests.swift reads them; scripts/songs writes them.
-                                  demo-truth.json is the Demo Track's, for DemoTrackTests
+                                  demo-truth.json and demo-analysis.json are the Demo Track's, for
+                                  DemoTrackTests and DemoMapTests
 Makefile                          Single entry point for every command (see below)
 VERSION                           "<marketing> (<build>)" — a mirror of project.pbxproj,
                                   rewritten and re-asserted by bump-version.sh
@@ -176,8 +178,8 @@ scripts/visualizers/              `make visualizers`: draws the app's own visual
                                   that needs the running app goes on its `app_only` list
 scripts/songs/                    Writes SynesthiaTests/Songs, and holds the references for the Beat
                                   Clock and the First Play, in Python (see its README).
-                                  score-clock and song-map are tools made of the app's own sources
-                                  check-demo.sh lets Music Understanding hear the Demo Track
+                                  score-clock and song-map are tools made of the app's own sources.
+                                  demo-map.sh writes the Demo Track's Song Map and checks it
 Synesthia-Info.plist              NSAudioCaptureUsageDescription (App Store target)
 Synesthia-Direct-Info.plist       The same key and Sparkle's 3 (Direct target)
 Synesthia*.entitlements           One file per configuration (see Entitlements)
@@ -247,7 +249,8 @@ make build-visualizers # compile the tool behind it, without running it
 make score-clock      # the app's Beat Clock on the test songs, with fresh Readings; make visualizers has it too
 make song-map         # the Song Map that the app makes of a file; ARGS="<file>"
 
-make demo-track       # write the Demo Track and its truth, and check that it is heard that way (needs uv)
+make demo-track       # write the Demo Track, its truth and its Song Map, and check that they agree (needs uv)
+make demo-map         # …only the map: after counting `SongMap.version` up, or a test fails (needs uv)
 make test-songs       # write SynesthiaTests/Songs again (needs uv; only after changing a song)
 make screenshots      # scripts/take-screenshots.sh → web/src/assets/screenshots/<run>
 make check-metadata   # scripts/check-metadata.py
@@ -368,7 +371,7 @@ Capture first, match against the variable: `OUT=$(producer 2>&1 || true)` then `
 
 **Connect a player node at one rate and leave it there.** `AVAudioPlayerNode` loses its own time when it is connected again at another one. For every minute it has played at 48 kHz, a file at 44.1 kHz after that puts `playerTime(forNodeTime:)` 5 seconds off, and every position with it. So `FileSource.load` always connects it at the rate that the mixer had at the first file, and the player converts the files by itself. It also throws an Objective-C exception at a file without any samples in it, so `load` refuses those.
 
-**Music Understanding reads a file itself only while Core Audio's devices answer.** `MusicUnderstandingSession(asset:)` stands still for good when they don't, without an error, although it only decodes a file. `SongMapper` hands over the samples instead (`audioProvider`), which also makes its times those of `AVAudioFile`. `scripts/songs/analyze.swift` still has the other way for a whole song.
+**Music Understanding reads a file itself only while Core Audio's devices answer.** `MusicUnderstandingSession(asset:)` stands still for good when they don't, without an error, although it only decodes a file. It opens an `AVAssetReader` for that, whose mixer asks for the speakers. `SongMapper` and `scripts/songs/analyze.swift` hand over the samples instead (`audioProvider`), which also makes the times those of `AVAudioFile`.
 
 ## Build configurations
 

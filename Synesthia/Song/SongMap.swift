@@ -7,8 +7,8 @@ import Foundation
 /// are two and four bars long, and the count knows that by itself.
 nonisolated struct SongMap: Sendable, Equatable {
     /// Of the rules by which it was made. A map with an older one is thrown away, so count this up when `SongMapper`
-    /// changes its mind about anything.
-    static let version = 1
+    /// changes its mind about anything. `make demo-map` then makes the one that the app brings along again.
+    static let version = 2
     /// How often `playing` says who plays, in a second.
     static let playingRate = 20.0
 

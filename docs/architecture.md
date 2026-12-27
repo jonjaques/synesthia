@@ -116,8 +116,9 @@ flowchart TD
   than one takes them in that order. Only when a song ends does the main thread take the
   first one, because then the sound has to go. A Reading takes about an eighth of a second,
   in a background task and with no lock held. The Song Map of a file is made in the
-  background too, in a second or two. System audio only gets to the listener in a build with
-  `PLAYER_INTEGRATION`.
+  background too, in a second or two. The Demo Track's lies in the bundle, and the main
+  thread reads it in less than a millisecond. System audio only gets to the listener in a
+  build with `PLAYER_INTEGRATION`.
 - **Everything else is main-actor.** The Xcode project sets
   `SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor`, so every type that doesn't
   opt out runs on the main thread. Background work has to opt out explicitly

@@ -63,7 +63,7 @@ endif
 .PHONY: help build bump build-direct run test clean app-path \
         install healthcheck check-build check-judge check-registry metal-toolchain lint format \
         visualizers build-visualizers probes \
-        demo-track test-songs screenshots check-metadata \
+        demo-track demo-map test-songs screenshots check-metadata \
         appstore appstore-upload direct direct-fast bump version \
         sparkle-keys appcast publish-release publish-dry-run \
         mirror-release mirror-release-dry-run \
@@ -205,9 +205,12 @@ build-song-map: ## Compile the tool behind `make song-map`, without running it
 
 # ==== Assets
 
-demo-track: ## Regenerate Synesthia/Resources/DemoLoop.m4a and what is known about it, then check it (needs uv)
+demo-track: ## Regenerate the Demo Track, what is known about it and its Song Map (needs uv)
 	python3 scripts/make_demo_loop.py
-	./scripts/songs/check-demo.sh
+	./scripts/songs/demo-map.sh
+
+demo-map: ## …only the Song Map, after a change to its rules, and check it against the song (needs uv)
+	./scripts/songs/demo-map.sh
 
 test-songs: ## Regenerate the songs in SynesthiaTests/Songs and what is known about them (needs uv)
 	./scripts/songs/make.sh

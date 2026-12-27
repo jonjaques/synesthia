@@ -3,8 +3,7 @@
 The state of [the run](../09-synesthia-2.md#the-run) that builds 2.0. Whoever works on it keeps this
 true with every commit, so that the next session can go on from here.
 
-**Now:** packages 0 to 4, 7, 9, 10 and 12 are done, and the music of 17. 5 is in its last review, and 13
-and the map of 17 are being built.
+**Now:** packages 0 to 4, 7, 9, 10, 12 and 17 are done. 5 is in its last review, and 13 is being built.
 
 On December 27, 2026, Jon wrote: "Keep in mind that you are smarter and better than those who
 implemented 1.4 and its priors. Pay no mind to them, evolve the product as you see fit." So the five
@@ -32,7 +31,7 @@ plan, the lines under "Done when" and people's stored settings stay.
 |      14 | The Director                                         | not started |                        |
 |      15 | Choosing                                             | not started |                        |
 |      16 | Marbling, Murmuration, Cathedral, Lissajous, Rain    | not started |                        |
-|      17 | Demo Track                                           | music done  | the map needs 7        |
+|      17 | Demo Track                                           | done        | see below              |
 |       0 | Probes                                               | done        | see below              |
 |      18 | Get ready, on `synesthia-2-release`                  | not started |                        |
 
@@ -147,15 +146,17 @@ been named yet.
 says which tap each one asks for, and `TapWatch` what it means when a tap is silent. Nobody has heard
 it or seen the menu yet, because that takes a tap and with it Jon's consent.
 
-### 17. Demo Track, the music
+### 17. Demo Track
 
 64 bars at 126 BPM in A minor, 121.9 s, with Drops at 0:30 and 1:16. `scripts/make_demo_loop.py` writes
 the song and `SynesthiaTests/Songs/demo-truth.json`, and `make demo-track` has Music Understanding and the
 clock's reference listen to it. They find 256 of 256 beats and 64 of 64 bar lines within 5 ms, and both
 Drops on a first play. The app grows by 1.4 MB. No person has heard it.
 
-Still to do after package 7: the map next to it, `make demo-track` writing that too, and the two lines of
-"Done when".
+Its Song Map is in the app (`DemoLoop.songmap`, 16 KB), made by the app's own `SongMapper` out of the
+finished AAC: 256 beats, 64 bar lines, 9 Sections and 2 Drops, at most 0.02 ms from what the script wrote
+down. `FileSource` reads it while it loads the song, so `toDrop` is known in the first frame with sound.
+`make demo-track` writes all of it, and `make demo-map` only the map.
 
 ## Assumed without Jon
 
@@ -200,6 +201,8 @@ What was decided along the way, and where it is in the code.
   (`SoundIntake.take`).
 - **7.** A silent file and one longer than 15 minutes get no map.
 - **7.** The welcome sheet says that a file you open is analyzed as a whole, on this Mac.
+- **17.** A beat less than 0.1 s before the first beat of the next round counts as that one, in every file.
+  `SongMap.version` is 2 for it.
 - **9.** After a no, the badge stops offering that Player. The menus and Settings still do. Settings has
   a new section for it, because there was no place to disconnect one.
 - **9.** Whoever comes from 1.4 with Spotify connected gets its covers in a local build only after turning
@@ -325,6 +328,9 @@ Position` in seconds, and that nothing is posted after a seek. Not checked here.
 - Types in `scripts/visualizers` and `Synesthia/Visualizers` are compiled into one module. `Stage`,
   `Run`, `Picture`, `Report`, `Voice` and `Passage` are taken.
 - Functions in `Shared.h` are `static inline`, and entry points need names that are unique in the app.
-- Music Understanding reports one more beat and bar line at the very end of the Demo Track, which is the
-  first of the next round. The map has to leave it out.
+- Music Understanding reads a file with an `AVAssetReader` that asks Core Audio for the speakers. Hand it
+  samples instead.
+- `SongMapper.bundledMap(of:)` looks a map up and `map(of:)` always makes one. A new rule in `SongMapper`,
+  `Levels` or `DropEar` means a higher `SongMap.version` and `make demo-map`; `DemoMapTests` fails until then.
+- `NobodyAsks` in `FileSourceTests` stands in for Music Understanding where a test must not ask it.
 - In the Demo Track the bass goes away at the Builds (bars 13 and 33) and not at the break.

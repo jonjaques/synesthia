@@ -233,8 +233,22 @@ either.
 The script also writes down where the beats, bar lines, Sections and Drops are, in
 `SynesthiaTests/Songs/demo-truth.json`. `DemoTrackTests` finds every kick and the Drops in
 the app's own file and holds them against that. It also listens for a hole or a click at
-the loop point, and looks after the loudness and the two channels. `make demo-track`
-writes both files and then asks Music Understanding, which has to hear the same.
+the loop point, and looks after the loudness and the two channels.
+
+**Its Song Map lies next to it**, as `DemoLoop.songmap`, 16 KB. So the Demo Track isn't
+analyzed like other files, and on the very first launch `toDrop` counts down to the Drop at
+0:30 as soon as there is sound. The map is what the app's own analysis makes of the finished
+file. The script only knows what should be in it. `make demo-track` writes the song, the truth
+and the map, and refuses a map in which a beat, a bar line, a Section or a Drop is missing, is
+one too many or is more than 5 ms off. If that happens, change the song or the analysis, and
+never the map by hand. `make demo-map` writes only the map.
+
+`DemoMapTests` compares the map with the truth, and makes it again out of what Music
+Understanding said about the song, in `demo-analysis.json` next to the truth. So it fails
+when `SongMap.version` has gone up or a rule has changed and nobody ran `make demo-map`. On a
+Mac, but not on CI, it also asks Music Understanding anew, and holds fresh Readings against the
+map, in the break and across the loop point. `FileSourceTests` has the app's own engine play a
+round and more, and counts every beat.
 
 ## Part 2: the analyzer
 
@@ -480,14 +494,17 @@ listens, `energy` is loudness alone, as the Analyzer has it, and there are no Dr
 ### Song Maps
 
 When a file is loaded, `SongMapper` has Music Understanding hear it from beginning to end,
-which takes a second or two for a song. Until then it is a First Play. The `SongMap` has
+which takes a second or two for a song. Until then it is a First Play. Only the
+[Demo Track](#demo-track--filesource-again) brings its map along. The `SongMap` has
 the beats, the bar lines, the Sections, the Drops and where the way up to each of them
 begins, who plays when, and how loud every beat is. Drops follow the rules above, only that
 the loudest bass of the whole song is known. A part with more than three beats in a second is
-counted at half, as the Beat Clock does with a song. The app keeps the map in memory and none of the
-sound. A file of more than 15 minutes gets none, because it would take half a gigabyte, and
-neither does one that Music Understanding refuses or that is silent. Those stay with the Beat
-Clock.
+counted at half, as the Beat Clock does with a song. A loop is cut on a beat, and Music
+Understanding can hear that one at the end of the file. It is the first beat of the next round,
+so the map leaves it out. The app keeps the map in
+memory and none of the sound. A file of more than 15 minutes gets none, because it would take
+half a gigabyte, and neither does one that Music Understanding refuses or that is silent. Those
+stay with the Beat Clock.
 
 With a map `toDrop` counts down to the next Drop and `build` gets to 1 with it, in every
 round of the loop. The count follows the map as it follows the clock, and never jumps.
@@ -524,10 +541,11 @@ more chance, because it may have been the position that was wrong. But then the 
 there has to fit. `SongListener.putMapAside()` is for whoever isn't sure any more which song
 it is. After that, only another `know` brings a map back.
 
-The app can bring a map along. It lies next to the song in the bundle, as
-`<name>.songmap`, and `make song-map ARGS="--map <folder> <file>"` writes it. A map has the
-number of the rules that made it, and an older one counts as none. So when `SongMapper`
-changes its mind about anything, count `SongMap.version` up and write the bundled ones again.
+A map that the app brings along lies next to its song in the bundle, as `<name>.songmap`, and
+`FileSource` has it as soon as the song is loaded. `make song-map ARGS="--map <folder> <file>"`
+writes one for any file. A map has the number of the rules that made it, and one with another
+number counts as none. So when `SongMapper` changes its mind about anything, count
+`SongMap.version` up and run `make demo-map`.
 
 Music Understanding gets the sound from us, block by block. It would also take the file
 itself, but that way goes through Core Audio's devices, and stands still when one of them does.

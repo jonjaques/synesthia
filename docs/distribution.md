@@ -183,6 +183,8 @@ against the actual archive:
 - `PrivacyInfo.xcprivacy` is in `Contents/Resources`
 - `DemoLoop.m4a` is in `Contents/Resources` — without it the zero-permission
   path is dead and a reviewer sees a black canvas
+- `DemoLoop.songmap` is next to it. Without it the app would analyze the Demo Track, and nobody
+  would notice
 - `ITSAppUsesNonExemptEncryption` is set, so uploads don't prompt
 
 Uploading needs an App Store Connect API key:

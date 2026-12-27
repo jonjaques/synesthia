@@ -6,8 +6,8 @@ import Testing
 
 /// The Demo Track as the app plays it, next to what scripts/make_demo_loop.py wrote down about it. Neither is any
 /// good without the other: the Song Map is held against these times, and everybody's first beat is one of them.
-struct DemoSong {
-    nonisolated struct Truth: Decodable {
+nonisolated struct DemoSong {
+    struct Truth: Decodable {
         struct Section: Decodable {
             let name: String
             let start: Double

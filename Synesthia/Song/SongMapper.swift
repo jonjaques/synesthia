@@ -15,11 +15,10 @@ nonisolated struct SongMapper: Sendable {
     /// Where the app is, with the songs that it brings along.
     var app = Bundle.main.bundlePath
 
-    /// Nil if the file is too long or can't be read, and if Music Understanding refuses it or finds no beat. Then the
-    /// Beat Clock has to do.
+    /// Makes a new one, even if the app brings one along for this song: ask `bundledMap(of:)` first. Nil if the file is
+    /// too long or can't be read, and if Music Understanding refuses it or finds no beat. Then the Beat Clock has to do.
     @concurrent
     func map(of file: URL) async -> SongMap? {
-        if let map = bundledMap(for: file) { return map }
         guard let sound = try? MonoFile(file), sound.length <= Self.longest,
             let analysis = try? await analyst.analyze(file), !Task.isCancelled,
             let levels = try? Self.levels(of: sound),
@@ -29,8 +28,9 @@ nonisolated struct SongMapper: Sendable {
         return Self.map(of: analysis, levels: levels, length: sound.length)
     }
 
-    /// A song that comes with the app can have its map next to it.
-    private func bundledMap(for file: URL) -> SongMap? {
+    /// A song that comes with the app can have its map next to it. Reading it takes less than a millisecond, so nobody
+    /// has to go to the background for it.
+    func bundledMap(of file: URL) -> SongMap? {
         // Nobody else's. What lies next to a song of yours could be anything.
         guard file.path.hasPrefix(app + "/") else { return nil }
         let place = file.deletingPathExtension().appendingPathExtension(Self.suffix)
@@ -74,11 +74,12 @@ nonisolated struct SongMapper: Sendable {
     /// Those within the sound, and no more than three in a second. More pulses than that would be flashing, and the count
     /// couldn't keep up. A part that is faster loses every second one of its beats.
     private static func beats(of analysis: SongAnalysis, length: Double) -> [Double] {
-        // It goes on counting while the last note fades.
+        // It goes on counting while the last note fades. And a loop is cut on a beat, which it can hear at the end of the
+        // file. That one is the first of the next round, and would come twice.
+        let heard = analysis.beats.filter { $0 >= 0 }
+        let end = length + min((heard.first ?? 0) - 0.1, 0)
         var beats: [Double] = []
-        for beat in analysis.beats where beat >= 0 && beat < length && beat > (beats.last ?? -1) + 0.1 {
-            beats.append(beat)
-        }
+        for beat in heard where beat < end && beat > (beats.last ?? -1) + 0.1 { beats.append(beat) }
         guard beats.count > 4 else { return beats }
         /// Seconds per beat, over the four before it or the four after it, whichever are faster. Over all eight, the
         /// first and the last beats of a fast part would seem slow.

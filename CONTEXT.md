@@ -152,8 +152,8 @@ GPU loses frames, and tries the next size up again after a calm spell.
 
 **Song Map**:
 What the app knows about a whole song: its beats, bar lines, Sections and Drops, how loud it is
-and who plays when. A file gets one when it is opened. It says nothing about where in the song
-the music is, and it can be wrong.
+and who plays when. A file gets one when it is opened, and the Demo Track brings its own. It says
+nothing about where in the song the music is, and it can be wrong.
 _Avoid_: analysis, song data, timeline
 
 **First Play**:

@@ -57,6 +57,7 @@ Synesthia/
 ├── WindowChrome.swift            Strips the title bar off the AppKit window
 ├── Updater.swift                 Sparkle glue; direct-download build only
 ├── Resources/DemoLoop.m4a        Bundled demo track (needs no permissions)
+├── Resources/DemoLoop.songmap    …and its Song Map, so that nobody has to wait for one
 ├── Resources/Thumbnails/         A picture of each visualizer; nothing shows them yet
 ├── Audio/
 │   ├── AudioAnalyzer.swift       FFT analysis; produces AudioSnapshot

@@ -49,8 +49,9 @@ struct FileSourceTests {
         }
 
         /// Goes on by one frame. The tap hands over a tenth of a second at a time on a queue of its own, and when one is
-        /// due the next frame waits for it, however busy the Mac is with all the other tests. As long as the source is
-        /// still finding out where it is, which takes it a few frames, they come more slowly.
+        /// due the next frame waits for it, however busy the Mac is with all the other tests, and for the Reading that
+        /// may come of it. As long as the source is still finding out where it is, which takes it a few frames, they come
+        /// more slowly.
         func draw() async throws -> SongMoment {
             #expect(try engine.renderOffline(800, to: picture) == .success)
             sample = try #require(picture.floatChannelData)[0][799]
@@ -59,10 +60,16 @@ struct FileSourceTests {
                 if !source.isPlaced { try await Task.sleep(for: .milliseconds(5)) }
                 if frame % 6 == 0 {
                     let begun = CACurrentMediaTime()
-                    while listener.levels.end < now - 0.01, CACurrentMediaTime() - begun < 30 {
-                        try await Task.sleep(for: .microseconds(50))
+                    func wait(while isWaiting: () -> Bool) async throws {
+                        while isWaiting(), CACurrentMediaTime() - begun < 30 {
+                            try await Task.sleep(for: .microseconds(50))
+                        }
+                        try #require(!isWaiting())
                     }
-                    try #require(listener.levels.end > now - 0.01)
+                    try await wait { listener.levels.end < now - 0.01 }
+                    // The listener knows how loud it was a moment before it knows the rest. This waits for its lock.
+                    _ = listener.held
+                    try await wait { listener.state.isAsking }
                 }
             }
             return clock.advance(to: now, hearing: AudioSnapshot())
@@ -350,6 +357,76 @@ struct FileSourceTests {
         await deck.source.stop()
     }
 
+    // MARK: - The Demo Track
+
+    /// Somebody has clicked "Continue" on the very first launch. The Demo Track brings its map along, so with the first
+    /// sound that is heard its first Drop is seen coming, half a minute ahead, and nobody has analyzed anything.
+    @Test func theFirstDropOfTheDemoTrackIsKnownAtOnce() async throws {
+        let truth = try DemoSong.shared.get().truth
+        let deck = try Deck(NobodyAsks())
+        try deck.source.play(url: #require(DemoTrack.url))
+        // Already, and not from the background a moment later, which nothing below would notice.
+        #expect(deck.source.map != nil)
+        // The first sound comes with the sixth frame, after a tenth of a second. By then the source knows where it is.
+        for _ in 1..<6 {
+            #expect(try await deck.draw().toDrop == SongMoment.farAway)
+            for _ in 0..<40 where !deck.source.isPlaced { try await Task.sleep(for: .milliseconds(5)) }
+        }
+        let first = try await deck.draw()
+        #expect(deck.frame == 6)
+        let beats = (truth.drops[0] - 0.1) / truth.beats[1]
+        #expect(abs(first.toDrop - beats) < 0.01, "\(first.toDrop) and not \(beats)")
+        #expect(first.hasGrid && first.confidence == 1 && abs(first.bpm - 126) < 0.01)
+        await deck.source.stop()
+    }
+
+    /// All of one round and the next one up to its Drop. No beat is missing at the loop point and none comes twice, the
+    /// bars go on as if there were nothing, and `toDrop` counts down across it. The Readings are right about everything.
+    @Test func theDemoTrackGoesRoundWithoutAStumble() async throws {
+        let truth = try DemoSong.shared.get().truth
+        func twice(_ times: [Double]) -> [Double] { times + times.map { $0 + truth.length } }
+        let (beats, bars, drops) = (twice(truth.beats), twice(truth.bars), twice(truth.drops))
+        let readings = (4..<160).map { second in
+            let (start, end) = (Double(max(second - 16, 0)), Double(second))
+            func heard(_ times: [Double]) -> [Double] { times.filter { $0 >= start && $0 < end } }
+            return StoredReading(
+                start: start, end: end, beats: heard(beats), bars: heard(bars), vocal: 0, drum: 1, bass: 1,
+                other: 1)
+        }
+        let deck = try Deck(NobodyAsks(), readings: readings)
+        try deck.source.play(url: #require(DemoTrack.url))
+        // The count has to find its way to the first beats.
+        try await deck.draw(seconds: 2)
+        let (first, end) = (deck.clock.moment, truth.length + truth.drops[0] + 2)
+        var (last, seen, seenBars, off) = (first, [Double](), [Double](), 0.0)
+        while deck.now - deck.base < end {
+            let moment = try await deck.draw()
+            let time = deck.now - deck.base
+            if moment.beats.rounded(.down) > last.beats.rounded(.down) {
+                #expect(moment.beats - last.beats < 0.1)
+                seen.append(time)
+                if moment.beatInBar == 0 { seenBars.append(time) }
+            }
+            let next = try #require(drops.first { $0 > time })
+            off = max(off, abs(moment.toDrop - (next - time) / truth.beats[1]))
+            last = moment
+        }
+        #expect(off < 0.01, "toDrop was off by \(off) beats")
+        for (seen, written) in [(seen, beats), (seenBars, bars)] {
+            let written = written.filter { $0 > 2 && $0 <= end }
+            #expect(seen.count == written.count)
+            // In the first frame after it.
+            for (seen, written) in zip(seen, written) {
+                #expect(seen - written > -0.001 && seen - written < 1 / 60.0 + 0.001, "\(written)")
+            }
+        }
+        #expect(last.pulses - first.pulses == seen.count)
+        #expect(
+            last.section - first.section == twice(truth.sections.map(\.start)).count { $0 > 2 && $0 <= end })
+        #expect(last.confidence == 1)
+        await deck.source.stop()
+    }
+
     // MARK: - One file after another
 
     /// Thinks about every file until it is told to answer.
@@ -413,5 +490,13 @@ struct FileSourceTests {
         let block = [Float](repeating: 0.1, count: 4_800)
         deck.listener.hear(block, count: 4_800, sampleRate: 48_000, at: deck.now, position: 1)
         #expect(deck.listener.state.known == nil)
+    }
+}
+
+/// Stands in for Music Understanding where nobody may ask it.
+nonisolated struct NobodyAsks: SongAnalyst {
+    func analyze(_ file: URL) async throws -> SongAnalysis {
+        Issue.record("Music Understanding was asked about \(file.lastPathComponent)")
+        throw CancellationError()
     }
 }
