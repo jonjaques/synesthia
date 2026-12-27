@@ -387,6 +387,10 @@ others the tap's `SoundIntake` has no listener in it, so the sound can't get the
 count then goes by the Hits (`HitCount`): each one takes it to its next beat within 50 ms,
 and in between it goes on at their pace. The other Sources are listened to in every build.
 
+**Local builds have one more reader** of the last 16 seconds,
+[`SongNames`](macos-integration.md#asking-shazam-songnames), which asks Shazam for the name of
+the song once somebody has turned that on. It goes by the listener's numbers for the songs too.
+
 **The time of every block** is host time, the clock that Core Audio and Metal use too, in
 seconds as `CACurrentMediaTime()` gives them. The Analyzer, the listener, the Beat Clock and
 `SongClock.advance` never ask what time it is. So the tests play whole songs through

@@ -88,9 +88,14 @@ struct WelcomeView: View {
                 .font(.title3)
                 .foregroundStyle(.tint)
                 .accessibilityHidden(true)
-            Text(
-                "Synesthia draws with the sound as it arrives. It never holds more than the last 16 seconds, in memory on your Mac, and saves and uploads nothing. The permission for system audio covers sound only, never your screen. [Privacy Policy…](https://synesthia.app/privacy)"
-            )
+            VStack(alignment: .leading, spacing: 6) {
+                Text(
+                    "Synesthia draws with the sound as it arrives. It never holds more than the last 16 seconds, in memory on your Mac, and saves and uploads nothing. The permission for system audio covers sound only, never your screen. [Privacy Policy…](https://synesthia.app/privacy)"
+                )
+                #if PLAYER_INTEGRATION
+                if appState.songNames.asks { Text(SongNames.privacyNote) }
+                #endif
+            }
             .font(.caption)
             .foregroundStyle(.secondary)
             .fixedSize(horizontal: false, vertical: true)

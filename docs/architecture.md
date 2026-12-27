@@ -142,8 +142,9 @@ keeping audio data out of the observation system entirely:
   lock as a plain value.
 - The audio thread never blocks on anything slower than a short lock.
 
-Only `AppState`, `NowPlayingObserver`, `PlayerRemote`, `VisualizerSettings` and
-`AutomaticSwitchSettings` are `@Observable`, and they hold _control_ state, which changes at human speed.
+Only `AppState`, `NowPlayingObserver`, `PlayerRemote`, `VisualizerSettings`,
+`AutomaticSwitchSettings` and, with `PLAYER_INTEGRATION`, `SongNames` are `@Observable`, and they
+hold _control_ state, which changes at human speed.
 Now-playing is event-driven rather than polled, so it invalidates views once
 per track change — a handful of times an hour, not per frame. The position in the
 song is the exception: `PlayerRemote` reads it once a second, while something needs it.

@@ -83,7 +83,9 @@ Synesthia/
 │   ├── PlayerChannel.swift       Sends them off the main thread, and stops waiting in time
 │   ├── PlayerDialect.swift       What each Player calls things
 │   ├── PlayerRemoteError.swift   What its errors mean, and what the user reads
-│   └── SpotifyCovers.swift       Covers by link; only with PLAYER_INTEGRATION
+│   ├── SpotifyCovers.swift       Covers by link; only with PLAYER_INTEGRATION, like the next two
+│   ├── SongNames.swift           When to ask Shazam what is playing, and the switch for it
+│   └── ShazamCatalog.swift       Asks it
 └── Visualizers/
     ├── VisualizerCore.swift      Plugin protocol, uniforms, palettes, settings
     ├── VisualizerRegistry.swift  The list of visualizers, in menu order

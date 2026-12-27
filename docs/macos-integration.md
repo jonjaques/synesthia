@@ -43,6 +43,10 @@ group doesn't treat it as a resource):
 - `com.apple.security.files.user-selected.read-only` — files chosen in the open panel
 - `com.apple.security.files.bookmarks.app-scope` — so a chosen file survives relaunch
 
+`com.apple.security.network.client` is for Sparkle in the Direct build. Local builds have it for
+Spotify's covers and for [Shazam](#asking-shazam-songnames) as well. The App Store build doesn't
+have it.
+
 Controlling Music and Spotify takes two more. The first is
 `com.apple.security.automation.apple-events`, for sending Apple Events at all. The
 second says to whom, and there are two ways to say it:
@@ -129,8 +133,9 @@ Four things worth knowing before touching it:
 - **A broadcast only fires on a transition.** Launching into already-playing
   music therefore shows no badge until the next track or play/pause. Layer 3
   closes that for connected Players with `PlayerRemote.askConnectedPlayers`; the
-  store build simply picks the badge up a song late, which is why nothing else in
-  the UI depends on it.
+  store build simply picks the badge up a song late, and nothing else in its UI
+  depends on it. In a local build [Shazam](#asking-shazam-songnames) does: a Player
+  that hasn't said anything can't keep it from being asked.
 
 `.stopped` is kept distinct from a paused track: players post it when playback
 ends altogether, and it means the badge should _go away_ rather than freeze on
@@ -242,6 +247,97 @@ colour on every launch, and stability is the one property the tile most needs.
 Seeding on the album rather than the track means playing straight through a
 record doesn't strobe through hues.
 
+### Asking Shazam (`SongNames`)
+
+Only in builds with `PLAYER_INTEGRATION`. A browser, a radio and a turntable don't say what
+they play. For those the app can ask Shazam, once somebody has turned on _Settings ▸ Other
+Music ▸ Ask Shazam for Names_. The switch is off at first, and nothing is asked while it is.
+
+```mermaid
+flowchart LR
+    SL["SongListener<br>the last 16 s"] -- "how long, how quiet,<br>which song" --> NS["NameSearch<br>ask now?"]
+    NP["NowPlayingObserver<br>is a Player playing?"] --> NS
+    NS -- "a Question" --> SC["ShazamCatalog<br>the last 12 s → signature"]
+    SC -- "about 2 KB" --> APPLE(["Shazam's catalog, at Apple"])
+    APPLE -- "title, artist, link" --> NS
+    NS -- "if it is still the same song" --> AS["AppState.nowPlaying"]
+```
+
+| File                  | What it knows                                                                                                                                                         |
+| --------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `SongNames.swift`     | `NameSearch`, a pure value that says when to ask and what becomes of an answer. `SongNames`, which does it. The switch in Settings                                    |
+| `ShazamCatalog.swift` | how to make a signature and ask with it. The only file that imports ShazamKit. `SongCatalog` is the seam where tests put a made-up one, so no test ever asks Shazam's |
+
+**When it asks.** The Source is an audio input, or system audio that hears everything. No
+Player says that it is playing. The canvas can be seen. And there have been twelve seconds
+of sound without a break since all of that became true, because twelve are what Shazam takes.
+So what was heard before the switch was turned on never goes out, and neither does the end
+of what Spotify has just played.
+
+- With an answer, it asks again after three minutes. The next song can follow without a silence.
+- Without one, it asks twice more, 30 seconds apart. It makes no difference whether Shazam
+  doesn't know the song, can't be reached or never answers.
+- After three in vain it waits for the next song. On the radio that can come without the ten
+  seconds of silence that end a song. So if Shazam has said all three times that it doesn't
+  know this one, it gets one more question whenever the Beat Clock finds another beat. That one
+  goes out twelve seconds later, and never less than three minutes after the last. An error or
+  no answer isn't worth another question.
+- When no canvas could be seen for three minutes, everything starts over, because by then it can
+  be any song. With system audio that comes by itself, since the tap rests too.
+
+**What it can't know.** A Player only speaks up when something changes. Whoever opens the app in
+the middle of a song from Spotify has a Player that plays and hasn't said so. If it isn't
+connected, system audio hears everything and the switch is on, a fingerprint of that song goes to
+Apple, until Spotify pauses or goes on to the next. Connected Players are asked at launch, and
+"Only Music and Spotify" asks nothing at all.
+
+**What becomes of an answer.** `AppState.nowPlaying` shows it with a link to Apple Music. A
+Player that begins to play wins at once. The name goes when the song ends, as `SongListener`
+counts them, with the Source, with the switch, and after three times in a row in which Shazam
+didn't know what it heard. An answer that comes after any of these is for nobody and is thrown
+away. So is one that comes after the answer to a later question, because the songs may have
+changed in between without a silence. Every question has a number for that.
+
+**What is kept.** Nothing. The name is in memory and in the badge. It isn't in the title of
+the window either, as a Player's Track is, because macOS may write that down to restore the
+window. The log has no names in it, and a test looks for one in the settings, the log and
+the app's container. What goes to Apple is the signature, which can't be turned back into
+sound. While the switch is on, the welcome sheet says so.
+
+**Errors** put up nothing. The badge stays as it is, a line in Settings says that Shazam didn't
+answer, and the log gets the numbers once:
+
+```bash
+log stream --predicate 'category == "song-names"'
+```
+
+ShazamKit says 202 for a missing network and probably for a missing permission too, with the
+reason in the error underneath. NSURLErrorDomain in there is the network.
+
+**Apple has to allow it for the App ID.** Shazam's catalog only answers apps whose App ID has
+ShazamKit ticked. For local builds that is `com.jonjaques.Synesthia.debug`. On
+[developer.apple.com](https://developer.apple.com/account/resources/identifiers/list), under
+_Certificates, Identifiers & Profiles ▸ Identifiers_, choose the App ID, or add it with **+** if
+it isn't there. Tick _ShazamKit_ on the tab _App Services_, and save. There is no entitlement for
+it, so nothing in the project changes.
+
+**Before other people get it**, there is more to do than for a local build:
+
+- The Apple Developer Program License Agreement (section 3.3.6 E, as of December 2026) says that an
+  app which shows a song ShazamKit found has to link to it, if Apple Music has it, the way the
+  [Apple Music Identity Guidelines](https://marketing.services.apple/apple-music-identity-guidelines)
+  ask for. The badge links there, but it is a plain button. Whether they want their own "Listen on
+  Apple Music" badge next to it has to be settled then. Shazam's logo isn't required.
+- The same section forbids using the answers to build or improve another service that recognizes
+  music, and to check who owes royalties.
+- The privacy page, `PrivacyInfo.xcprivacy` and the answers in App Store Connect have to say that a
+  fingerprint goes to Apple.
+- When macOS asks for system audio, it shows `NSAudioCaptureUsageDescription` from the two
+  Info.plist files, which says that the sound "is never saved or sent anywhere". So do the two
+  cards about a missing permission (`PrivacyPermission`). That is true of the sound and not of its
+  fingerprint, and somebody who reads it can't tell the difference.
+- `com.jonjaques.Synesthia` needs the tick too, and the App Store build `network.client`.
+
 ## Window chrome (`WindowChrome.swift`)
 
 SwiftUI's `.windowStyle(.hiddenTitleBar)` still leaves an opaque title-bar
@@ -252,7 +348,7 @@ is what actually removes the strip — the traffic-light buttons stay,
 floating over the canvas), drag-anywhere (`isMovableByWindowBackground`),
 and a minimum content size so the control pods can always lay out. The
 window _title_ is still set (`navigationTitle`) so Mission Control and the
-Window menu name the current track.
+Window menu name a Player's current track.
 
 The floating controls themselves use the "Liquid Glass" material
 (`.glassEffect`, behind the `chromeGlass` modifier in `ContentView.swift`)

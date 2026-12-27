@@ -22,6 +22,9 @@ struct SettingsView: View {
             #if MUSIC_APP_SOURCE
             PlayerControlSection(remote: appState.remote, connect: { appState.connect($0) })
             #endif
+            #if PLAYER_INTEGRATION
+            if appState.songNames.isOffered { SongNamesSection(names: appState.songNames) }
+            #endif
 
             AutomaticSwitchSection(settings: appState.automaticSwitch, reduceMotion: appState.reduceMotion)
         }

@@ -180,7 +180,20 @@ What a Player is playing: title, artist, album, and whether it is playing or pau
 
 **Now Playing**:
 What the badge shows — the Track from the winning Player when there is one, or the Demo
-Track's own details. Knowing this costs no Permission.
+Track's own details. Knowing this costs no Permission. With `PLAYER_INTEGRATION` it can also be
+a Name.
+
+**Name**:
+What Shazam calls a song that no Player reports, such as one in a browser or on a record: title,
+artist, and a link to it. Only with `PLAYER_INTEGRATION`, and only for those who turn on "Ask
+Shazam for Names". It lasts as long as the song, and it isn't a Track, because nothing says
+whether it is playing or paused.
+_Avoid_: match, recognition, result
+
+**Signature**:
+What goes to Shazam in place of the sound, about 2 KB for twelve seconds. ShazamKit makes it, and
+it can't be turned back into sound. The user reads "fingerprint".
+_Avoid_: hash, sample
 
 **Player Control**:
 The opt-in layer that drives a Player directly. It adds transport buttons, the position in

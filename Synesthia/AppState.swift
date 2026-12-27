@@ -29,6 +29,10 @@ struct NowPlayingInfo {
     var seed: String
     /// The button that connects the player, as long as the user hasn't said yes or no.
     var offer: PlayerOffer?
+    #if PLAYER_INTEGRATION
+    /// Where a click on the badge goes when no player is behind it: the song's page in Apple Music.
+    var page: URL?
+    #endif
 }
 
 /// The offer to control a player, for the badge and the menus.
@@ -62,6 +66,10 @@ final class AppState {
     #if MUSIC_APP_SOURCE
     /// The opt-in Apple Events layer: transport control, position and cover art.
     let remote: PlayerRemote
+    #endif
+    #if PLAYER_INTEGRATION
+    /// Asks Shazam what is playing when no player says so.
+    @ObservationIgnored private(set) var songNames: SongNames
     #endif
     let settings: VisualizerSettings
     let automaticSwitch: AutomaticSwitchSettings
@@ -224,6 +232,9 @@ final class AppState {
         inputCapture = InputDeviceCapture(intake: intake(.inputDevice))
         fileSource = FileSource(intake: intake(.audioFile))
         demoSource = FileSource(intake: intake(.demo))
+        #if PLAYER_INTEGRATION
+        songNames = SongNames(listener: clock.listener, defaults: defaults)
+        #endif
         #if MUSIC_APP_SOURCE
         remote = PlayerRemote(
             observer: nowPlayingObserver, linkedCovers: .spotify(isOn: PlayerIntegration.isOn),
@@ -248,6 +259,9 @@ final class AppState {
         }
         systemCapture.onHearing = { [weak self] in self?.handleHearing($0) }
         systemCapture.playerIsPlaying = { [weak self] in self?.detectedTrack?.isPlaying == true }
+        #if PLAYER_INTEGRATION
+        nameSongs(with: songNames)
+        #endif
         refreshPermissions()
         // didSet doesn't fire during init, so push the stored values once.
         analyzer.setAutoGainEnabled(loudnessNormalizationEnabled)
@@ -363,6 +377,9 @@ final class AppState {
         // with the Player itself (docs/macos-integration.md, "Player Control").
         if defaults.bool(forKey: "logPosition") { Task { await remote.followPosition() } }
         #endif
+        #if PLAYER_INTEGRATION
+        songNames.start()
+        #endif
         // First run: the canvas stays quiet until the welcome sheet is
         // answered (`.waitForWelcome`). `completeWelcome` and `selectSource`
         // pick this up again.
@@ -402,6 +419,35 @@ final class AppState {
     func prepareModels() {
         if let url = DemoTrack.url { songClock.listener.prepare(with: url) }
     }
+
+    #if PLAYER_INTEGRATION
+    // MARK: - Songs that no player names
+
+    /// Tells `names` what is being heard, and shows what it finds out. Tests bring one with a catalog of their own.
+    func nameSongs(with names: SongNames) {
+        songNames = names
+        names.surroundings = { [weak self] in
+            guard let self else { return .init(source: .demo) }
+            return .init(
+                // The one that the listener has the sound of. `sourceKind` is a moment ahead of it.
+                source: songClock.source,
+                // The tap follows the choice a moment later, in both directions.
+                hearsOnlyPlayers: systemAudioScope == .players || hearsOnlyPlayers,
+                playerIsPlaying: nowPlayingObserver.current?.track.isPlaying == true)
+        }
+    }
+
+    /// The song that Shazam has recognized. A player that is playing knows better, and at once. One that is paused
+    /// doesn't, because that isn't what is heard.
+    private var namedSong: SongName? {
+        // The name comes first. SwiftUI isn't told when the clock changes its Source, so a view that asked in between
+        // and never got as far as the name wouldn't hear of it either.
+        guard let name = songNames.name, sourceKind == songClock.source,
+            nowPlayingObserver.current?.track.isPlaying != true
+        else { return nil }
+        return name
+    }
+    #endif
 
     // MARK: - Derived UI state
 
@@ -483,6 +529,11 @@ final class AppState {
     }
 
     var windowTitle: String {
+        #if PLAYER_INTEGRATION
+        // Not the name. macOS may write down what a window is called, to bring it back, and nothing about a song
+        // that Shazam has named goes to disk.
+        if namedSong != nil { return "Synesthia" }
+        #endif
         if let track = detectedTrack, !track.title.isEmpty {
             return track.artist.isEmpty ? track.title : "\(track.title) — \(track.artist)"
         }
@@ -497,6 +548,15 @@ final class AppState {
 
     /// Track metadata, only when we genuinely have some.
     var nowPlaying: NowPlayingInfo? {
+        #if PLAYER_INTEGRATION
+        if let song = namedSong {
+            return NowPlayingInfo(
+                title: song.title, artist: song.artist, album: "",
+                artwork: nil, player: nil, playerIcon: nil,
+                isPlaying: isLive, symbol: "shazam.logo.fill",
+                seed: "\(song.artist)|\(song.title)", page: song.page)
+        }
+        #endif
         if let player = detectedPlayer, let track = detectedTrack {
             return NowPlayingInfo(
                 title: track.title, artist: track.artist, album: track.album,
@@ -903,6 +963,9 @@ final class AppState {
             syncLiveState()
             analyzer.reset()
             songClock.change(to: sourceKind)
+            #if PLAYER_INTEGRATION
+            songNames.look()
+            #endif
             statusMessage = nil
             blockedPermission = nil
 

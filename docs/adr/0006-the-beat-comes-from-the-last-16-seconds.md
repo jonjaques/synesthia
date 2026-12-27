@@ -31,8 +31,9 @@ seconds are, and 6% of those of eight.
 
 The app keeps sound, which it never did before. It is half a megabyte in memory, for 16 seconds at
 the most, and it is gone when the Source changes or another song begins. Nothing is written to disk
-and nothing leaves the Mac. The welcome sheet says so. Whoever wants to keep more of it has to change
-that sentence and this record.
+and no sound leaves the Mac. The welcome sheet says so. Whoever wants to keep more of it has to change
+that sentence and this record. In a local build with "Ask Shazam for Names" on, a fingerprint of the
+last twelve seconds goes to Apple, and the sheet says so right below that sentence.
 
 The Beat Clock counts in host time, so every piece of sound has to come with the time of its first
 sample. That is why `TapFeed` carries a second ring with the times, and why the Analyzer is told the

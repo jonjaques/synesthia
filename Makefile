@@ -128,6 +128,7 @@ healthcheck: metal-toolchain lint check-judge check-registry build-visualizers b
 	@app=$$($(MAKE) -s --no-print-directory app-path CONFIGURATION=Debug); \
 	out=$$(./scripts/check-build.sh "$$app" Direct 2>&1 || true); \
 	if ! grep -q 'FAIL.*PLAYER_INTEGRATION' <<<"$$out" \
+	    || ! grep -q 'FAIL.*link "ShazamKit' <<<"$$out" \
 	    || ! grep -q 'FAIL.*scripting-targets' <<<"$$out"; then \
 		echo "$$out" >&2; \
 		echo "error: check-build.sh took a local build for one that ships" >&2; \

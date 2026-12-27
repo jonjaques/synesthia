@@ -16,7 +16,9 @@ configurations**. Understanding that split is the key to everything else here.
 | Now-playing badge                  | yes (no permission)                | yes                                       | yes                            |
 | Buttons and position in the Player | absent                             | opt-in                                    | opt-in                         |
 | Covers                             | absent                             | from Music, opt-in                        | from both, opt-in              |
+| Names from Shazam                  | absent                             | absent                                    | opt-in                         |
 | Apple Events code compiled in      | **none**                           | yes                                       | yes                            |
+| ShazamKit linked                   | **never**                          | **never**                                 | yes                            |
 | Sparkle linked                     | **never**                          | yes                                       | Direct target only             |
 | Entitlements file                  | `Synesthia.entitlements`           | `Synesthia-Direct.entitlements`           | `Synesthia-Debug.entitlements` |
 | `automation.apple-events`          | **no**                             | yes                                       | yes                            |

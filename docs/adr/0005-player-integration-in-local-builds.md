@@ -55,9 +55,15 @@ The test target has to define the condition too. If it didn't, a test inside
 in a build that ships. The first thing in it is the access groups that Music and Spotify
 declare, in place of the exception that the Direct build has.
 
+Asking Shazam is the only part that tells somebody else what is heard: Apple gets a fingerprint.
+So it also has a switch, which is off at first, and it doesn't ask while a Player says that it is
+playing. A Player that was already playing when the app came up may not have said so yet, and
+then Apple gets one of its song.
+
 Lifting the flag means defining it in `Direct`, and `Release` when its turn comes, and
 changing the rows in the script. What else has to be settled first is under "Lifting the
 flag" in the plan for 2.0 (`docs/plans/09-synesthia-2.md`), and in `docs/roadmap.md` once
-that plan is done and deleted.
+that plan is done and deleted. What Apple wants from an app that asks Shazam, and which sentences
+stop being true, is at the end of [Asking Shazam](../macos-integration.md#asking-shazam-songnames).
 
 See `docs/distribution.md` for the matrix of targets and configurations.

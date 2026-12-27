@@ -139,6 +139,41 @@ nonisolated final class SongListener: Sendable {
         work.withLock { $0.isResting = rests }
     }
 
+    #if PLAYER_INTEGRATION
+    // MARK: - For whoever wants to know the name of the song
+
+    /// What there is of a song at one moment.
+    struct Heard: Sendable {
+        /// Its number.
+        var song = 0
+        /// How many grids the clock has had so far, in all songs. One more, and the beat is another one.
+        var grids = 0
+        /// How much of it is in here, in seconds.
+        var length = 0.0
+        /// How long ago the last sound was.
+        var silence = Double.infinity
+    }
+
+    /// Not for the frame loop, because it can wait for a block to be resampled.
+    func heard(at time: Double) -> Heard {
+        // Which also ends a song that has been silent for too long.
+        _ = state(at: time)
+        return sound.withLock { sound in
+            let (length, soundUntil) = (sound.length, sound.soundUntil)
+            return work.withLock { work in
+                Heard(
+                    song: work.state.song, grids: work.state.clock.grids, length: length,
+                    silence: soundUntil.map { time - $0 } ?? .infinity)
+            }
+        }
+    }
+
+    /// The last `seconds` of sound, or what there is of them, and the number of the song that they are from.
+    func latest(_ seconds: Double) -> (sound: SoundWindow, song: Int) {
+        sound.withLock { sound in (sound.window(seconds), work.withLock { $0.state.song }) }
+    }
+    #endif
+
     // MARK: - Asking
 
     /// The number of the song, if a Reading is due and nobody is making one.

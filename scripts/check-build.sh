@@ -35,12 +35,17 @@ set -euo pipefail
 # AESendMessage is how PlayerRemote sends every Apple Event, whichever Player it is
 # for, so it stands for all of MUSIC_APP_SOURCE. "Covers come from i.scdn.co" is the
 # note under "Connect Spotify", which can't be there without the code that loads them.
+# "Ask Shazam for Names" is the switch in Settings. One `import ShazamKit` outside the
+# condition is enough to link the framework, and `otool -L` lists weak and delayed links as
+# well as the ordinary ones.
 # Which Players the entitlements name is compared further down.
 EXPECTATIONS='
 # kind       | what                                 | Debug | Release | Direct
 string       | PLAYER_INTEGRATION is built in       | yes   | no      | no
 string       | Covers come from i.scdn.co           | yes   | no      | no
 string       | not listened to, goes by the Hits    | yes   | no      | no
+string       | Ask Shazam for Names                 | yes   | no      | no
+link         | ShazamKit.framework                  | yes   | no      | no
 link         | Sparkle.framework                    | any   | no      | yes
 symbol       | AESendMessage                        | yes   | no      | yes
 link         | MusicUnderstanding.framework         | yes   | yes     | yes

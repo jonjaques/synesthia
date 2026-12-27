@@ -81,12 +81,13 @@ nonisolated struct SongSound: ~Copyable, @unchecked Sendable {
         }
     }
 
-    /// Everything that is in here, in the order it was played.
-    func window() -> SoundWindow {
-        let first = (head - held + Self.capacity) % Self.capacity
-        let untilWrap = min(held, Self.capacity - first)
-        let samples = Array(ring[first..<first + untilWrap]) + Array(ring[0..<held - untilWrap])
-        return SoundWindow(samples: samples, start: end - length)
+    /// The last `seconds` of what is in here, or all of it, in the order it was played.
+    func window(_ seconds: Double = .infinity) -> SoundWindow {
+        let count = seconds < length ? Int(seconds * Self.rate) : held
+        let first = (head - count + Self.capacity) % Self.capacity
+        let untilWrap = min(count, Self.capacity - first)
+        let samples = Array(ring[first..<first + untilWrap]) + Array(ring[0..<count - untilWrap])
+        return SoundWindow(samples: samples, start: end - Double(count) / Self.rate)
     }
 
     private mutating func store(_ samples: UnsafeBufferPointer<Int16>) {

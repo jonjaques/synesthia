@@ -3,7 +3,7 @@
 The state of [the run](../09-synesthia-2.md#the-run) that builds 2.0. Whoever works on it keeps this
 true with every commit, so that the next session can go on from here.
 
-**Now:** packages 0 to 4, 9 and 12 are done, and the music of 17. 5 is next.
+**Now:** packages 0 to 4, 9, 10 and 12 are done, and the music of 17. 5 and 7 are being built.
 
 On December 27, 2026, Jon wrote: "Keep in mind that you are smarter and better than those who
 implemented 1.4 and its priors. Pay no mind to them, evolve the product as you see fit." So the five
@@ -24,7 +24,7 @@ plan, the lines under "Done when" and people's stored settings stay.
 |      8b | Event Horizon, Silk, Cymatics, Fireworks, Mycelium   | not started |                        |
 |      8c | Nebula, Spectrum Tunnel, Aurora, Bars, Holidays anew | not started |                        |
 |       9 | Player Control                                       | done        | see below              |
-|      10 | Naming songs                                         | not started |                        |
+|      10 | Naming songs                                         | done        | see below              |
 |      11 | Ink, Ferrofluid, Pulsar, Kaleido, Laser Show, Medusa | not started |                        |
 |      12 | Hearing only the Players                             | done        | see below              |
 |      13 | Song memory                                          | not started |                        |
@@ -114,6 +114,14 @@ reads the table of Players and compares a built app with it. Closes #23.
 No real Player has got an event from it. Music's codes were checked against its own dictionary,
 Spotify's come from published copies, and that `AESendMessage` keeps its timeout is Apple's word.
 
+### 10. Naming songs
+
+Settings > Other Music > Ask Shazam for Names, in local builds only and off at first. `NameSearch` in
+`SongNames.swift` decides when to ask, and `ShazamCatalog.swift` is the only file that imports ShazamKit.
+The signature is made of the last twelve seconds, which is what the catalog takes at most, and has 2.4 KB.
+A made-up catalog stands in for Shazam's in 37 tests. Nothing has been sent to Apple, so no real song has
+been named yet.
+
 ### 12. Hearing only the Players
 
 "Listen To" in the source menu, with "Everything" and "Only Music and Spotify". `SystemAudioScope`
@@ -168,6 +176,18 @@ What was decided along the way, and where it is in the code.
   it off and on again, because they never saw the button that names the server (`PlayerRemote.swift`).
 - **9.** A command waits 3 s for a Player, a read 2 s and a cover 8 s (`PlayerRemote.Limits`).
 - **9.** `i.scdn.co` is the only host for covers.
+- **10.** One question more than the plan has. When Shazam has said three times that it doesn't know a song,
+  it is asked once more whenever the Beat Clock finds another beat, at least three minutes after the last
+  question. Otherwise one unknown song would end the names for as long as a radio plays on. Errors earn
+  none. To take it back, make the `default` case of `NameSearch.isDue` false.
+- **10.** Nothing is asked while no canvas is visible, and after three minutes of that the name goes.
+- **10.** A Player that plays also stops the questions when the Source is a microphone.
+- **10.** If Spotify plays already when the app starts, isn't connected and hasn't posted anything yet, a
+  fingerprint of its song can go to Apple, because no Player has said that it is playing. Decision record
+  0005 says so.
+- **10.** The badge of such a song opens it in Apple Music, which is what Apple wants in return. The title of
+  the window stays "Synesthia", because macOS may save it.
+- **10.** The welcome sheet gets a second paragraph about the fingerprint while the switch is on.
 - **12.** The line about the silent tap is about "Only Music and Spotify". With "Everything" the rule of
   1.4 stays, or somebody who only plays a browser would never see the permission card. For the Players
   their word isn't enough. One of them also has to have the speakers of this Mac, because Spotify may
@@ -205,6 +225,14 @@ What was decided along the way, and where it is in the code.
 - `AppState.systemAudioScope` is what the user chose, `AppState.hearsOnlyPlayers` what the open tap
   hears. Song memory has to ask the second.
 - Tests can build an `AppState` with a store of their own and a tap that hears nothing.
+- The tests run in the Debug app, with its stored settings. Never assert what `AppState.shared` has stored.
+- `SongClock` isn't observable. A computed property that a view reads has to read something observable before
+  it compares anything with the clock, or the view never hears of a change (`AppState.namedSong`).
+- `SongListener.latest(_:)` gives the last seconds of sound with the number of their song, and
+  `ShazamCatalog.signature(of:)` makes a signature of them. Song memory needs both. ShazamKit refuses
+  a question that is longer than its catalog allows, by however little.
+- To look at SwiftUI without starting the app, a temporary test can draw a view into an off-screen window,
+  record a PNG with `Attachment.record`, and `xcrun xcresulttool export attachments` gets it out.
 - To follow a Player's position, call `remote.followPosition()` from a task, and read
   `remote.position?.seconds(at:)` in the time of `CACurrentMediaTime()`. It is nil while the Player
   doesn't answer. `remote.jump(to:)` sets it.

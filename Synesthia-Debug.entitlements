@@ -38,10 +38,11 @@
 			<string>com.spotify.library</string>
 		</array>
 	</dict>
-	<!-- Sparkle, for `Synesthia Direct`. The `Synesthia` target doesn't link it and
-	     has no use for these. -->
+	<!-- For Spotify's covers, for ShazamKit and for Sparkle, which only `Synesthia Direct`
+	     links. -->
 	<key>com.apple.security.network.client</key>
 	<true/>
+	<!-- Sparkle alone. -->
 	<key>com.apple.security.temporary-exception.mach-lookup.global-name</key>
 	<array>
 		<string>$(PRODUCT_BUNDLE_IDENTIFIER)-spks</string>

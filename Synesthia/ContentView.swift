@@ -520,7 +520,11 @@ struct NowPlayingBadge: View {
                 .accessibilityLabel("\(info.title) by \(info.artist) in \(player.name)")
                 .accessibilityHint("Brings \(player.name) to the front")
             } else {
+                #if PLAYER_INTEGRATION
+                SongPageButton(info: info) { content }
+                #else
                 content
+                #endif
             }
             if let offer = info.offer {
                 ConnectPlayerButton(offer: offer, connect: connect)
@@ -534,7 +538,15 @@ struct NowPlayingBadge: View {
             }
         }
         .frame(height: chromePodHeight)
-        .chromeGlass(in: .rect(cornerRadius: Self.cornerRadius), interactive: info.player != nil)
+        .chromeGlass(in: .rect(cornerRadius: Self.cornerRadius), interactive: leadsSomewhere)
+    }
+
+    /// Whether a click on it goes anywhere.
+    private var leadsSomewhere: Bool {
+        #if PLAYER_INTEGRATION
+        if info.page != nil { return true }
+        #endif
+        return info.player != nil
     }
 
     private var content: some View {

@@ -31,7 +31,8 @@ Synesthia/
 ├── ContentView.swift             Canvas + auto-hiding ControlsBar + NowPlayingBadge/ArtworkTile
 │                                 + OptionsPanel
 ├── SettingsView.swift            App-wide Settings window: Normalize Loudness, the automatic
-│                                 switch, and a switch for each Player
+│                                 switch, a switch for each Player and, with
+│                                 `PLAYER_INTEGRATION`, the one for Shazam
 ├── WelcomeView.swift             First-run explainer: sources, permissions, System Settings links
 ├── Updater.swift                 Sparkle glue, `#if canImport(Sparkle)`; direct build only
 ├── Icon.icon                     App icon (Icon Composer); Release + Direct
@@ -76,7 +77,11 @@ Synesthia/
 │   │                             limit on every wait. PlayerLine is where tests come in
 │   ├── PlayerDialect.swift       Each Player's four-character codes, and how to read its answers
 │   ├── PlayerRemoteError.swift   What the error numbers mean and what the user reads
-│   └── SpotifyCovers.swift       `#if PLAYER_INTEGRATION`: covers from i.scdn.co and nowhere else
+│   ├── SpotifyCovers.swift       `#if PLAYER_INTEGRATION`: covers from i.scdn.co and nowhere else
+│   ├── SongNames.swift           `#if PLAYER_INTEGRATION`, like the next: when to ask Shazam what no
+│   │                             Player says, what becomes of the answer, and the switch. Read
+│   │                             "Asking Shazam" in docs/macos-integration.md before changing it
+│   └── ShazamCatalog.swift       Asks it. The only file that imports ShazamKit
 └── Visualizers/
     ├── VisualizerCore.swift      Visualizer and VisualizerPipelines protocols,
     │                             VisualizerDescriptor/Option, VizUniforms, palettes, persisted
@@ -125,7 +130,8 @@ Synesthia/
 
 SynesthiaTests/                   Swift Testing bundle; AudioAnalyzer DSP, VizUniforms layout,
                                   now-playing parsing/arbitration, PlayerDialect, PlayerRemote
-                                  with made-up Players, SpotifyCovers, the audio-source contract,
+                                  with made-up Players, SpotifyCovers, SongNames with a made-up
+                                  catalog, the audio-source contract,
                                   PlaybackPolicy, PlayerIntegration, TapFeed, FrameComposer,
                                   SystemAudioTap and TapWatch without a real tap,
                                   whole songs through TapFeed and the Beat Clock,
@@ -333,7 +339,9 @@ Capture first, match against the variable: `OUT=$(producer 2>&1 || true)` then `
 
 **A start can wait a minute for a permission prompt**, so `AppState.handlePlay` sends the toggle to the player before it attaches system audio. The other way round, the toggle arrives late and pauses what the user has started in the meantime.
 
-**A song that ends must not leave anything behind.** A Reading takes a moment, and by then another song may be playing. `SongListener` numbers the songs and throws away the Reading of another one. The time it is given also decides what sound belongs to the new song, because blocks from before can still come in after it.
+**A song that ends must not leave anything behind.** A Reading takes a moment, and by then another song may be playing. `SongListener` numbers the songs and throws away the Reading of another one. The time it is given also decides what sound belongs to the new song, because blocks from before can still come in after it. `NameSearch` numbers its questions for the same reason: an answer from Shazam that comes too late, or after the one to a later question, must not get into the badge.
+
+**What Shazam says is written nowhere.** Not in the preferences, not in the log and not in the title of the window, which macOS may save. A test looks for a song's title in all of them and in the container. No test may ask Shazam itself, which would send a fingerprint to Apple; `SongCatalog` is where a made-up catalog goes in.
 
 **An engine's tap gives times that run away if its mixer isn't at the speakers' rate.** With a mixer at 44.1 kHz and a resampler after it, the times that `installAudioTap` hands over drifted by 1.25 ms per second of music, which the Beat Clock can't tell from another tempo. At the speakers' own rate they stay within a few microseconds. `FileSource` leaves the format of the mixer alone for that reason.
 
@@ -350,6 +358,7 @@ Three configurations, two app targets. **`Synesthia`/`Release` is the Mac App St
 | `PLAYER_INTEGRATION`      | off                       | off                             | **on**                         |
 | Now-playing badge         | yes (no permission)       | yes                             | yes                            |
 | Buttons, position, covers | no                        | opt-in, no Spotify covers       | opt-in                         |
+| Names from Shazam         | no                        | no                              | opt-in                         |
 | Sparkle                   | never                     | linked                          | Direct target only             |
 | Entitlements              | `Synesthia.entitlements`  | `Synesthia-Direct.entitlements` | `Synesthia-Debug.entitlements` |
 | Apple Events entitlements | none                      | automation + exception          | automation + access groups     |
