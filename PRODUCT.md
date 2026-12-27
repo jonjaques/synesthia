@@ -110,6 +110,10 @@ same work:
   off as soon as somebody picks a visualizer. Always off with Reduce Motion.
 - **Normalize Loudness** (Settings, ⌘,, on by default): slow auto-gain so a
   quiet mic and loud mastered music read the same without retuning.
+- The picture belongs to what is heard, not to what is being played: the app allows
+  for the time that the speakers say they take, and the display too. For headphones
+  and receivers that don't say it right, Settings has a **Picture Delay**, and every
+  output device keeps its own.
 - Full-screen edge to edge; chrome
   auto-hides after 3 s of pointer stillness. Renders at display refresh
   including 120 Hz ProMotion while the app is in front and music plays, at 30 fps

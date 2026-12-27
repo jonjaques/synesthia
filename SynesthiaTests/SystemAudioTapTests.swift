@@ -79,6 +79,8 @@ struct SystemAudioTapTests {
             case closed(TapRequest)
         }
         let events = Mutex<[Event]>([])
+        /// Where the last tap puts its sound.
+        let feed = Mutex<TapFeed?>(nil)
         let isPrompting = Atomic(false)
         /// Whether somebody is being held up.
         let isAsking = Atomic(false)
@@ -98,6 +100,7 @@ struct SystemAudioTapTests {
                 self.request = request
                 self.audio = audio
                 feed = TapFeed(intake: intake)
+                audio.feed.withLock { $0 = feed }
                 audio.events.withLock { $0.append(.opened(request)) }
             }
 
@@ -130,9 +133,11 @@ struct SystemAudioTapTests {
 
     /// Looks a hundred times a second whether it hears anything, and not every other
     /// second.
-    private func tap(_ scope: SystemAudioScope, with audio: FakeAudio) -> SystemAudioTap {
+    private func tap(
+        _ scope: SystemAudioScope, with audio: FakeAudio, for analyzer: AudioAnalyzer = AudioAnalyzer()
+    ) -> SystemAudioTap {
         SystemAudioTap(
-            intake: SoundIntake(analyzer: AudioAnalyzer()), scope: scope,
+            intake: SoundIntake(analyzer: analyzer), scope: scope,
             watch: TapWatch(interval: .milliseconds(10)),
             openTap: { audio.open($0, $1) }, appsPlaying: { audio.appsPlaying() })
     }
@@ -163,9 +168,27 @@ struct SystemAudioTapTests {
         #expect(tap.isRunning)
         // If the new tap has been made but not yet put in place, it is taken down a
         // moment after `stop` returns.
-        await tap.stop()
+        tap.stop()
         await settle { audio.log.last == .closed(players) }
         #expect(audio.log.last == .closed(players))
+    }
+
+    /// Nobody waits until a tap is closed, so it can go on for a while after that. None of its sound gets into the
+    /// picture of whatever has taken its place.
+    @Test func aTapThatHasStoppedIsNotHeardAnyMore() async throws {
+        let (audio, analyzer) = (FakeAudio(), AudioAnalyzer())
+        let tap = tap(.everything, with: audio, for: analyzer)
+        try await tap.start()
+        let feed = try #require(audio.feed.withLock { $0 })
+        func play() async -> Float {
+            analyzer.reset()
+            feed.write([Float](repeating: 0.5, count: 4_096), channels: 1, at: 1_000)
+            await feed.settle()
+            return analyzer.latest(at: 1_000.1).waveform[0]
+        }
+        #expect(await play() == 0.5)
+        tap.stop()
+        #expect(await play() == 0)
     }
 
     @Test func aScopeChosenWhileNothingRunsWaitsForTheStart() async throws {
@@ -176,7 +199,7 @@ struct SystemAudioTapTests {
         #expect(audio.log.isEmpty)
         try await tap.start()
         #expect(audio.log == [.opened(players)])
-        await tap.stop()
+        tap.stop()
     }
 
     /// The prompt can be up for a minute, and the tap that comes of it is for the scope
@@ -193,7 +216,7 @@ struct SystemAudioTapTests {
         try await start.value
         await settle { audio.log.last == .opened(players) }
         #expect(audio.log == [.opened(everything), .closed(everything), .opened(players)])
-        await tap.stop()
+        tap.stop()
     }
 
     /// The last choice wins, also while the tap is being replaced for another reason.
@@ -220,7 +243,7 @@ struct SystemAudioTapTests {
                 .opened(everything), .closed(everything), .opened(everything), .closed(everything),
                 .opened(players),
             ])
-        await tap.stop()
+        tap.stop()
     }
 
     // MARK: - What silence comes to
@@ -239,7 +262,7 @@ struct SystemAudioTapTests {
         await waitForLooks(at: audio)
         #expect(audio.log == [.opened(players)])
         #expect(findings.isEmpty)
-        await tap.stop()
+        tap.stop()
     }
 
     @Test func aPlayerThatIsNotHeardCostsOneNewTapAndIsReported() async throws {
@@ -255,7 +278,7 @@ struct SystemAudioTapTests {
             request: players, appsPlaying: ["com.google.Chrome", "com.spotify.client"], playerIsPlaying: true)
         #expect(findings == [.silence(surroundings)])
         #expect(audio.log == [.opened(players), .closed(players), .opened(players)])
-        await tap.stop()
+        tap.stop()
     }
 
     /// Otherwise the card would come up for the scope that the user has just left. The
@@ -274,7 +297,7 @@ struct SystemAudioTapTests {
         await settle { tap.hears == players }
         #expect(tap.hears == players)
         #expect(findings.isEmpty)
-        await tap.stop()
+        tap.stop()
     }
 
     // MARK: - From the menu to the tap

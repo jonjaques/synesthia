@@ -16,7 +16,7 @@ enum CanvasPower {
     /// always hears something, so there it takes as much as the Analyzer needs to
     /// call it more than background noise. Everything else is silent to the last
     /// bit when nothing plays, and may be very quiet when something does.
-    static func isAudible(_ loudness: Float, from source: AudioSourceKind) -> Bool {
+    nonisolated static func isAudible(_ loudness: Float, from source: AudioSourceKind) -> Bool {
         loudness > (source == .inputDevice ? AudioAnalyzer.agcGateDB : -90)
     }
 

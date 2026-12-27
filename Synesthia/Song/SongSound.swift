@@ -29,6 +29,8 @@ nonisolated struct SongSound: ~Copyable, @unchecked Sendable {
     private var resampler: Resampler?
     /// When the last block ended, which is a millisecond after `end`.
     private(set) var heardUntil = 0.0
+    /// When the first block of this song began, silent or not. Nil until there has been one.
+    private(set) var heardFrom: Double?
     /// When the last block ended that wasn't silent. Nil until there has been one in this song.
     private(set) var soundUntil: Double?
     /// Sound from before that belongs to another song, and can still come in after it.
@@ -52,14 +54,15 @@ nonisolated struct SongSound: ~Copyable, @unchecked Sendable {
 
     /// Forgets everything, and whatever else comes in from before `time`.
     mutating func startOver(at time: Double) {
-        clear()
-        (since, soundUntil) = (time, nil)
+        clear(at: time)
+        (since, heardFrom, soundUntil) = (time, nil, nil)
     }
 
-    /// Lets go of all the sound. The next sample is the first of a new piece, and maybe of the same song.
-    private mutating func clear() {
+    /// Lets go of all the sound. The next sample, from the host time `time` or later, is the first of a new piece, and
+    /// maybe of the same song.
+    private mutating func clear(at time: Double) {
         (ring, head, held, resampler, meter) = ([], 0, 0, nil, nil)
-        levels.clear()
+        levels.clear(at: time)
     }
 
     /// Takes in one channel of samples, the first of them from the host time `time`.
@@ -67,7 +70,7 @@ nonisolated struct SongSound: ~Copyable, @unchecked Sendable {
         guard count > 0, sampleRate > 0 else { return }
         let until = time + Double(count) / sampleRate
         var skipped = max(0, Int((since - time) * sampleRate))
-        if abs(time - heardUntil) > Self.longGap { clear() }
+        if abs(time - heardUntil) > Self.longGap { clear(at: time) }
         let gap = hasBegun ? time - heardUntil : 0
         if resampler?.rate != sampleRate { resampler = Resampler(from: sampleRate) }
         guard let resampler else { return }
@@ -81,6 +84,7 @@ nonisolated struct SongSound: ~Copyable, @unchecked Sendable {
         var loudness: Float = 0
         vDSP_rmsqv(samples + skipped, 1, &loudness, vDSP_Length(count - skipped))
         heardUntil = until
+        if heardFrom == nil { heardFrom = time + Double(skipped) / sampleRate }
         measure(samples + skipped, count: count - skipped, sampleRate: sampleRate, until: until)
         if loudness > Self.threshold { soundUntil = until }
         // A song begins with its first sound. The silence before it says nothing about it.

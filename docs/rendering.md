@@ -57,17 +57,20 @@ sequenceDiagram
     participant L as Lineup
     participant W as VisualizerWorkshop
     participant AS as AppState
-    participant AN as AudioAnalyzer
+    participant CT as CanvasTime
     participant SC as SongClock
+    participant AN as AudioAnalyzer
     participant FC as FrameComposer
     participant V as Active Visualizer(s)
     participant GPU as GPU
 
     MTK->>C: draw(in:)
-    C->>AN: latest(at: now)
-    AN-->>C: AudioSnapshot (value copy)
-    C->>SC: advance(to: now, snapshot)
-    SC-->>C: SongMoment (where in the beat and the bar the music is)
+    C->>CT: look(at: now, way to the ear)
+    Note over CT: adds the way to the glass → FrameMoment,<br>the sound that is heard when this frame is seen
+    CT->>SC: look(at: that moment)
+    SC->>AN: latest(at: that moment)
+    AN-->>SC: AudioSnapshot (value copy)
+    SC-->>C: AudioSnapshot and SongMoment (where in the beat and the bar the music is)
     C->>AS: which visualizer is selected, and the colors of the cover?
     C->>FC: advance(snapshot, moment, cover, clock…)
     C->>D: advance(moment, who is ready, whether a menu is open…)
@@ -95,6 +98,9 @@ sequenceDiagram
 
 Details worth knowing:
 
+- **A frame isn't about now.** It is about the sound that is at the ear when the frame is on
+  the glass, and everything in it is about that one moment. How the two ways are found out is in
+  [Two ways](audio-pipeline.md#part-6-two-ways).
 - **The view drives itself.** `isPaused = false`,
   `enableSetNeedsDisplay = false`: the MTKView ticks continuously from a
   display link rather than waiting for SwiftUI invalidation — the visuals

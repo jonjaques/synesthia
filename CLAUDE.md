@@ -31,8 +31,9 @@ Synesthia/
 ├── ContentView.swift             Canvas + auto-hiding ControlsBar + NowPlayingBadge/ArtworkTile
 │                                 + OptionsPanel
 ├── SettingsView.swift            App-wide Settings window: Normalize Loudness, Change with the
-│                                 Music, a switch for each Player and, with
-│                                 `PLAYER_INTEGRATION`, those for Shazam and song memory
+│                                 Music, the delay of the picture for the current output, a
+│                                 switch for each Player and, with `PLAYER_INTEGRATION`, those
+│                                 for Shazam and song memory
 ├── DirectorSettings.swift        Whether the Director is on, hidden visualizers and favorites, and
 │                                 what the first launch makes of 1.4's settings
 ├── WelcomeView.swift             First-run explainer: sources, permissions, System Settings links
@@ -45,8 +46,9 @@ Synesthia/
 │                                 `make visualizers ARGS=--thumbnails`. Nothing shows them yet
 ├── Audio/
 │   ├── AudioAnalyzer.swift       nonisolated, lock-guarded vDSP FFT → AudioSnapshot (64 bands,
-│   │                             waveform, bass/mid/treble/level, beat envelope); slow auto-gain
-│   │                             normalizes source loudness (Normalize Loudness toggle)
+│   │                             waveform, bass/mid/treble/level, beat envelope), and those of
+│   │                             the last three seconds; slow auto-gain normalizes source
+│   │                             loudness (Normalize Loudness toggle)
 │   ├── SystemAudioTap.swift      The Mac's own sound, through a Core Audio tap: sound only,
 │   │                             no screen recording. Read "System audio" in
 │   │                             docs/audio-pipeline.md before changing it
@@ -54,12 +56,20 @@ Synesthia/
 │   ├── TapWatch.swift            What a silent tap means: nothing to hear, a tap gone deaf, or
 │   │                             no permission
 │   ├── AudioSources.swift        AudioSourceKind, PrivacyPermission, the AudioSource interface,
-│   │                             InputDeviceCapture, FileSource, CoreAudio input-device
-│   │                             enumeration
-│   └── SoundIntake.swift         Where every Source puts its sound: the Analyzer, the
+│   │                             InputDeviceCapture, FileSource
+│   ├── FileDeck.swift            The engine behind a FileSource, on a queue of its own: starts it,
+│   │                             replaces it when the Mac gets another output, and knows where in
+│   │                             the file it is (`Playhead`)
+│   ├── ListeningUnit.swift       An audio unit that shows a TapFeed what the speakers get, because
+│   │                             an engine's own taps hand over 100 ms at a time
+│   ├── SoundHardware.swift       The one place that asks which devices there are and how long they
+│   │                             take, off the main thread. A protocol, so tests make some up
+│   ├── WayToTheEar.swift         That, and what the user has added for this device
+│   └── SoundIntake.swift         Where every Source puts its sound: the Analyzer, and the
 │                                 SongListener where the app listens for the beat, and the
 │                                 TrackRecorder
-├── Song/                         Where the beat is, and what the song is doing. Read parts 3 and 4
+├── Song/                         Where the beat is, and what the song is doing. Read parts 3, 4
+│   │                             and 6
 │   │                             of docs/audio-pipeline.md
 │   ├── SongListener.swift        Has Music Understanding read the last 16 seconds, again and
 │   │                             again, in the background
@@ -80,6 +90,8 @@ Synesthia/
 │   ├── KnownSong.swift           A map and where in it the music is, and whether it is right
 │   ├── SongFollower.swift        All of that → SongMoment, frame by frame. Takes the clock as a
 │   │                             value, so tests and tools play songs through it
+│   ├── FrameMoment.swift         Which moment of the sound a frame is about: what is heard when it
+│   │                             is seen. `FrameTimer` never lets it go back
 │   ├── SongMoment.swift          What visualizers get
 │   ├── SongClock.swift           Asked once per frame; decides which Sources are listened to
 │   └── SongOverlay.swift         `#if DEBUG`: all of it over the canvas (Debug ▸ Show Beat Clock)
@@ -132,6 +144,9 @@ Synesthia/
     │                             Each visualizer's own shaders and kernels
     ├── MetalVisualizerView.swift MetalRenderContext (optional), MTKView host, the frame loop:
     │                             occlusion pausing, drawable size, command buffer
+    ├── CanvasTime.swift          What the Analyzer and the SongClock say about the moment at which
+    │                             a frame of this canvas is seen. The frame loop asks nobody else
+    ├── WayToTheGlass.swift       How long a frame takes to be seen, as the display says
     ├── Lineup.swift              Which visualizers are alive and which draw: the one on the canvas,
     │                             a crossfade, and the next one drawing along unseen before the
     │                             Director brings it on. Testable, takes clock and canvas as values
@@ -174,8 +189,13 @@ SynesthiaTests/                   Swift Testing bundle; AudioAnalyzer DSP, VizUn
                                   SystemAudioTap and TapWatch without a real tap,
                                   whole songs through TapFeed and the Beat Clock, a First Play
                                   against the Python, SongMap, KnownSong, SongFollower, FileSource
-                                  on an engine that makes no sound, song memory with a Player, a
-                                  clock and a ShazamKit that are made up (MemoryStage),
+                                  on an engine that makes no sound and loses its output,
+                                  FrameTimer, WayToTheGlass, CoreAudioHardware with a made-up Core
+                                  Audio under it, and the whole frame loop with devices that are up
+                                  to two seconds behind (InTimeWithTheEarTests), song memory with
+                                  a Player, a clock and a ShazamKit that are made up (MemoryStage). MadeUpSound.swift
+                                  has the devices, the speakers and the microphones for all of
+                                  these: no test may ask Core Audio's hardware layer for anything,
                                   RenderScaleLadder, FrameBacklog, DisplayPace, PanelPixels,
                                   Crossfade, Lineup, Director, SharedDirector, Cast, DirectorSettings,
                                   VisualizerWorkshop, VisualizerRegistry, CanvasPower, and the CPU half of
@@ -219,7 +239,7 @@ web/functions/                    Pages Functions: /appcast.xml, /download, /dow
                                   version is an upload, not a site rebuild
 ```
 
-Data flow: audio threads → `SoundIntake.take` → `AudioAnalyzer.append` (NSLock; the system-audio tap goes through `TapFeed`'s lock-free rings and a queue first) → render loop pulls `analyzer.latest(at:)` each frame. The intake also hands the sound to `SongListener`, whose `BeatClock` the render loop pulls through `SongClock.advance`, and that of system audio in a local build to the `TrackRecorder` of song memory. Every block of sound comes with its host time, and the analyzer, the listener and the clock never ask what time it is, so tests can play songs faster than they are. The exception is a new song that `AppState` or `FileSource` reports: it begins at the real time (a file asks `SoundIntake.now`, which tests replace), and older sound is thrown away. Beside the sound a file says where in it that is, which is what makes its Song Map worth anything. Audio never publishes into SwiftUI; only what changes at human speed is observable: `AppState`, `NowPlayingObserver`, `PlayerRemote`, `SongNames`, `SongMemory` and the settings.
+Data flow: audio threads → `SoundIntake.take` → `AudioAnalyzer.append` (NSLock; the system-audio tap and files go through `TapFeed`'s lock-free rings and a queue first) → render loop asks `CanvasTime`, which knows which moment the frame is about and pulls everything about it through `SongClock.look`: what the analyzer said then (`latest(at:)`) and where the music was, from the `SongListener`, which gets the sound from the intake too. That of system audio also goes to the `TrackRecorder` of song memory in a local build. Every block of sound comes with its host time, and the analyzer, the listener and the clock never ask what time it is, so tests can play songs faster than they are. The exception is a new song that `AppState` or `FileSource` reports: it begins at the real time (a file asks `SoundIntake.now`, which tests replace), and older sound is thrown away. Beside the sound a file says where in it that is, which is what makes its Song Map worth anything. Audio never publishes into SwiftUI; only what changes at human speed is observable: `AppState`, `NowPlayingObserver`, `PlayerRemote`, `WayToTheEar`, `SongNames`, `SongMemory` and the settings.
 
 **Plugin contract**: a visualizer = class conforming to `Visualizer` + its `Pipelines` + static `VisualizerDescriptor` (at most 8 options, 10 for Nebula, surfaced automatically in the UI, each delivered to the `p[16]` slot it declares via `VisualizerOption.slot`, and the Palette it starts with) + shader functions in a `.metal` file of its own that includes `Shared.h`. Give it a line in `VisualizerRegistry.swift`, a row in `VizUniformsTests` and a thumbnail. **It is built in two steps**, both `nonisolated` and off the main thread: `make` compiles pipelines and nothing else, because that runs for every visualizer after launch, and `Pipelines.prepare(device:width:height:)` makes the textures, the buffers and the state. A test fails if the first step makes a texture or a buffer. A visualizer may encode compute passes as well as render passes — `GPUParticleSystem` is the reusable scaffolding for GPU-resident simulations (Nebula runs on it), and `RenderPasses.swift` has the plumbing for everything else. Before writing a per-pixel effect, read "Keeping it cheap" in `docs/rendering.md`.
 
@@ -367,7 +387,7 @@ Two things the runner needs that a developer's machine already has:
 
 **Shaders compile at build time.** The Metal Toolchain is a separate download **per Xcode release** — it was installed for 26.6 in 2026-07 and had to be fetched again for 27.1 and for 27.3 (`xcodebuild -downloadComponent MetalToolchain`; `-showComponent MetalToolchain` reports `Status: uninstalled` until then, and the build fails on the `.metal` files with nothing else wrong). Once it is present, they build normally. All shader source lives in `Synesthia/Visualizers/`, a file per visualizer plus `Shared.h` and `Shared.metal`, compiled into the app's default library and loaded via `device.makeDefaultLibrary()`. (Historical: the toolchain used to be missing, so shaders lived in a `ShaderSource.swift` string compiled at launch — don't resurrect that for built-ins; `makeLibrary(source:)` remains the intended path only for future external plugin bundles.)
 
-**AVFAudio callbacks must be built in a `nonisolated` context, or they trap.** `SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor` means a closure written inline inside a main-actor method is _itself_ inferred main-actor. AVAudioEngine calls tap blocks and `scheduleFile` completion handlers on a realtime audio thread, so Swift 6's isolation check fires and the app dies with `EXC_BREAKPOINT` in `swift_task_checkIsolatedSwift` — on the very first buffer, with a stack that blames AVFAudio rather than the closure. Build these blocks from a `nonisolated` factory (`makeIntakeTap`, `FileSource.loopCompletion()`), never inline. Wrapping the body in `Task { @MainActor in … }` does **not** help: the trap happens on entry, before the `Task` is ever reached. Spell the return type `@Sendable () -> Void`; the `AVAudioNodeCompletionHandler` typealias isn't marked `@Sendable` and the call site warns.
+**AVFAudio callbacks must be built in a `nonisolated` context, or they trap.** `SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor` means a closure written inline inside a main-actor method is _itself_ inferred main-actor. AVAudioEngine calls tap blocks and `scheduleFile` completion handlers on a realtime audio thread, so Swift 6's isolation check fires and the app dies with `EXC_BREAKPOINT` in `swift_task_checkIsolatedSwift` — on the very first buffer, with a stack that blames AVFAudio rather than the closure. Build these blocks from a `nonisolated` factory (`makeIntakeTap`, `FileDeck.passEnded`), never inline. Wrapping the body in `Task { @MainActor in … }` does **not** help: the trap happens on entry, before the `Task` is ever reached. Spell the return type `@Sendable () -> Void`; the `AVAudioNodeCompletionHandler` typealias isn't marked `@Sendable` and the call site warns.
 
 **Never pipe into `grep -q` in a `set -o pipefail` script.** `grep -q` exits the instant it matches, which closes the pipe, kills the producer with SIGPIPE (exit 141), and — because every release script sets `pipefail` — turns a _successful_ match into a failed pipeline. This has bitten twice, and the second time was worse than the first:
 
@@ -402,11 +422,17 @@ Capture first, match against the variable: `OUT=$(producer 2>&1 || true)` then `
 
 **To forget means that nothing comes after it.** An analysis that was under way when somebody forgot the songs could still write one. So `SongStore.forget` changes the ticket that `add` asks for, `Recording.erase` empties the sound for everybody who still has it, and the files are written under the same lock. Take the ticket when learning begins, not when it ends. Tests hand in a folder of their own, because `SongStore.folder` is the real one, in the container of the Debug app.
 
-**An engine's tap gives times that run away if its mixer isn't at the speakers' rate.** With a mixer at 44.1 kHz and a resampler after it, the times that `installAudioTap` hands over drifted by 1.25 ms per second of music, which the Beat Clock can't tell from another tempo. At the speakers' own rate they stay within a few microseconds. `FileSource` leaves the format of the mixer alone for that reason.
+**An engine's tap gives times that run away if its mixer isn't at the speakers' rate.** With a mixer at 44.1 kHz and a resampler after it, the times that `installAudioTap` hands over drifted by 1.25 ms per second of music, which the Beat Clock can't tell from another tempo. At the speakers' own rate they stay within a few microseconds. `FileDeck` makes everything in its graph run at the rate of the output for that reason.
 
-**Never ask an engine anything from its own tap.** `lastRenderTime` and `playerTime(forNodeTime:)` take the engine's lock, the engine waits for the tap, and both stand still for good. So `FileSource` asks on the main thread and leaves the answer in `Playhead`. And `playerTime(forNodeTime:)` throws an Objective-C exception, which Swift can't catch, if the time has no sample time in it. That is so until the engine has drawn its first cycle.
+**Never ask an engine anything from its own tap.** `lastRenderTime` and `playerTime(forNodeTime:)` take the engine's lock, the engine waits for the tap, and both stand still for good. So `FileDeck` asks on its queue and leaves the answer in `Playhead`. And `playerTime(forNodeTime:)` throws an Objective-C exception, which Swift can't catch, if the time has no sample time in it. That is so until the engine has drawn its first cycle.
 
-**Connect a player node at one rate and leave it there.** `AVAudioPlayerNode` loses its own time when it is connected again at another one. For every minute it has played at 48 kHz, a file at 44.1 kHz after that puts `playerTime(forNodeTime:)` 5 seconds off, and every position with it. So `FileSource.load` always connects it at the rate that the mixer had at the first file, and the player converts the files by itself. It also throws an Objective-C exception at a file without any samples in it, so `load` refuses those.
+**Connect a player node at one rate and leave it there.** `AVAudioPlayerNode` loses its own time when it is connected again at another one. For every minute it has played at 48 kHz, a file at 44.1 kHz after that puts `playerTime(forNodeTime:)` 5 seconds off, and every position with it. So `FileDeck` always connects it at the rate of the output, an output with another rate gets another engine, and the player converts the files by itself. It also throws an Objective-C exception at a file without any samples in it, so `FileSource.load` refuses those.
+
+**An audio unit of our own needs `AudioComponentFlags.sandboxSafe`.** Without that flag in its description the sandbox hides it, also from the app that registered it, and `AVAudioUnitEffect(audioComponentDescription:)` throws an Objective-C exception (-3000) that takes the app down. A tool without a sandbox doesn't notice.
+
+**Core Audio can stop answering, for the whole Mac and until it is restarted.** Every call to its hardware layer then stands still for good: listing devices, the default output, starting an engine, a tap. It happened on December 27, 2026, on the Mac that 2.0 was built on. So none of those calls is made on the main thread, and no test makes one. `SoundHardware`, `AudioObjects`, `makeEngine`, `openEar` and `openTap` are where the made-up ones go in. Nobody waits for one without a limit either (`DispatchQueue.run(within:)`), except for a tap that starts, because the permission prompt can be up for that long. Nobody waits at all for a tap or a microphone to stop. After a restart Core Audio has forgotten every property listener, and `CoreAudioHardware` adds its own again.
+
+**A block's time already has the safety offset and the buffer in it.** What Core Audio stamps a block with is when the hardware takes its first sample, so the way to the ear is `latency` of the device and of its stream and nothing else. Adding the other two looks more complete and makes the picture late. See "Two ways" in `docs/audio-pipeline.md`.
 
 **Music Understanding reads a file itself only while Core Audio's devices answer.** `MusicUnderstandingSession(asset:)` stands still for good when they don't, without an error, although it only decodes a file. It opens an `AVAssetReader` for that, whose mixer asks for the speakers. `SongMapper` and `scripts/songs/analyze.swift` hand over the samples instead (`audioProvider`), which also makes the times those of `AVAudioFile`.
 

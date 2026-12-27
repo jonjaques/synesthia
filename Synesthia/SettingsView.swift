@@ -19,6 +19,8 @@ struct SettingsView: View {
                 .toggleStyle(.switch)
             }
 
+            if let device = appState.ear.device { PictureDelaySection(ear: appState.ear, device: device) }
+
             #if MUSIC_APP_SOURCE
             PlayerControlSection(remote: appState.remote, connect: { appState.connect($0) })
             #endif
@@ -34,6 +36,75 @@ struct SettingsView: View {
         }
         .formStyle(.grouped)
         .frame(width: 420)
+    }
+}
+
+/// Makes the picture wait for the sound, or come sooner, for the device that the Mac plays to.
+private struct PictureDelaySection: View {
+    @Bindable var ear: WayToTheEar
+    let device: OutputDevice
+
+    var body: some View {
+        Section {
+            LabeledContent {
+                HStack {
+                    Text("\(signedDelay) ms").monospacedDigit()
+                    Button("Reset") { ear.delay = 0 }
+                        .controlSize(.small)
+                        .disabled(ear.delay == 0)
+                }
+            } label: {
+                Text("Picture Delay for \(device.name)")
+                Text(
+                    "If the picture comes before the sound, move this to the right. If it comes after the sound, move it to the left."
+                )
+            }
+            // Not with its `step`, which draws a hundred ticks. `delay` rounds.
+            Slider(value: $ear.delay, in: ear.reach, neutralValue: 0) {
+                Text("Picture Delay for \(device.name)")
+            } minimumValueLabel: {
+                Text("Sooner")
+            } maximumValueLabel: {
+                Text("Later")
+            }
+            .labelsHidden()
+            .accessibilityValue(spokenValue)
+            // Its own steps are a tenth of the way, which is much too far.
+            .accessibilityAdjustableAction { direction in
+                switch direction {
+                case .increment: ear.delay += WayToTheEar.step
+                case .decrement: ear.delay -= WayToTheEar.step
+                @unknown default: break
+                }
+            }
+        } header: {
+            Text("In Time with the Sound")
+        } footer: {
+            if milliseconds > 0 {
+                Text(
+                    "Synesthia already allows for the \(milliseconds) ms that this device says it takes. Every device keeps its own setting. It makes no difference to a microphone."
+                )
+            } else {
+                Text(
+                    "This device doesn't say how long it takes. Every device keeps its own setting. It makes no difference to a microphone."
+                )
+            }
+        }
+    }
+
+    /// What the device says that it takes.
+    private var milliseconds: Int { Int((1_000 * device.way).rounded()) }
+
+    private var signedDelay: String {
+        ear.delay.formatted(
+            .number.sign(strategy: .always(includingZero: false)).precision(.fractionLength(0)))
+    }
+
+    private var spokenValue: Text {
+        let size = abs(ear.delay).formatted(.number.precision(.fractionLength(0)))
+        return ear.delay == 0
+            ? Text("Not moved")
+            : ear.delay > 0 ? Text("\(size) milliseconds later") : Text("\(size) milliseconds sooner")
     }
 }
 

@@ -15,6 +15,9 @@ import Synchronization
 /// A new song starts it over, and so do ten seconds without any sound, unless a file with a Song Map says that they are
 /// part of it. Its sound, a Reading that is still under way and the clock's grid all belong to the one before. So every
 /// song gets a number, and a Reading with the wrong one is thrown away.
+///
+/// What has just been handed over needn't have been heard yet. So for three seconds it also remembers what it knew
+/// about the song before, for a frame that is still about that one (see `FrameMoment`).
 nonisolated final class SongListener: Sendable {
     /// Less sound than this says nothing about a beat.
     static let least = 4.0
@@ -64,13 +67,25 @@ nonisolated final class SongListener: Sendable {
     }
     #endif
 
+    /// What was known until the music went somewhere else.
+    private struct Past {
+        /// In host time, like all of these.
+        var until: Double
+        var heardFrom: Double?
+        var heardUntil: Double
+        var state: State
+    }
+
     private struct Work {
         var state = State()
+        /// The oldest first.
+        var past: [Past] = []
         /// The earliest end of the sound for the next Reading.
         var due = -Double.infinity
         /// When the last sound of this song ended, as `SongSound` has it. Nil until there has been some.
         var soundUntil: Double?
-        /// When the last block ended, silent or not.
+        /// When the first block of this song began, silent or not, and when the last one ended.
+        var heardFrom: Double?
         var heardUntil = -Double.infinity
         /// The song that is playing, if it has a map, whether that is trusted or not.
         var song: KnownSong? {
@@ -93,9 +108,17 @@ nonisolated final class SongListener: Sendable {
         var beats: [Double] = []
         #endif
 
-        /// As long as nobody has heard anything of a song, there is nothing to forget and no other one can begin.
-        mutating func startOver() {
-            (song, waiting) = (nil, nil)
+        /// Whatever happens next, this was right up to the host time `time`.
+        private mutating func keep(_ state: State, until time: Double) {
+            past.removeAll { $0.until < time - FrameMoment.memory }
+            past.append(Past(until: time, heardFrom: heardFrom, heardUntil: heardUntil, state: state))
+        }
+
+        /// Another song begins at the host time `time`. As long as nobody has heard anything of a song, there is nothing
+        /// to forget and no other one can begin.
+        mutating func startOver(at time: Double) {
+            if soundUntil != nil { keep(state, until: time) }
+            (song, waiting, heardFrom) = (nil, nil, nil)
             guard soundUntil != nil else { return }
             state.clock.startOver()
             state.song += 1
@@ -119,21 +142,37 @@ nonisolated final class SongListener: Sendable {
             song = KnownSong(map, number: mapsSoFar, at: place, repeats: repeats, standing: standing)
         }
 
-        /// The source says where in the song the last block was, or that it doesn't know. If somebody else has said where
-        /// it is, neither makes a difference.
-        mutating func locate(_ place: SongPlace?) {
+        /// The source says where in the song the block from the host time `time` was, or that it doesn't know. If somebody
+        /// else has said where it is, neither makes a difference.
+        mutating func locate(_ position: Double?, at time: Double) {
+            let place = position.map { SongPlace(position: $0, time: time) }
             if let place, let (map, repeats) = waiting {
                 // Nothing about it has got any better since somebody has paused the file or gone somewhere else in it.
                 let standing = suspect.flatMap { $0.map.isOfTheSameSong(as: map) ? $0.standing : nil }
                 begin(map, at: place, repeats: repeats, standing: standing ?? .trusted, bySound: true)
             } else if goesByTheSound, let known = song {
                 if let place {
-                    song?.move(to: place)
+                    move(to: place)
                 } else {
                     // Somebody has paused the file.
+                    keep(state, until: time)
                     (song, waiting) = (nil, (known.map, known.repeats))
                 }
             }
+        }
+
+        /// Somebody says where in the song the music is again.
+        mutating func move(to place: SongPlace) {
+            let (before, leaps) = (state, song?.leaps)
+            song?.move(to: place)
+            if song?.leaps != leaps { keep(before, until: place.time) }
+        }
+
+        /// Nobody knows where in the song the music is any more. What has been handed over by now was still right.
+        mutating func putMapAside() {
+            if song != nil { keep(state, until: heardUntil) }
+            (song, waiting) = (nil, nil)
+            askSoon()
         }
 
         /// The clock has had few Readings as long as there was a map, and wants the next one soon.
@@ -157,14 +196,20 @@ nonisolated final class SongListener: Sendable {
     /// What is known about the song, as of the last sound.
     var state: State { work.withLock { $0.state } }
 
-    /// What is known about the song at the host time `time`, for the frame loop. It is what notices that nobody sends
-    /// any sound any more, because a Source that has stopped doesn't send silence either.
+    /// What is known about the song that played at the host time `time`, for the frame loop. It is what notices that
+    /// nobody sends any sound any more, because a Source that has stopped doesn't send silence either.
+    ///
+    /// A map goes only as far as its song. Over AirPlay the first two seconds of frames are about a time when nothing
+    /// had been played yet, and there would be beats in a silence otherwise.
     func state(at time: Double) -> State {
         func look() -> (state: State, soundUntil: Double?) {
             work.withLock { work in
-                var state = work.state
-                if time - work.heardUntil > Self.pause { state.known = nil }
-                return (state, work.soundUntil)
+                let past = work.past.first { time < $0.until }
+                var state = past?.state ?? work.state
+                let from = past.map(\.heardFrom) ?? work.heardFrom
+                let until = past?.heardUntil ?? work.heardUntil
+                if time < from ?? .infinity || time - until > Self.pause { state.known = nil }
+                return (state, past == nil ? work.soundUntil : nil)
             }
         }
         let (state, soundUntil) = look()
@@ -190,11 +235,11 @@ nonisolated final class SongListener: Sendable {
         let question: (window: SoundWindow, song: Int)? = sound.withLock { sound in
             endSong(in: &sound, ifSilentAt: time)
             sound.append(samples, count: count, sampleRate: sampleRate, at: time)
-            let (soundUntil, heardUntil) = (sound.soundUntil, sound.heardUntil)
+            let (soundUntil, from, until) = (sound.soundUntil, sound.heardFrom, sound.heardUntil)
             levels.read { levels in
                 work.withLock { work in
-                    (work.soundUntil, work.heardUntil) = (soundUntil, heardUntil)
-                    work.locate(position.map { SongPlace(position: $0, time: time) })
+                    (work.soundUntil, work.heardFrom, work.heardUntil) = (soundUntil, from, until)
+                    work.locate(position, at: time)
                     let wasKnown = work.state.known != nil
                     work.song?.check(levels)
                     if wasKnown, work.state.known == nil { work.askSoon() }
@@ -209,11 +254,18 @@ nonisolated final class SongListener: Sendable {
         if let question { ask(question.window, for: question.song) }
     }
 
-    /// Another song begins with the sound from host time `time` on. Nothing of the last one stays.
-    func startOver(at time: Double) {
+    /// Another song begins with the sound from host time `time` on. Nothing of the last one stays, but for what a frame
+    /// wants to know that is about the time before.
+    ///
+    /// With `isElsewhere` the sound comes from another Source, and nobody asks about that time any more.
+    func startOver(at time: Double, isElsewhere: Bool = false) {
         sound.withLock { sound in
             sound.startOver(at: time)
-            work.withLock { $0.startOver() }
+            work.withLock { work in
+                work.startOver(at: time)
+                if isElsewhere { work.past = [] }
+            }
+            if isElsewhere { levels.forget() }
         }
     }
 
@@ -228,7 +280,7 @@ nonisolated final class SongListener: Sendable {
         let isOver = work.withLock { work in
             let song = isPlaying && work.goesByTheSound ? work.song : nil
             guard song?.standing != .trusted else { return false }
-            work.startOver()
+            work.startOver(at: last + Self.longSilence)
             work.waiting = song.map { ($0.map, $0.repeats) }
             return true
         }
@@ -307,7 +359,7 @@ nonisolated final class SongListener: Sendable {
                 return
             }
             if let song = work.song, song.repeats == repeats, song.map.isOfTheSameSong(as: map) {
-                work.song?.move(to: place)
+                work.move(to: place)
             } else {
                 work.begin(map, at: place, repeats: repeats)
             }
@@ -317,10 +369,7 @@ nonisolated final class SongListener: Sendable {
     /// The music is somewhere else, or nobody is sure any more that it is this song. The Beat Clock takes over until
     /// somebody says anew what is playing.
     func putMapAside() {
-        work.withLock { work in
-            (work.song, work.waiting) = (nil, nil)
-            work.askSoon()
-        }
+        work.withLock { $0.putMapAside() }
     }
 
     // MARK: - Asking

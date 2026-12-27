@@ -27,6 +27,7 @@ compile score-clock ScoreClock \
     "$app/Song/BeatGrid.swift" \
     "$app/Song/DropEar.swift" \
     "$app/Song/FirstPlay.swift" \
+    "$app/Song/FrameMoment.swift" \
     "$app/Song/HitCount.swift" \
     "$app/Song/KnownSong.swift" \
     "$app/Song/Levels.swift" \

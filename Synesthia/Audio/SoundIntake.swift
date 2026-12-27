@@ -1,6 +1,7 @@
 import AVFAudio
 import Accelerate
 import QuartzCore
+import Synchronization
 
 /// Where every Source puts its sound: into the Analyzer, and where the app listens for the beat, into the
 /// `SongListener` as well. In a local build system audio also goes to a `TrackRecorder`, which does nothing with it
@@ -47,8 +48,8 @@ nonisolated struct SoundIntake: Sendable {
         }
     }
 
-    /// What one of AVAudioEngine's taps hands over, mixed down. Neither spectrum nor beat cares about stereo.
-    func take(_ buffer: AVReadOnlyAudioPCMBuffer, at time: AVAudioTime, position: Double? = nil) {
+    /// What AVAudioEngine's tap on a microphone hands over, mixed down. Neither spectrum nor beat cares about stereo.
+    func take(_ buffer: AVReadOnlyAudioPCMBuffer, at time: AVAudioTime) {
         let n = buffer.frameLength
         let rate = buffer.format.sampleRate
         let channelCount = Int(buffer.format.channelCount)
@@ -64,9 +65,7 @@ nonisolated struct SoundIntake: Sendable {
         vDSP_vsmul(mono, 1, &scale, &mono, 1, vDSP_Length(n))
         // Without a time of its own, it ended just now.
         let start = hostTime(time) ?? now() - Double(n) / rate
-        mono.withUnsafeBufferPointer {
-            take($0.baseAddress!, count: n, sampleRate: rate, at: start, position: position)
-        }
+        mono.withUnsafeBufferPointer { take($0.baseAddress!, count: n, sampleRate: rate, at: start) }
     }
 
     /// Another song begins with the sound from now on.
@@ -74,4 +73,14 @@ nonisolated struct SoundIntake: Sendable {
 
     /// That song goes round and round, and this is its map. The sound says where in it the music is.
     func know(_ map: SongMap) { listener?.know(map, repeats: true) }
+}
+
+/// Lets sound through until it is closed. An engine or a tap takes a while to stop, or doesn't at all if Core Audio has
+/// stopped answering, and nobody waits for that.
+nonisolated final class Gate: Sendable {
+    private let isOpen = Mutex(true)
+
+    func pass(_ body: () -> Void) { isOpen.withLock { if $0 { body() } } }
+    /// When this comes back, nothing gets through any more.
+    func close() { isOpen.withLock { $0 = false } }
 }

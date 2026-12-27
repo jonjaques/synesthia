@@ -163,20 +163,47 @@ nonisolated extension UnsafeBufferPointer<Float> {
 
 /// The levels of the last 16 seconds, which one thread writes and the frame loop reads. They have a lock of their own,
 /// so that nobody waits for sound to be resampled.
+///
+/// They begin anew with every song. The ear can be two seconds behind, so those of the last one stay for a while.
 nonisolated final class HeardLevels: Sendable {
-    private let levels = Mutex(Levels(seconds: 16))
+    private struct Kept {
+        var levels = Levels(seconds: 16)
+        /// Those from before, and the host time until which each of them counts. The oldest first.
+        var past: [(levels: Levels, until: Double)] = []
+    }
+    private let kept = Mutex(Kept())
 
     /// For the tests. Whoever reads anything else as well asks for it in `read`.
-    var end: Double { levels.withLock { $0.end } }
+    var end: Double { kept.withLock { $0.levels.end } }
 
     func append(_ steps: [LevelMeter.Step], rate: Double, until end: Double) {
-        levels.withLock { $0.append(steps, rate: rate, until: end) }
+        kept.withLock { kept in
+            kept.levels.append(steps, rate: rate, until: end)
+            while let first = kept.past.first, end - first.until > FrameMoment.memory {
+                kept.past.removeFirst()
+            }
+        }
     }
 
-    func clear() { levels.withLock { $0.clear() } }
+    /// What comes from the host time `time` on has nothing to do with what there was.
+    func clear(at time: Double) {
+        kept.withLock { kept in
+            if kept.levels.end > -.infinity { kept.past.append((kept.levels, time)) }
+            kept.levels.clear()
+        }
+    }
 
-    /// Everything a frame wants to know, with the lock taken once.
-    func read<Result: Sendable>(_ body: (Levels) -> Result) -> Result {
-        levels.withLock { body($0) }
+    /// Nobody hears any of it any more.
+    func forget() {
+        kept.withLock { kept in
+            kept.levels.clear()
+            kept.past = []
+        }
+    }
+
+    /// Everything a frame wants to know, with the lock taken once. They are those of the song that played at the host
+    /// time `time`, or without one those of the last.
+    func read<Result: Sendable>(at time: Double = .infinity, _ body: (Levels) -> Result) -> Result {
+        kept.withLock { kept in body(kept.past.first { time < $0.until }?.levels ?? kept.levels) }
     }
 }

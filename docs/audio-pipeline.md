@@ -2,11 +2,11 @@
 
 This document covers the left half of the system: getting audio into the
 app, turning raw samples into the `AudioSnapshot` that every visualizer
-consumes, and working out where the beat is. Code: `AudioSources.swift`,
-`SystemAudioTap.swift`, `SystemAudioScope.swift`, `TapWatch.swift`,
-`SoundIntake.swift` and `AudioAnalyzer.swift` in `Synesthia/Audio/`, and
-everything in `Synesthia/Song/`. Local builds also know songs again that have played
-before. That is Part 5, and its code is in `Synesthia/Memory/`.
+consumes, working out where the beat is, and finding out which moment of all
+that belongs to a frame. Code: everything in `Synesthia/Audio/` and
+`Synesthia/Song/`, and `WayToTheGlass.swift` in `Synesthia/Visualizers/`. Local
+builds also know songs again that have played before. That is Part 5, and its
+code is in `Synesthia/Memory/`.
 
 ## A 60-second audio primer
 
@@ -30,10 +30,10 @@ their audio in very different ways:
 
 ```mermaid
 flowchart TD
-    DEMO["<b>Demo track</b><br>two bundled minutes, AVAudioEngine + mixer tap"]
+    DEMO["<b>Demo track</b><br>two bundled minutes, AVAudioEngine"]
     SYS["<b>System audio</b><br>Core Audio tap"]
     INPUT["<b>Audio input</b><br>AVAudioEngine input-node tap"]
-    FILEP["<b>Audio file</b><br>AVAudioEngine player + mixer tap"]
+    FILEP["<b>Audio file</b><br>AVAudioEngine player"]
     IN["SoundIntake"]
     AN["AudioAnalyzer<br><i>part 2</i>"]
     LI["SongListener<br><i>part 3</i>"]
@@ -90,6 +90,8 @@ What to know before changing it:
   nor to change what the tap hears. It can freeze the sound of the whole Mac while the
   permission prompt is up. `AudioHardwareTap.setDescription` does the same. A test reads
   the source for both.
+- **Nobody waits for a tap to stop.** That can take forever too. `stop()` shuts the way into
+  the intake and comes back, and the tap is closed on its queue whenever Core Audio lets it.
 - **A permission only counts for a tap made after it was given**, so `renew()` replaces
   the tap when the app comes back to the front with the card up. `keepWatch` does the same
   once when a tap goes silent although there is something to hear, and `recheck` lets it try
@@ -167,8 +169,12 @@ callback handed every buffer flowing through a node — feeds the analyzer.
 Nothing is connected downstream of the input, so the mic is analyzed but
 never played back (no feedback squeal). Selecting a specific device means
 setting the device ID on the input node's underlying Core Audio unit;
-device _enumeration_ is done separately in `AudioInputDeviceList` with the
-Core Audio C API.
+which devices there are is `CoreAudioHardware`'s business (see
+[Two ways](#part-6-two-ways)).
+
+All of that happens on a queue, because opening a device asks Core Audio for it, and that
+can take forever. When somebody stops listening, nothing more gets through from that
+moment on (`Gate`), although the engine may take a while to stop.
 
 An `AVAudioEngineConfigurationChange` observer is what turns an unplugged
 interface into a reported stop. The engine stays nominally alive when its
@@ -177,31 +183,50 @@ a device that is gone.
 
 ### Audio file — `FileSource`
 
-Also `AVAudioEngine`, but for playback: `player → mainMixerNode → speakers`,
-with the analyzer's tap on the mixer — i.e. the visuals analyze exactly the
-signal being played. The file loops forever: there is always one pass more in the queue
-than the one that plays, and when one is done its completion handler adds another.
-`jump(to:)` goes on somewhere else in the file.
+Also `AVAudioEngine`, but for playback: `player → mainMixerNode → ListeningUnit → speakers`,
+so the visuals analyze exactly the signal being played. The file loops forever: there is
+always one pass more in the queue than the one that plays, and when one is done its
+completion handler adds another. `jump(to:)` goes on somewhere else in the file.
+
+`FileSource` knows which file it is, its Song Map and whether it is meant to play. The
+engine belongs to a `FileDeck`, which does everything on a queue of its own. Headphones
+that have to wake up take five seconds, and a Core Audio that has stopped answering takes
+forever. After twelve seconds the user gets an error, and the app goes on without sound.
+
+**`ListeningUnit` is an audio unit that changes nothing** and shows every piece of sound to
+a `TapFeed`, the same one that the system-audio tap has. AVAudioEngine's own taps hand over
+100 ms at a time, 4800 samples at 48 kHz, whatever they are asked for. Up to 1.4 the picture
+of a file therefore moved ten times a second. The unit sees what the speakers get, in pieces of
+512 samples. It is registered as safe for the sandbox. Without that flag the app doesn't get
+its own unit, and `AVAudioUnitEffect` throws an exception that Swift can't catch. It also brings
+memory of its own, because an audio unit may be asked for sound without being told where to
+put it.
+
+**An engine can die, and doesn't always say so.** When the Mac gets another output,
+AVAudioEngine stops and posts `AVAudioEngineConfigurationChange`. Now and then it goes on
+running instead, without a sound and without a word. So the deck also looks at when the last
+piece of sound came through, once a second and when `AppState` hears of another output. In
+both cases it makes a new engine, which goes on where the old one was. After five in a row that
+didn't start or made no sound, the source has stopped, and the app says so.
 
 A file that is loaded gets a Song Map, made in the background while it plays (see Part 4),
 and every block of its sound comes with its position in the file. That position counts on
-from one round to the next. `FileSource` finds it by asking the player and the mixer how far
-they are in the same cycle, once a second. Only the main thread does so, and the tap adds
-the time of its block to it. **The tap must never ask the engine itself.** The question takes
-the engine's lock, and both then wait for each other for good. And `playerTime(forNodeTime:)`
-throws an exception that Swift can't catch if the engine hasn't drawn a cycle yet, so look
-at `isSampleTimeValid` first.
+from one round to the next. Once a second the deck asks the player where it is and for which
+host time that is true, and leaves the answer in the `Playhead`. A block has a host time too,
+so its position follows from the two, whichever of them is later. The deck believes the player
+only when it has said the same twice, because in the first cycle after a start the time can be
+from before it. That takes about 60 ms, and until then the Song Map waits. **Never ask the
+engine on its own thread.** The question takes the engine's lock, and both then wait for each
+other for good. And `playerTime(forNodeTime:)` throws an exception that Swift can't catch if
+the engine hasn't drawn a cycle yet, so look at `isSampleTimeValid` first.
 
-The player hands over its sound at one rate, whatever the file has: that of the mixer when the
-first file was loaded. **Never connect it again at another rate.** Its own time is wrong from
-then on, by more the longer it has played, and with it every position. So `load` only
-changes the number of channels. It also looks at the file before it lets go of the last one,
-because one without any samples in it makes the player throw such an exception too. A segment can
-have 2^32 frames at most, a day at 48 kHz, so `schedule` cuts a longer file into several.
-
-The mixer's tap hands over 100 ms at a time, 4800 samples at 48 kHz, although 1024 are
-asked for. So the analyzer makes its passes in bursts of four or five here, and a
-frame only ever sees the last of them.
+The player hands over its sound at one rate, whatever the file has: that of the output.
+**Never connect it again at another rate.** Its own time is wrong from then on, by more the
+longer it has played, and with it every position. So the deck only ever changes the number of
+channels, and an output with another rate gets a new engine. `load` looks at the file before it
+lets go of the last one, because one without any samples in it makes the player throw such an
+exception too. A segment can have 2^32 frames at most, a day at 48 kHz, so `schedule` cuts a
+longer file into several.
 
 The time that comes with a block is right to a few microseconds here, because the mixer
 runs at the rate of the speakers. A tap on a mixer at another rate got times that ran
@@ -227,9 +252,8 @@ two minutes and two seconds long, 64 bars at 126 BPM in A minor:
 `scripts/make_demo_loop.py` works out every sound in it, from sines, saws and noise. The
 length is a whole number of bars and every beat falls on a whole sample. What still rings
 at the end is mixed into the beginning, so the loop point is only another bar line.
-`FileSource` schedules the next pass more than half a second before this one has been
-heard to its end, and `AVAudioFile` leaves out the AAC's own padding, so there is no gap
-either.
+`FileDeck` always has the next pass in the queue while this one is heard, and `AVAudioFile`
+leaves out the AAC's own padding, so there is no gap either.
 
 The script also writes down where the beats, bar lines, Sections and Drops are, in
 `SynesthiaTests/Songs/demo-truth.json`. `DemoTrackTests` finds every kick and the Drops in
@@ -256,8 +280,10 @@ round and more, and counts every beat.
 `AudioAnalyzer` gets every Source's sound from the `SoundIntake`, whether or not
 the app listens for the beat. It's thread-safe (one `NSLock`), keeps a sliding
 window of the most recent 2048 samples, and runs one analysis pass every 1024 new
-samples — so consecutive FFTs overlap by 50%, giving ~47 snapshots per second at
-48 kHz.
+samples, however large the blocks are that they come in — so consecutive FFTs overlap by
+50%, giving ~47 snapshots per second at 48 kHz. It remembers those of the last three
+seconds, because what a frame shows may have been heard a while ago
+(see [Two ways](#part-6-two-ways)).
 
 ```mermaid
 flowchart TD
@@ -268,7 +294,7 @@ flowchart TD
     BANDS --> DB["dB mapping → 0…1<br><i>matches how loudness is perceived</i>"]
     DB --> SMOOTH["Attack/release smoothing<br><i>rise fast, fall slow</i>"]
     SMOOTH --> FEAT["Derived features"]
-    FEAT --> SNAP[("AudioSnapshot")]
+    FEAT --> SNAP[("AudioSnapshot<br>the last three seconds of them")]
 ```
 
 Each stage exists to correct a mismatch between what the FFT gives you and
@@ -376,11 +402,13 @@ a sustained tone fires once and settles. `trebleBeat` uses the same latch.
 
 ### Silence behavior
 
-If the last samples ended more than 250 ms ago (source stopped, permission
-revoked), `latest(at:)` decays every value by elapsed time instead of freezing the
-last loud frame on screen — the visuals gracefully dim to black at the same
-speed whether the render loop pulls at 30 or 120 fps. Switching
-sources calls `reset()`, clearing everything instantly so the previous
+If the last samples ended more than 250 ms before the moment that a frame is about (source
+stopped, permission revoked), `latest(at:)` decays every value by elapsed time instead of
+freezing the last loud frame on screen — the visuals gracefully dim to black at the same
+speed whether the render loop pulls at 30 or 120 fps. Sound that hasn't been played yet
+doesn't count as missing. When the sound comes back after such a gap, it is analyzed as if
+nothing had been there before, but for the levels, which go on from where they had faded to.
+Switching sources calls `reset()`, clearing everything instantly so the previous
 source's tail doesn't bleed into the new one.
 
 ## Part 3: where the beat is
@@ -416,8 +444,9 @@ flowchart LR
   than 340 ms, whether a beat or a Hit set them off, because more than three flashes in a
   second can hurt people. When System Settings is set to dim flashing lights, they are a
   quarter as strong.
-- **`SongClock`** is asked once per frame, right after the analyzer. It decides whose sound
-  is listened to and leaves the rest to `SongFollower` (see Part 4).
+- **`SongClock`** is asked once per frame (`look`). It takes the Snapshot and everything about
+  the beat for the same moment, decides whose sound is listened to and leaves the rest to
+  `SongFollower` (see Part 4).
 
 **A new song starts it over.** That is another Source, file or input device, a Player that
 reports another Track, and ten seconds without a sound, whether silence comes in or nothing
@@ -438,7 +467,7 @@ played before. Both go by the listener's numbers for the songs too.
 
 **The time of every block** is host time, the clock that Core Audio and Metal use too, in
 seconds as `CACurrentMediaTime()` gives them. The Analyzer, the listener, the Beat Clock and
-`SongClock.advance` never ask what time it is. So the tests play whole songs through
+`SongClock` never ask what time it is. So the tests play whole songs through
 `TapFeed` and the listener in seconds, with stored Readings. Two things do ask. A block that
 comes without a time ended just now. And when `AppState` or `FileSource` says that another song
 begins, it begins just now, and sound from before that is thrown away. So a test that goes
@@ -467,6 +496,10 @@ Whoever has to begin something before its time asks for `toBar`, the beats until
 bar line, and `ahead`: the next two Sections and the next Drop, in seconds, and how much goes on
 after them. On a First Play only the next Section is known. [The Director](rendering.md#the-director)
 goes by those.
+
+What a frame is about can be two seconds old (see [Two ways](#part-6-two-ways)). So when a
+song ends, or somebody goes somewhere else in a file, the listener keeps what it knew until
+then for three seconds more, and `HeardLevels` how loud that song was.
 
 ```mermaid
 flowchart LR
@@ -710,6 +743,120 @@ In the tests, `MemoryStage` has Players, a clock and a finder that are made up, 
 goes by faster than it plays. A connected one answers Apple Events, so its position gets to song
 memory in the same way as in the app. Two tests ask the real ShazamKit and the real Music
 Understanding, and are skipped on CI.
+
+## Part 6: two ways
+
+A picture isn't on the glass until 20 or 30 milliseconds after it was drawn, and a sound isn't
+at the ear until the speakers have played it. In the Mac's own that takes about ten, over
+Bluetooth around two hundred and over AirPlay two seconds. Whoever watches has both at the same
+time only if every frame is about the sound that is heard when the frame is seen:
+
+> moment = now + the way to the glass − the way to the ear
+
+Everything in a frame goes by that one moment: the Count and the Pulses, the Song Map, `energy`
+and the Drops, the Snapshot and its waveform. All times are host time, the clock that Core
+Audio and Metal share. Every canvas has a `CanvasTime`, which knows both ways, and the frame loop
+asks it for everything about the sound.
+
+**An example.** A kick is played with the stamp 10.000 through headphones that take 0.200. The
+ear has it at 10.200. A frame that is drawn at 10.175 is on the glass 0.025 later, at 10.200 too.
+Its moment is 10.175 + 0.025 − 0.200 = 10.000, so the kick is in it. Through the Mac's own
+speakers, which take 0.010, the same kick is heard at 10.010. The frame for that is drawn at
+9.985, before the kick is played, and its moment is 10.000 all the same. The Count is on the beat
+then, because the Beat Clock knows when the next one comes. Of the Snapshots the frame gets the
+newest, which can't have the kick yet. It is in one of the next few frames, as soon as the app has
+heard it.
+
+### The way to the glass
+
+`WayToTheGlass` has the display itself say when it showed a frame (`addPresentedHandler`), and
+takes the median of the last 60. A frame that was dropped says 0 and doesn't count, and neither
+does any with the display asleep. With another frame rate or size of the canvas it starts over,
+and the last answer counts until there are five new frames. Behind other apps the canvas draws at
+30 fps, and the picture would leap on every way there and back otherwise. What another display took
+says nothing about this one, so there it begins with a guess, two refreshes of the display. What a
+television does to a picture after it has got it, no Mac knows.
+
+### The way to the ear
+
+`CoreAudioHardware` asks Core Audio what the Mac plays to and what that says about itself, and
+again whenever the device, its rate, its latency or its data source changes. `WayToTheEar` makes
+seconds of it. The question is **what the time means that comes with a sound**, because the way
+begins there.
+
+- A device takes a block in advance, and the headers say what the stamp of the block is: the time
+  at which its first sample is passed to the hardware. What comes after that is what the device
+  says it takes (`kAudioDevicePropertyLatency`) and what its stream takes
+  (`kAudioStreamPropertyLatency`). So the way is the sum of the two, over the nominal rate.
+  `AVAudioIONode.presentationLatency` is the same sum.
+- The safety offset and the buffer lie _before_ the stamp. They say how early an app must be done.
+  Whoever added them would count them twice, and the picture would be 15 to 25 ms late.
+- **A file** goes through the app's own engine. `ListeningUnit` gets the stamps that the output
+  gives to the cycle, so the rule holds as it is. Its position in the file is that of the same
+  stamp (`Playhead`).
+- **System audio** comes from a tap, which copies the mix of the other apps on its way to the
+  device. The stamp that comes with it is on the same timeline: a sound that was written for the
+  time T is read back with the time T, one block and the safety offset after it was written. So
+  the rule holds here too. This is known from the measurements of others and from the headers and
+  hasn't been measured here. If it were wrong, the picture would be off by the safety offset and
+  a buffer, about 14 ms. "Ask the Tap" in `make probes` can tell.
+- **A microphone** has no way to the ear. Whoever plays in the room is heard at once.
+
+**Many devices don't say what they really take.** Bluetooth headphones leave out what happens in
+the headphones, and a receiver or a television says nothing at all. So Settings has a slider for
+the device that is playing, up to half a second in both directions, and two and a half seconds
+over AirPlay. Every device gets its own back (`pictureDelays` in the preferences, by the UID of
+the device).
+
+### From one moment to the next
+
+`FrameTimer` makes the moments, and **a moment never goes back**, and so neither does the Count.
+When the way gets shorter, the moment leaps ahead, because what lies in between has been heard.
+When it gets much longer, as with an AirPlay speaker, it stands still until the sound has caught
+up. That is what one hears, too. Less than 50 ms are made up for on the way, a quarter faster or
+slower, so nobody sees the picture jump when they move the slider. While the moment stands still,
+the Snapshot fades and a Pulse goes on dying away in real time. What comes back afterwards is the
+same sound, so a kick that was in the picture before isn't a Hit a second time (`isWaiting`).
+
+A Song Map goes only as far as its song in both directions. Over AirPlay the first two seconds of
+frames are about a time before the first sound, and nothing beats in them.
+
+### What a Snapshot is about
+
+A pass looks at 2048 samples, 43 ms at 48 kHz, whose ends hardly count, and there is one in 21 ms.
+So a kick isn't in a Snapshot before enough of it is in the window. Measured from the end of the
+window, over all the ways in which a pass can fall on a kick:
+
+| Sound                                 | A Hit comes after the kick by (median) |
+| ------------------------------------- | -------------------------------------- |
+| Synthetic kicks, nothing else, 48 kHz | 14 to 16 ms, all of them within 26     |
+| house, drum and bass, waltz, 44.1 kHz | 24, 23 and 27 ms                       |
+| the Demo Track, 44.1 kHz              | 25 ms                                  |
+
+In music the kick has to stand out from a bass line, and that takes longer. So a Snapshot counts
+as being about **the middle of its window**, 1024 samples before the end (`lateness`). In the songs
+half of the Hits are then a little before the kick and half a little after, by a pass at most, and
+the median is less than 4 ms off. A kick all by itself comes 6 ms early, which nobody sees.
+
+Shorter windows would know a kick sooner and tell the low notes apart worse. For whatever has to be
+exact there is the Count, which doesn't wait for anything.
+
+### When Core Audio doesn't answer
+
+It can stop answering for the whole Mac, and every call to its hardware layer then stands still for
+good. So none is made on the main thread or in the frame loop. `SoundHardware.devices()` is a stream
+that says what there is when it knows. If nothing has come after six seconds, the app says that the
+sound of the Mac isn't answering, and otherwise works.
+
+It can also answer some questions and not others, while devices come and go or while it starts
+again. `CoreAudioHardware` then stays with what it knew, or a microphone that is slow to answer would
+look like one that was unplugged. It asks again after 1, 2, 4, 8 and 16 seconds, and every 16 for as
+long as it knows nothing at all. When Core Audio has been restarted it has forgotten everybody who
+was listening for changes, so they are all added again (`kAudioHardwarePropertyServiceRestarted`).
+
+**No test asks the real one.** `MadeUpHardware` stands in for the devices, `MadeUpSpeakers` for an
+engine's output, `MadeUpMicrophones` for what records, and `AudioObjects` is where a made-up Core
+Audio goes in under `CoreAudioHardware`.
 
 ## Design notes
 

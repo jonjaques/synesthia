@@ -35,8 +35,8 @@ struct MetalRenderContext {
 /// it owns all the Metal machinery and acts as the MTKView's delegate.
 ///
 /// This is the *pull* end of the audio pipeline: nothing pushes audio data at
-/// the UI; every frame the coordinator asks the analyzer for the latest
-/// snapshot and hands it to the visualizer.
+/// the UI; every frame the coordinator asks what will be heard when the frame is
+/// seen (see `CanvasTime`), and hands the answer to the visualizer.
 struct MetalVisualizerView: NSViewRepresentable {
     let appState: AppState
     let context: MetalRenderContext
@@ -117,6 +117,8 @@ struct MetalVisualizerView: NSViewRepresentable {
         private var backlog = FrameBacklog()
         /// Keeps the canvas from drawing more frames than the display takes.
         private var pace = DisplayPace()
+        /// Which sound each frame is about.
+        private var canvasTime = CanvasTime()
         /// What that number can depend on. It is found out anew when any of it
         /// changes.
         private var paceSetting = (rate: 0, isLowPower: false, size: CGSize.zero)
@@ -185,7 +187,15 @@ struct MetalVisualizerView: NSViewRepresentable {
         @objc private func screenChanged(_ note: Notification) {
             panelScale = nil
             timerRate = nil
+            findOutPace()
+            canvasTime.glass.forget()
+        }
+
+        /// Another display, another frame rate, or a window that nobody has seen for a while: how many frames there can
+        /// be and how long they take has to be found out anew.
+        private func findOutPace() {
             pace = DisplayPace()
+            canvasTime.glass.startOver()
         }
 
         /// Stop rendering entirely when no pixel we draw can be seen. Without
@@ -194,7 +204,7 @@ struct MetalVisualizerView: NSViewRepresentable {
         private func updatePauseState() {
             guard let view, view.window != nil else { return }
             let isPaused = !isInView(view)
-            if view.isPaused, !isPaused { pace = DisplayPace() }
+            if view.isPaused, !isPaused { findOutPace() }
             view.isPaused = isPaused
             appState.setCanvas(ObjectIdentifier(self), isVisible: !isPaused)
             updateWatched(isVisible: !isPaused)
@@ -220,7 +230,7 @@ struct MetalVisualizerView: NSViewRepresentable {
         func mtkView(_ view: MTKView, drawableSizeWillChange size: CGSize) {}
 
         /// Called by the MTKView once per display refresh. Each frame: take in
-        /// the latest audio snapshot, see whether another visualizer is due,
+        /// the sound that is heard when it is seen, see whether another visualizer is due,
         /// gather music + tuning into a `VizUniforms`, let the current visualizer
         /// encode its drawing (and a second one, see `Lineup`), then present.
         func draw(in view: MTKView) {
@@ -245,8 +255,8 @@ struct MetalVisualizerView: NSViewRepresentable {
             let dt = min(max(now - lastFrameTime, 0), 0.1)
             lastFrameTime = now
 
-            let snapshot = appState.analyzer.latest(at: now)
-            let moment = appState.songClock.advance(to: now, hearing: snapshot)
+            let (snapshot, song) = canvasTime.look(
+                at: now, ear: appState.ear, clock: appState.songClock, analyzer: appState.analyzer)
             #if DEBUG
             appState.songClock.refreshes.note(
                 drawnAt: now, every: tick * Double(pace.ticks), state: appState.songClock.listener.state)
@@ -254,7 +264,7 @@ struct MetalVisualizerView: NSViewRepresentable {
             if CanvasPower.isAudible(snapshot.loudness, from: appState.sourceKind) { lastSound = now }
             updateWatched(isVisible: true)
             composer.advance(
-                snapshot: snapshot, moment: moment, cover: appState.coverColors(at: now),
+                snapshot: snapshot, moment: song, cover: appState.coverColors(at: now),
                 time: Float(now - startTime), dt: Float(dt), reduceMotion: appState.reduceMotion)
 
             let canvas = FrameTarget(view)
@@ -262,7 +272,7 @@ struct MetalVisualizerView: NSViewRepresentable {
             // whose Reset and Palette are about the visualizer on the canvas.
             let isBusy = appState.isTuning || RunLoop.current.currentMode == .eventTracking
             let step = appState.sharedDirector.advance(
-                lineup, at: now, by: dt, moment: moment,
+                lineup, at: now, by: dt, moment: song,
                 canvas: lineup.canvas(
                     selected: appState.visualizerID, isBusy: isBusy, silence: now - lastSound),
                 isOn: appState.director.directs(reduceMotion: appState.reduceMotion),
@@ -291,7 +301,10 @@ struct MetalVisualizerView: NSViewRepresentable {
                         target: target, commandBuffer: commandBuffer, uniforms: uniforms, snapshot: snapshot))
             }
             let drawable = view.currentDrawable
-            if let drawable { commandBuffer.present(drawable) }
+            if let drawable {
+                canvasTime.glass.watch(drawable, drawnAt: now)
+                commandBuffer.present(drawable)
+            }
             // Asked only now, because getting a drawable can take most of a
             // refresh, and that time counts toward finishing the last frame.
             let late = unfinished.last.map { $0.status.rawValue < Self.finished } ?? false
@@ -337,6 +350,7 @@ struct MetalVisualizerView: NSViewRepresentable {
         /// `CanvasPower`.
         private func updateFrameRate(_ view: MTKView) {
             let displayMax = view.window?.screen?.maximumFramesPerSecond ?? 60
+            canvasTime.glass.follow(refresh: 1 / Double(displayMax))
             let wanted = CanvasPower.frameRate(
                 displayMax: displayMax, isActive: NSApp.isActive, isLive: appState.isLive,
                 silence: CACurrentMediaTime() - lastSound, isFading: lineup.fade != nil)
@@ -349,7 +363,7 @@ struct MetalVisualizerView: NSViewRepresentable {
             let setting = (wanted, ProcessInfo.processInfo.isLowPowerModeEnabled, view.bounds.size)
             if setting != paceSetting {
                 paceSetting = setting
-                pace = DisplayPace()
+                findOutPace()
             }
         }
 

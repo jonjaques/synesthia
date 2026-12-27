@@ -3,7 +3,7 @@ import Foundation
 /// Works out where the music is, frame by frame, from what the listener knows and what the Analyzer says.
 ///
 /// It is told the time and who is heard, so a test or a tool can play a song through it without an app. What it says
-/// belongs to exactly the moment that it is asked about, which can be a little ahead of the sound or behind it.
+/// belongs to exactly the moment that it is asked about, which can be a little ahead of the sound or seconds behind it.
 nonisolated struct SongFollower: Sendable {
     /// What a listener knows at one moment, and how loud the last 16 seconds were.
     struct Heard {
@@ -17,7 +17,7 @@ nonisolated struct SongFollower: Sendable {
     private var count = BeatCount()
     private var pulse = Pulse()
     private var energy = Energy()
-    private var last: Double?
+    private var last: FrameMoment?
     private var previousBeat: Float = 0
 
     // Where nobody listens.
@@ -43,18 +43,29 @@ nonisolated struct SongFollower: Sendable {
         moment.strength = 0
     }
 
-    /// Goes on to the host time `time`. `snapshot` is what the Analyzer says then, and `heard` is nil where nobody
-    /// listens. `most` is how strong a Pulse may be.
+    /// The same where the ear and the eye are both there at once.
     mutating func advance(to time: Double, hearing snapshot: AudioSnapshot, of heard: Heard?, most: Double) {
-        let passed = max(0, time - (last ?? time))
-        let now = max(time, last ?? time)
-        last = now
+        advance(to: FrameMoment(time: time), hearing: snapshot, of: heard, most: most)
+    }
+
+    /// Goes on to the moment that `frame` is about. `snapshot` is what the Analyzer says about it, and `heard` is nil
+    /// where nobody listens. `most` is how strong a Pulse may be.
+    ///
+    /// A Pulse fades by the time that goes by for whoever is looking. While the moment stands still because no sound
+    /// gets to the ear, it would stay bright otherwise. And if the moment leaps, two flashes could be too close.
+    mutating func advance(
+        to frame: FrameMoment, hearing snapshot: AudioSnapshot, of heard: Heard?, most: Double
+    ) {
+        let before = last ?? frame
+        let (time, now) = (max(frame.time, before.time), max(frame.now, before.now))
+        let (passed, seen) = (time - before.time, now - before.now)
+        last = FrameMoment(time: time, now: now)
         let hit = snapshot.hasHit(since: previousBeat)
-        previousBeat = snapshot.beat
+        previousBeat = snapshot.lastEnvelope(snapshot.beat, after: previousBeat)
         if let heard {
-            follow(heard, hit: hit, to: now, passed: passed, most: most)
+            follow(heard, hit: hit, to: time, passed: passed, seen: seen, most: most)
         } else {
-            followHits(hit, loudness: snapshot.loudness, passed: passed, most: most)
+            followHits(hit, loudness: snapshot.loudness, passed: passed, seen: seen, most: most)
         }
         (moment.beats, moment.beatInBar, moment.bar) = (count.beats, count.beatInBar, count.bar)
         moment.period = count.period
@@ -64,9 +75,11 @@ nonisolated struct SongFollower: Sendable {
     // MARK: - Where nobody listens
 
     /// There is no beat to go by, no Drop to be heard and no way to tell who plays. There is only how loud it is.
-    private mutating func followHits(_ hit: Bool, loudness decibels: Float, passed: Double, most: Double) {
+    private mutating func followHits(
+        _ hit: Bool, loudness decibels: Float, passed: Double, seen: Double, most: Double
+    ) {
         let beginsSection = hits.lead(&count, hit: hit, passed: passed)
-        pulse.step(passed: passed, start: hit ? 0 : nil, strength: most)
+        pulse.step(passed: seen, start: hit ? 0 : nil, strength: most)
 
         let end = max(loudness.end, 0) + passed
         let step = LevelMeter.Step(all: pow(10, Double(decibels) / 10), bass: 0)
@@ -85,7 +98,9 @@ nonisolated struct SongFollower: Sendable {
 
     // MARK: - Where somebody listens
 
-    private mutating func follow(_ heard: Heard, hit: Bool, to time: Double, passed: Double, most: Double) {
+    private mutating func follow(
+        _ heard: Heard, hit: Bool, to time: Double, passed: Double, seen: Double, most: Double
+    ) {
         sinceSong += passed
         if heard.state.song != song {
             // The count goes on. Whatever else was known about the old song goes, and so does its beat, or no Hit could
@@ -103,7 +118,7 @@ nonisolated struct SongFollower: Sendable {
         }
         // Until the first beat that is known, and when there is none any more, the Hits set off the Pulses.
         let start = moment.strength > 0 ? beat : hit ? 0 : nil
-        pulse.step(passed: passed, start: start, strength: moment.strength > 0 ? moment.strength : most)
+        pulse.step(passed: seen, start: start, strength: moment.strength > 0 ? moment.strength : most)
     }
 
     private mutating func beginSection() {
@@ -116,7 +131,7 @@ nonisolated struct SongFollower: Sendable {
     private mutating func hear(
         _ heard: Heard, on grid: some BeatGrid, bar: Int, to time: Double, passed: Double
     ) -> (isDrop: Bool, energy: Double) {
-        heard.levels.read { levels in
+        heard.levels.read(at: time) { levels in
             let drop = firstPlay.hear(levels, on: grid, to: time)
             if let drop { dropAt = count.beats - drop }
             // After a gap the levels begin anew, and a frame can come while there are none.

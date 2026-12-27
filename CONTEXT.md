@@ -39,8 +39,10 @@ heard now, and nothing of what comes next. That is what the Listener is for.
 _Avoid_: DSP, processor, engine
 
 **Snapshot**:
-One frame of analyzed audio, as an immutable value copy. Consumers come and get the latest
-one; nothing is ever pushed at them.
+One frame of analyzed audio, as an immutable value copy. Consumers come and get the one of the
+Moment they are about; nothing is ever pushed at them. It stands for the middle of the 43
+milliseconds of sound that it was made from, and the Analyzer remembers those of the last three
+seconds.
 _Avoid_: frame, sample, audio data, buffer
 
 **Band**:
@@ -92,6 +94,29 @@ _Avoid_: beat number, phase (for the whole of it)
 What a beat sets off in a picture, or a Hit as long as nobody knows the beat. It comes at least
 340 ms after the last one, because more than three in a second would be flashing.
 _Avoid_: flash, beat (for what is seen)
+
+### In time with the ear
+
+**Moment**:
+The sound that a frame is about: the one at the ear when the frame is on the glass. Everything in
+the frame goes by it. It can be one that hasn't been played yet or one from two seconds ago, and it
+never goes back. In code it is a `FrameMoment`. A `SongMoment` is what is known about the music at
+that Moment.
+_Avoid_: now, timestamp, playhead
+
+**Way to the Glass**:
+How long a frame takes from being drawn until somebody sees it. The display says so.
+_Avoid_: display latency, lag
+
+**Way to the Ear**:
+How long a sound takes from being played until somebody hears it. The output device says so, the
+Picture Delay is added to it, and a microphone has none.
+_Avoid_: latency, output delay, sync offset
+
+**Picture Delay**:
+What the user adds to the Way to the Ear or takes away from it, with a slider in Settings, because
+many devices don't say how long they really take. Every device has its own.
+_Avoid_: audio offset, calibration, sync
 
 ### Rendering
 

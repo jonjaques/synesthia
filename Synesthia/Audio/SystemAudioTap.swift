@@ -89,13 +89,16 @@ final class SystemAudioTap: AudioSource {
         if watching == nil { watching = Task { [weak self] in await self?.keepWatch() } }
     }
 
-    func stop() async {
+    /// Nothing gets into the intake any more when this comes back. The tap itself goes a moment later. Nobody waits for
+    /// that, because it never happens if Core Audio has stopped answering, and somebody may want to hear another Source.
+    func stop() {
         watching?.cancel()
         watching = nil
         guard let session else { return }
         self.session = nil
         hears = nil
-        await queue.run { session.close() }
+        session.feed.close()
+        queue.async { session.close() }
     }
 
     /// Puts the tap down while nobody can see what is made of it, and takes it up
@@ -146,7 +149,8 @@ final class SystemAudioTap: AudioSource {
         }
         // Stopped in the meantime.
         guard session === old else {
-            if let new { await queue.run { new.close() } }
+            new?.feed.close()
+            queue.async { new?.close() }
             return
         }
         session = new
@@ -218,6 +222,45 @@ extension DispatchQueue {
             async { continuation.resume(returning: Result(catching: body)) }
         }
         return try result.get()
+    }
+
+    /// The same for calls that may never come back, which any to Core Audio can be. After `limit` nobody waits for it
+    /// any more. If it does come back later, `late` gets what came of it, on the queue.
+    nonisolated func run<T: Sendable>(
+        within limit: Duration, _ body: @escaping @Sendable () throws -> T,
+        late: @escaping @Sendable (T) -> Void = { _ in }
+    ) async throws -> T {
+        try await withCheckedThrowingContinuation { continuation in
+            let caller = Caller(continuation)
+            async {
+                let result = Result(catching: body)
+                if !caller.answer(result), case .success(let value) = result { late(value) }
+            }
+            let (seconds, attoseconds) = limit.components
+            let end = DispatchTime.now() + Double(seconds) + Double(attoseconds) / 1e18
+            // Not on this queue, because that is the one that may be stuck.
+            DispatchQueue.global().asyncAfter(deadline: end) {
+                caller.answer(.failure(AudioSourceError.notAnswering))
+            }
+        }
+    }
+}
+
+/// Somebody who is waiting, and gets one answer.
+private nonisolated final class Caller<T: Sendable>: Sendable {
+    private let continuation: Mutex<CheckedContinuation<T, any Error>?>
+
+    init(_ continuation: CheckedContinuation<T, any Error>) { self.continuation = Mutex(continuation) }
+
+    /// Says whether there was still somebody.
+    @discardableResult
+    func answer(_ result: Result<T, any Error>) -> Bool {
+        let waiting = continuation.withLock { continuation in
+            defer { continuation = nil }
+            return continuation
+        }
+        waiting?.resume(with: result)
+        return waiting != nil
     }
 }
 
@@ -329,8 +372,9 @@ nonisolated final class TapSession: OpenTap, @unchecked Sendable {
     }
 }
 
-/// Carries the tap's samples from the audio thread to the Analyzer and the
-/// SongListener, each block with the time it was played at.
+/// Carries sound from the audio thread to the Analyzer and the SongListener, each
+/// block with the time it was played at. It comes from the tap, or from a file that
+/// the app plays itself (see `ListeningUnit`).
 ///
 /// The audio thread has a deadline every few milliseconds, and code that misses it
 /// loses sound. So it must not allocate or wait for a lock, and those two do both. It
@@ -342,12 +386,15 @@ nonisolated final class TapFeed: @unchecked Sendable {
         /// Samples since the beginning.
         var start = 0
         var count = 0
-        /// The host time of the first one, in seconds.
-        var time = 0.0
+        /// What the audio thread was told about the time of the first one.
+        var stamp = AudioTimeStamp()
+        /// The host time at which it came in, in seconds.
+        var arrival = 0.0
         var rate = 0.0
     }
 
     private let intake: SoundIntake
+    private let gate = Gate()
     /// Most of a second. A power of two like the next one, so that a position wraps
     /// with a mask.
     private static let capacity = 1 << 15
@@ -362,19 +409,24 @@ nonisolated final class TapFeed: @unchecked Sendable {
     /// Samples since the beginning. The audio thread's own.
     private var end = 0
     private let rate = Atomic(48_000.0)
-    /// What turns host time into seconds, worked out before the audio thread needs it.
-    private let secondsPerTick = AVAudioTime.seconds(forHostTime: 1)
+    /// Says where in its file each block is from, if it is from one.
+    private let playhead: Playhead?
+    /// When the last block came in, in the host time of `intake`, and whether there has been one.
+    private let arrival: Atomic<Double>
+    private let delivered = Atomic(false)
     /// When there was last a sample that wasn't zero, and whether there ever was.
     private let lastSound = Atomic(DispatchTime.now().uptimeNanoseconds)
     private let heard = Atomic(false)
     private let arrivals: any DispatchSourceUserDataAdd
 
-    init(intake: SoundIntake) {
+    init(intake: SoundIntake, playhead: Playhead? = nil) {
         self.intake = intake
+        self.playhead = playhead
+        arrival = Atomic(intake.now())
         samples.initialize(repeating: 0, count: Self.capacity)
         blocks.initialize(repeating: Block(), count: Self.blockCapacity)
         arrivals = DispatchSource.makeUserDataAddSource(
-            queue: DispatchQueue(label: "synesthia.system-audio.feed", qos: .userInteractive))
+            queue: DispatchQueue(label: "synesthia.audio.feed", qos: .userInteractive))
         arrivals.setEventHandler { [weak self] in self?.drain() }
         arrivals.activate()
     }
@@ -389,6 +441,19 @@ nonisolated final class TapFeed: @unchecked Sendable {
     var backlog: Int { written.load(ordering: .acquiring) - read.load(ordering: .acquiring) }
 
     var hasHeard: Bool { heard.load(ordering: .relaxed) }
+
+    /// The engine or the tap has been started just now, and the first block is on its way.
+    func startDelivering() {
+        arrival.store(intake.now(), ordering: .relaxed)
+        delivered.store(false, ordering: .relaxed)
+    }
+
+    /// Whether there has been a block since then, silent or not, and when the last one was.
+    var hasDelivered: Bool { delivered.load(ordering: .relaxed) }
+    var lastArrival: Double { arrival.load(ordering: .relaxed) }
+
+    /// Nothing gets into the intake any more when this comes back, whatever still comes in.
+    func close() { gate.close() }
 
     /// Counts the silence from now on, after a time without listening.
     func startCounting() {
@@ -453,15 +518,11 @@ nonisolated final class TapFeed: @unchecked Sendable {
             samples[(start + frame) & mask] = sum * share
             frame += 1
         }
-        let rate = rate.load(ordering: .relaxed)
-        // Core Audio says which of a stamp's fields it has filled in. Without this one,
-        // the block ended just now.
-        let isStamped = stamp.mFlags.rawValue & AudioTimeStampFlags.hostTimeValid.rawValue != 0
-        let time =
-            isStamped
-            ? Double(stamp.mHostTime) * secondsPerTick
-            : CACurrentMediaTime() - Double(frames) / rate
-        blocks[number & (Self.blockCapacity - 1)] = Block(start: start, count: frames, time: time, rate: rate)
+        let now = intake.now()
+        blocks[number & (Self.blockCapacity - 1)] = Block(
+            start: start, count: frames, stamp: stamp, arrival: now, rate: rate.load(ordering: .relaxed))
+        arrival.store(now, ordering: .relaxed)
+        delivered.store(true, ordering: .relaxed)
         end = start + frames
         written.store(number + 1, ordering: .releasing)
         arrivals.add(data: 1)
@@ -472,6 +533,8 @@ nonisolated final class TapFeed: @unchecked Sendable {
         var number = read.load(ordering: .relaxed)
         while number < last {
             let block = blocks[number & (Self.blockCapacity - 1)]
+            let time = time(of: block)
+            let position = playhead?.position(at: time, for: Double(block.count) / block.rate)
             var done = 0
             while done < block.count {
                 let offset = (block.start + done) & (Self.capacity - 1)
@@ -480,14 +543,25 @@ nonisolated final class TapFeed: @unchecked Sendable {
                     startCounting()
                     heard.store(true, ordering: .relaxed)
                 }
-                intake.take(
-                    samples + offset, count: count, sampleRate: block.rate,
-                    at: block.time + Double(done) / block.rate)
+                let passed = Double(done) / block.rate
+                gate.pass {
+                    intake.take(
+                        samples + offset, count: count, sampleRate: block.rate, at: time + passed,
+                        position: position.map { $0 + passed })
+                }
                 done += count
             }
             number += 1
             read.store(number, ordering: .releasing)
         }
+    }
+
+    /// The host time of the first sample. Core Audio says which of a stamp's fields it has filled in. Without this
+    /// one, the block ended just when it came in.
+    private func time(of block: Block) -> Double {
+        var stamp = block.stamp
+        return intake.hostTime(AVAudioTime(audioTimeStamp: &stamp, sampleRate: block.rate))
+            ?? block.arrival - Double(block.count) / block.rate
     }
 }
 
@@ -518,10 +592,10 @@ private nonisolated func tapRateChanged(
 // MARK: - Core Audio's properties
 
 extension AudioObjectPropertyAddress {
-    fileprivate nonisolated static let nominalRate = AudioObjectPropertyAddress(
+    nonisolated static let nominalRate = AudioObjectPropertyAddress(
         kAudioDevicePropertyNominalSampleRate)
 
-    fileprivate nonisolated init(
+    nonisolated init(
         _ selector: AudioObjectPropertySelector,
         scope: AudioObjectPropertyScope = kAudioObjectPropertyScopeGlobal
     ) {
@@ -530,9 +604,9 @@ extension AudioObjectPropertyAddress {
 }
 
 extension AudioObjectID {
-    fileprivate nonisolated static let system = AudioObjectID(kAudioObjectSystemObject)
+    nonisolated static let system = AudioObjectID(kAudioObjectSystemObject)
 
-    fileprivate nonisolated var nominalRate: Double? {
+    nonisolated var nominalRate: Double? {
         let rate = value(of: .nominalRate, startingWith: 0.0)
         return rate.flatMap { $0 > 0 ? $0 : nil }
     }
@@ -568,18 +642,9 @@ extension AudioObjectID {
     /// The bundle IDs of the apps that have the speakers, without this one. An app that
     /// has no ID is "".
     fileprivate nonisolated var appsPlaying: [String] {
-        var address = AudioObjectPropertyAddress(kAudioHardwarePropertyProcessObjectList)
-        var size: UInt32 = 0
-        guard AudioObjectGetPropertyDataSize(self, &address, 0, nil, &size) == noErr else { return [] }
-        var processes = [AudioObjectID](
-            repeating: AudioObjectID(kAudioObjectUnknown), count: Int(size) / MemoryLayout<AudioObjectID>.size
-        )
-        guard AudioObjectGetPropertyData(self, &address, 0, nil, &size, &processes) == noErr else {
-            return []
-        }
         let own = process(of: getpid())
         let running = AudioObjectPropertyAddress(kAudioProcessPropertyIsRunningOutput)
-        return processes.compactMap { other in
+        return (objects(kAudioHardwarePropertyProcessObjectList) ?? []).compactMap { other in
             guard other != own, other != kAudioObjectUnknown,
                 other.value(of: running, startingWith: UInt32(0)) == 1
             else { return nil }
@@ -602,7 +667,25 @@ extension AudioObjectID {
         return text?.takeRetainedValue() as String?
     }
 
-    private nonisolated func value<T: BitwiseCopyable>(
+    /// The value of a property that is a list of other objects. Nil isn't an empty list: something went wrong, as it
+    /// can while devices come and go.
+    nonisolated func objects(
+        _ selector: AudioObjectPropertySelector,
+        scope: AudioObjectPropertyScope = kAudioObjectPropertyScopeGlobal
+    ) -> [AudioObjectID]? {
+        var address = AudioObjectPropertyAddress(selector, scope: scope)
+        var size: UInt32 = 0
+        guard AudioObjectGetPropertyDataSize(self, &address, 0, nil, &size) == noErr else { return nil }
+        let width = MemoryLayout<AudioObjectID>.size
+        var objects = [AudioObjectID](
+            repeating: AudioObjectID(kAudioObjectUnknown), count: Int(size) / width)
+        guard AudioObjectGetPropertyData(self, &address, 0, nil, &size, &objects) == noErr else { return nil }
+        // It can have become shorter in between.
+        return Array(objects.prefix(Int(size) / width))
+    }
+
+    /// The value of a property that has a fixed size.
+    nonisolated func value<T: BitwiseCopyable>(
         of address: AudioObjectPropertyAddress, startingWith initial: T
     ) -> T? {
         var address = address

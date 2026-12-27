@@ -110,6 +110,9 @@ struct Command {
         The pictures of a run take 55 MB for each visualizer, so throw old ones away. A run measures
         what was compiled when it began, so you can go on editing. Only one visualizer at a time is
         measured on this Mac, so two runs take turns, and each takes about twice as long.
+
+        A frame is about the sound of the moment at which it is drawn, as if the display and the speakers
+        took no time. In the app it is about what will be heard when it is seen.
         """
     }
 }

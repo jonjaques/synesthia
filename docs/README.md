@@ -63,6 +63,10 @@ Synesthia/
 ├── Audio/
 │   ├── AudioAnalyzer.swift       FFT analysis; produces AudioSnapshot
 │   ├── AudioSources.swift        The audio capture/playback engines
+│   ├── FileDeck.swift            What plays a file, through whatever the Mac plays to
+│   ├── ListeningUnit.swift       …and shows its sound to the analyzer on the way
+│   ├── SoundHardware.swift       Which devices the Mac has, without waiting for the answer
+│   ├── WayToTheEar.swift         How long a sound takes until somebody hears it
 │   ├── SoundIntake.swift         Where they put their sound: Analyzer and SongListener
 │   ├── SystemAudioTap.swift      The Mac's own sound, without the screen
 │   ├── SystemAudioScope.swift    …all of it, or only Music and Spotify
@@ -82,6 +86,7 @@ Synesthia/
 │   ├── SongMapper.swift          Makes one of a file that is opened
 │   ├── KnownSong.swift           A song with a map: where it is, and whether the map is right
 │   ├── SongFollower.swift        Puts all of that together, frame by frame
+│   ├── FrameMoment.swift         Which moment of the sound a frame is about
 │   ├── SongMoment.swift          …and this is what visualizers get
 │   ├── SongClock.swift           Asked once per frame; decides who is listened to
 │   └── SongOverlay.swift         Shows all of it over the canvas; Debug builds only
@@ -118,6 +123,8 @@ Synesthia/
     ├── Shared.metal              The functions every pass can use
     ├── {Nebula,Tunnel,Aurora,Bars,Holidays}.metal
     ├── MetalVisualizerView.swift The render loop host
+    ├── CanvasTime.swift          What there is to hear when a frame of this canvas is seen
+    ├── WayToTheGlass.swift       How long a frame takes until somebody sees it
     ├── Lineup.swift              Which visualizers are alive, and which of them draw
     ├── FrameTarget.swift         What a visualizer draws into: the screen, or a texture
     ├── FrameComposer.swift       Snapshot, beat, cover and tuning → VizUniforms, deterministic

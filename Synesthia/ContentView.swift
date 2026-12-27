@@ -78,7 +78,7 @@ struct ContentView: View {
                     .ignoresSafeArea()
             }
             #if DEBUG
-            SongOverlay(songClock: appState.songClock)
+            SongOverlay(songClock: appState.songClock, ear: appState.ear)
             #endif
 
             VStack(spacing: 8) {

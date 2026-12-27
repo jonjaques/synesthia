@@ -143,7 +143,7 @@ struct PlaybackPolicyTests {
     // MARK: - Switching source
 
     @Test func switchingToAnInputListsDevicesRatherThanStarting() {
-        #expect(policy(.inputDevice).bringUpAction() == .refreshDevices)
+        #expect(policy(.inputDevice).bringUpAction() == .doNothing)
     }
 
     /// Switching to the file source with nothing chosen must not raise the

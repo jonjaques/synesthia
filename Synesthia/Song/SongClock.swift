@@ -19,10 +19,14 @@ nonisolated final class SongClock {
     #endif
     /// The Source whose sound this is about.
     private(set) var source: AudioSourceKind
-    /// What it said last.
+    /// What it said last about the music.
     var moment: SongMoment { follower.moment }
+    /// Which frame that was for, and so which moment it was about.
+    private(set) var frame: FrameMoment?
     #if DEBUG
     var refreshes = RefreshLog()
+    /// How long the last frame took to the glass, and whether that has been measured, for the overlay.
+    var glass = (seconds: 0.0, isKnown: false)
     #endif
 
     private let playerIntegration: Bool
@@ -67,7 +71,7 @@ nonisolated final class SongClock {
     func change(to source: AudioSourceKind, at time: Double = CACurrentMediaTime()) {
         self.source = source
         follower.startOver()
-        listener.startOver(at: time)
+        listener.startOver(at: time, isElsewhere: true)
     }
 
     /// A Player says what it is playing. Another Track is another song, but pausing one and going on with it
@@ -84,13 +88,30 @@ nonisolated final class SongClock {
 
     // MARK: - Once per frame
 
-    /// Goes on to the host time `time`. `snapshot` is what the Analyzer says then.
+    /// Everything about the sound that a frame is drawn from: what the Analyzer says and where the music is, both at the
+    /// moment that the frame is about.
+    func look(
+        at frame: FrameMoment, through analyzer: AudioAnalyzer
+    ) -> (snapshot: AudioSnapshot, song: SongMoment) {
+        let snapshot = analyzer.latest(at: frame)
+        return (snapshot, advance(to: frame, hearing: snapshot))
+    }
+
+    /// Goes on to the moment that a frame is about. `snapshot` is what the Analyzer says about it.
+    @discardableResult
+    func advance(to frame: FrameMoment, hearing snapshot: AudioSnapshot) -> SongMoment {
+        self.frame = frame
+        let heard =
+            listens
+            ? SongFollower.Heard(state: listener.state(at: frame.known), levels: listener.levels) : nil
+        // System Settings can ask apps to dim flashing lights.
+        follower.advance(to: frame, hearing: snapshot, of: heard, most: dimsFlashing() ? 0.25 : 1)
+        return moment
+    }
+
+    /// The same for the host time `time`, where the ear and the eye are both there at once.
     @discardableResult
     func advance(to time: Double, hearing snapshot: AudioSnapshot) -> SongMoment {
-        let heard =
-            listens ? SongFollower.Heard(state: listener.state(at: time), levels: listener.levels) : nil
-        // System Settings can ask apps to dim flashing lights.
-        follower.advance(to: time, hearing: snapshot, of: heard, most: dimsFlashing() ? 0.25 : 1)
-        return moment
+        advance(to: FrameMoment(time: time), hearing: snapshot)
     }
 }

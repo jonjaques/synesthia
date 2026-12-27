@@ -302,6 +302,95 @@ nonisolated struct SongListenerTests {
         #expect(!play.listener.state.clock.isRunning)
     }
 
+    // MARK: - What was known a while ago
+
+    /// Over AirPlay a frame is about a moment two seconds ago. For that long the listener knows what it knew then, whether
+    /// another song has begun since, somebody has gone somewhere else in the file or has paused it.
+    @Test func itRemembersWhatItKnew() async throws {
+        let play = SongPlay { _ in Reading() }
+        let (listener, map) = (play.listener, try TestSong(name: "house").map())
+        /// So many seconds of sound, from `position` in the file on.
+        func hear(_ seconds: Double, from position: Double?) async {
+            let start = play.now
+            let sound = [Float](repeating: 0.1, count: Int(seconds * 48_000))
+            await play.play(sound[...], rate: 48_000) { block, time in
+                block.withUnsafeBufferPointer {
+                    listener.hear(
+                        $0.baseAddress!, count: $0.count, sampleRate: 48_000, at: time,
+                        position: position.map { $0 + time - start })
+                }
+            }
+        }
+        /// The song and the position in it that a frame about a moment so many seconds ago gets to know.
+        func place(_ ago: Double) -> (song: Int, position: Double?) {
+            let state = listener.state(at: play.now - ago)
+            return (state.song, state.known?.position(at: play.now - ago))
+        }
+        func expect(_ ago: Double, _ song: Int, _ position: Double?, line: Int = #line) {
+            let now = place(ago)
+            #expect(now.song == song && (now.position == nil) == (position == nil), "line \(line): \(now)")
+            if let position { #expect(abs((now.position ?? 0) - position) < 0.03, "line \(line): \(now)") }
+        }
+        listener.know(map)
+        await hear(4, from: 10)
+        expect(0, 0, 14)
+        expect(3.9, 0, 10.1)
+        // That was before the first sound of it.
+        expect(4.1, 0, nil)
+
+        await hear(1, from: 40)
+        expect(0, 0, 41)
+        expect(0.5, 0, 40.5)
+        expect(1.5, 0, 13.5)
+
+        // It is paused, and the engine plays silence that is nowhere in the song.
+        await hear(1, from: nil)
+        expect(0, 0, nil)
+        expect(1.5, 0, 40.5)
+        expect(2.5, 0, 13.5)
+
+        // Another song begins.
+        listener.startOver(at: play.now)
+        await hear(1, from: nil)
+        expect(0, 1, nil)
+        expect(1.5, 0, nil)
+        expect(2.5, 0, 40.5)
+
+        // Another Source has nothing to do with any of that.
+        listener.startOver(at: play.now, isElsewhere: true)
+        expect(2.5, 2, nil)
+
+        // One song right after another, and there was nothing before the first of them.
+        listener.know(map)
+        await hear(1, from: 20)
+        listener.startOver(at: play.now)
+        listener.know(map)
+        await hear(1, from: 60)
+        expect(0.5, 3, 60.5)
+        expect(1.5, 2, 20.5)
+        expect(2.5, 2, nil)
+    }
+
+    /// The levels are those of the song that is heard, too, and the last one's go when nobody can hear it any more.
+    @Test func theLevelsOfTheLastSongStayAsLong() {
+        let levels = HeardLevels()
+        func add(_ power: Double, until end: Double) {
+            levels.append(
+                [LevelMeter.Step](repeating: .init(all: power, bass: 0), count: 200), rate: 100, until: end)
+        }
+        func end(at time: Double) -> Double { levels.read(at: time) { $0.end } }
+        add(0.1, until: 1_002)
+        levels.clear(at: 1_002)
+        #expect(end(at: 1_001) == 1_002 && end(at: 1_002) == -.infinity)
+        add(0.2, until: 1_004)
+        #expect(end(at: 1_001) == 1_002 && end(at: 1_002) == 1_004 && levels.end == 1_004)
+        add(0.2, until: 1_006)
+        #expect(end(at: 1_001) == 1_006)
+        levels.clear(at: 1_006)
+        levels.forget()
+        #expect(end(at: 1_001) == -.infinity)
+    }
+
     // MARK: - Without the flag
 
     /// What a shipped app does with system audio. The listener gets nothing, and the count goes by the Hits like

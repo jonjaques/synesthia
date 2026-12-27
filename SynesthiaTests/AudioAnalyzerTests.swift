@@ -19,8 +19,8 @@ import Testing
 /// - Band values are asymmetrically smoothed (65% attack per pass), so a
 ///   single pass lands at 65% of the true value. The helpers feed several
 ///   passes to let the envelope converge.
-/// - Every block is from the same moment, and that is when the snapshot is
-///   asked for. Time only matters to an analyzer that has run out of sound.
+/// - One block comes right after the other, as in real life, and the snapshot
+///   is asked for when the last one has ended.
 /// - Phase is carried across passes so the input is a continuous tone rather
 ///   than a series of discontinuities, which would smear energy everywhere.
 nonisolated struct AudioAnalyzerTests {
@@ -29,6 +29,16 @@ nonisolated struct AudioAnalyzerTests {
 
     static let sampleRate = 48_000.0
     static let windowSize = 2048
+
+    /// The host time at which the next block begins.
+    private final class Time { var now = 1_000.0 }
+    private let time = Time()
+
+    /// Has it hear one block, right after the last one.
+    private func append(_ samples: [Float], sampleRate: Double = sampleRate, to analyzer: AudioAnalyzer) {
+        analyzer.append(samples, count: samples.count, sampleRate: sampleRate, at: time.now)
+        time.now += Double(samples.count) / sampleRate
+    }
 
     /// Feeds `passes` windows of a continuous sine wave and returns the final
     /// snapshot.
@@ -47,11 +57,9 @@ nonisolated struct AudioAnalyzerTests {
                 buffer[i] = amplitude * Float(sin(phase))
                 phase += delta
             }
-            buffer.withUnsafeBufferPointer {
-                analyzer.append($0.baseAddress!, count: Self.windowSize, sampleRate: sampleRate, at: 0)
-            }
+            append(buffer, sampleRate: sampleRate, to: analyzer)
         }
-        return analyzer.latest(at: 0)
+        return analyzer.latest(at: time.now)
     }
 
     private func feedSilence(
@@ -59,12 +67,8 @@ nonisolated struct AudioAnalyzerTests {
         into analyzer: AudioAnalyzer
     ) -> AudioSnapshot {
         let buffer = [Float](repeating: 0, count: Self.windowSize)
-        for _ in 0..<passes {
-            buffer.withUnsafeBufferPointer {
-                analyzer.append($0.baseAddress!, count: Self.windowSize, sampleRate: Self.sampleRate, at: 0)
-            }
-        }
-        return analyzer.latest(at: 0)
+        for _ in 0..<passes { append(buffer, to: analyzer) }
+        return analyzer.latest(at: time.now)
     }
 
     /// The band a frequency should land in under *pure* geometric spacing.
@@ -102,11 +106,9 @@ nonisolated struct AudioAnalyzerTests {
                 let unit = Float(Double(state >> 33) / Double(1 << 31)) - 0.5
                 buffer[i] = amplitude * unit * 2
             }
-            buffer.withUnsafeBufferPointer {
-                analyzer.append($0.baseAddress!, count: Self.windowSize, sampleRate: Self.sampleRate, at: 0)
-            }
+            append(buffer, to: analyzer)
         }
-        return analyzer.latest(at: 0)
+        return analyzer.latest(at: time.now)
     }
 
     private func peakBand(_ snapshot: AudioSnapshot) -> Int {
@@ -300,7 +302,7 @@ nonisolated struct AudioAnalyzerTests {
 
     /// After music, the gain is still up when a microphone hears only the room.
     /// The display would stay on for that, if it went by `level`.
-    @MainActor @Test func roomNoiseIsNotMistakenForMusic() {
+    @Test func roomNoiseIsNotMistakenForMusic() {
         let analyzer = AudioAnalyzer()
         let music = feedNoise(amplitude: 0.05, passes: 400, into: analyzer)
         #expect(CanvasPower.isAudible(music.loudness, from: .inputDevice))
@@ -313,13 +315,12 @@ nonisolated struct AudioAnalyzerTests {
         #expect(!CanvasPower.isAudible(feedSilence(into: analyzer).loudness, from: .systemAudio))
     }
 
-    /// A source that has stopped leaves no last loud sample behind. The sound ended 43 ms
-    /// after its time.
+    /// A source that has stopped leaves no last loud sample behind.
     @Test func aStoppedSourceIsSilent() {
         let analyzer = AudioAnalyzer()
         #expect(feedNoise(into: analyzer).loudness > -20)
-        #expect(analyzer.latest(at: 0.29).loudness > -20)
-        #expect(analyzer.latest(at: 0.30).loudness == AudioSnapshot.silence)
+        #expect(analyzer.latest(at: time.now + 0.24).loudness > -20)
+        #expect(analyzer.latest(at: time.now + 0.26).loudness == AudioSnapshot.silence)
     }
 
     /// Disabling mid-flight ramps the gain back to zero, restoring the fixed
@@ -371,10 +372,15 @@ nonisolated struct AudioAnalyzerTests {
         #expect(noise.trebleBeat > bass.trebleBeat)
     }
 
-    /// A single high sine is not a cymbal, and must not be mistaken for one.
+    /// A single high sine is not a cymbal, and must not be mistaken for one. It
+    /// comes in softly, because one that is switched on begins with a click.
     @Test func trebleBeatIgnoresPureHighTone() {
-        let tone = feedSine(frequency: 12_000, amplitude: 0.9, passes: 4)
-        #expect(tone.trebleBeat == 0)
+        let analyzer = AudioAnalyzer()
+        for step in 1...20 {
+            let tone = feedSine(
+                frequency: 12_000, amplitude: 0.045 * Float(step), passes: 1, into: analyzer)
+            #expect(tone.trebleBeat == 0)
+        }
     }
 
     /// Flux measures *new* energy. A tone that has been steady for many passes
@@ -388,6 +394,167 @@ nonisolated struct AudioAnalyzerTests {
             "flux should fall from \(onset.flux) once the tone is steady, got \(settled.flux)")
     }
 
+    // MARK: - What was heard a while ago
+
+    /// A second of a tone that gets higher and louder.
+    private func siren(rate: Double = sampleRate) -> [Float] {
+        (0..<Int(rate)).map {
+            let time = Double($0) / rate
+            return Float(0.6 * time * sin(2 * .pi * (100 + 2_000 * time) * time))
+        }
+    }
+
+    private func isSame(_ one: AudioSnapshot, _ other: AudioSnapshot) -> Bool {
+        one.bands == other.bands && one.waveform == other.waveform && one.level == other.level
+            && one.beat == other.beat && one.loudness == other.loudness
+    }
+
+    /// For three seconds anybody can ask what there was at any moment, and gets what they would have got then. Older than
+    /// that there is nothing.
+    @Test(arguments: [44_100.0, 48_000, 96_000])
+    func itRemembersThreeSeconds(rate: Double) {
+        let (analyzer, sound) = (AudioAnalyzer(), siren(rate: rate))
+        var then: [(time: Double, snapshot: AudioSnapshot)] = []
+        for _ in 0..<6 {
+            for first in stride(from: 0, to: sound.count - 511, by: 512) {
+                append(Array(sound[first..<first + 512]), sampleRate: rate, to: analyzer)
+                // As of the newest one, which is as far as it can be asked at that time.
+                let known = time.now - Double(AudioAnalyzer.lateness) / rate
+                then.append((known, analyzer.latest(at: known)))
+            }
+        }
+        let recent = then.filter { $0.time > time.now - FrameMoment.memory }
+        #expect(recent.count > 200)
+        for (moment, snapshot) in recent {
+            #expect(isSame(analyzer.latest(at: moment), snapshot))
+        }
+        #expect(analyzer.latest(at: time.now - 4).level == 0)
+    }
+
+    /// AVAudioEngine's taps hand over a tenth of a second at once, and the speakers take 512 samples. It makes no
+    /// difference how it comes.
+    @Test func everyPieceOfSoundGetsItsPass() {
+        let sound = siren() + siren()
+        func hear(in blocks: Int) -> AudioAnalyzer {
+            let analyzer = AudioAnalyzer()
+            for first in stride(from: 0, to: sound.count, by: blocks) {
+                let block = Array(sound[first..<min(first + blocks, sound.count)])
+                analyzer.append(
+                    block, count: block.count, sampleRate: Self.sampleRate,
+                    at: 1_000 + Double(first) / Self.sampleRate)
+            }
+            return analyzer
+        }
+        let expected = hear(in: 1_024)
+        for blocks in [4_800, 800, 512, 311] {
+            let analyzer = hear(in: blocks)
+            for index in 0..<200 {
+                let moment = 1_000 + Double(index) / 100
+                #expect(isSame(analyzer.latest(at: moment), expected.latest(at: moment)))
+            }
+        }
+    }
+
+    /// Somebody chooses other speakers, which run at another rate. What was heard before that is still on its way to the
+    /// ear.
+    @Test func anotherRateDoesNotTakeThePastAway() {
+        let analyzer = AudioAnalyzer()
+        for _ in 0..<3 { append(siren(), to: analyzer) }
+        let before = (1...20).map { time.now - 0.1 * Double($0) }
+        let heard = before.map { analyzer.latest(at: $0) }
+        append(Array(siren(rate: 192_000)[0..<96_000]), sampleRate: 192_000, to: analyzer)
+        for (moment, snapshot) in zip(before, heard) {
+            #expect(isSame(analyzer.latest(at: moment), snapshot))
+        }
+    }
+
+    /// When a source has stopped is said by the sound and not by the frame. So a frame that is about a moment before that
+    /// doesn't fade, one for which the sound hasn't been played yet doesn't either, and one that stands still does.
+    @Test func itFadesWhenTheSoundIsOverForTheEar() {
+        let analyzer = AudioAnalyzer()
+        let end = time.now + 1
+        append(siren(), to: analyzer)
+        func level(_ moment: FrameMoment) -> Float { analyzer.latest(at: moment).level }
+        let loud = level(FrameMoment(time: end))
+        #expect(loud > 0.5)
+        #expect(level(FrameMoment(time: end, now: end + 2)) == loud)
+        #expect(level(FrameMoment(time: end + 0.5, now: end)) == loud)
+        #expect(level(FrameMoment(time: end + 1, now: end + 1)) < 0.05)
+        #expect(level(FrameMoment(time: end, now: end + 1, standing: 1)) < 0.05)
+    }
+
+    /// After a pause there is something else to hear, and it isn't mixed up with what was there before.
+    @Test func theSoundAfterAPauseHasNothingToDoWithTheOneBefore() {
+        let (analyzer, fresh) = (AudioAnalyzer(), AudioAnalyzer())
+        _ = feedNoise(amplitude: 0.9, passes: 40, into: analyzer)
+        time.now += 5
+        let silence = [Float](repeating: 0, count: 1_024)
+        for analyzer in [analyzer, fresh] {
+            analyzer.append(silence, count: 1_024, sampleRate: Self.sampleRate, at: time.now)
+        }
+        time.now += 1_024 / Self.sampleRate
+        let after = analyzer.latest(at: time.now)
+        #expect(after.waveform == fresh.latest(at: time.now).waveform)
+        #expect(after.level == 0 && after.bands.allSatisfy { $0 < 0.001 } && after.beat < 0.001)
+    }
+
+    /// A kick is in the picture when it is heard. In the test songs, half of them come a little before and half a little
+    /// after, by less than one pass. All by itself a kick stands out sooner.
+    @Test(arguments: TestSong.all)
+    func aKickAndItsPictureMeet(song: TestSong) throws {
+        let (sound, rate) = try song.sound()
+        let beats = try song.truth().beats
+        var late: [Double] = []
+        // A pass can end anywhere in a kick.
+        for phase in stride(from: 0, to: 1_024, by: 128) {
+            late += kicks(in: sound[phase...], rate: rate, from: Double(phase) / rate, at: beats)
+        }
+        #expect(late.count > 500)
+        let median = late.sorted()[late.count / 2]
+        #expect(abs(median) < 0.005, "\(1_000 * median) ms")
+    }
+
+    @Test func aKickAllByItselfComesALittleSooner() throws {
+        let kicks = KickSong(bpm: 120, bars: 8)
+        // At the rate that the tap has. The kick comes from a formula, so it can be drawn at any.
+        let sound = (0..<Int(kicks.length * Self.sampleRate)).map {
+            let since = (Double($0) / Self.sampleRate).truncatingRemainder(dividingBy: 0.5)
+            return Float(0.6 * exp(-since / 0.05) * sin(2 * .pi * 60 * since))
+        }
+        var late: [Double] = []
+        for phase in stride(from: 0, to: 1_024, by: 64) {
+            late += self.kicks(
+                in: sound[phase...], rate: Self.sampleRate, from: Double(phase) / Self.sampleRate,
+                at: kicks.beats)
+        }
+        let median = late.sorted()[late.count / 2]
+        #expect(median < 0 && median > -0.01, "\(1_000 * median) ms")
+        #expect(late.allSatisfy { abs($0) < 0.022 })
+    }
+
+    /// How long after each of `beats` its kick is in the picture, as far as there is one. All times are seconds from the
+    /// start of the song, and `sound` begins at `start`.
+    private func kicks(
+        in sound: ArraySlice<Float>, rate: Double, from start: Double, at beats: [Double]
+    ) -> [Double] {
+        let analyzer = AudioAnalyzer()
+        var (hits, last) = ([Double](), Float(0))
+        for (index, first) in stride(from: sound.startIndex, to: sound.endIndex - 1_023, by: 1_024)
+            .enumerated()
+        {
+            let block = Array(sound[first..<first + 1_024])
+            let begun = start + Double(index * 1_024) / rate
+            analyzer.append(block, count: 1_024, sampleRate: rate, at: begun)
+            let picture = begun + Double(1_024 - AudioAnalyzer.lateness) / rate
+            let snapshot = analyzer.latest(at: picture + 1e-6)
+            if snapshot.hasHit(since: last) { hits.append(picture) }
+            last = snapshot.beat
+        }
+        return beats.filter { $0 > 2 }.compactMap { beat in
+            hits.first { abs($0 - beat) < 0.04 }.map { $0 - beat }
+        }
+    }
+
     // MARK: - Lifecycle
 
     @Test func resetClearsAnalysisState() {
@@ -396,7 +563,7 @@ nonisolated struct AudioAnalyzerTests {
         #expect(loud.level > 0)
 
         analyzer.reset()
-        let cleared = analyzer.latest(at: 0)
+        let cleared = analyzer.latest(at: time.now)
         #expect(cleared.level == 0)
         #expect(cleared.bass == 0)
         #expect(cleared.beat == 0)
@@ -416,11 +583,9 @@ nonisolated struct AudioAnalyzerTests {
                 buffer[i] = 0.5 * Float(sin(phase))
                 phase += delta
             }
-            buffer.withUnsafeBufferPointer {
-                analyzer.append($0.baseAddress!, count: count, sampleRate: Self.sampleRate, at: 0)
-            }
+            append(buffer, to: analyzer)
         }
-        let snapshot = analyzer.latest(at: 0)
+        let snapshot = analyzer.latest(at: time.now)
         #expect(snapshot.bands.count == AudioSnapshot.bandCount)
         #expect(snapshot.bands.allSatisfy { $0 >= 0 && $0 <= 1 })
     }
@@ -454,8 +619,9 @@ nonisolated struct AudioAnalyzerTests {
                 }
             }
             let analyzer = AudioAnalyzer()
-            SoundIntake(analyzer: analyzer).take(pcm, at: AVAudioTime(hostTime: 1))
-            return analyzer.latest(at: 0)
+            SoundIntake(analyzer: analyzer).take(
+                pcm, at: AVAudioTime(hostTime: AVAudioTime.hostTime(forSeconds: 1)))
+            return analyzer.latest(at: 1.05)
         }
         let equal = try mixed(right: 1)
         #expect(abs(equal.waveform.map(abs).max()! - 0.5) < 0.01)

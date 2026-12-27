@@ -119,9 +119,6 @@ struct PlaybackPolicy {
 
     enum BringUpAction: Equatable {
         case start
-        /// Listing the devices *is* the bring-up for an input source; the user
-        /// picks one, and choosing is what starts it.
-        case refreshDevices
         case loadAndPlayFile
         case doNothing
     }
@@ -130,7 +127,8 @@ struct PlaybackPolicy {
     func bringUpAction() -> BringUpAction {
         switch sourceKind {
         case .demo, .systemAudio: .start
-        case .inputDevice: .refreshDevices
+        // The user picks one of the input devices, and choosing is what starts it.
+        case .inputDevice: .doNothing
         // Without a file there is nothing to play, and raising the open panel
         // off a source switch would be an ambush.
         case .audioFile: hasFile ? .loadAndPlayFile : .doNothing

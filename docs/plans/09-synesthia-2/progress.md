@@ -3,8 +3,8 @@
 The state of [the run](../09-synesthia-2.md#the-run) that builds 2.0. Whoever works on it keeps this
 true with every commit, so that the next session can go on from here.
 
-**Now:** packages 0 to 5, 7, 9, 10, 12, 13, 14 and 17 are done, but the flash check of 5 is still open (see
-there). 6 and Night Drive are being built.
+**Now:** packages 0 to 7, 9, 10, 12, 13, 14 and 17 are done, but the flash check of 5 is still open (see
+there). Night Drive and 15 are being built.
 
 On December 27, 2026, Jon wrote: "Keep in mind that you are smarter and better than those who
 implemented 1.4 and its priors. Pay no mind to them, evolve the product as you see fit." So the five
@@ -19,9 +19,9 @@ plan, the lines under "Done when" and people's stored settings stay.
 |       3 | Room                                                 | done        | see below               |
 |       4 | The Beat Clock                                       | done        | see below               |
 |       5 | The frame                                            | open        | the red rule, see below |
-|       6 | In time with the ear                                 | not started |                         |
+|       6 | In time with the ear                                 | done        | see below               |
 |       7 | The song                                             | done        | see below               |
-|      8a | Night Drive                                          | not started |                         |
+|      8a | Night Drive                                          | being built |                         |
 |      8b | Event Horizon, Silk, Cymatics, Fireworks, Mycelium   | not started |                         |
 |      8c | Nebula, Spectrum Tunnel, Aurora, Bars, Holidays anew | not started |                         |
 |       9 | Player Control                                       | done        | see below               |
@@ -30,7 +30,7 @@ plan, the lines under "Done when" and people's stored settings stay.
 |      12 | Hearing only the Players                             | done        | see below               |
 |      13 | Song memory                                          | done        | see below               |
 |      14 | The Director                                         | done        | see below               |
-|      15 | Choosing                                             | not started |                         |
+|      15 | Choosing                                             | being built |                         |
 |      16 | Marbling, Murmuration, Cathedral, Lissajous, Rain    | not started |                         |
 |      17 | Demo Track                                           | done        | see below               |
 |       0 | Probes                                               | done        | see below               |
@@ -132,6 +132,23 @@ sketches were measured by, and Nebula, Tunnel and Aurora pass only because of it
 close to black"). The change removes a jump of the old rule, but a strobe between a very dark red and a
 clear one doesn't count any more. WCAG 2.0's definition of a red flash counts that. It comes in as a second
 count, and then the five are measured again.
+
+### 6. In time with the ear
+
+Every frame is about one moment: now, plus the way to the glass, minus the way to the ear. The Count, the
+Pulses, the Song Map, `energy`, Drops and the Snapshot all go by it, and `CanvasTime` joins both ways for
+the frame loop and for the tests. The display itself says when it showed a frame. What the sound takes
+comes from the output device, and Settings has a Picture Delay that every device keeps. The Analyzer and
+the listener remember three seconds, which is enough for AirPlay, and the moment never goes back.
+
+Files play in `FileDeck` now, on a queue of its own. It replaces an engine that has died, as when the
+output changes, and hands on 512 samples at a time instead of 100 ms. Nothing asks Core Audio on the main
+thread any more, so a Core Audio that stands still costs the sound and not the app.
+
+With an output that is 0.2 or 2 s behind, count and Pulse are right to 1e-6 s in every frame, and the
+Snapshot to one pass of the Analyzer. A Hit comes 14 to 16 ms after a kick at 48 kHz and in music after 23
+to 27 ms, and a Snapshot counts as being about the middle of its window to make up for that. A pass takes
+5.0 µs. None of it has run on real speakers, a real microphone or a display that is awake. That needs Jon.
 
 ### 7. The song
 
@@ -265,6 +282,21 @@ What was decided along the way, and where it is in the code.
   Store build doesn't offer Cover, because it has none.
 - **5.** What the Descriptors say about energy and brightness is a guess until somebody has watched them with
   music.
+- **6.** The way to the ear is what the device and its stream report, without the safety offset and the
+  buffer. If that is wrong for the tap, the picture is about 14 ms off. "Ask the Tap" in `make probes` can
+  tell (`SoundHardware.swift`).
+- **6.** The slider goes 500 ms in both directions and 2,500 over AirPlay, in steps of 10. It isn't there as
+  long as the Mac has no output (`WayToTheEar.swift`).
+- **6.** A moment that is less than 50 ms off is made up for a quarter faster or slower. Further ahead it
+  leaps, and further behind it stands still (`FrameTimer`).
+- **6.** A Song Map says nothing before the first sound of its song.
+- **6.** If the chosen input device disappears, the Source stops and says so. The Mac's own microphone doesn't
+  take over.
+- **6.** Core Audio gets 12 s for a file and 10 for a microphone. After 6 s without an answer about the
+  devices, the app says that the sound of the Mac isn't answering. Five engines in a row without sound stop
+  the Source.
+- **6.** A file in mono plays 3 dB quieter. A microphone still comes in 100 ms at a time, and the colors of a
+  cover change at once.
 - **7.** The plan puts a map aside when two Readings in a row are more than 35 ms off. Once three have fitted,
   it now takes four in a row if the Beat Clock finds no beat in them either, because in a long break without
   drums Music Understanding hears another beat every time (`KnownSong.hold`). On the 156 pieces, maps were
@@ -348,8 +380,8 @@ What was decided along the way, and where it is in the code.
   says why.
 - A string that `check-build.sh` looks for has to be longer than 15 bytes and be used, or it isn't
   in the binary.
-- Files and the Demo Track reach the Analyzer in blocks of 100 ms, although the tap asks for 1,024
-  frames. The Analyzer then makes four or five passes at once and a frame only sees the last.
+- A microphone reaches the Analyzer in blocks of 100 ms, although the tap asks for 1,024 frames. Files don't
+  any more. `ListeningUnit` hands on what the speakers get, 512 samples at a time.
 - An Analyzer that gets nothing for a quarter of a second fades. A test that feeds it, waits and then
   reads it can lose that race on a busy Mac.
 - CI runs macOS 27.0.1. There `AVReadOnlyAudioPCMBuffer(copying:)` leaves out the end of an interleaved
@@ -397,8 +429,15 @@ What was decided along the way, and where it is in the code.
 - Never let go of an `AVAudioEngine` with a file still in its player's queue. It reads the file to its end
   first, on the calling thread. Call `player.stop()` before.
 - `AVAudioPlayerNode` must keep one rate. Connected again at another one, it loses its own time.
-- `FileSource` doesn't notice when the output device changes. The engine then stops by itself, and the app
-  goes on saying that it plays. Read in the code and not tried. Package 6 is the place for it.
+- No test may ask Core Audio's hardware layer. `MadeUpSound.swift` has devices, speakers and microphones, and
+  tests that wait for them count questions and not milliseconds.
+- An audio unit of our own needs `AudioComponentFlags.sandboxSafe`, or making its node throws an Objective-C
+  exception. The buffers it is handed can be null, so it brings its own.
+- `AudioSnapshot.isWaiting` says that the picture stands still. Whoever looks for rising edges goes by
+  `lastEnvelope`, or the sound that comes back counts as a new Hit.
+- `FileSource`'s `play`, `pause`, `stop` and `restart` are `async`, and its `onStopped` can fire.
+- `SongListenerTests.musicUnderstandingFindsTheBeats` failed once in about 25 runs, because Music
+  Understanding returned fewer beats than it otherwise does.
 - `SongRehearsal` in `SynesthiaTests/SongPlay.swift` plays a whole song without the app and has a
   `SongMoment` for every frame.
 - For song memory: `SongListener.know(map, at: SongPlace(position:time:), repeats: false)`, as often as one

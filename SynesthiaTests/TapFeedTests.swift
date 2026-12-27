@@ -25,12 +25,13 @@ struct TapFeedTests {
         for analyzer in [tapped, plain] { analyzer.setAutoGainEnabled(false) }
         let feed = TapFeed(intake: SoundIntake(analyzer: tapped))
         for block in 0..<100 {
+            let time = 1_000 + Double(block * 512) / 48_000
             let tone = (0..<512).map { Float(sin(Double(block * 512 + $0) * 1000 * 2 * .pi / 48_000)) }
-            feed.write(tone.flatMap { [$0, 0] }, channels: 2, at: 0)
-            plain.append(tone.map { $0 / 2 }, count: 512, sampleRate: 48_000, at: 0)
+            feed.write(tone.flatMap { [$0, 0] }, channels: 2, at: time)
+            plain.append(tone.map { $0 / 2 }, count: 512, sampleRate: 48_000, at: time)
             await feed.settle()
         }
-        let (heard, expected) = (tapped.latest(at: 0), plain.latest(at: 0))
+        let (heard, expected) = (tapped.latest(at: 1_001.07), plain.latest(at: 1_001.07))
         #expect(expected.level > 0.5)
         #expect(heard.level == expected.level)
         #expect(heard.bands == expected.bands)

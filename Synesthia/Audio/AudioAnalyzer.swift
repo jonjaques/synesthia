@@ -6,7 +6,8 @@ import Foundation
 /// This is a plain value type on purpose: the render loop takes a *copy* once
 /// per frame via `AudioAnalyzer.latest(at:)`, so it can read every field for the
 /// rest of the frame with no locking and no chance of the audio thread
-/// mutating it mid-read.
+/// mutating it mid-read. It is the newest one there is, or an older one where the
+/// sound takes a while to get to the ear (see `FrameMoment`).
 ///
 /// All values are pre-normalized to roughly 0...1 (waveform: -1...1) so
 /// visualizers can use them directly as intensities without knowing anything
@@ -56,6 +57,9 @@ nonisolated struct AudioSnapshot: Sendable {
     /// Treble transient envelope (hi-hats, snares' snap); same idea as `beat`
     /// but triggered from the top of the spectrum and decaying faster.
     var trebleBeat: Float = 0
+    /// Whether the picture waits for the sound, which is late all of a sudden (see `FrameTimer`). What there was fades
+    /// then, and is back when it goes on.
+    var isWaiting = false
     /// Spectral flux: how much *new* energy arrived this frame, 0...1.
     /// Spikes on any onset (a note starting, a chord change), not just bass
     /// hits, so it catches events `beat` misses.
@@ -68,10 +72,16 @@ nonisolated struct AudioSnapshot: Sendable {
     /// Whether a Hit has landed since `beat` was at `previous`. A jump and not any rise, because the envelope
     /// wobbles a little on its way down.
     func hasHit(since previous: Float) -> Bool { beat > previous + 0.25 }
+
+    /// What the next frame's envelope is compared with, if this one's is at `value` and the last one's was at
+    /// `previous`. What fades while the picture waits doesn't count, or its coming back would be a Hit.
+    func lastEnvelope(_ value: Float, after previous: Float) -> Float {
+        isWaiting ? max(value, previous) : value
+    }
 }
 
 /// Streams mono samples in from any audio thread, runs a windowed FFT, and
-/// exposes the latest `AudioSnapshot` under a lock.
+/// keeps the `AudioSnapshot`s of the last three seconds under a lock.
 ///
 /// ### The pipeline
 /// 1. Every Source hands its samples to a `SoundIntake`, which calls `append`
@@ -80,8 +90,12 @@ nonisolated struct AudioSnapshot: Sendable {
 ///    (~43 ms at 48 kHz). Every 1024 new samples (the "hop") it runs one
 ///    analysis pass: Hann window → FFT → 64 log-spaced bands → auto-gain
 ///    dB mapping → smoothing → derived features (beat, flux, centroid, …).
-/// 3. The render loop (main thread) calls `latest(at:)` each frame
-///    and gets a value-type copy of the newest snapshot.
+///    A block can bring several hops at once, and a microphone's does, because
+///    AVAudioEngine hands over a tenth of a second at a time. Each gets its pass.
+/// 3. Every pass goes into a history with the host time that it stands for.
+/// 4. The render loop (main thread) calls `latest(at:)` each frame with the
+///    moment that the frame is about, and gets a value-type copy of what the
+///    Analyzer said then.
 ///
 /// It never looks at a clock itself. Every block comes with the host time of its
 /// first sample, and whoever asks for a snapshot says for which moment.
@@ -100,7 +114,16 @@ nonisolated final class AudioAnalyzer: @unchecked Sendable {
     static let shared = AudioAnalyzer()
 
     private let lock = NSLock()
-    private var snapshot = AudioSnapshot()
+    /// What every pass said, back to three seconds ago.
+    private var history = SnapshotHistory()
+
+    /// How far before the end of its sound a snapshot is about, in samples: it is about the middle of its window.
+    ///
+    /// A pass doesn't know a kick until there is enough of it in the window, whose ends count for little, and there is
+    /// only one pass in 1,024 samples. As of the end of the window a kick is 15 milliseconds late if there is nothing
+    /// else to hear, and 23 to 27 in the test songs, where it has to stand out from a bass line. The middle takes 21
+    /// of them away. `aKickAndItsPictureMeet` in the tests measures it.
+    static let lateness = 1024
 
     /// FFT input length. 2048 samples ≈ 43 ms at 48 kHz — long enough to
     /// resolve bass frequencies (bin spacing = sampleRate / fftSize ≈ 23 Hz),
@@ -116,9 +139,10 @@ nonisolated final class AudioAnalyzer: @unchecked Sendable {
 
     /// Sliding window of the most recent `fftSize` mono samples.
     private var recent = [Float](repeating: 0, count: 2048)
-    /// Samples received since the last analysis pass; an analysis runs every
-    /// 1024 (so consecutive FFTs overlap by 50%, a standard trade-off between
-    /// update rate and cost — ~47 analyses/sec at 48 kHz).
+    /// New samples between two passes. Consecutive FFTs overlap by 50%, a standard
+    /// trade-off between update rate and cost: ~47 analyses/sec at 48 kHz.
+    private static let hop = 1024
+    /// Samples received since the last analysis pass.
     private var pending = 0
     private var sampleRate: Double = 48_000
 
@@ -189,12 +213,10 @@ nonisolated final class AudioAnalyzer: @unchecked Sendable {
     /// within a song brighten over seconds, so musical dynamics survive.
     private static let agcPeakDecayDB: Float = 0.053
 
-    /// The host time up to which there has been sound; lets `latest(at:)` fade
-    /// the visuals out instead of freezing when the source stops.
-    private var heardUntil = 0.0
-    /// The moment `latest(at:)` was last asked about, so the idle fade below can
-    /// decay by elapsed time instead of by call count.
-    private var askedAt = 0.0
+    /// The host time up to which there has been sound.
+    private var heardUntil = -Double.infinity
+    /// After so long without any, in seconds, the source has stopped, and what it left behind fades.
+    private static let patience = 0.25
 
     init() {
         fftSetup = vDSP_create_fftsetup(log2n, FFTRadix(kFFTRadix2))!
@@ -202,42 +224,23 @@ nonisolated final class AudioAnalyzer: @unchecked Sendable {
         rebuildBandEdges()
     }
 
-    /// Returns a copy of the newest snapshot, as it is at the host time `now`.
-    /// Called once per rendered frame.
-    func latest(at now: Double) -> AudioSnapshot {
+    /// Returns a copy of what the Analyzer says about the sound that `frame` is about. Where that is later than
+    /// everything it has heard, it is the newest snapshot there is. Called once per rendered frame.
+    func latest(at frame: FrameMoment) -> AudioSnapshot {
         lock.lock()
         defer { lock.unlock() }
+        guard let entry = history.last(before: frame.time) else { return AudioSnapshot() }
+        var snapshot = entry.snapshot
         // Decay toward silence if the source stopped feeding us: without this
         // the last frame of audio would freeze on screen when capture stops.
-        // The decay factors are exponentials of *elapsed time*, not
-        // fixed per-call constants: this runs once per rendered frame, so a
-        // per-call factor would fade twice as fast on a 120 Hz display as on
-        // a 60 Hz one (the time constants below match the old per-frame
-        // factors at the original 60 fps).
-        if now - heardUntil > 0.25 {
-            let elapsed = Float(min(max(now - askedAt, 0), 0.1))
-            let slow = exp(-elapsed / 0.20)  // ≈ ×0.92 per 60 fps frame
-            let mid = exp(-elapsed / 0.16)  // ≈ ×0.90
-            let fast = exp(-elapsed / 0.10)  // ≈ ×0.85
-            for i in smoothed.indices { smoothed[i] *= slow }
-            beatEnvelope *= mid
-            trebleEnvelope *= fast
-            fluxEnvelope *= fast
-            snapshot.bands = smoothed
-            snapshot.beat = beatEnvelope
-            snapshot.trebleBeat = trebleEnvelope
-            snapshot.flux = fluxEnvelope
-            snapshot.level *= slow
-            snapshot.loudness = AudioSnapshot.silence
-            snapshot.bass *= slow
-            snapshot.mid *= slow
-            snapshot.treble *= slow
-            for i in snapshot.components.indices { snapshot.components[i] *= slow }
-            for i in snapshot.waveform.indices { snapshot.waveform[i] *= mid }
-        }
-        askedAt = now
+        let silence = max(frame.known - entry.end, frame.standing) - Self.patience
+        if silence > 0 { snapshot.fade(for: silence) }
+        snapshot.isWaiting = frame.standing > 0
         return snapshot
     }
+
+    /// The same for the host time `time`, where the ear and the eye are both there at once.
+    func latest(at time: Double) -> AudioSnapshot { latest(at: FrameMoment(time: time)) }
 
     /// Turns loudness normalization on/off (the "Normalize Loudness"
     /// setting). Callable from any thread; takes effect on the next analysis
@@ -253,7 +256,8 @@ nonisolated final class AudioAnalyzer: @unchecked Sendable {
     func reset() {
         lock.lock()
         defer { lock.unlock() }
-        snapshot = AudioSnapshot()
+        history.clear()
+        heardUntil = -.infinity
         smoothed = [Float](repeating: 0, count: AudioSnapshot.bandCount)
         previousRaw = [Float](repeating: 0, count: AudioSnapshot.bandCount)
         recent = [Float](repeating: 0, count: fftSize)
@@ -271,32 +275,50 @@ nonisolated final class AudioAnalyzer: @unchecked Sendable {
     }
 
     /// Appends mono samples to the sliding window, the first of them from the
-    /// host time `time`. Once enough have accumulated (one hop of 1024), runs an
+    /// host time `time`. Every time enough have accumulated (one hop of 1024), runs an
     /// analysis pass while still holding the lock. Callable from any thread.
     func append(_ samples: UnsafePointer<Float>, count: Int, sampleRate: Double, at time: Double) {
         guard count > 0, sampleRate > 0 else { return }
         lock.lock()
         defer { lock.unlock() }
+        let silence = time - heardUntil - Self.patience
+        if silence > 0, heardUntil > -.infinity { forget(for: silence) }
         heardUntil = time + Double(count) / sampleRate
         // Band edges depend on the sample rate (bin N means a different
         // frequency at 44.1 kHz than at 48 kHz), so rebuild them if it changes.
         if sampleRate != self.sampleRate {
             self.sampleRate = sampleRate
             rebuildBandEdges()
+            history.makeRoom(rate: sampleRate / Double(Self.hop))
         }
-        if count >= fftSize {
-            // More new audio than the window holds: keep only the tail.
-            recent = Array(UnsafeBufferPointer(start: samples + (count - fftSize), count: fftSize))
-        } else {
-            // Slide the window: drop the oldest `count`, append the new ones.
-            recent.removeFirst(count)
-            recent.append(contentsOf: UnsafeBufferPointer(start: samples, count: count))
+        var taken = 0
+        while taken < count {
+            let part = min(count - taken, Self.hop - pending)
+            recent.withUnsafeMutableBufferPointer { recent in
+                // Slide the window: drop the oldest, append the new ones.
+                let recent = recent.baseAddress!
+                recent.update(from: recent + part, count: fftSize - part)
+                (recent + fftSize - part).update(from: samples + taken, count: part)
+            }
+            taken += part
+            pending += part
+            if pending == Self.hop {
+                pending = 0
+                processLocked(until: time + Double(taken) / sampleRate)
+            }
         }
-        pending += count
-        if pending >= 1024 {
-            pending = 0
-            processLocked()
-        }
+    }
+
+    /// Nobody has sent anything for longer than `patience`, by so many seconds. What there is of the sound before has
+    /// faded like the snapshots in `latest(at:)`, and has nothing to do with the sound that comes now.
+    private func forget(for silence: Double) {
+        let fading = Fading(silence)
+        for band in smoothed.indices { smoothed[band] *= fading.slow }
+        beatEnvelope *= fading.middle
+        trebleEnvelope *= fading.fast
+        fluxEnvelope *= fading.fast
+        for index in recent.indices { recent[index] = 0 }
+        pending = 0
     }
 
     // MARK: - Analysis (call with lock held)
@@ -339,8 +361,8 @@ nonisolated final class AudioAnalyzer: @unchecked Sendable {
         }
     }
 
-    /// One full analysis pass over the current 2048-sample window.
-    private func processLocked() {
+    /// One full analysis pass over the current 2048-sample window, which ends at the host time `end`.
+    private func processLocked(until end: Double) {
         // 1. Window: multiply the samples by the Hann curve so the chunk
         //    fades in/out instead of starting and stopping abruptly.
         vDSP_vmul(recent, 1, window, 1, &windowed, 1, vDSP_Length(fftSize))
@@ -407,11 +429,6 @@ nonisolated final class AudioAnalyzer: @unchecked Sendable {
         let mid = average(20..<42)
         let treble = average(46..<AudioSnapshot.bandCount)
 
-        var components = [Float](repeating: 0, count: AudioSnapshot.componentCount)
-        for (c, range) in componentRanges.enumerated() {
-            components[c] = average(range)
-        }
-
         // Spectral flux: sum of per-band energy *increases* since the last
         // pass (decreases don't count). Any onset — new note, chord change,
         // drum hit — shows up as a spike; steady tones contribute nothing.
@@ -461,7 +478,9 @@ nonisolated final class AudioAnalyzer: @unchecked Sendable {
         // A sustained bass note therefore fires exactly one pulse and then
         // settles, instead of strobing while its level rides the threshold;
         // real kick patterns dip between hits, so they re-arm every time.
-        let instant = raw[0..<10].reduce(0, +) / 10
+        var instant: Float = 0
+        for b in 0..<10 { instant += raw[b] }
+        instant /= 10
         beatAverage = beatAverage * 0.975 + instant * 0.025
         if !beatLatched, instant > beatAverage * 1.3, instant > 0.15 {
             beatLatched = true
@@ -476,26 +495,25 @@ nonisolated final class AudioAnalyzer: @unchecked Sendable {
         // copy-on-write allocation when `raw` is refilled next pass.
         swap(&raw, &previousRaw)
 
-        // Downsample the newest 1024 samples to 256 points for the waveform.
-        var wave = [Float](repeating: 0, count: AudioSnapshot.waveformCount)
-        let stride = max(1, 1024 / AudioSnapshot.waveformCount)
-        let start = fftSize - AudioSnapshot.waveformCount * stride
-        for i in 0..<AudioSnapshot.waveformCount {
-            wave[i] = recent[start + i * stride]
+        // Written over an old one in place, so a pass allocates nothing.
+        let moment = end - Double(Self.lateness) / sampleRate
+        history.add(at: moment, end: end) { snapshot in
+            for b in 0..<AudioSnapshot.bandCount { snapshot.bands[b] = smoothed[b] }
+            // Downsample the newest 1024 samples to 256 points for the waveform.
+            let stride = max(1, 1024 / AudioSnapshot.waveformCount)
+            let start = fftSize - AudioSnapshot.waveformCount * stride
+            for i in 0..<AudioSnapshot.waveformCount { snapshot.waveform[i] = recent[start + i * stride] }
+            for c in 0..<AudioSnapshot.componentCount { snapshot.components[c] = average(componentRanges[c]) }
+            snapshot.level = level
+            snapshot.loudness = levelDB
+            snapshot.bass = bass
+            snapshot.mid = mid
+            snapshot.treble = treble
+            snapshot.beat = beatEnvelope
+            snapshot.trebleBeat = trebleEnvelope
+            snapshot.flux = min(fluxEnvelope, 1)
+            snapshot.centroid = centroidSmoothed
         }
-
-        snapshot.bands = smoothed
-        snapshot.waveform = wave
-        snapshot.level = level
-        snapshot.loudness = levelDB
-        snapshot.bass = bass
-        snapshot.mid = mid
-        snapshot.treble = treble
-        snapshot.components = components
-        snapshot.beat = beatEnvelope
-        snapshot.trebleBeat = trebleEnvelope
-        snapshot.flux = min(fluxEnvelope, 1)
-        snapshot.centroid = centroidSmoothed
     }
 
     /// Advances the loudness-normalization tracker by one analysis pass.
@@ -521,5 +539,85 @@ nonisolated final class AudioAnalyzer: @unchecked Sendable {
             ? max(-Self.agcMaxCutDB, min(Self.agcMaxBoostDB, Self.agcReferenceDB - agcPeakDB))
             : 0
         agcGainDB += (target - agcGainDB) * (target < agcGainDB ? 0.15 : 0.02)
+    }
+}
+
+/// How much is left of a sound that stopped so many seconds ago. By the time and not by the frame, or it would be gone
+/// twice as fast on a display with 120 frames a second. The three are what 1.4 took away in every frame at 60.
+private nonisolated struct Fading {
+    let slow, middle, fast: Float
+
+    init(_ seconds: Double) {
+        func left(_ tau: Double) -> Float { Float(exp(-seconds / tau)) }
+        (slow, middle, fast) = (left(0.20), left(0.16), left(0.10))
+    }
+}
+
+nonisolated extension AudioSnapshot {
+    /// The source has sent nothing any more for so many seconds, and a bit.
+    fileprivate mutating func fade(for seconds: Double) {
+        let fading = Fading(seconds)
+        for i in bands.indices { bands[i] *= fading.slow }
+        for i in components.indices { components[i] *= fading.slow }
+        for i in waveform.indices { waveform[i] *= fading.middle }
+        level *= fading.slow
+        bass *= fading.slow
+        mid *= fading.slow
+        treble *= fading.slow
+        beat *= fading.middle
+        trebleBeat *= fading.fast
+        flux *= fading.fast
+        loudness = AudioSnapshot.silence
+    }
+}
+
+/// The snapshots of the last three seconds, each with the host time that it is about.
+///
+/// A picture is drawn for the ear, and over AirPlay that is two seconds behind. The room for all of them is made
+/// once, and again when the sound comes at another rate. After that the oldest one is written over.
+nonisolated struct SnapshotHistory {
+    struct Entry {
+        /// The host time that it is about, and the end of the sound that it knows.
+        var time = -Double.infinity
+        var end = -Double.infinity
+        var snapshot = AudioSnapshot()
+    }
+
+    private var entries: [Entry] = []
+    private var newest = 0
+
+    init() { makeRoom(rate: 48_000 / 1024) }
+
+    /// For so many passes a second. Nothing that is in there gets lost, because what was heard before the speakers
+    /// changed their rate is still on its way to the ear.
+    mutating func makeRoom(rate: Double) {
+        // And a little more, because a frame can be a bit late too.
+        let count = Int(((FrameMoment.memory + 0.1) * rate).rounded(.up)) + 1
+        guard count > entries.count else { return }
+        // The oldest one is behind the newest, so the new ones go in between.
+        let next = entries.isEmpty ? 0 : newest + 1
+        entries.insert(contentsOf: (entries.count..<count).map { _ in Entry() }, at: next)
+    }
+
+    /// The next one is about `time`. `write` gets the oldest to write over.
+    mutating func add(at time: Double, end: Double, _ write: (inout AudioSnapshot) -> Void) {
+        newest = (newest + 1) % entries.count
+        (entries[newest].time, entries[newest].end) = (time, end)
+        write(&entries[newest].snapshot)
+    }
+
+    mutating func clear() {
+        for index in entries.indices { (entries[index].time, entries[index].end) = (-.infinity, -.infinity) }
+    }
+
+    /// The last one that isn't about anything later than `moment`. Nil if nothing had been heard by then.
+    func last(before moment: Double) -> Entry? {
+        for age in entries.indices {
+            let index = (newest - age + entries.count) % entries.count
+            // The rest is from before the beginning.
+            guard entries[index].time > -.infinity else { return nil }
+            if entries[index].time <= moment { return entries[index] }
+        }
+        return nil
     }
 }

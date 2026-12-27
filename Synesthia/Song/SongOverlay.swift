@@ -27,7 +27,8 @@ nonisolated struct RefreshLog {
 }
 
 /// What the app knows about the song, over the canvas: the grid and how sure it is, energy, Builds and Drops, who
-/// plays, the Song Map if there is one, the last Readings, and lost refreshes.
+/// plays, the Song Map if there is one, the last Readings, how long picture and sound are on their way, and lost
+/// refreshes. All of it is about the moment that the last frame was about.
 ///
 /// Debug builds have it in the Debug menu, or start with it: `open "$(make -s app-path)" --args -showsBeatClock
 /// YES`. It has a plain background and no glass, because glass takes the GPU's time and this counts frames.
@@ -35,16 +36,19 @@ struct SongOverlay: View {
     static let key = "showsBeatClock"
 
     let songClock: SongClock
+    let ear: WayToTheEar
     @AppStorage(SongOverlay.key) private var isShown = false
 
     var body: some View {
         if isShown {
             // It asks and isn't told, like everything that draws sound.
             TimelineView(.animation(minimumInterval: 1 / 30)) { _ in
+                let frame = songClock.frame ?? FrameMoment(time: CACurrentMediaTime())
                 SongOverlayPanel(
-                    moment: songClock.moment, state: songClock.listener.state(at: CACurrentMediaTime()),
-                    source: songClock.source,
-                    listens: songClock.listens, refreshes: songClock.refreshes, now: CACurrentMediaTime())
+                    moment: songClock.moment, state: songClock.listener.state(at: frame.known),
+                    source: songClock.source, listens: songClock.listens, refreshes: songClock.refreshes,
+                    frame: frame, glass: songClock.glass, device: ear.device,
+                    ear: ear.seconds(for: songClock.source))
             }
             .allowsHitTesting(false)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
@@ -62,7 +66,12 @@ struct SongOverlayPanel: View {
     let source: AudioSourceKind
     let listens: Bool
     let refreshes: RefreshLog
-    let now: Double
+    let frame: FrameMoment
+    let glass: (seconds: Double, isKnown: Bool)
+    let device: OutputDevice?
+    let ear: Double
+
+    private var now: Double { frame.time }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
@@ -76,6 +85,7 @@ struct SongOverlayPanel: View {
             ForEach(Array(state.answers.reversed().enumerated()), id: \.offset) { _, answer in
                 Text(line(answer)).foregroundStyle(answer.verdict == .misses ? .orange : .primary)
             }
+            Text(ways)
             Text(lost).foregroundStyle(refreshes.lost > 0 ? .orange : .primary)
         }
         .font(.system(size: 11, design: .monospaced))
@@ -147,6 +157,23 @@ struct SongOverlayPanel: View {
         }
     }
 
+    /// How long a picture and a sound take from now, what the device says about the second, and what comes of it.
+    private var ways: String {
+        func ms(_ seconds: Double) -> String { String(format: "%.0f ms", 1_000 * seconds) }
+        let off = frame.time - frame.now
+        var lines = [
+            "glass \(ms(glass.seconds))\(glass.isKnown ? "" : ", a guess"), ear \(ms(ear)): "
+                + "draws what was heard \(ms(abs(off))) \(off < 0 ? "ago" : "from now")"
+        ]
+        if frame.standing > 0 { lines.append("waits for the sound, \(ms(frame.standing)) so far") }
+        if let device {
+            lines.append(
+                "\(device.name): \(device.latency) + \(device.streamLatency) frames at \(Int(device.rate)) Hz"
+            )
+        }
+        return lines.joined(separator: "\n")
+    }
+
     private var lost: String {
         String(
             format: "%d refreshes lost in %d:%02d, %d of them to a Reading", refreshes.lost,
@@ -169,7 +196,7 @@ struct SongOverlayPanel: View {
     /// Two seconds before now and two after. A line for every beat of the clock or the map, a tall one where a bar begins, and
     /// in the middle a bar that a Pulse fills.
     private var grid: some View {
-        Canvas { context, size in
+        Canvas { [now] context, size in
             func x(_ time: Double) -> Double { size.width * (0.5 + (time - now) / 4) }
             let grid = state.grid
             if let period = grid.period(at: now), let place = grid.beat(at: now) {

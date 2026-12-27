@@ -161,8 +161,8 @@ struct FrameComposer {
         let kickHit = snapshot.hasHit(since: previousBeat)
         // A threshold, not `>`, as in `hasHit`.
         let trebleHit = snapshot.trebleBeat > previousTrebleBeat + 0.30
-        previousBeat = snapshot.beat
-        previousTrebleBeat = snapshot.trebleBeat
+        previousBeat = snapshot.lastEnvelope(snapshot.beat, after: previousBeat)
+        previousTrebleBeat = snapshot.lastEnvelope(snapshot.trebleBeat, after: previousTrebleBeat)
         // A window that opens in the middle of a song hasn't seen the last Pulse begin.
         let beatHit = pulses != previousPulses ?? pulses
         previousPulses = pulses

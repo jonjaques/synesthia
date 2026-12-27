@@ -8,69 +8,54 @@ import Testing
 
 /// A file that is opened gets its Song Map and says where in it the music is, over loops, jumps and pauses.
 ///
-/// The engine draws into memory here, as fast as it can, so none of this needs speakers or makes a sound. The time is
-/// made up as well, and goes on with every frame that is drawn.
+/// The speakers are made up, and so is the time. It goes on with every frame that is drawn, as fast as they can be.
 struct FileSourceTests {
-    /// Goes on by a frame, 60 times a second, however long that takes.
-    private nonisolated final class FrameTime: Sendable {
-        static let start = 1_000.0
-        private let frames = Atomic(0)
-        var frame: Int { frames.load(ordering: .relaxed) }
-        var now: Double { Self.start + Double(frame) / 60 }
-        func goOn() { frames.add(1, ordering: .relaxed) }
-    }
-
     private final class Deck {
         let source: FileSource
         let listener: SongListener
         let clock: SongClock
-        /// The host time at which the engine began.
-        let base = FrameTime.start
-        private let engine = AVAudioEngine()
-        private let picture: AVAudioPCMBuffer
-        private let time = FrameTime()
+        let speakers: MadeUpSpeakers
+        /// The host time at which the first frame begins.
+        let base = MadeUpSpeakers.start
         /// How many frames there have been.
-        var frame: Int { time.frame }
-        var now: Double { time.now }
-        /// The last sample that was drawn.
+        var frame: Int { speakers.played }
+        var now: Double { speakers.now }
+        /// The last sample that was played, and 0 if there was none.
         private(set) var sample: Float = 0
+        /// How often the source has said that it stopped by itself.
+        private(set) var deaths = 0
 
-        init(_ analyst: any SongAnalyst, readings: [StoredReading] = []) throws {
-            let format = try #require(AVAudioFormat(standardFormatWithSampleRate: 48_000, channels: 2))
-            try engine.enableManualRenderingMode(.offline, format: format, maximumFrameCount: 4_096)
-            picture = try #require(AVAudioPCMBuffer(pcmFormat: format, frameCapacity: 4_096))
+        init(
+            _ analyst: any SongAnalyst, readings: [StoredReading] = [],
+            speakers: MadeUpSpeakers = MadeUpSpeakers()
+        ) throws {
+            self.speakers = speakers
             listener = SongListener(
-                reader: Memory { readings.reading(of: $0, from: FrameTime.start) ?? Reading() })
+                reader: Memory { readings.reading(of: $0, from: MadeUpSpeakers.start) ?? Reading() })
             clock = SongClock(source: .audioFile, listener: listener, dimsFlashing: { false })
-            var intake = clock.intake(for: .audioFile, analyzer: AudioAnalyzer())
-            intake.hostTime = { FrameTime.start + Double($0.sampleTime) / $0.sampleRate }
-            intake.now = { [time] in time.now }
-            source = FileSource(intake: intake, engine: engine, mapper: SongMapper(analyst: analyst))
+            source = FileSource(
+                intake: speakers.intake(clock.intake(for: .audioFile, analyzer: AudioAnalyzer())),
+                mapper: SongMapper(analyst: analyst), makeEngine: speakers.makeEngine)
+            source.onStopped = { [weak self] in self?.deaths += 1 }
         }
 
-        /// Goes on by one frame. The tap hands over a tenth of a second at a time on a queue of its own, and when one is
-        /// due the next frame waits for it, however busy the Mac is with all the other tests, and for the Reading that
-        /// may come of it. As long as the source is still finding out where it is, which takes it a few frames, they come
-        /// more slowly.
+        /// Goes on by one frame. Its sound is on its way to the listener on a queue of its own, and the next frame waits
+        /// for it, however busy the Mac is with all the other tests, and for the Reading that may come of it. As long as
+        /// the source is still finding out where it is, which takes it a few frames, they come more slowly.
         func draw() async throws -> SongMoment {
-            #expect(try engine.renderOffline(800, to: picture) == .success)
-            sample = try #require(picture.floatChannelData)[0][799]
-            time.goOn()
-            if source.isPlaying {
-                if !source.isPlaced { try await Task.sleep(for: .milliseconds(5)) }
-                if frame % 6 == 0 {
-                    let begun = CACurrentMediaTime()
-                    func wait(while isWaiting: () -> Bool) async throws {
-                        while isWaiting(), CACurrentMediaTime() - begun < 30 {
-                            try await Task.sleep(for: .microseconds(50))
-                        }
-                        try #require(!isWaiting())
-                    }
-                    try await wait { listener.levels.end < now - 0.01 }
-                    // The listener knows how loud it was a moment before it knows the rest. This waits for its lock.
-                    _ = listener.held
-                    try await wait { listener.state.isAsking }
+            let played = speakers.play()
+            sample = played ?? 0
+            if source.isPlaying, !source.isPlaced { try await Task.sleep(for: .milliseconds(5)) }
+            if played != nil {
+                let begun = CACurrentMediaTime()
+                func wait(while isWaiting: () -> Bool) async throws {
+                    while isWaiting(), CACurrentMediaTime() - begun < 30 { await Task.yield() }
+                    try #require(!isWaiting())
                 }
+                try await wait { listener.levels.end < now - 0.015 }
+                // The listener knows how loud it was a moment before it knows the rest. This waits for its lock.
+                _ = listener.held
+                try await wait { listener.state.isAsking }
             }
             return clock.advance(to: now, hearing: AudioSnapshot())
         }
@@ -110,9 +95,12 @@ struct FileSourceTests {
 
     // MARK: - Where it is
 
+    /// The mixer makes one channel 3 dB quieter, because it gives it to both sides.
+    private static let mono = Float(0.5).squareRoot()
+
     /// A file whose samples say where they are: they rise from 0 to a half. It is so many seconds long.
     private func ramp(
-        _ length: Double, rate: Double, layout: AudioChannelLayoutTag = kAudioChannelLayoutTag_Mono
+        _ length: Double, rate: Double, layout: AudioChannelLayoutTag = kAudioChannelLayoutTag_Stereo
     ) throws -> URL {
         let file = FileManager.default.temporaryDirectory.appending(path: "\(UUID()).caf")
         let channels = try #require(AVAudioChannelLayout(layoutTag: layout))
@@ -132,11 +120,11 @@ struct FileSourceTests {
     }
 
     /// Looks at so many frames of a ramp of ten seconds, and holds what the source says against what can be heard.
-    private func watch(_ deck: Deck, for seconds: Double) async throws {
+    private func watch(_ deck: Deck, for seconds: Double, loudness: Float = 1) async throws {
         try await deck.draw(until: { deck.listener.state(at: deck.now).known != nil })
         for _ in 0..<Int(seconds * 60) {
             _ = try await deck.draw()
-            let heard = Double(deck.sample) / 0.5 * 10
+            let heard = Double(deck.sample / loudness) / 0.5 * 10
             let known = try #require(deck.listener.state(at: deck.now).known)
             let said = known.position(at: deck.now)
             // The two sides of the end are mixed up in the converter for a moment.
@@ -154,17 +142,17 @@ struct FileSourceTests {
         let deck = try Deck(Knowledge(analysis: .init(beats: beats)))
         try deck.source.load(url: file)
         try await settle { deck.source.map != nil }
-        try deck.source.play()
+        try await deck.source.play()
         // Two rounds and a bit.
         try await watch(deck, for: 23)
-        try deck.source.jump(to: 7)
+        try await deck.source.jump(to: 7)
         try await watch(deck, for: 5)
-        deck.source.pause()
+        await deck.source.pause()
         try await deck.draw(seconds: 1)
         #expect(deck.listener.state(at: deck.now).known == nil)
-        try deck.source.play()
+        try await deck.source.play()
         try await watch(deck, for: 2)
-        try deck.source.restart()
+        try await deck.source.restart()
         try await watch(deck, for: 2)
         #expect(try #require(deck.listener.state(at: deck.now).known).position(at: deck.now) < 4)
         await deck.source.stop()
@@ -175,7 +163,6 @@ struct FileSourceTests {
     @Test func itSaysWhereItIsInTheNextFileToo() async throws {
         let beats = Array(stride(from: 0.0, to: 10, by: 0.5))
         let deck = try Deck(Knowledge(analysis: .init(beats: beats)))
-        // Mono comes first, because after another file the mixer makes it 3 dB quieter.
         for (rate, layout) in [
             (48_000.0, kAudioChannelLayoutTag_Mono), (44_100, kAudioChannelLayoutTag_Stereo),
             (96_000, kAudioChannelLayoutTag_Stereo), (44_100, kAudioChannelLayoutTag_MPEG_5_1_A),
@@ -185,9 +172,27 @@ struct FileSourceTests {
             defer { try? FileManager.default.removeItem(at: file) }
             try deck.source.load(url: file)
             try await settle { deck.source.map != nil }
-            try deck.source.play()
-            try await watch(deck, for: 6)
+            try await deck.source.play()
+            try await watch(
+                deck, for: 6, loudness: layout == kAudioChannelLayoutTag_Mono ? Self.mono : 1)
         }
+        await deck.source.stop()
+    }
+
+    /// The Mac can have one speaker, or one in every corner of the room.
+    @Test(arguments: [
+        kAudioChannelLayoutTag_Mono, kAudioChannelLayoutTag_Quadraphonic, kAudioChannelLayoutTag_MPEG_5_1_A,
+        kAudioChannelLayoutTag_MPEG_7_1_A,
+    ])
+    func itPlaysThroughAnyNumberOfSpeakers(layout: AudioChannelLayoutTag) async throws {
+        let file = try ramp(10, rate: 44_100)
+        defer { try? FileManager.default.removeItem(at: file) }
+        let beats = Array(stride(from: 0.0, to: 10, by: 0.5))
+        let deck = try Deck(
+            Knowledge(analysis: .init(beats: beats)), speakers: MadeUpSpeakers(layout: layout))
+        try await deck.source.play(url: file)
+        try await settle { deck.source.map != nil }
+        try await watch(deck, for: 2)
         await deck.source.stop()
     }
 
@@ -197,9 +202,9 @@ struct FileSourceTests {
         let (empty, file) = try (ramp(0, rate: 48_000), ramp(10, rate: 48_000))
         defer { for file in [empty, file] { try? FileManager.default.removeItem(at: file) } }
         let deck = try Deck(Knowledge())
-        #expect(throws: AudioSourceError.self) { try deck.source.play(url: empty) }
+        await #expect(throws: AudioSourceError.self) { try await deck.source.play(url: empty) }
         #expect(deck.source.currentURL == nil && !deck.source.isPlaying)
-        try deck.source.play(url: file)
+        try await deck.source.play(url: file)
         try await deck.draw(seconds: 1)
         #expect(throws: AudioSourceError.self) { try deck.source.load(url: empty) }
         #expect(throws: (any Error).self) { try deck.source.load(url: file.appending(path: "gone")) }
@@ -236,19 +241,19 @@ struct FileSourceTests {
         let file = try day()
         defer { try? FileManager.default.removeItem(at: file) }
         let deck = try Deck(Knowledge())
-        try deck.source.play(url: file)
+        try await deck.source.play(url: file)
         try await deck.draw(seconds: 1)
-        #expect(abs(deck.sample - 0.25) < 0.001)
-        try deck.source.jump(to: 1.5)
+        #expect(abs(deck.sample - 0.25 * Self.mono) < 0.001)
+        try await deck.source.jump(to: 1.5)
         try await deck.draw(seconds: 0.3)
-        #expect(abs(deck.sample - 0.25) < 0.001)
+        #expect(abs(deck.sample - 0.25 * Self.mono) < 0.001)
         try await deck.draw(seconds: 0.5)
         #expect(deck.sample == 0 && deck.source.isPlaying)
-        try deck.source.jump(to: (Double(1 << 32) + 480_000) / 48_000 - 1)
+        try await deck.source.jump(to: (Double(1 << 32) + 480_000) / 48_000 - 1)
         try await deck.draw(seconds: 0.5)
-        #expect(abs(deck.sample - 0.5) < 0.001)
+        #expect(abs(deck.sample - 0.5 * Self.mono) < 0.001)
         try await deck.draw(seconds: 1)
-        #expect(abs(deck.sample - 0.25) < 0.001)
+        #expect(abs(deck.sample - 0.25 * Self.mono) < 0.001)
         await deck.source.stop()
     }
 
@@ -257,18 +262,192 @@ struct FileSourceTests {
         let file = try ramp(10, rate: 48_000)
         defer { try? FileManager.default.removeItem(at: file) }
         let deck = try Deck(Knowledge())
-        #expect(throws: AudioSourceError.self) { try deck.source.jump(to: 1) }
+        await #expect(throws: AudioSourceError.self) { try await deck.source.jump(to: 1) }
         try deck.source.load(url: file)
-        try deck.source.jump(to: 6)
+        try await deck.source.jump(to: 6)
         #expect(!deck.source.isPlaying)
-        try deck.source.play()
+        try await deck.source.play()
         try await deck.draw(seconds: 0.5)
         #expect(abs(Double(deck.sample) * 20 - 6.5) < 0.05)
-        try deck.source.jump(to: 100)
+        try await deck.source.jump(to: 100)
         #expect(deck.source.isPlaying)
         try await deck.draw(seconds: 0.5)
         #expect(abs(Double(deck.sample) * 20 - 0.4) < 0.05)
         await deck.source.stop()
+    }
+
+    // MARK: - Another output
+
+    /// Where in a ramp of ten seconds the sound is that somebody hears.
+    private func place(_ deck: Deck) -> Double { Double(deck.sample) / 0.5 * 10 }
+
+    /// Draws until a new engine plays, and says for how many seconds there was nothing to hear.
+    private func waitForSound(_ deck: Deck) async throws -> Double {
+        let before = deck.now
+        for _ in 0..<20_000 {
+            _ = try await deck.draw()
+            if deck.sample != 0 { break }
+            // The deck looks once in a second of real time.
+            try await Task.sleep(for: .milliseconds(1))
+        }
+        return deck.now - before
+    }
+
+    /// Somebody puts on headphones. The engine stops and says so, and another one goes on where it was, also if they run
+    /// at another rate. The app has played all along.
+    @Test(arguments: [48_000, 44_100.0])
+    func itGoesOnWithAnotherOutput(rate: Double) async throws {
+        let file = try ramp(10, rate: 48_000)
+        defer { try? FileManager.default.removeItem(at: file) }
+        let beats = Array(stride(from: 0.0, to: 10, by: 0.5))
+        let deck = try Deck(Knowledge(analysis: .init(beats: beats)))
+        try await deck.source.play(url: file)
+        try await settle { deck.source.map != nil }
+        try await deck.draw(seconds: 3)
+        let before = place(deck)
+        #expect(abs(before - 3) < 0.05)
+        deck.speakers.change(rate: rate)
+        _ = try await waitForSound(deck)
+        #expect(deck.speakers.made == 2 && deck.source.isPlaying && deck.deaths == 0)
+        #expect(abs(place(deck) - before) < 0.05, "\(place(deck)) and not \(before)")
+        // It knows where it is in the song again.
+        try await watch(deck, for: 2)
+        await deck.source.stop()
+    }
+
+    /// Now and then an engine doesn't notice, and goes on without a sound. Then the deck does.
+    @Test func itNoticesAnEngineThatHasGoneDeaf() async throws {
+        let file = try ramp(10, rate: 48_000)
+        defer { try? FileManager.default.removeItem(at: file) }
+        let deck = try Deck(Knowledge())
+        try await deck.source.play(url: file)
+        try await deck.draw(seconds: 2)
+        let before = place(deck)
+        deck.speakers.goDeaf()
+        #expect(try await waitForSound(deck) > 1)
+        #expect(deck.speakers.made == 2 && deck.source.isPlaying && deck.deaths == 0)
+        #expect(abs(place(deck) - before) < 0.05)
+        await deck.source.stop()
+    }
+
+    /// A paused file gets a new engine when it goes on, for whatever the Mac plays to by then.
+    @Test func aPausedFileGoesOnThroughTheNewOutput() async throws {
+        let file = try ramp(10, rate: 48_000)
+        defer { try? FileManager.default.removeItem(at: file) }
+        let deck = try Deck(Knowledge())
+        try await deck.source.play(url: file)
+        try await deck.draw(seconds: 2)
+        let before = place(deck)
+        await deck.source.pause()
+        deck.source.outputChanged()
+        try await deck.draw(seconds: 1)
+        #expect(deck.speakers.made == 1 && deck.sample == 0)
+        try await deck.source.play()
+        try await deck.draw(seconds: 0.5)
+        #expect(deck.speakers.made == 2 && abs(place(deck) - before - 0.5) < 0.05)
+        await deck.source.stop()
+    }
+
+    /// An engine that lives isn't replaced, whatever somebody says about the output.
+    @Test func anEngineThatLivesIsLeftAlone() async throws {
+        let file = try ramp(10, rate: 48_000)
+        defer { try? FileManager.default.removeItem(at: file) }
+        let deck = try Deck(Knowledge())
+        try await deck.source.play(url: file)
+        try await deck.draw(seconds: 1)
+        deck.source.outputChanged()
+        // Until it has been looked at, which takes a second.
+        let begun = CACurrentMediaTime()
+        while CACurrentMediaTime() - begun < 1.5 {
+            _ = try await deck.draw()
+            try await Task.sleep(for: .milliseconds(5))
+        }
+        #expect(deck.speakers.made == 1 && deck.sample != 0)
+        await deck.source.stop()
+    }
+
+    /// There is nothing to play to any more, and the source says that it has stopped. When there is something again, it
+    /// goes on from there.
+    @Test func withoutAnyOutputItSaysThatItStopped() async throws {
+        let file = try ramp(10, rate: 48_000)
+        defer { try? FileManager.default.removeItem(at: file) }
+        let deck = try Deck(Knowledge())
+        try await deck.source.play(url: file)
+        try await deck.draw(seconds: 2)
+        let before = place(deck)
+        deck.speakers.vanish()
+        try await settle { deck.deaths > 0 }
+        #expect(deck.deaths == 1 && !deck.source.isPlaying)
+        await #expect(throws: (any Error).self) { try await deck.source.play() }
+        #expect(!deck.source.isPlaying)
+        deck.speakers.comeBack()
+        try await deck.source.play()
+        try await deck.draw(seconds: 0.5)
+        #expect(deck.source.isPlaying && abs(place(deck) - before - 0.5) < 0.05)
+        await deck.source.stop()
+        #expect(deck.deaths == 1)
+    }
+
+    /// An output that takes everything and plays nothing. It gets five new engines, and then the source says so.
+    @Test func itGivesUpOnAnOutputThatNeverMakesASound() async throws {
+        let file = try ramp(10, rate: 48_000)
+        defer { try? FileManager.default.removeItem(at: file) }
+        let deck = try Deck(Knowledge())
+        try await deck.source.play(url: file)
+        try await deck.draw(seconds: 1)
+        deck.speakers.goDeaf(forGood: true)
+        try await settle {
+            // The deck looks 50 times a second, and here every look comes a few seconds later.
+            for _ in 0..<60 { _ = deck.speakers.play() }
+            return deck.deaths > 0
+        }
+        #expect(deck.deaths == 1 && deck.speakers.made == 6 && !deck.source.isPlaying)
+    }
+
+    /// A source whose engines aren't there before the gate is open.
+    private func source(
+        _ speakers: MadeUpSpeakers, behind gate: DispatchSemaphore, limit: Duration
+    ) throws -> FileSource {
+        let source = FileSource(
+            intake: speakers.intake(SoundIntake(analyzer: AudioAnalyzer())),
+            mapper: SongMapper(analyst: Knowledge()), limit: limit
+        ) {
+            gate.wait()
+            return speakers.makeEngine()
+        }
+        let file = try ramp(10, rate: 48_000)
+        try source.load(url: file)
+        try FileManager.default.removeItem(at: file)
+        return source
+    }
+
+    /// Core Audio takes its time. Whoever waits for the speakers waits for them alone, and whoever changes their mind
+    /// meanwhile gets what they wanted last.
+    @Test func nobodyElseWaitsForTheSpeakers() async throws {
+        let (speakers, gate) = (MadeUpSpeakers(), DispatchSemaphore(value: 0))
+        let source = try source(speakers, behind: gate, limit: .seconds(600))
+        let playing = Task { try await source.play() }
+        let stopping = Task { await source.stop() }
+        try await Task.sleep(for: .milliseconds(20))
+        #expect(!source.isPlaying && speakers.made == 0)
+        gate.signal()
+        try await playing.value
+        await stopping.value
+        #expect(speakers.made == 1 && !source.isPlaying && speakers.play() == nil)
+    }
+
+    /// Or it never answers. Then the source says so, and when an engine does come in the end, nobody hears it.
+    @Test func itGivesUpOnSpeakersThatDoNotAnswer() async throws {
+        let (speakers, gate) = (MadeUpSpeakers(), DispatchSemaphore(value: 0))
+        let source = try source(speakers, behind: gate, limit: .milliseconds(20))
+        await #expect(throws: AudioSourceError.self) { try await source.play() }
+        #expect(!source.isPlaying && speakers.made == 0)
+        gate.signal()
+        try await settle { speakers.made == 1 }
+        // Whatever the deck still has to do comes before this.
+        await source.stop()
+        try await settle { speakers.play() == nil }
+        #expect(!source.isPlaying)
     }
 
     // MARK: - A song that is opened
@@ -279,7 +458,7 @@ struct FileSourceTests {
     func everyDropIsSeenComing(song: TestSong) async throws {
         let truth = try song.truth()
         let deck = try Deck(Knowledge(analysis: song.analysis()))
-        try deck.source.play(url: song.file())
+        try await deck.source.play(url: song.file())
         try await settle { deck.source.map != nil }
         let map = try #require(deck.source.map)
 
@@ -318,7 +497,7 @@ struct FileSourceTests {
 
         for drop in truth.drops {
             let (jump, place) = (deck.now, drop - 7.3)
-            try deck.source.jump(to: place)
+            try await deck.source.jump(to: place)
             compare(try await watch(9).drops, [jump + 7.3])
         }
         await deck.source.stop()
@@ -328,7 +507,7 @@ struct FileSourceTests {
     @Test func aFileThatIsRefusedRunsOnTheClock() async throws {
         let song = TestSong(name: "house")
         let deck = try Deck(Knowledge(), readings: song.readings())
-        try deck.source.play(url: song.file())
+        try await deck.source.play(url: song.file())
         try await deck.draw(seconds: 14)
         #expect(deck.source.map == nil && deck.listener.state.known == nil)
         let moment = deck.clock.moment
@@ -342,7 +521,7 @@ struct FileSourceTests {
         let song = TestSong(name: "house")
         let analyst = Slow(analysis: try song.analysis())
         let deck = try Deck(analyst, readings: song.readings())
-        try deck.source.play(url: song.file())
+        try await deck.source.play(url: song.file())
         try await deck.draw(seconds: 12)
         let before = deck.clock.moment
         #expect(before.hasGrid && before.toDrop == SongMoment.farAway && before.section == 0)
@@ -359,22 +538,22 @@ struct FileSourceTests {
 
     // MARK: - The Demo Track
 
-    /// Somebody has clicked "Continue" on the very first launch. The Demo Track brings its map along, so with the first
-    /// sound that is heard its first Drop is seen coming, half a minute ahead, and nobody has analyzed anything.
+    /// Somebody has clicked "Continue" on the very first launch. The Demo Track brings its map along, so its first Drop is
+    /// seen coming half a minute ahead, as soon as the source knows where in it it is. Nobody has analyzed anything.
     @Test func theFirstDropOfTheDemoTrackIsKnownAtOnce() async throws {
         let truth = try DemoSong.shared.get().truth
         let deck = try Deck(NobodyAsks())
-        try deck.source.play(url: #require(DemoTrack.url))
+        try await deck.source.play(url: #require(DemoTrack.url))
         // Already, and not from the background a moment later, which nothing below would notice.
         #expect(deck.source.map != nil)
-        // The first sound comes with the sixth frame, after a tenth of a second. By then the source knows where it is.
-        for _ in 1..<6 {
-            #expect(try await deck.draw().toDrop == SongMoment.farAway)
-            for _ in 0..<40 where !deck.source.isPlaced { try await Task.sleep(for: .milliseconds(5)) }
+        var first = try await deck.draw()
+        // That takes the engine a few pieces of sound. In between the listener doesn't know, and says nothing.
+        while !deck.source.isPlaced, deck.frame < 1_000 {
+            #expect(first.toDrop == SongMoment.farAway)
+            first = try await deck.draw()
         }
-        let first = try await deck.draw()
-        #expect(deck.frame == 6)
-        let beats = (truth.drops[0] - 0.1) / truth.beats[1]
+        first = try await deck.draw()
+        let beats = (truth.drops[0] - (deck.now - deck.base)) / truth.beats[1]
         #expect(abs(first.toDrop - beats) < 0.01, "\(first.toDrop) and not \(beats)")
         #expect(first.hasGrid && first.confidence == 1 && abs(first.bpm - 126) < 0.01)
         await deck.source.stop()
@@ -394,7 +573,7 @@ struct FileSourceTests {
                 other: 1)
         }
         let deck = try Deck(NobodyAsks(), readings: readings)
-        try deck.source.play(url: #require(DemoTrack.url))
+        try await deck.source.play(url: #require(DemoTrack.url))
         // The count has to find its way to the first beats.
         try await deck.draw(seconds: 2)
         let (first, end) = (deck.clock.moment, truth.length + truth.drops[0] + 2)
@@ -465,7 +644,7 @@ struct FileSourceTests {
         let (house, waltz) = (TestSong(name: "house"), TestSong(name: "waltz"))
         let analyst = Slow(analysis: try waltz.analysis())
         let deck = try Deck(analyst)
-        try deck.source.play(url: house.file())
+        try await deck.source.play(url: house.file())
         try await settle { analyst.asked == ["house.m4a"] }
         try deck.source.load(url: waltz.file())
         try await settle { analyst.cancelled == ["house.m4a"] && analyst.asked.count == 2 }
@@ -490,6 +669,38 @@ struct FileSourceTests {
         let block = [Float](repeating: 0.1, count: 4_800)
         deck.listener.hear(block, count: 4_800, sampleRate: 48_000, at: deck.now, position: 1)
         #expect(deck.listener.state.known == nil)
+    }
+}
+
+/// Where in a file the sound of a host time is.
+struct PlayheadTests {
+    /// In the first cycle after a start the engine can give a time from before it. So it takes two that agree.
+    @Test func itTakesTwoThatAgree() {
+        let playhead = Playhead()
+        playhead.sight(3, at: 990)
+        #expect(!playhead.isKnown)
+        playhead.sight(3.02, at: 1_000)
+        #expect(!playhead.isKnown && playhead.position(at: 1_000, for: 0.01) == nil)
+        // The same one again says nothing new.
+        playhead.sight(3.02, at: 1_000)
+        #expect(!playhead.isKnown)
+        playhead.sight(3.04, at: 1_000.02)
+        #expect(playhead.isKnown)
+        // The position is that of the time asked about, wherever the player is by then.
+        #expect(abs((playhead.position(at: 1_000.5, for: 0.01) ?? 0) - 3.52) < 1e-9)
+        #expect(abs((playhead.reached ?? 0) - 3.53) < 1e-9)
+    }
+
+    /// Whoever stops wants to go on at the same place. Whoever goes somewhere else doesn't.
+    @Test func itKeepsThePlaceUntilThereIsAnother() {
+        let playhead = Playhead()
+        for step in 0..<3 { playhead.sight(Double(step), at: 1_000 + Double(step)) }
+        _ = playhead.position(at: 1_002, for: 0.5)
+        playhead.lose()
+        #expect(!playhead.isKnown && playhead.position(at: 1_003, for: 0.5) == nil)
+        #expect(playhead.reached == 2.5)
+        playhead.forget()
+        #expect(playhead.reached == nil)
     }
 }
 

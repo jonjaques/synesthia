@@ -496,29 +496,26 @@ struct SongClockTests {
     }
 
     /// Another go at a file, or the same place after a while, isn't where its beats were. The engine draws into memory
-    /// here, so this needs no speakers and makes no sound. What it draws goes through the file's own tap.
+    /// here, so this needs no speakers and makes no sound.
     @Test func aFileThatIsPlayedAgainStartsOver() async throws {
-        let (engine, analyzer) = (AVAudioEngine(), AudioAnalyzer())
-        let format = try #require(AVAudioFormat(standardFormatWithSampleRate: 48_000, channels: 2))
-        try engine.enableManualRenderingMode(.offline, format: format, maximumFrameCount: 4_096)
-        let listener = SongListener(reader: Metronome())
+        let (speakers, listener) = (MadeUpSpeakers(), SongListener(reader: Metronome()))
         let file = FileSource(
-            intake: SoundIntake(analyzer: analyzer, listener: listener), engine: engine,
-            mapper: SongMapper(analyst: NobodyAsks()))
-        let picture = try #require(AVAudioPCMBuffer(pcmFormat: format, frameCapacity: 4_096))
+            intake: speakers.intake(SoundIntake(analyzer: AudioAnalyzer(), listener: listener)),
+            mapper: SongMapper(analyst: NobodyAsks()), makeEngine: speakers.makeEngine)
         func render() async throws {
-            for _ in 0..<24 { #expect(try engine.renderOffline(4_096, to: picture) == .success) }
-            await settle { listener.held > 0 }
-            #expect(listener.held > 0)
+            for _ in 0..<30 { #expect(speakers.play() != nil) }
+            // All of it, so that nothing comes in after the next song has begun.
+            await settle { listener.held > 0.49 }
+            #expect(listener.held > 0.49)
         }
-        try file.play(url: #require(DemoTrack.url))
+        try await file.play(url: #require(DemoTrack.url))
         #expect(listener.state.song == 0)
         try await render()
-        file.pause()
-        try file.play()
+        await file.pause()
+        try await file.play()
         #expect(listener.state.song == 1 && listener.held == 0)
         try await render()
-        try file.restart()
+        try await file.restart()
         #expect(listener.state.song == 2 && listener.held == 0)
         await file.stop()
     }

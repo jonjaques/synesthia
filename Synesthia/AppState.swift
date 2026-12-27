@@ -78,7 +78,11 @@ final class AppState {
     let director: DirectorSettings
     /// Picks the next visualizer for all windows. The render loop asks it.
     let sharedDirector = SharedDirector()
+    /// How long a sound takes from here to whoever hears it. The render loop asks it too.
+    let ear: WayToTheEar
     private let covers = CoverReader()
+
+    private let hardware: any SoundHardware
 
     private let systemCapture: SystemAudioTap
     private let inputCapture: InputDeviceCapture
@@ -138,7 +142,8 @@ final class AppState {
         sourceKind == .systemAudio && systemCapture.hears == SystemAudioScope.players.request
     }
 
-    var inputDevices: [AudioInputDevice] = []
+    /// What there is to record with. Core Audio says so whenever that changes.
+    private(set) var inputDevices: [AudioInputDevice] = []
     /// Changing the device while already listening retargets the capture
     /// engine immediately — the engine itself only reads the ID at start.
     var selectedInputDeviceID: AudioDeviceID? {
@@ -188,6 +193,8 @@ final class AppState {
     private(set) var blockedPermission: PrivacyPermission?
 
     private var statusClearTask: Task<Void, Never>?
+    /// How often the source has changed.
+    @ObservationIgnored private var sourceChanges = 0
     /// Held while there is something to watch, so the display doesn't sleep
     /// mid-song.
     private var powerAssertion: NSObjectProtocol?
@@ -214,16 +221,23 @@ final class AppState {
     private static let heardSystemAudioKey = "hasHeardSystemAudio"
     private static let systemAudioScopeKey = "systemAudioScope"
 
-    /// For `shared`, and for tests, which bring a store, a clock and a tap of their own.
+    /// For `shared`, and for tests, which bring a store, a clock, devices, a tap, microphones and speakers of their own.
     /// The app has no second one.
     init(
         defaults: UserDefaults = .standard,
+        hardware: any SoundHardware = CoreAudioHardware(),
         songClock makeSongClock: (AudioSourceKind) -> SongClock = { SongClock(source: $0) },
         systemCapture makeSystemCapture: (SystemAudioScope, SoundIntake) -> SystemAudioTap = {
             SystemAudioTap(intake: $1, scope: $0)
-        }
+        },
+        inputCapture makeInputCapture: (SoundIntake) -> InputDeviceCapture = {
+            InputDeviceCapture(intake: $0)
+        },
+        makeEngine: @escaping @Sendable () -> AVAudioEngine = { AVAudioEngine() }
     ) {
         self.defaults = defaults
+        self.hardware = hardware
+        ear = WayToTheEar(defaults: defaults)
         settings = VisualizerSettings(defaults: defaults)
         director = DirectorSettings(defaults: defaults)
         let scope = SystemAudioScope(stored: defaults.string(forKey: Self.systemAudioScopeKey))
@@ -239,9 +253,9 @@ final class AppState {
             clock.intake(for: kind, analyzer: .shared)
         }
         systemCapture = makeSystemCapture(scope, intake(.systemAudio))
-        inputCapture = InputDeviceCapture(intake: intake(.inputDevice))
-        fileSource = FileSource(intake: intake(.audioFile))
-        demoSource = FileSource(intake: intake(.demo))
+        inputCapture = makeInputCapture(intake(.inputDevice))
+        fileSource = FileSource(intake: intake(.audioFile), makeEngine: makeEngine)
+        demoSource = FileSource(intake: intake(.demo), makeEngine: makeEngine)
         #if PLAYER_INTEGRATION
         songNames = SongNames(listener: clock.listener, defaults: defaults)
         songMemory = SongMemory(
@@ -367,10 +381,10 @@ final class AppState {
         guard kind == sourceKind, isLive else { return }
         syncLiveState()
         refreshPermissions()
-        // An unplugged interface is the usual way an input dies.
-        if kind == .inputDevice { refreshInputDevices() }
         if let permission = kind.requiredPermission, !transport.isAvailable(kind) {
             blockedPermission = permission
+        } else if kind == .demo || kind == .audioFile {
+            setStatus("The sound output went away. Choose another one, then press ⌘L to go on.")
         } else {
             // Lower-cased source label, so this reads "…to system audio." and
             // "…to audio input." off the same vocabulary the menu uses.
@@ -380,7 +394,7 @@ final class AppState {
 
     func onAppear() {
         guard !Self.hostsTests else { return }
-        refreshInputDevices()
+        followHardware()
         prepareModels()
         followPlayers()
         // Detection runs regardless of source and costs nothing — no
@@ -688,9 +702,9 @@ final class AppState {
     /// Brings the active source up, whichever it is.
     private func startActiveSource() async {
         switch sourceKind {
-        case .demo: startDemo()
+        case .demo: await startDemo()
         case .systemAudio, .inputDevice: await startCapture()
-        case .audioFile: startFileSource()
+        case .audioFile: await startFileSource()
         }
     }
 
@@ -717,8 +731,11 @@ final class AppState {
     /// Sends the active source back to the top, when it is the kind of source
     /// that has a top. A microphone isn't.
     private func restartCurrentSource() {
-        try? (activeSource as? any RestartableSource)?.restart()
-        syncLiveState()
+        guard let source = activeSource as? any RestartableSource else { return }
+        Task {
+            try? await source.restart()
+            syncLiveState()
+        }
     }
 
     // MARK: - Player control (opt-in Apple Events)
@@ -769,7 +786,7 @@ final class AppState {
     private func apply(_ resolution: PlaybackPolicy.WelcomeResolution) {
         switch resolution {
         case .startDemo:
-            startDemo()
+            Task { await startDemo() }
         case .switchSource(let kind):
             sourceKind = kind
         case .bringUpCurrent:
@@ -847,7 +864,7 @@ final class AppState {
     func playDemo() {
         firstRunDemoPending = false
         if sourceKind == .demo {
-            if !isLive { startDemo() }
+            if !isLive { Task { await startDemo() } }
         } else {
             sourceKind = .demo
         }
@@ -855,18 +872,30 @@ final class AppState {
 
     // MARK: - Bringing a source up
 
-    private func startDemo() {
+    private func startDemo() async {
         guard let url = DemoTrack.url else {
             setStatus("The bundled demo track is missing from this build.")
             return
         }
+        await play(url, with: demoSource, as: .demo) {
+            "Couldn't play the demo track: \($0.localizedDescription)"
+        }
+    }
+
+    /// Has one of the two sources play that the app plays itself. It can take seconds until the speakers are ready, and
+    /// the user can have chosen another source by then.
+    private func play(
+        _ url: URL, with source: FileSource, as kind: AudioSourceKind, failure: (any Error) -> String
+    ) async {
+        defer { syncLiveState() }
         do {
-            try demoSource.play(url: url)
+            try await source.play(url: url)
+            guard sourceKind == kind else { return await source.stop() }
             statusMessage = nil
         } catch {
-            setStatus("Couldn't play the demo track: \(error.localizedDescription)")
+            guard sourceKind == kind else { return }
+            setStatus(failure(error))
         }
-        syncLiveState()
     }
 
     /// Starts one of the two sources the app *listens* to. How a failure is
@@ -918,17 +947,12 @@ final class AppState {
     }
 
     /// Plays the chosen file, or asks for one if there isn't one yet.
-    private func startFileSource() {
+    private func startFileSource() async {
         guard let fileURL else {
             openFilePanel()
             return
         }
-        do {
-            try fileSource.play(url: fileURL)
-        } catch {
-            setStatus(error.localizedDescription)
-        }
-        syncLiveState()
+        await play(fileURL, with: fileSource, as: .audioFile) { $0.localizedDescription }
     }
 
     // MARK: - File source
@@ -942,14 +966,17 @@ final class AppState {
         guard panel.runModal() == .OK, let url = panel.url else { return }
         do {
             try fileSource.load(url: url)
-            adoptFile(url)
-            sourceKind = .audioFile
-            try fileSource.play()
-            statusMessage = nil
         } catch {
-            setStatus("Couldn't open \(url.lastPathComponent): \(error.localizedDescription)")
+            return setStatus("Couldn't open \(url.lastPathComponent): \(error.localizedDescription)")
+        }
+        adoptFile(url)
+        // Coming from another source, that is what plays it.
+        guard sourceKind == .audioFile else {
+            sourceKind = .audioFile
+            return
         }
         syncLiveState()
+        Task { await startFileSource() }
     }
 
     /// Records the chosen file and stores a security-scoped bookmark, which is
@@ -1011,13 +1038,20 @@ final class AppState {
     /// old source's tail doesn't linger) and brings up whatever the new
     /// source needs. Stopping every source unconditionally is still simpler
     /// than tracking which one was running, and now it is one line.
+    ///
+    /// Stopping can take a while, and the user can have chosen another one by then. Only the last change goes on from
+    /// there. Two would start the same source and the clock with it, and the second would take away the song that the
+    /// first had begun.
     private func handleSourceChange() {
+        sourceChanges += 1
+        let own = sourceChanges
         #if PLAYER_INTEGRATION
         songMemory.look()
         #endif
         Task {
             for source in allSources { await source.stop() }
             syncLiveState()
+            guard own == sourceChanges else { return }
             analyzer.reset()
             songClock.change(to: sourceKind)
             #if PLAYER_INTEGRATION
@@ -1038,24 +1072,51 @@ final class AppState {
                 }
                 #endif
                 await startActiveSource()
-            case .refreshDevices:
-                refreshInputDevices()
             case .loadAndPlayFile:
-                startFileSource()
+                await startFileSource()
             case .doNothing:
                 break
             }
         }
     }
 
-    /// Re-lists the input devices and lets go of a selection that is no
-    /// longer among them. Otherwise an unplugged interface stays in the
+    // MARK: - The Mac's devices
+
+    /// Hears about the devices for as long as the app runs. Core Audio can have stopped answering, and nothing on this
+    /// Mac has any sound then. The user should know that it isn't this app.
+    func followHardware(patience: Duration = .seconds(6)) {
+        let words = AudioSourceError.notAnswering.localizedDescription
+        let warning = Task { [weak self] in
+            try? await Task.sleep(for: patience)
+            if !Task.isCancelled { self?.setStatus(words, clearsItself: false) }
+        }
+        Task { [weak self, devices = hardware.devices()] in
+            for await now in devices {
+                warning.cancel()
+                guard let self else { return }
+                if statusMessage == words { statusMessage = nil }
+                take(now)
+            }
+        }
+    }
+
+    /// Lets go of a selected input device that is no longer there. Otherwise an unplugged interface stays in the
     /// picker, and starting it again hands Core Audio a dead device ID —
     /// which `AudioUnitSetProperty` refuses without a word, so the engine
     /// opens the default input while the picker still names the old one.
-    private func refreshInputDevices() {
-        inputDevices = AudioInputDeviceList.all()
+    private func take(_ devices: SoundDevices) {
+        let isAnother = devices.output?.uid != ear.device?.uid
+        ear.follow(devices.output)
+        // The first answer isn't a change, but then nothing is playing yet that could mind.
+        if isAnother { for source in [demoSource, fileSource] { source.outputChanged() } }
+        if inputDevices != devices.inputs { inputDevices = devices.inputs }
         if let selected = selectedInputDeviceID, !inputDevices.contains(where: { $0.id == selected }) {
+            // Its engine says so too, and this can be sooner. Letting go of a device that is being listened to starts
+            // the default one, and nobody has asked for that microphone.
+            if sourceKind == .inputDevice, isLive {
+                inputCapture.stop()
+                handleSourceStopped(.inputDevice)
+            }
             selectedInputDeviceID = nil
         }
     }

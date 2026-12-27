@@ -85,6 +85,30 @@ struct FrameComposerTests {
         #expect(compose(&other, trebleBeat: 0.31).trebleHit == 1)
     }
 
+    /// The picture waits for the sound, and what there was fades. It is back when the sound is, and nothing has been hit.
+    /// What comes in while it waits is one hit and not one in every frame.
+    @Test func whatComesBackIsNotAHit() {
+        var composer = FrameComposer()
+        func hits(_ envelope: Float, waiting: Bool) -> [Float] {
+            var snapshot = AudioSnapshot()
+            (snapshot.beat, snapshot.trebleBeat, snapshot.isWaiting) = (envelope, envelope, waiting)
+            composer.advance(
+                snapshot: snapshot, moment: SongMoment(), time: 1, dt: 1 / 60, reduceMotion: false)
+            let uniforms = composer.uniforms(
+                tuning: VisualizerTuning(), descriptor: descriptor, resolution: SIMD2(1920, 1200),
+                sinceBuild: 1)
+            return [uniforms.kickHit, uniforms.trebleHit]
+        }
+        #expect(hits(0.8, waiting: false) == [1, 1])
+        for faded in [0.8, 0.5, 0.2, 0] as [Float] { #expect(hits(faded, waiting: true) == [0, 0]) }
+        #expect(hits(0.8, waiting: false) == [0, 0])
+        #expect(hits(0.4, waiting: false) == [0, 0])
+        #expect(hits(1, waiting: true) == [1, 1])
+        for faded in [1, 0.6, 0.1] as [Float] { #expect(hits(faded, waiting: true) == [0, 0]) }
+        #expect(hits(0.9, waiting: false) == [0, 0])
+        #expect(hits(0.3, waiting: false) == [0, 0] && hits(1, waiting: false) == [1, 1])
+    }
+
     /// The Pulse is the clock's business alone. Whether a Hit sets one off depends on what `SongClock` makes of it, so
     /// here one goes by without the other. `FrameClockTests` has the two together, in whole songs.
     @Test func aHitIsNotAPulse() {

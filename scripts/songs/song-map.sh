@@ -26,6 +26,7 @@ compile song-map SongMapTool \
     "$app/Song/BeatClock.swift" \
     "$app/Song/Levels.swift" \
     "$app/Song/DropEar.swift" \
+    "$app/Song/FrameMoment.swift" \
     "$app/Song/Reading.swift" \
     "$app/Song/SongSound.swift" \
     "$app/Song/SongMap.swift" \
