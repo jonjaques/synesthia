@@ -1,3 +1,4 @@
 web
 **/*.xcassets*
 **/*.icon*
+.impeccable/hook.*.json
