@@ -96,8 +96,10 @@ nonisolated struct SongStoreTests {
         let dates = try file.resourceValues(forKeys: [.creationDateKey, .contentModificationDateKey])
         #expect(dates.creationDate == shelf.calendar.today)
         #expect(dates.contentModificationDate == shelf.calendar.today)
-        #expect(
-            try shelf.folder.resourceValues(forKeys: [.isExcludedFromBackupKey]).isExcludedFromBackup == true)
+        // What Time Machine goes by. On CI `isExcludedFromBackup` says no all the same.
+        let mark = getxattr(
+            shelf.folder.path, "com.apple.metadata:com_apple_backup_excludeItem", nil, 0, 0, 0)
+        #expect(mark > 0, "\(String(cString: strerror(errno)))")
     }
 
     /// `check-build.sh` can't see a name of 15 bytes or fewer.
