@@ -17,8 +17,8 @@ nonisolated enum Palettes {
     static let own = 5
     static let cover = 6
 
-    /// Whether this build ever gets to see a cover. The App Store build asks no Player
-    /// for anything, so it doesn't offer the palette either.
+    /// Whether this build gets covers from the Players. The App Store build asks none of them for
+    /// anything, so it only offers the palette while a file with a cover is open.
     static let hasCovers: Bool = {
         #if MUSIC_APP_SOURCE
         true

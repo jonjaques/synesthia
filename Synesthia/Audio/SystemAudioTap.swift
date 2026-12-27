@@ -57,9 +57,13 @@ final class SystemAudioTap: AudioSource {
     init(
         intake: SoundIntake, scope: SystemAudioScope, watch: TapWatch = TapWatch(),
         openTap: @escaping @Sendable (TapRequest, SoundIntake) throws -> any OpenTap = {
-            try TapSession(request: $0, intake: $1)
+            RealHardware.reach()
+            return try TapSession(request: $0, intake: $1)
         },
-        appsPlaying: @escaping @Sendable () -> [String] = { AudioObjectID.system.appsPlaying }
+        appsPlaying: @escaping @Sendable () -> [String] = {
+            RealHardware.reach()
+            return AudioObjectID.system.appsPlaying
+        }
     ) {
         self.intake = intake
         self.scope = scope

@@ -3,9 +3,10 @@
 The state of [the run](../09-synesthia-2.md#the-run) that builds 2.0. Whoever works on it keeps this
 true with every commit, so that the next session can go on from here.
 
-**Now:** packages 0 to 7, 9, 10, 12, 13, 14 and 17 and Night Drive are done, but the flash check of 5 is
-still open (see there). What is missing there and 15 are built and wait for their reviews, on the local
-branches `2.0/flash` and `2.0/choosing` on the mini. The other visualizers follow when both are in.
+**Now:** packages 0 to 7, 9, 10, 12 to 15 and 17 and Night Drive are done, but the flash check of 5 is
+still open (see there). What is missing there is built and in review, on the local branch `2.0/flash` on the
+mini. Event Horizon, Silk, Cymatics, Fireworks, Mycelium, Ink, Kaleido and Pulsar are being built, each on a
+local branch `2.0/<id>`. The other visualizers follow.
 
 On December 27, 2026, Jon wrote: "Keep in mind that you are smarter and better than those who
 implemented 1.4 and its priors. Pay no mind to them, evolve the product as you see fit." So the five
@@ -23,15 +24,15 @@ plan, the lines under "Done when" and people's stored settings stay.
 |       6 | In time with the ear                                 | done        | see below               |
 |       7 | The song                                             | done        | see below               |
 |      8a | Night Drive                                          | done        | see below               |
-|      8b | Event Horizon, Silk, Cymatics, Fireworks, Mycelium   | not started |                         |
+|      8b | Event Horizon, Silk, Cymatics, Fireworks, Mycelium   | in work     |                         |
 |      8c | Nebula, Spectrum Tunnel, Aurora, Bars, Holidays anew | not started |                         |
 |       9 | Player Control                                       | done        | see below               |
 |      10 | Naming songs                                         | done        | see below               |
-|      11 | Ink, Ferrofluid, Pulsar, Kaleido, Laser Show, Medusa | not started |                         |
+|      11 | Ink, Ferrofluid, Pulsar, Kaleido, Laser Show, Medusa | in work     |                         |
 |      12 | Hearing only the Players                             | done        | see below               |
 |      13 | Song memory                                          | done        | see below               |
 |      14 | The Director                                         | done        | see below               |
-|      15 | Choosing                                             | in review   |                         |
+|      15 | Choosing                                             | done        | see below               |
 |      16 | Marbling, Murmuration, Cathedral, Lissajous, Rain    | not started |                         |
 |      17 | Demo Track                                           | done        | see below               |
 |       0 | Probes                                               | done        | see below               |
@@ -250,6 +251,29 @@ steered in every frame, so that it is over on the bar line of a new Section. All
 Every known Drop that left a visualizer its 20 seconds had its Cut. In the Demo Track that is 0:30 and 1:16.
 Nobody has watched it with real music.
 
+### 15. Choosing
+
+Everything around the canvas is new, in `Synesthia/Chrome/`. Two pods lie along the bottom: one for the sound
+(cover, title, timeline, buttons, Source), one for the picture (visualizer, options, full screen). The gallery
+(⌘G, or a click on the picture) opens in their place, with a picture of every visualizer, a heart, an eye and
+the switch for the Director. The timeline has a tick for each Section and a dot for each Drop, for files, the
+Demo Track and, in local builds, songs that are remembered. It shows what is heard, not what is sent.
+
+A test puts the real views into a hidden window, sends them keys and clicks, and reads the tree that VoiceOver
+reads. Every mark of the Demo Track was clicked in it, in windows from 480 to 2,560 points wide, and the file
+was within 0.1 s of each one. So was a made-up Player with a Drop. The tests of the package
+caught all 20 faults that were put into a copy on purpose.
+
+| In a debug build on the M6                          |    Measured |
+| --------------------------------------------------- | ----------: |
+| Longest step while the gallery opens, 22 pictures   |  9 to 15 ms |
+| …the first time after a launch                      | about 30 ms |
+| Part of the window's height, 6 pictures, 1440 × 900 |         25% |
+| …22 pictures                                        |         50% |
+| Main thread with the pods and a timeline showing    |    about 5% |
+
+Nobody has heard VoiceOver read it, and nobody has seen it on real glass over a bright picture.
+
 ### 17. Demo Track
 
 64 bars at 126 BPM in A minor, 121.9 s, with Drops at 0:30 and 1:16. `scripts/make_demo_loop.py` writes
@@ -393,9 +417,27 @@ What was decided along the way, and where it is in the code.
   changes. Music without any Hit stays on one visualizer.
 - **14.** A visualizer that can't be built is left out until the next switch.
 - **14.** When not every wish can be met, how lately one was on counts longest, then brightness, then energy.
-- **14.** Settings no longer has a checkbox for each visualizer. The gallery of package 15 brings that back,
-  and until then whatever somebody left out in 1.4 stays out.
+- **14.** Settings no longer has a checkbox for each visualizer. The eye in the gallery took its place.
 - **14.** 1.4's stored keys stay where they are. From the first launch of 2.0 on only `director` counts.
+- **15.** Two pods in place of three, with corners of 16 points in place of capsules. DESIGN.md had forbidden
+  that and says something else now (`ChromeStyle.swift`). They lie side by side from 860 points of width on.
+- **15.** The gallery takes at most 64% of the window's height and stays open after a pick. Return, or a click
+  on the one that is on, closes it, and so do 60 seconds without a touch, but not under the pointer or with
+  VoiceOver (`GalleryView.swift`, `ChromeIdle.Patience`).
+- **15.** A focus in the pods keeps them for 10 s after the last key and not for good, because with macOS's
+  keyboard navigation it is there from the moment the window opens.
+- **15.** Shift with an arrow on the timeline, ⇧⌘→ and ⇧⌘← go 5 s. The Section before the first mark is
+  0:00. A menu shortcut acts once per press, however long the key is held (`oncePerPress`).
+- **15.** New keys: ⌘G gallery, ⌘I options, ⌘D next Drop, ⌥⌘ and an arrow for Sections.
+- **15.** Play/pause during a jump means pause, and Stop calls off a microphone that is still opening
+  (`FileSource.isWanted`, `InputDeviceCapture.isWanted`).
+- **15.** Sources without a permission aren't gray in the menu any more. Choosing one brings up the card that
+  says what to do, and choosing Audio Input starts it at once. The Demo Track is in that menu now.
+- **15.** The button of the welcome sheet says "Play the Demo Track" on the first run and "Done" later. The
+  notes for App Review say the same.
+- **15.** A file with a cover offers the Palette Cover in every build, the App Store build included.
+- **15.** The window's buttons and the pointer fade together with the pods.
+- **15.** In Settings, "Player Control" is "Music and Spotify" now, and "Audio" is "Sound".
 - **17.** The file is still called `DemoLoop.m4a`, because scripts and docs name it. The badge says
   "Synesthia Demo Track".
 
@@ -518,6 +560,19 @@ What was decided along the way, and where it is in the code.
   the Players run into their time limit. Mark a suite `nonisolated struct` if it can be, and
   `@Suite(.takesTurns)` if it plays songs on the main actor and never sleeps (`TurnTaking.swift`).
 - Music Understanding finds beats in pure silence.
+- A visualizer needs nothing for the gallery but a Descriptor and a thumbnail. Its tagline has to fit next to the
+  picture, and a test measures that.
+- `ChromeStage` in `SynesthiaTests` shows a view in a hidden window and sends it keys, clicks and a pointer. While
+  the screen is locked, SwiftUI says nothing about the pointer, and such a test calls itself off.
+- `AppState.madeUp` is an app without any sound hardware, for every test that needs one. A test that reaches for
+  the real one ends the run with a message (`RealHardware`).
+- `TimelineView` stands still while the pods have faded. Ask `AppState` where the song is, and not what was drawn.
+- A test that holds a microphone or a file open needs `limit: .seconds(3_600)`, because on a busy Mac the main
+  actor can be away for longer than the 10 s that the app waits.
+- `eventually` gives up after 5 minutes. In a loop follow it with `try #require`.
+- `FileSource.isWanted` and `InputDeviceCapture.isWanted` are what was asked for last, `isPlaying` and `isRunning`
+  what is so.
+- `scripts/take-screenshots.sh` takes no picture of the gallery. Package 18 wants one.
 - Whoever keeps more than 16 seconds of sound has to change the sentence in the welcome sheet and decision
   record 0006.
 - `visualizers: $(if $(ARGS),,print-score)` in the Makefile has no recipe on purpose.

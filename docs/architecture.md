@@ -38,7 +38,7 @@ flowchart LR
 
     subgraph ui["UI (main thread, event-driven)"]
         AS["AppState"]
-        CV["ContentView<br>(controls chrome)"]
+        CV["ContentView and Chrome/<br>(pods, gallery, options)"]
         NP["NowPlayingObserver<br>(distributed notifications — no permission)"]
         PR["PlayerRemote<br>(Apple Events, opt-in, Direct only)"]
     end
@@ -170,12 +170,14 @@ keeping audio data out of the observation system entirely:
   lock as a plain value.
 - The audio thread never blocks on anything slower than a short lock.
 
-Only `AppState`, `NowPlayingObserver`, `PlayerRemote`, `VisualizerSettings`,
-`DirectorSettings`, `WayToTheEar` and, with `PLAYER_INTEGRATION`, `SongNames` and `SongMemory` are
+Only `AppState`, `CanvasChrome` (what is open over a canvas), `NowPlayingObserver`, `PlayerRemote`,
+`VisualizerSettings`, `DirectorSettings`, `WayToTheEar` and, with `PLAYER_INTEGRATION`, `SongNames` and `SongMemory` are
 `@Observable`, and they hold _control_ state, which changes at human speed.
 Now-playing is event-driven rather than polled, so it invalidates views once
 per track change — a handful of times an hour, not per frame. The position in the
-song is the exception: `PlayerRemote` reads it once a second, while something needs it.
+song is the exception: `PlayerRemote` reads it once a second, while something needs it. The timeline
+doesn't observe it. It asks where the music is five times a second, in a `TimelineView` that rests
+while nobody can see it, so only the pod for the sound is drawn again.
 
 ## Startup sequence
 

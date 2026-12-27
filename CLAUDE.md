@@ -11,29 +11,50 @@ only** ([decision record 0004](docs/adr/0004-macos-27-and-apple-silicon-only.md)
 **Don't write a fallback for anything older**: no `#available`, no second code path for
 another GPU, no Intel slice. `scripts/check-build.sh` fails an app that doesn't say 27.0
 and arm64. Route all new chrome backgrounds through the `chromeGlass` modifier
-(`ContentView.swift`) rather than calling `glassEffect`, so that the look of the chrome
+(`Chrome/ChromeStyle.swift`) rather than calling `glassEffect`, so that the look of the chrome
 stays in one place. Nothing catches that mistake.
 
 ## Architecture
 
 ```
 Synesthia/
-├── SynesthiaApp.swift            @main; Settings scene (⌘,) + WindowGroup + Help/Playback/Visualizer
-│                                 menu commands
+├── SynesthiaApp.swift            @main; WindowGroup + Settings scene (⌘,)
+├── AppCommands.swift             The menu bar: every button of the pods, the jumps on the timeline,
+│                                 and what the gallery does with the visualizer that is on. The
+│                                 sliders are only in the options
 ├── AppState.swift                @Observable hub: source switching, transport, permissions status,
-│                                 now-playing merge + the offer to connect a Player
+│                                 now-playing merge + the offer to connect a Player, the song on the
+│                                 timeline and jumps in it, and which canvas is in front
 ├── PlaybackPolicy.swift          The decisions AppState makes, as a pure value: how a failed
 │                                 start reads, what launch starts, how the welcome sheet ends
 ├── TransportPresentation.swift   What the menu and chrome *say* about the current source, plus
 │                                 the one availability rule; pure, so it is assertable
 ├── PlayerIntegration.swift       The one place that knows whether this is a local build with
 │                                 `PLAYER_INTEGRATION` (see Build configurations)
-├── ContentView.swift             Canvas + auto-hiding ControlsBar + NowPlayingBadge/ArtworkTile
-│                                 + OptionsPanel
+├── ContentView.swift             A window: the canvas, and CanvasControls over it
+├── Chrome/                       What is over the canvas. Read "Over the canvas" in
+│   │                             docs/macos-integration.md before changing it
+│   ├── ChromeStyle.swift         `chromeGlass`, the shape of a pod, `.ink` and `.wash` (white that
+│   │                             knows Increase Contrast) and the button styles
+│   ├── CanvasChrome.swift        What is open and what has faded, one per window. When is up to
+│   │                             ChromeIdle, a value that is told the time
+│   ├── CanvasControls.swift      Lays all of it out: the pods or the gallery, the banner, the card
+│   │                             for a missing permission
+│   ├── SoundPod.swift            What is playing, its buttons, and the menu with the Sources
+│   ├── HeardSong.swift           …its cover, its name and its timeline
+│   ├── SongTimeline.swift        Where the marks are, and what a click means. Pure
+│   ├── PicturePod.swift          The visualizer that is on, its options, full screen
+│   ├── Gallery.swift             The gallery's keys (Gallery) and its layout (GalleryLayout, with
+│   │                             GalleryGrid for the pictures). Pure
+│   ├── GalleryView.swift         …and what it looks like
+│   ├── Thumbnails.swift          The pictures of the visualizers, decoded off the main thread
+│   ├── OptionsPanel.swift        The popover with the palette, the sliders and the switches
+│   ├── ArtworkTile.swift         The cover, or a gradient in its place
+│   └── PermissionCard.swift      Over a canvas that hears nothing for want of a permission
 ├── SettingsView.swift            App-wide Settings window: Normalize Loudness, Change with the
-│                                 Music, the delay of the picture for the current output, a
-│                                 switch for each Player and, with `PLAYER_INTEGRATION`, those
-│                                 for Shazam and song memory
+│                                 Music, the delay of the picture for the current output, the way to
+│                                 the gallery, a switch for each Player and, with
+│                                 `PLAYER_INTEGRATION`, those for Shazam and song memory
 ├── DirectorSettings.swift        Whether the Director is on, hidden visualizers and favorites, and
 │                                 what the first launch makes of 1.4's settings
 ├── WelcomeView.swift             First-run explainer: sources, permissions, System Settings links
@@ -43,7 +64,7 @@ Synesthia/
 ├── Resources/DemoLoop.m4a        The Demo Track, two minutes written by scripts/make_demo_loop.py
 ├── Resources/DemoLoop.songmap    …and its Song Map, written by `make demo-map` and never by hand
 ├── Resources/Thumbnails/         <id>.jpg of every visualizer, 640 × 400, written by
-│                                 `make visualizers ARGS=--thumbnails`. Nothing shows them yet
+│                                 `make visualizers ARGS=--thumbnails`, for the gallery
 ├── Audio/
 │   ├── AudioAnalyzer.swift       nonisolated, lock-guarded vDSP FFT → AudioSnapshot (64 bands,
 │   │                             waveform, bass/mid/treble/level, beat envelope), and those of
@@ -57,6 +78,7 @@ Synesthia/
 │   │                             no permission
 │   ├── AudioSources.swift        AudioSourceKind, PrivacyPermission, the AudioSource interface,
 │   │                             InputDeviceCapture, FileSource
+│   ├── FileTags.swift            What a file says about itself: title, artist, album, cover
 │   ├── FileDeck.swift            The engine behind a FileSource, on a queue of its own: starts it,
 │   │                             replaces it when the Mac gets another output, and knows where in
 │   │                             the file it is (`Playhead`)
@@ -105,7 +127,8 @@ Synesthia/
 │   ├── SongStore.swift           The files, the catalog made of them, and forgetting
 │   ├── SongFinder.swift          Signatures and lookups with ShazamKit, and where tests come in
 │   ├── SongRecognizer.swift      Two lookups in a row, or four. A value as well
-│   └── SongMemoryViews.swift     The section in Settings, and the offer above the badge
+│   ├── TrackOnTimeline.swift     Keeps the map of a Track on the timeline while it is paused
+│   └── SongMemoryViews.swift     The section in Settings, and the offer above the pod
 ├── Music/
 │   ├── CoverReader.swift         The colors of the cover that is showing, for the Palette Cover
 │   ├── NowPlayingObserver.swift  MediaPlayer catalog (Music, Spotify), distributed-notification
@@ -128,8 +151,8 @@ Synesthia/
     │                             VisualizerFrame, VisualizerDescriptor/Option, VizUniforms,
     │                             persisted VisualizerSettings,
     │                             makeRenderPipeline/makeComputePipeline
-    ├── VisualizerRegistry.swift  The visualizers in menu order, one line each, and their
-    │                             shortcuts. take-screenshots.sh reads it
+    ├── VisualizerRegistry.swift  The visualizers in the order of the menu and the gallery, one line
+    │                             each, and their shortcuts. take-screenshots.sh reads it
     ├── Palettes.swift            The seven Palettes, on the CPU as in Shared.h
     ├── CoverColors.swift         Four colors out of a cover, always the same four
     ├── Afterglow.swift           The bands and levels, falling slowly: what anything large in a
@@ -210,7 +233,11 @@ SynesthiaTests/                   Swift Testing bundle; AudioAnalyzer DSP, VizUn
                                   Crossfade, Lineup, Director, SharedDirector, Cast, DirectorSettings,
                                   VisualizerWorkshop, VisualizerRegistry, CanvasPower, and the CPU half of
                                   each visualizer (NebulaCloud, TunnelFlight, AuroraStar, Bars,
-                                  HearthFire, HearthLayout and NightRide), MusicTextures, HDRFinish.
+                                  HearthFire, HearthLayout and NightRide), MusicTextures, HDRFinish, Gallery,
+                                  GalleryLayout, SongTimeline, ChromeIdle, Thumbnails and FileTags.
+                                  ChoosingTests press the keys in a window that nobody sees and read it as
+                                  VoiceOver does (ChromeStage.swift), and TimelineJumpTests go to every mark
+                                  of whole songs, in files and with made-up Players.
                                   FrameClockTests play songs up to the floats that visualizers get
                                   (SongFrames.swift), SharedShaderTests run the functions of
                                   Shared.h on the GPU (SharedShader.swift, which can also take
@@ -397,7 +424,7 @@ Two things the runner needs that a developer's machine already has:
 
 **Scene order in the `App` body decides what launch opens — `Settings` must never be first.** SwiftUI treats the first scene as the app's primary one: it is what a cold launch shows, what a Dock click reopens, and what "open untitled" resolves to. `Settings` was declared before the `WindowGroup`, so an app quit while the canvas window happened to be closed relaunched showing **only the settings window**, and clicking the Dock icon opened a _second_ settings window rather than the canvas — leaving File ▸ New Window as the only way back into the app. It is sticky and it survives a reinstall, because nothing is persisted for it to recover from; the app is simply reopening its primary scene. Reproduce in three steps: launch, ⌘, then ⌘W the canvas, ⌘Q, relaunch. Verified on macOS 26.5. `WindowGroup(id: SynesthiaApp.mainWindowID)` is now first and `Settings` last, and Window ▸ Synesthia (⌘0) exists as a named way back if a user ever ends up windowless again.
 
-**Nothing plays until the welcome sheet is answered.** `AppState.onAppear` returns early while `showsWelcome` is true, and `completeWelcome()` starts the demo only when `firstRunDemoPending` is still set — i.e. only when the user clicked Continue without choosing a source. So the App Review path ("grants nothing, must still see it work") is Continue, not launch; `docs/app-store-metadata.md` says so and must stay in step. `WelcomeView.SourceRow` therefore calls `selectSource` **before** `completeWelcome`: the reverse order starts the demo and then immediately tears it down to switch sources.
+**Nothing plays until the welcome sheet is answered.** `AppState.onAppear` returns early while `showsWelcome` is true, and `completeWelcome()` starts the demo only when `firstRunDemoPending` is still set — i.e. only when the user clicked "Play the Demo Track" without choosing a source. So the App Review path ("grants nothing, must still see it work") is that button, not launch; `docs/app-store-metadata.md` says so and must stay in step. `WelcomeView.SourceRow` therefore calls `selectSource` **before** `completeWelcome`: the reverse order starts the demo and then immediately tears it down to switch sources.
 
 **Shaders compile at build time.** The Metal Toolchain is a separate download **per Xcode release** — it was installed for 26.6 in 2026-07 and had to be fetched again for 27.1 and for 27.3 (`xcodebuild -downloadComponent MetalToolchain`; `-showComponent MetalToolchain` reports `Status: uninstalled` until then, and the build fails on the `.metal` files with nothing else wrong). Once it is present, they build normally. All shader source lives in `Synesthia/Visualizers/`, a file per visualizer plus `Shared.h` and `Shared.metal`, compiled into the app's default library and loaded via `device.makeDefaultLibrary()`. (Historical: the toolchain used to be missing, so shaders lived in a `ShaderSource.swift` string compiled at launch — don't resurrect that for built-ins; `makeLibrary(source:)` remains the intended path only for future external plugin bundles.)
 
@@ -419,6 +446,10 @@ Capture first, match against the variable: `OUT=$(producer 2>&1 || true)` then `
 **Marketing versions are always three components.** `bump-version.sh` used to trim a trailing `.0`, so the series ran 1.1, 1.2, 1.2.1, 1.3 — two shapes, and every consumer that has to _match_ a version (`docs/releases/<version>.md`, the `v<version>` tag, `resolve_base`'s `refs/tags/v$CUR_MV` lookup, `Synesthia-<version>.dmg` in R2 and the appcast enclosure pointing at it) had to handle both, with nothing enforcing the correspondence. It now always prints `major.minor.patch`, and an explicit short version on the command line is padded rather than passed through: `bump-version.sh 2.5` sets `2.5.0`. The pre-1.2.1 names are frozen into R2 filenames and tags and stay as they are.
 
 **The App Sandbox does not strip `userInfo` from distributed notifications you _receive_.** The widely repeated claim that it does describes the opposite direction: a sandboxed app may not _post_ a `userInfo` dictionary. Receiving one is fine — verified on macOS 26.5 with an ad-hoc-signed sandboxed binary (its container was created, so the sandbox was live) watching full `com.apple.Music.playerInfo` payloads arrive. This is the entire foundation of the App Store build's now-playing badge, so don't "fix" it by reaching for an entitlement; there isn't one. And use `suspensionBehavior: .deliverImmediately` — the default coalesces while the app is inactive, which is the normal case when the user is in Spotify and Synesthia is rendering behind it. That argument only exists on the selector-based `addObserver`, which is why `NotificationRelay` exists.
+
+**An arrow key comes with modifiers that nobody has pressed.** `KeyPress.modifiers` has `.function` and `.numericPad` for the arrows, Home and End, so `modifiers.isEmpty` is false for them. The gallery ignored every arrow until it asked for no ⌘, ⌥ and ⌃ instead. A key that a test makes itself has to bring those two along, or it passes on something that never happens.
+
+**SwiftUI has no accessibility tree until somebody asks for it, and it doesn't answer like AppKit.** Set `AXEnhancedUserInterface` on `NSApp`, as VoiceOver does, and an app can read its own without a permission. Some of its elements return a number or an attributed string where `NSAccessibilityProtocol` promises Swift a `String`. That is an Objective-C exception, which stops the task it is in for good without a word. `ChromeStage` looks at every answer first.
 
 **An Apple Event can hang for as long as the Player likes, and can put up a dialog.** So none is sent from the main thread, each has a limit, and every one but the click on "Connect …" goes out with `kAEDoNotPromptForUserConsent`. `NSAppleScript` runs on the main thread only and always asks; don't go back to it. The error -1743 has two meanings: the user said no, or, with access groups, the Player doesn't let this event through. `PlayerRemote.connect` tells them apart by asking macOS about the permission first.
 
@@ -444,7 +475,7 @@ Capture first, match against the variable: `OUT=$(producer 2>&1 || true)` then `
 
 **An audio unit of our own needs `AudioComponentFlags.sandboxSafe`.** Without that flag in its description the sandbox hides it, also from the app that registered it, and `AVAudioUnitEffect(audioComponentDescription:)` throws an Objective-C exception (-3000) that takes the app down. A tool without a sandbox doesn't notice.
 
-**Core Audio can stop answering, for the whole Mac and until it is restarted.** Every call to its hardware layer then stands still for good: listing devices, the default output, starting an engine, a tap. It happened on December 27, 2026, on the Mac that 2.0 was built on. So none of those calls is made on the main thread, and no test makes one. `SoundHardware`, `AudioObjects`, `makeEngine`, `openEar` and `openTap` are where the made-up ones go in. Nobody waits for one without a limit either (`DispatchQueue.run(within:)`), except for a tap that starts, because the permission prompt can be up for that long. Nobody waits at all for a tap or a microphone to stop. After a restart Core Audio has forgotten every property listener, and `CoreAudioHardware` adds its own again.
+**Core Audio can stop answering, for the whole Mac and until it is restarted.** Every call to its hardware layer then stands still for good: listing devices, the default output, starting an engine, a tap. It happened on December 27, 2026, on the Mac that 2.0 was built on. So none of those calls is made on the main thread, and no test makes one. `SoundHardware`, `AudioObjects`, `makeEngine`, `openEar` and `openTap` are where the made-up ones go in, and `AppState.madeUp` has them all. Whoever forgets one is stopped: in the app that hosts the tests, `RealHardware.reach` ends it before the call and says why. Nobody waits for one without a limit either (`DispatchQueue.run(within:)`), except for a tap that starts, because the permission prompt can be up for that long. Nobody waits at all for a tap or a microphone to stop. After a restart Core Audio has forgotten every property listener, and `CoreAudioHardware` adds its own again.
 
 **A block's time already has the safety offset and the buffer in it.** What Core Audio stamps a block with is when the hardware takes its first sample, so the way to the ear is `latency` of the device and of its stream and nothing else. Adding the other two looks more complete and makes the picture late. See "Two ways" in `docs/audio-pipeline.md`.
 

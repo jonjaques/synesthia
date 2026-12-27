@@ -184,7 +184,7 @@ sequenceDiagram
     Q->>P: get player state, name, artist, album, ID
     P-->>App: what is playing
     App->>P: get the cover (3 tries at most, it can lag behind the song)
-    Note over App: transport buttons appear in the control pod
+    Note over App: transport buttons appear next to the song
 ```
 
 Codes and no AppleScript, for three reasons. `NSAppleScript` runs on the main thread
@@ -199,7 +199,7 @@ that, never at launch. Every other event is sent with `kAEDoNotPromptForUserCons
 it fails with -1744 instead of asking. Each Player is connected by itself, and the
 answer is remembered under `playerControl.<id>`: true, false, or missing as long as
 nobody has answered. After a no the badge stops offering. The menus and _Settings ▸
-Player Control_ still do, and that is also where a Player is disconnected. 1.4 had one
+Music and Spotify_ still do, and that is also where a Player is disconnected. 1.4 had one
 switch for both (`playerControlEnabled`). If it was on, each Player that macOS already
 allows is connected without a question the first time it is seen running.
 
@@ -212,12 +212,13 @@ line behind that. When the song changes, the cover of the one before is no longe
 
 **Position.** `followPosition()` keeps `position` up to date for as long as the task that
 calls it runs, and the Player is asked once a second only while there is one. Each time
-that is two events, one for the state and one for the position. So far no view needs it, and
-one that does would call it from `.task`. In a local build
-[song memory](audio-pipeline.md#part-5-songs-that-have-played-before) does, with "Remember
-Songs" turned on, for as long as it listens. A connected Player that is in the badge then gets
+that is two events, one for the state and one for the position. In a local build
+[song memory](audio-pipeline.md#part-5-songs-that-have-played-before) needs it, with "Remember
+Songs" turned on, for as long as it listens. [The timeline](#the-timeline) asks for nothing of its
+own, because only a song that is remembered has one. A connected Player that is in the badge then gets
 two events a second for hours. Between two reads, `PlayerPosition.seconds(at:)` works out where
-the song is, on the clock of `CACurrentMediaTime()`. `jump(to:)` sets it. To compare it
+the song is, on the clock of `CACurrentMediaTime()`. `jump(to:)` sets it as soon as the
+Player has answered, and doesn't wait for the next read. To compare it
 with the Player, start the app with `-logPosition YES` and watch the log:
 
 ```bash
@@ -248,7 +249,7 @@ What the errors mean (`PlayerRemoteError`):
 
 ### The artwork tile
 
-With no cover art — always in the store build, and for Spotify in everything
+With no cover art — for every Player in the store build, and for Spotify in everything
 that ships — the badge does not draw an empty square. `ArtworkTile` fills it with a gradient sampled
 from the _current visualizer's palette_, at an offset hashed from the album
 name, with the player's Dock icon in the corner
@@ -365,12 +366,93 @@ and a minimum content size so the control pods can always lay out. The
 window _title_ is still set (`navigationTitle`) so Mission Control and the
 Window menu name a Player's current track.
 
-The floating controls themselves use the "Liquid Glass" material
-(`.glassEffect`, behind the `chromeGlass` modifier in `ContentView.swift`)
-and auto-hide after 3 s of pointer stillness
-(`onContinuousHover` only fires on actual movement, so a resting cursor
-lets the timer run out; hovering a pod or having the options popover open
-pins the chrome visible).
+## Over the canvas (`Chrome/`)
+
+Two pods along the bottom, one for the sound and one for the picture. The gallery takes their place
+while it is open. [DESIGN.md](../DESIGN.md) says what they look like and why. All of it is on Liquid
+Glass, which only `chromeGlass` in `ChromeStyle.swift` calls for.
+
+`CanvasChrome` is what is open over one window and whether the pods have faded. `AppState` has all of
+them, the one in front last, so the menu bar and Settings can open the gallery there. While anything
+is open over any canvas, `isTuning` holds the Director back.
+
+**When it goes away** is up to `ChromeIdle`, a value that is told the time. The pods fade after
+three seconds without a movement of the pointer (`onContinuousHover` only says something when it
+moves), and the pointer goes with them. Not while it rests on one of them, while the options are open
+or with VoiceOver, whose users never move a pointer. The gallery closes by itself after a minute, so that
+one that somebody has forgotten doesn't cover half of the canvas all evening. Never under a hand or
+with VoiceOver. Whoever turns VoiceOver on, or comes to the window with the keyboard, gets the pods back.
+
+Every key that reaches a pod counts as a movement, and while the focus is in one they stay for ten seconds. Not
+for good: with macOS's keyboard navigation the focus is in them from the moment the window opens. A jump by
+key, from the menu bar or with VoiceOver brings them back too, so that somebody sees where the music went.
+
+**A menu item does what it is for once per press.** macOS sends a shortcut again and again while somebody holds
+it down, and ⌘G would open and close the gallery thirty times a second. So what toggles something or sends the
+music somewhere goes through `oncePerPress`.
+
+### The gallery
+
+`Gallery` is a value that knows the order, where the keys are and what a key does. `GalleryGrid`
+puts the pictures in as few rows as it can without making them much smaller, and `GalleryLayout` says
+how much room there is for them and what fits into the header. All of it is tested with up to 22
+visualizers, whatever the registry has, and in every size of window.
+
+- **It mustn't cost the canvas a frame**, and the canvas draws on the same thread. So `Thumbnails`
+  decodes the pictures elsewhere, no larger than they are shown. And the cells come in three at a time.
+  All 22 at once took SwiftUI 35 ms on an M6, and now the longest step takes about 12. Only the very
+  first time after a launch it is up to 30.
+- **The arrows come with modifiers** (`.function` and `.numericPad`), so a check for "no modifiers"
+  throws them away. ⌘, ⌥ and ⌃ belong to the menu bar. Held down, only the arrows go on: F would mark
+  and unmark a visualizer thirty times a second.
+- **It stays open after a pick**, and Return on the one that is on closes it, as Esc does, ⌘G, a
+  click on the canvas or on ✕.
+
+### The timeline
+
+`SongTimeline` makes the marks out of a `SongMap` and says what a click means: the mark that is within
+seven points, or else the place itself. So there is one wherever there is a map and nowhere else:
+
+| What plays                         | Where the position comes from                   | A click                        |
+| ---------------------------------- | ----------------------------------------------- | ------------------------------ |
+| A file, the Demo Track             | `FileSource.position(at:)`                      | `FileSource.jump(to:)`         |
+| A remembered song in a local build | the sound, as song memory has recognized it     | an Apple Event to the Player   |
+| …while it is paused                | the Player, or where it was (`TrackOnTimeline`) | the same                       |
+| …and the Player isn't connected    | the same                                        | nothing, it is only to look at |
+
+The view asks for the position five times a second. Nobody tells it, because nothing about sound is
+published to SwiftUI. It goes to a place when the button is let go and not while somebody drags, or a
+Player would get an event for every point on the way.
+
+What it shows is what is heard, like the canvas: `songOnTimeline` takes off the way to the ear. Over
+AirPlay the line would otherwise pass a Drop two seconds early. A click still goes to the place itself.
+
+**From the keyboard** it is ⌘D, ⌥⌘→ and ⌥⌘←, and ⇧⌘→ and ⇧⌘← for five seconds. Where macOS's keyboard
+navigation is on, the line can also have the focus. Then the arrows go from mark to mark, and with ⇧ by
+five seconds. `SongTimeline.Step` says where each of them goes.
+
+**A pause while the music is on its way to another place is a pause.** `FileSource.isWanted` is what
+somebody has asked for last, and a jump only plays on if that is still so. Its `Playhead` counts the
+jumps, because an answer about an older one can come after a newer one.
+
+After a jump the map is there again within a few frames, in a file and with a Player, and the music is
+less than 0.1 s from the mark. The Count doesn't jump, because it never does: it bends to the new beat
+within two beats, and to the new bar with the next bar line.
+
+### Trying it without the app
+
+`ChromeStage` in the tests puts the real views into a window that nobody sees. It sends keys, clicks and
+the pointer as macOS does, and reads the views as VoiceOver would. To see them, call `cacheDisplay(in:to:)` on that window's
+content view. It draws everything but Liquid Glass. `AppState.madeUp` is the app that goes with it, on
+a Mac without any sound hardware. The window has Reduce Motion on, because no animation gets anywhere
+while the display is asleep. macOS's keyboard navigation can't be turned on for a test, so with `takesKeys`
+the timeline takes the focus as a text field does. While the screen is locked, SwiftUI says nothing about
+the pointer, so a test that moves it is called off and the log says why. Run it again with the screen
+unlocked before you trust a change to what happens under the pointer.
+
+A view over the canvas needs a width of its own if it has more than a line of text, as
+`PermissionCard` does. macOS finds out how small the window can get by offering no width at all, and
+words that wrap at every letter made that 2,400 points tall.
 
 ## Xcode project configuration
 

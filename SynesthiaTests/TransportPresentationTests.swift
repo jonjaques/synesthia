@@ -9,10 +9,9 @@ import Testing
 ///
 /// This is the first UI-adjacent behaviour in the suite that can be asserted at
 /// all, and the reason it can is that `TransportPresentation` is pure. The
-/// assertions worth having are the *agreements* — that the menu and the tooltip
-/// say the same words, that the picker and the welcome sheet agree on what a
-/// source can do — because those are exactly what three independent switches
-/// could never guarantee.
+/// assertions worth having are the *agreements* — that every place has the same
+/// word for listening, that what the welcome sheet calls ready is available — because
+/// those are exactly what independent switches could never guarantee.
 @MainActor
 struct TransportPresentationTests {
 
@@ -32,42 +31,37 @@ struct TransportPresentationTests {
 
     // MARK: - Wording
 
-    @Test func menuIsTitleCaseAndHelpIsSentenceCase() {
-        let p = presentation(.audioFile, live: true)
-        #expect(p.captureMenuTitle == "Pause File")
-        #expect(p.captureHelp == "Pause file")
-    }
-
-    /// The casing difference is the macOS convention and must stay; the *words*
-    /// must not diverge. Pinning it this way lets either string be reworded, so
-    /// long as both are.
-    @Test func menuTitleAndHelpDifferOnlyInCase() {
+    /// Where nothing says what is playing, the pod says what is going on, for every source and whether it is on or not.
+    @Test func thePodAlwaysSaysSomething() {
+        func words(
+            _ kind: AudioSourceKind, _ live: Bool, _ scope: SystemAudioScope = .everything,
+            _ device: String? = nil, blocked: PrivacyPermission? = nil
+        ) -> String {
+            String(
+                localized: presentation(kind, live: live).situation(
+                    scope: scope, device: device, blocked: blocked))
+        }
         for kind in AudioSourceKind.allCases {
-            for live in [true, false] {
-                let p = presentation(kind, live: live)
-                #expect(!p.captureMenuTitle.isEmpty, "\(kind) live=\(live)")
-                #expect(!p.captureHelp.isEmpty, "\(kind) live=\(live)")
-                #expect(
-                    p.captureMenuTitle.lowercased() == p.captureHelp.lowercased(),
-                    "\(kind) live=\(live): \"\(p.captureMenuTitle)\" vs \"\(p.captureHelp)\"")
-            }
+            for live in [true, false] { #expect(!words(kind, live).isEmpty, "\(kind) live=\(live)") }
+        }
+        #expect(words(.systemAudio, true) == "Play something on your Mac")
+        #expect(words(.systemAudio, true, .players) == "Play something in Music or Spotify")
+        #expect(words(.inputDevice, true, .everything, "Scarlett 2i2") == "Listening to Scarlett 2i2")
+        #expect(words(.inputDevice, false, .everything, "Scarlett 2i2") == "Not listening")
+        // The card says what to do then, and two things to do at once would be one too many.
+        for live in [true, false] {
+            #expect(words(.systemAudio, live, .players, blocked: .systemAudio) == "Can't hear your Mac")
+            #expect(words(.inputDevice, live, blocked: .microphone) == "No microphone access")
         }
     }
 
-    /// Sources the app plays get transport glyphs; sources it listens to get
-    /// the waveform. Every state has to name a symbol — an empty one is an
-    /// invisible button, not a build error.
-    @Test func everyStateNamesACaptureSymbol() {
-        for kind in AudioSourceKind.allCases {
-            for live in [true, false] {
-                let p = presentation(kind, live: live)
-                #expect(!p.captureSymbol.isEmpty, "\(kind) live=\(live)")
-                let played = kind == .demo || kind == .audioFile
-                #expect(
-                    p.captureSymbol.hasPrefix(played ? (live ? "pause" : "play") : "waveform"),
-                    "\(kind) live=\(live) got \(p.captureSymbol)")
-            }
-        }
+    /// What the app plays itself is played and paused, and what it only hears is listened to. Whoever sees both words
+    /// for one thing has to find out whether they mean the same.
+    @Test func everySourceIsEitherPlayedOrListenedTo() {
+        #expect(AudioSourceKind.allCases.filter(\.isListenedTo) == [.systemAudio, .inputDevice])
+        #expect(
+            String(localized: presentation(.systemAudio, live: true).captureMenuTitle) == "Stop Listening")
+        #expect(String(localized: presentation(.systemAudio).captureMenuTitle) == "Start Listening")
     }
 
     @Test func anUnknownVisualizerIDStillNamesSomething() {
@@ -79,42 +73,26 @@ struct TransportPresentationTests {
 
     // MARK: - Availability
 
-    @Test func deniedMicrophoneLocksTheInputSource() {
-        let p = presentation(.systemAudio, mic: .denied)
-        #expect(!p.isAvailable(.inputDevice))
-        #expect(p.lockedSources.contains(.inputDevice))
-        #expect(!p.pickerSources.contains(.inputDevice))
+    @Test func aDeniedMicrophoneIsNotAvailable() {
+        #expect(!presentation(.systemAudio, mic: .denied).isAvailable(.inputDevice))
+        #expect(!presentation(.systemAudio, mic: .restricted).isAvailable(.inputDevice))
     }
 
-    /// Selecting the source is what raises the system prompt, so an
-    /// undetermined mic must stay pickable — locking it would make the
-    /// permission unreachable from the picker.
-    @Test func undeterminedMicrophoneStaysSelectable() {
+    /// Selecting the source is what raises the system prompt.
+    @Test func anUndeterminedMicrophoneIsAvailable() {
         #expect(presentation(.systemAudio, mic: .notDetermined).isAvailable(.inputDevice))
     }
 
-    /// Revoking a permission while its source is active must not remove the
-    /// row, or the picker would show a checkmark against nothing.
-    @Test func theActiveSourceAlwaysHasARowEvenWhenRevoked() {
-        let p = presentation(.inputDevice, mic: .denied)
-        #expect(p.pickerSources.first == .inputDevice)
-        #expect(!p.lockedSources.contains(.inputDevice))
-    }
-
-    /// `.demo` is deliberately not in `.selectable` (it lives in the welcome
-    /// sheet and the Help menu), so the partition is asserted over
-    /// `.selectable` and the active source may add one extra row on top.
-    @Test func pickerAndLockedPartitionTheSelectableSources() {
-        for mic in [AVAuthorizationStatus.authorized, .denied, .notDetermined] {
-            let p = presentation(.demo, mic: mic)
-            let all = Set(p.pickerSources).union(p.lockedSources)
-            #expect(all.isSuperset(of: AudioSourceKind.selectable), "mic=\(mic)")
-            #expect(Set(p.pickerSources).isDisjoint(with: p.lockedSources), "mic=\(mic)")
-        }
+    /// The menus offer every source, whatever permission it lacks. One that can't be heard brings up the card that says
+    /// what to do, which a disabled row never could. And nothing else says that the Demo Track is one of them.
+    @Test func theMenusOfferEverySource() {
+        #expect(Set(AudioSourceKind.menuOrder) == Set(AudioSourceKind.allCases))
+        #expect(AudioSourceKind.menuOrder.count == AudioSourceKind.allCases.count)
+        #expect(!AudioSourceKind.selectable.contains(.demo))
     }
 
     /// The assertion the three independent derivations could never make: the
-    /// welcome sheet never promises a source that the picker has greyed out. The
+    /// welcome sheet never promises a source that can't be heard. The
     /// reverse is fine, see `footnote(for:)` on what is available but not ready.
     @Test func whatIsReadyIsAlsoAvailable() {
         for heard in [true, false] {
@@ -132,7 +110,6 @@ struct TransportPresentationTests {
     @Test func aTapThatNeverHeardAnythingStaysSelectable() {
         let p = presentation(.demo, heard: false)
         #expect(p.isAvailable(.systemAudio))
-        #expect(!p.lockedSources.contains(.systemAudio))
         #expect(p.footnote(for: .systemAudio)?.ready == false)
         #expect(p.footnote(for: .systemAudio)?.text == "Asks for System Audio Recording")
     }
@@ -144,7 +121,7 @@ struct TransportPresentationTests {
             #expect(footnote != nil, "\(kind) has no footnote")
             #expect(!(footnote?.text.isEmpty ?? true), "\(kind) has an empty footnote")
         }
-        // The demo isn't offered as a source, so it has nothing to disclose.
+        // The Demo Track needs nothing, so it has nothing to disclose.
         #expect(p.footnote(for: .demo) == nil)
     }
 }

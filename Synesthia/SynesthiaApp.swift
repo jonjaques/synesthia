@@ -11,7 +11,6 @@ struct SynesthiaApp: App {
     static let mainWindowID = "canvas"
 
     @State private var appState = AppState.shared
-    @Environment(\.openWindow) private var openWindow
 
     init() {
         // Single-window app: disable window tabbing so View ▸ Show Tab Bar /
@@ -36,133 +35,7 @@ struct SynesthiaApp: App {
         .defaultSize(width: 1100, height: 700)
         // No title bar strip: the visuals run to the very top of the window.
         .windowStyle(.hiddenTitleBar)
-        .commands {
-            // Replaces the default "Synesthia Help" item, which would otherwise
-            // point at a help book that doesn't exist. App Store apps are
-            // expected to offer a support affordance, and this is where the
-            // Support URL belongs.
-            CommandGroup(replacing: .help) {
-                // Present only in builds that link Sparkle (the direct
-                // download); the Mac App Store build has no updater.
-                CheckForUpdatesCommand()
-
-                Button("Audio Sources & Permissions…") {
-                    appState.showWelcome()
-                }
-
-                // The demo left the source picker (it isn't a real source);
-                // this and the welcome sheet are how it comes back.
-                Button("Play Demo Track") {
-                    appState.playDemo()
-                }
-
-                Divider()
-
-                Button("Synesthia Website") {
-                    openExternal("https://synesthia.app")
-                }
-                Button("Synesthia Support") {
-                    openExternal("https://synesthia.app/support")
-                }
-                Button("Privacy Policy") {
-                    openExternal("https://synesthia.app/privacy")
-                }
-
-                Divider()
-
-                // Synesthia is open source (MIT). Both the store and direct
-                // builds link out to the repository — the source is the same
-                // for either, only the build configuration differs.
-                Button("Source Code on GitHub") {
-                    openExternal("https://github.com/jonjaques/synesthia")
-                }
-                Button("Report an Issue") {
-                    openExternal("https://github.com/jonjaques/synesthia/issues/new")
-                }
-            }
-
-            CommandMenu("Playback") {
-                Button(appState.isPlaying ? "Pause" : "Play") {
-                    appState.togglePlay()
-                }
-                .keyboardShortcut(.space, modifiers: [])
-
-                Button("Next Track") {
-                    appState.nextTrack()
-                }
-                .keyboardShortcut(.rightArrow, modifiers: [.command])
-
-                Button("Previous Track") {
-                    appState.previousTrack()
-                }
-                .keyboardShortcut(.leftArrow, modifiers: [.command])
-
-                // The transport items above only reach the detected player once it
-                // is connected.
-                ConnectPlayerMenuItem(appState: appState)
-
-                Divider()
-
-                Button(appState.transport.captureMenuTitle) {
-                    appState.toggleSource()
-                }
-                .keyboardShortcut("l")
-
-                Divider()
-
-                Button("Open Audio File…") {
-                    appState.openFilePanel()
-                }
-                .keyboardShortcut("o")
-            }
-
-            CommandMenu("Visualizer") {
-                ForEach(VisualizerRegistry.shared.all, id: \.id) { descriptor in
-                    Button(descriptor.name) {
-                        appState.chooseVisualizer(descriptor.id)
-                    }
-                    .keyboardShortcut(VisualizerRegistry.shared.shortcut(for: descriptor.id))
-                }
-
-                Divider()
-
-                DirectorToggle(appState: appState)
-                    .keyboardShortcut("a", modifiers: [.command, .shift])
-
-                Divider()
-
-                // Palette belongs to the selected visualizer, not the app.
-                // The one in the titles, whatever is on the canvas by the time of the click.
-                let current = VisualizerRegistry.shared.descriptor(id: appState.visualizerID)
-                if let current {
-                    Picker("Palette", selection: appState.settings.paletteBinding(current)) {
-                        ForEach(current.palettes(), id: \.self) { index in
-                            Text(Palettes.names[index]).tag(index)
-                        }
-                    }
-                }
-
-                Button("Reset \(appState.transport.visualizerName)") {
-                    if let current { appState.settings.reset(current) }
-                }
-                .keyboardShortcut("r", modifiers: [.command, .shift])
-            }
-
-            #if DEBUG
-            CommandMenu("Debug") { SongOverlayToggle() }
-            #endif
-
-            // A named way back to the canvas when its window has been closed.
-            // Every macOS app that can end up windowless offers one; without
-            // it the only route is File ▸ New Window, which reads as "make a
-            // second one" rather than "show me the app again".
-            CommandGroup(after: .windowList) {
-                Button("Synesthia") {
-                    openWindow(id: Self.mainWindowID)
-                }
-                .keyboardShortcut("0", modifiers: .command)
-            }
-        }
+        .commands { AppCommands(appState: appState) }
 
         // Registers the app-menu "Settings…" item and ⌘, automatically. Keep
         // it last: see the note on the WindowGroup above.

@@ -409,7 +409,8 @@ struct OtherDevicesTests {
             throw CancellationError()
         }
     ) -> AppState {
-        // Other tests can keep the main actor for longer than the app waits for speakers, and nothing here is about that.
+        // Other tests can keep the main actor for longer than the app waits for speakers or a microphone, and nothing here
+        // is about that.
         AppState(
             defaults: store, hardware: hardware,
             songClock: {
@@ -418,8 +419,13 @@ struct OtherDevicesTests {
                     playerIntegration: true)
             },
             systemCapture: { SystemAudioTap(intake: $1, scope: $0, openTap: openTap, appsPlaying: { [] }) },
-            inputCapture: { InputDeviceCapture(intake: $0, isAllowed: { true }, openEar: microphones.open) },
-            makeEngine: speakers.makeEngine, patience: .seconds(3_600))
+            inputCapture: {
+                InputDeviceCapture(
+                    intake: $0, limit: .seconds(3_600), isAllowed: { true }, openEar: microphones.open)
+            },
+            fileSource: {
+                FileSource(intake: $0, limit: .seconds(3_600), makeEngine: speakers.makeEngine)
+            })
     }
 
     /// A tap that has just heard something, and that Core Audio doesn't close because it has stopped answering.
@@ -547,7 +553,7 @@ struct OtherDevicesTests {
             while !isOver.withLock(\.self) { _ = speakers.play(); Thread.sleep(forTimeInterval: 0.005) }
         }.start()
         defer { isOver.withLock { $0 = true } }
-        app.playDemo()
+        app.togglePlay()
         await eventually { app.isLive }
         await eventually { speakers.played > 20 }
         #expect(speakers.made == 1)
@@ -584,7 +590,7 @@ struct OtherDevicesTests {
         let app = makeApp(MadeUpHardware(), store, speakers: MadeUpSpeakers(pauses: pauses)) {
             StuckTap($0, $1, until: gate)
         }
-        app.playDemo()
+        app.togglePlay()
         await eventually { app.isLive }
         var through = 0
         for kind in [AudioSourceKind.inputDevice, .systemAudio] {
@@ -633,6 +639,34 @@ struct OtherDevicesTests {
         app.toggleSource()
         await eventually { app.isLive }
         #expect(microphones.ears.map(\.device) == [7, nil])
+        app.toggleSource()
+        await eventually { !app.isLive }
+    }
+
+    /// Somebody chooses a headset, whose microphone takes seconds to open, and presses Stop Listening before it has. The
+    /// button says so all that time, and nothing may listen afterwards.
+    @Test func aMicrophoneThatIsStillOpeningCanBeStopped() async throws {
+        let (store, openings) = (stores.make(), DispatchSemaphore(value: 0))
+        let microphones = MadeUpMicrophones(openings: openings)
+        store.set("inputDevice", forKey: "sourceKind")
+        let app = makeApp(MadeUpHardware(), store, microphones: microphones)
+        openings.signal()
+        app.toggleSource()
+        await eventually { app.isLive }
+        app.selectedInputDeviceID = 7
+        await eventually { microphones.begun == 2 }
+        #expect(app.isLive)
+        app.toggleSource()
+        await eventually { !app.isLive }
+        openings.signal()
+        await eventually { microphones.ears.count == 2 && microphones.ears[1].isClosed || app.isLive }
+        #expect(microphones.ears.map(\.device) == [nil, 7] && !app.isLive)
+        #expect(!app.source(for: .inputDevice).isRunning && app.statusMessage == nil)
+
+        openings.signal()
+        app.toggleSource()
+        await eventually { app.isLive }
+        #expect(microphones.ears.map(\.device) == [nil, 7, 7])
         app.toggleSource()
         await eventually { !app.isLive }
     }

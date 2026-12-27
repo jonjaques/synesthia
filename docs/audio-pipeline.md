@@ -174,7 +174,8 @@ which devices there are is `CoreAudioHardware`'s business (see
 
 All of that happens on a queue, because opening a device asks Core Audio for it, and that
 can take forever. When somebody stops listening, nothing more gets through from that
-moment on (`Gate`), although the engine may take a while to stop.
+moment on (`Gate`), although the engine may take a while to stop. A microphone that is still
+opening by then is closed as soon as it has, and nobody hears of it.
 
 An `AVAudioEngineConfigurationChange` observer is what turns an unplugged
 interface into a reported stop. The engine stays nominally alive when its
@@ -186,7 +187,8 @@ a device that is gone.
 Also `AVAudioEngine`, but for playback: `player → mainMixerNode → ListeningUnit → speakers`,
 so the visuals analyze exactly the signal being played. The file loops forever: there is
 always one pass more in the queue than the one that plays, and when one is done its
-completion handler adds another. `jump(to:)` goes on somewhere else in the file.
+completion handler adds another. `jump(to:)` goes on somewhere else in the file,
+which is what a click on [the timeline](macos-integration.md#the-timeline) does.
 
 `FileSource` knows which file it is, its Song Map and whether it is meant to play. The
 engine belongs to a `FileDeck`, which does everything on a queue of its own. Headphones
@@ -728,6 +730,12 @@ one it is, and then the song can be recognized but not learned. Once a Player ha
 itself, such an answer doesn't count any more, because it can be older than that. Neither does a
 position that was read before the Player last said something. A Player that isn't connected and has
 been playing since before the app came up is one that nobody knows of until its next Track.
+
+**When the app itself sends the Player somewhere**, with a click on
+[the timeline](macos-integration.md#the-timeline), it knows more than a lookup could find out. The map
+goes along to the new place at once, `playerHasJumped` starts the lookups over, and the next of them
+and the Readings still have to agree. It asks for the `Bearings` before the jump, because while the
+Player is on its way `look` can already have seen that the music is elsewhere and put the map aside.
 
 **The offer.** After the first Track that was played whole, the badge asks whether to remember songs,
 and says what is kept. Nothing has been recorded for that, because what the Player says is enough to

@@ -51,7 +51,7 @@ final class UpdaterController {
 }
 #endif
 
-/// The Help-menu "Check for Updates…" item.
+/// The "Check for Updates…" item in the app menu.
 ///
 /// Present only in builds that link Sparkle, so the Mac App Store build simply
 /// has no such command — which is the correct behaviour there anyway.

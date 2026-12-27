@@ -339,7 +339,6 @@ struct SongPageButton<Label: View>: View {
                 label
             }
             .buttonStyle(.plain)
-            .help("Show in Apple Music")
             .accessibilityLabel(info.artist.isEmpty ? "\(info.title)" : "\(info.title) by \(info.artist)")
             .accessibilityHint("Opens the song in Apple Music")
         } else {

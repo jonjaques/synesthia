@@ -1,25 +1,35 @@
 import SwiftUI
 
-/// The Settings window (⌘,). App-wide preferences live here; everything
-/// scoped to one visualizer (sensitivity, speed, palette, its own options)
-/// stays in the canvas options popover instead.
+/// The Settings window (⌘,), for what belongs to the whole app. Everything
+/// about one visualizer (sensitivity, speed, palette, its own options) is in the
+/// options over the canvas, and which of them are favorites or hidden is in the
+/// gallery.
 struct SettingsView: View {
     @Environment(AppState.self) private var appState
 
     var body: some View {
         @Bindable var appState = appState
         Form {
-            Section("Audio") {
+            Section {
                 Toggle(isOn: $appState.loudnessNormalizationEnabled) {
                     Text("Normalize Loudness")
                     Text(
-                        "Slowly adapts to how loud the source actually is, so a quiet microphone and loud music both fill the picture without retuning Sensitivity."
+                        "Quiet music and loud music fill the picture alike. Without it, Sensitivity has to be set anew for each."
                     )
                 }
                 .toggleStyle(.switch)
+
+                if let device = appState.ear.device { PictureDelayRow(ear: appState.ear, device: device) }
+            } header: {
+                Text("Sound")
+            } footer: {
+                if appState.ear.device != nil {
+                    Text(
+                        "Synesthia keeps the picture delay of each device. It doesn't apply to a microphone.")
+                }
             }
 
-            if let device = appState.ear.device { PictureDelaySection(ear: appState.ear, device: device) }
+            VisualizersSection(appState: appState)
 
             #if MUSIC_APP_SOURCE
             PlayerControlSection(remote: appState.remote, connect: { appState.connect($0) })
@@ -31,8 +41,6 @@ struct SettingsView: View {
             }
             if appState.songNames.isOffered { SongNamesSection(names: appState.songNames) }
             #endif
-
-            DirectorSection(appState: appState)
         }
         .formStyle(.grouped)
         .frame(width: 420)
@@ -40,12 +48,12 @@ struct SettingsView: View {
 }
 
 /// Makes the picture wait for the sound, or come sooner, for the device that the Mac plays to.
-private struct PictureDelaySection: View {
+private struct PictureDelayRow: View {
     @Bindable var ear: WayToTheEar
     let device: OutputDevice
 
     var body: some View {
-        Section {
+        VStack(alignment: .leading) {
             LabeledContent {
                 HStack {
                     Text("\(signedDelay) ms").monospacedDigit()
@@ -55,9 +63,15 @@ private struct PictureDelaySection: View {
                 }
             } label: {
                 Text("Picture Delay for \(device.name)")
-                Text(
-                    "If the picture comes before the sound, move this to the right. If it comes after the sound, move it to the left."
-                )
+                if milliseconds > 0 {
+                    Text(
+                        "If the picture comes before the sound, move this toward Later. The \(milliseconds) ms that this device reports are already included."
+                    )
+                } else {
+                    Text(
+                        "If the picture comes before the sound, move this toward Later. This device doesn't report how long it takes."
+                    )
+                }
             }
             // Not with its `step`, which draws a hundred ticks. `delay` rounds.
             Slider(value: $ear.delay, in: ear.reach, neutralValue: 0) {
@@ -76,18 +90,6 @@ private struct PictureDelaySection: View {
                 case .decrement: ear.delay -= WayToTheEar.step
                 @unknown default: break
                 }
-            }
-        } header: {
-            Text("In Time with the Sound")
-        } footer: {
-            if milliseconds > 0 {
-                Text(
-                    "Synesthia already allows for the \(milliseconds) ms that this device says it takes. Every device keeps its own setting. It makes no difference to a microphone."
-                )
-            } else {
-                Text(
-                    "This device doesn't say how long it takes. Every device keeps its own setting. It makes no difference to a microphone."
-                )
             }
         }
     }
@@ -136,7 +138,7 @@ private struct PlayerControlSection: View {
                 .disabled(connection == .asking || (connection != .connected && !canConnect))
             }
         } header: {
-            Text("Player Control")
+            Text("Music and Spotify")
         } footer: {
             Text("macOS asks once for each. Synesthia shows what is playing without it.")
         }
@@ -150,44 +152,68 @@ private struct PlayerControlSection: View {
 }
 #endif
 
-/// Whether the Director is on.
-private struct DirectorSection: View {
+/// Whether the canvas changes by itself, and who is in on it. Which ones are favorites or hidden is set in the gallery,
+/// where one sees them. Somebody who looks for it here gets there with a click.
+struct VisualizersSection: View {
     let appState: AppState
+    @Environment(\.openWindow) private var openWindow
 
     var body: some View {
         Section("Visualizers") {
-            DirectorToggle(appState: appState) {
-                if appState.reduceMotion {
-                    Text("Off while Reduce Motion is on in System Settings.")
-                } else {
-                    Text(
-                        "Goes on to another visualizer every half minute or so, in time with the music. Picking one yourself turns this off."
-                    )
+            DirectorToggle(appState: appState, isExplained: true).toggleStyle(.switch)
+
+            LabeledContent {
+                Button("Show Gallery") {
+                    if !appState.show(.gallery) { openWindow(id: SynesthiaApp.mainWindowID) }
                 }
+            } label: {
+                Text("Favorites and Hidden Ones")
+                Text(Self.note(on: appState.director, of: VisualizerRegistry.shared.all))
             }
-            .toggleStyle(.switch)
+        }
+    }
+
+    /// Those that it is about by name. Without any it says what there is to do.
+    static func note(
+        on director: DirectorSettings, of all: [VisualizerDescriptor]
+    ) -> LocalizedStringResource {
+        func names(_ ids: Set<String>) -> String? {
+            let names = all.filter { ids.contains($0.id) }.map(\.name)
+            return names.isEmpty ? nil : names.formatted(.list(type: .and))
+        }
+        return switch (names(director.favorites), names(director.hidden)) {
+        case (nil, nil): "Favorites come on twice as often, and hidden ones never by themselves."
+        case (let favorites?, nil): "Favorites: \(favorites)."
+        case (nil, let hidden?): "Hidden: \(hidden)."
+        case (let favorites?, let hidden?): "Favorites: \(favorites). Hidden: \(hidden)."
         }
     }
 }
 
-/// The same switch for the menus next to the visualizers' names, without the `details`.
-struct DirectorToggle<Details: View>: View {
+/// The switch of the Director, for Settings, the menu bar and the gallery.
+struct DirectorToggle: View {
     let appState: AppState
-    @ViewBuilder var details: Details
+    /// Whether what it does is written below it. Everywhere else it is in the tooltip.
+    var isExplained = false
 
     var body: some View {
         // Unchecked under Reduce Motion, because then nothing switches.
         let isOn = Binding(
             get: { appState.director.directs(reduceMotion: appState.reduceMotion) },
-            set: { appState.director.isOn = $0 })
+            set: { isOn in oncePerPress { appState.director.isOn = isOn } })
+        let note = Self.note(reduceMotion: appState.reduceMotion)
         Toggle(isOn: isOn) {
             Text("Change with the Music")
-            details
+            if isExplained { Text(note) }
         }
         .disabled(appState.reduceMotion)
+        .help(isExplained ? Text(verbatim: "") : Text(note))
     }
-}
 
-extension DirectorToggle where Details == EmptyView {
-    init(appState: AppState) { self.init(appState: appState) {} }
+    /// What it does, or why it does nothing.
+    static func note(reduceMotion: Bool) -> LocalizedStringResource {
+        reduceMotion
+            ? "Off while Reduce Motion is on in System Settings."
+            : "Goes on to another visualizer every half minute or so, in time with the music. Picking one yourself turns this off."
+    }
 }

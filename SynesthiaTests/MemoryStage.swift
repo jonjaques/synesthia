@@ -290,6 +290,13 @@ final class MemoryStage {
         return abs(known.map.length - song.length) < 0.1 && abs(known.position(at: time) - position) < 0.02
     }
 
+    /// The song has been played here before. That playing it makes this map is what `SongMemoryTests` are about, and it
+    /// takes a while.
+    func remember(_ song: StageSong, _ map: SongMap) {
+        let store = memory.store
+        store.add(LearnedSong(map: map, signature: Data(song.name.utf8)), with: store.ticket)
+    }
+
     // MARK: - What a Player does
 
     /// A Player has a Track on, from `position`, and says so. Whether it says where in it is up to the test.
@@ -314,6 +321,10 @@ final class MemoryStage {
             ($0.title, $0.artist, $0.album) = ("The title of \(song.name)", "Its artist", "Its album")
             $0.identity = ""
             $0.place = { [air, clock] in air.place(at: clock.time, next: true)?.position }
+            $0.goes = { [air, clock] position in
+                guard let song = air.place(at: clock.time, next: true)?.song else { return }
+                air.play(song, from: position, at: clock.time)
+            }
         }
     }
 
@@ -329,6 +340,7 @@ final class MemoryStage {
     }
 
     func pause(_ song: StageSong) {
+        if let position = air.place(at: time)?.position { players.change(.music) { $0.seconds = position } }
         air.play(nil, from: 0, at: time)
         report(song, isPlaying: false)
     }

@@ -40,20 +40,31 @@ nonisolated final class MadeUpMicrophones: Sendable {
         let device: AudioDeviceID?
         let gate = Gate()
         let change = Signal()
+        private let closed = Mutex(false)
         init(_ device: AudioDeviceID?) { self.device = device }
-        func close() {}
+        var isClosed: Bool { closed.withLock { $0 } }
+        func close() { closed.withLock { $0 = true } }
     }
 
     /// Whether every device turns into another one as soon as somebody listens to it.
     private let changesAtOnce: Bool
+    private let openings: DispatchSemaphore?
     private let opened = Mutex<[Ear]>([])
+    private let asked = Mutex(0)
 
-    init(changesAtOnce: Bool = false) { self.changesAtOnce = changesAtOnce }
+    /// With `openings` each takes its time to open, until it is let.
+    init(changesAtOnce: Bool = false, openings: DispatchSemaphore? = nil) {
+        (self.changesAtOnce, self.openings) = (changesAtOnce, openings)
+    }
 
     /// All that have been listened with.
     var ears: [Ear] { opened.withLock { $0 } }
+    /// How many somebody has begun to open.
+    var begun: Int { asked.withLock { $0 } }
 
     func open(_ device: AudioDeviceID?, _ intake: SoundIntake) -> any OpenEar {
+        asked.withLock { $0 += 1 }
+        openings?.wait()
         let ear = Ear(device)
         opened.withLock { $0.append(ear) }
         if changesAtOnce { ear.change.send() }
@@ -165,4 +176,34 @@ nonisolated final class MadeUpSpeakers: @unchecked Sendable {
     }
 
     func comeBack() { lock.withLock { isGone = false } }
+}
+
+extension AppState {
+    /// An app on a Mac where nothing is real: no device, no tap, no microphone and no speakers. If it reached for one
+    /// anyway, `RealHardware` would stop the test. Nobody analyzes its files, so only the Demo Track has a map.
+    static func madeUp(
+        _ defaults: UserDefaults, hardware: MadeUpHardware = MadeUpHardware(), hearsMicrophones: Bool = true,
+        openTap: @escaping @Sendable (TapRequest, SoundIntake) throws -> any OpenTap = { _, _ in
+            throw CancellationError()
+        },
+        songClock: (AudioSourceKind) -> SongClock = { SongClock(source: $0) },
+        fileSource: (SoundIntake) -> FileSource = {
+            FileSource(
+                intake: $0, mapper: SongMapper(analyst: NobodyAsks()), limit: .seconds(3_600),
+                makeEngine: MadeUpSpeakers().makeEngine)
+        }
+    ) -> AppState {
+        let microphones = MadeUpMicrophones()
+        return AppState(
+            defaults: defaults, hardware: hardware, songClock: songClock,
+            systemCapture: {
+                SystemAudioTap(intake: $1, scope: $0, openTap: openTap, appsPlaying: { [] })
+            },
+            inputCapture: {
+                InputDeviceCapture(
+                    intake: $0, limit: .seconds(3_600), isAllowed: { hearsMicrophones },
+                    openEar: microphones.open)
+            },
+            fileSource: fileSource)
+    }
 }

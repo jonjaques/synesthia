@@ -47,22 +47,38 @@ shaders, Apple Events, sandboxing…) are introduced where they're used.
 
 ```
 Synesthia/
-├── SynesthiaApp.swift            App entry point; window + menu commands
+├── SynesthiaApp.swift            App entry point and its window
+├── AppCommands.swift             The menu bar
 ├── AppState.swift                Central state hub and composition root
 ├── PlaybackPolicy.swift          Its decisions, extracted pure and testable
 ├── TransportPresentation.swift   What the UI says about the current source
 ├── PlayerIntegration.swift       Whether this is a local build with the Players' new parts
 ├── DirectorSettings.swift        Whether the Director is on, hidden visualizers, favorites
-├── ContentView.swift             The window's UI: canvas + floating chrome
+├── ContentView.swift             A window: the canvas and what is over it
+├── Chrome/                       What is over the canvas
+│   ├── ChromeStyle.swift         The glass, its shapes, and the buttons on it
+│   ├── CanvasChrome.swift        What is open, and when it fades
+│   ├── CanvasControls.swift      Lays all of it out
+│   ├── SoundPod.swift            What is playing, its buttons and where it comes from
+│   ├── HeardSong.swift           …its cover, its name and its timeline
+│   ├── SongTimeline.swift        Where the marks on that are, and what a click means
+│   ├── PicturePod.swift          The visualizer that is on, its options, full screen
+│   ├── Gallery.swift             All visualizers: the keys, and the layout
+│   ├── GalleryView.swift         …and what that looks like
+│   ├── Thumbnails.swift          Their pictures
+│   ├── OptionsPanel.swift        The sliders, made from a descriptor
+│   ├── ArtworkTile.swift         The cover, or a gradient in its place
+│   └── PermissionCard.swift      What is missing, and where to allow it
 ├── WelcomeView.swift             First-run explainer: sources and permissions
 ├── WindowChrome.swift            Strips the title bar off the AppKit window
 ├── Updater.swift                 Sparkle glue; direct-download build only
 ├── Resources/DemoLoop.m4a        Bundled demo track (needs no permissions)
 ├── Resources/DemoLoop.songmap    …and its Song Map, so that nobody has to wait for one
-├── Resources/Thumbnails/         A picture of each visualizer; nothing shows them yet
+├── Resources/Thumbnails/         A picture of each visualizer, for the gallery
 ├── Audio/
 │   ├── AudioAnalyzer.swift       FFT analysis; produces AudioSnapshot
 │   ├── AudioSources.swift        The audio capture/playback engines
+│   ├── FileTags.swift            What a file says about itself
 │   ├── FileDeck.swift            What plays a file, through whatever the Mac plays to
 │   ├── ListeningUnit.swift       …and shows its sound to the analyzer on the way
 │   ├── SoundHardware.swift       Which devices the Mac has, without waiting for the answer
@@ -98,7 +114,8 @@ Synesthia/
 │   ├── SongStore.swift           The files, the catalog made of them, and forgetting
 │   ├── SongFinder.swift          Makes signatures and looks them up, with ShazamKit
 │   ├── SongRecognizer.swift      Two lookups in a row, or four
-│   └── SongMemoryViews.swift     The section in Settings and the offer above the badge
+│   ├── TrackOnTimeline.swift     Keeps a paused song on the timeline
+│   └── SongMemoryViews.swift     The section in Settings and the offer above the pod
 ├── Music/
 │   ├── CoverReader.swift         The colors of the cover that is showing
 │   ├── NowPlayingObserver.swift  Reads what Music/Spotify are playing from their
@@ -114,7 +131,7 @@ Synesthia/
 │   └── ShazamCatalog.swift       Asks it
 └── Visualizers/
     ├── VisualizerCore.swift      Plugin protocol, uniforms, settings
-    ├── VisualizerRegistry.swift  The list of visualizers, in menu order
+    ├── VisualizerRegistry.swift  The list of visualizers, in the order of the menu and the gallery
     ├── Palettes.swift            The colors to choose from
     ├── CoverColors.swift         …and how four of them come out of a cover
     ├── Afterglow.swift           The music, slowly enough for something large to follow

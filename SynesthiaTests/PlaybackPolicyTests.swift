@@ -122,7 +122,7 @@ struct PlaybackPolicyTests {
     // MARK: - Launch
 
     /// Nothing plays on a fresh install until the welcome sheet is answered —
-    /// including the demo, which is what Continue starts. `docs/`
+    /// including the demo, which its button starts. `docs/`
     /// `app-store-metadata.md` describes that path to App Review.
     @Test func nothingStartsWhileTheWelcomeSheetIsUp() {
         for kind in AudioSourceKind.allCases {
@@ -142,8 +142,10 @@ struct PlaybackPolicyTests {
 
     // MARK: - Switching source
 
-    @Test func switchingToAnInputListsDevicesRatherThanStarting() {
-        #expect(policy(.inputDevice).bringUpAction() == .doNothing)
+    /// Somebody has just asked for it, which is the moment for macOS to ask about the microphone. A second click to
+    /// start it would only be in the way.
+    @Test func switchingToAnInputListensToIt() {
+        #expect(policy(.inputDevice).bringUpAction() == .start)
     }
 
     /// Switching to the file source with nothing chosen must not raise the
@@ -163,13 +165,13 @@ struct PlaybackPolicyTests {
 
     /// The App Review path: grants nothing, must still see it work.
     /// `docs/app-store-metadata.md` depends on this staying true.
-    @Test func continueWithoutChoosingASourceStartsTheDemo() {
+    @Test func leavingWithoutChoosingASourceStartsTheDemo() {
         #expect(policy(.demo, demoPending: true).welcomeResolution(chose: nil) == .startDemo)
     }
 
     /// Reopened from the Help menu rather than shown at first run: there is no
-    /// pending demo, so Continue just dismisses.
-    @Test func continueOnAReopenedSheetStartsNothing() {
+    /// pending demo, so its button just dismisses.
+    @Test func leavingAReopenedSheetStartsNothing() {
         #expect(policy(.systemAudio, live: true).welcomeResolution(chose: nil) == .doNothing)
         #expect(policy(.demo).welcomeResolution(chose: nil) == .doNothing)
     }

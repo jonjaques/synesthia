@@ -4,12 +4,13 @@ import SwiftUI
 
 /// First-run explainer, styled after the welcome panes of Apple's own apps:
 /// app icon, greeting, one clickable row per audio source stating its value
-/// and its permission cost up front, a privacy note, and a single Continue.
+/// and its permission cost up front, a privacy note, and one button that needs
+/// none of it.
 ///
 /// Two jobs, in this order of importance:
 ///
-/// 1. Prove the app works before asking for anything. Continue — the default
-///    action, and the one that grants nothing — starts the bundled demo track,
+/// 1. Prove the app works before asking for anything. The default button, which
+///    grants nothing, says that it plays the bundled demo track and does so,
 ///    so the visuals are visibly alive on a machine with zero permissions. An
 ///    App Review tester who grants nothing must still see the app function —
 ///    the alternative is a black canvas and a 2.1 "app does not function"
@@ -26,22 +27,21 @@ struct WelcomeView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 0) {
-                    header
-                    sourceRows
-                        .padding(.top, 24)
-                    privacyNote
-                        .padding(.top, 20)
-                }
-                .padding(.horizontal, 44)
-                .padding(.top, 32)
-                .padding(.bottom, 12)
+            VStack(alignment: .leading, spacing: 0) {
+                header
+                sourceRows
+                    .padding(.top, 24)
+                privacyNote
+                    .padding(.top, 20)
             }
-            .scrollBounceBehavior(.basedOnSize)
+            .padding(.horizontal, 44)
+            .padding(.top, 32)
+            .padding(.bottom, 24)
             footer
         }
-        .frame(width: 560, height: 680)
+        // As tall as what it says, which isn't the same in every build.
+        .frame(width: 560)
+        .fixedSize(horizontal: false, vertical: true)
         .onAppear { appState.refreshPermissions() }
     }
 
@@ -54,13 +54,11 @@ struct WelcomeView: View {
             Text("Welcome to Synesthia")
                 .font(.largeTitle.weight(.bold))
                 .padding(.top, 14)
-            Text(
-                "Live visuals for whatever you're listening to. Choose where the sound should come from:"
-            )
-            .font(.title3)
-            .foregroundStyle(.secondary)
-            .fixedSize(horizontal: false, vertical: true)
-            .padding(.top, 6)
+            Text("It draws the music you listen to. Where should the sound come from?")
+                .font(.title3)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+                .padding(.top, 6)
         }
     }
 
@@ -68,9 +66,8 @@ struct WelcomeView: View {
     /// past the text column; the negative padding keeps the text itself on
     /// the page margin.
     private var sourceRows: some View {
-        // The sheet used to read the permissions itself, which made it a third
-        // answer to "can this source run" and let it promise a source the picker
-        // had greyed out. It reads the same value the picker does now.
+        // The sheet used to read the permissions itself, and could promise a source
+        // that didn't run. This is the value that everything else goes by.
         let transport = appState.transport
 
         return VStack(alignment: .leading, spacing: 2) {
@@ -114,33 +111,22 @@ struct WelcomeView: View {
             Button {
                 appState.completeWelcome()
             } label: {
-                Text("Continue")
+                // While the demo isn't running yet, this is what starts it.
+                Text(appState.firstRunDemoPending ? "Play the Demo Track" : "Done")
                     .frame(minWidth: 240)
             }
             .buttonStyle(.borderedProminent)
             .controlSize(.large)
             .keyboardShortcut(.defaultAction)
 
-            if appState.firstRunDemoPending {
-                // The demo isn't running yet, so this is a promise rather than
-                // a description: Continue is the no-permissions path, and it
-                // has to say so or it reads as "dismiss and get nothing".
-                Text("Not sure yet? Continue plays a short demo track — nothing to grant.")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .multilineTextAlignment(.center)
-            } else if appState.sourceKind == .demo, appState.isLive {
-                Text("The demo track is playing behind this window. Reopen this guide from the Help menu.")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .multilineTextAlignment(.center)
-            } else {
-                Button("Play the Demo Track") {
-                    appState.playDemo()
-                    appState.completeWelcome()
-                }
-                .buttonStyle(.link)
-            }
+            Text(
+                appState.firstRunDemoPending
+                    ? "Two minutes of music that come with the app. You can choose another source at any time."
+                    : "You find this again in the Help menu."
+            )
+            .font(.caption)
+            .foregroundStyle(.secondary)
+            .multilineTextAlignment(.center)
         }
         .frame(maxWidth: .infinity)
         .padding(.horizontal, 44)
@@ -153,11 +139,11 @@ struct WelcomeView: View {
         case .demo:
             ""
         case .systemAudio:
-            "Anything your Mac is playing — Music, Spotify, a browser, a game. Track titles appear on their own when a player is recognized."
+            "Whatever your Mac plays: Music, Spotify, a browser, a game."
         case .inputDevice:
-            "Live sound from a microphone, an instrument, or an audio interface."
+            "A microphone, an instrument, or an audio interface."
         case .audioFile:
-            "Pick an audio file from your Mac and let it loop."
+            "A song from your disk, again and again."
         }
     }
 }

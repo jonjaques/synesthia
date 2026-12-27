@@ -113,6 +113,8 @@ nonisolated struct PlayersWord: Sendable {
 
     /// Where the music is in its Track, as far as the Player that plays it has said.
     func position(at time: Double) -> Double? { only.flatMap { players[$0]?.position(at: time) } }
+    /// What that Track is called.
+    var names: [String]? { only.flatMap { players[$0]?.track?.names } }
     /// How long that Track is.
     var length: Double? { only.flatMap { players[$0]?.length } }
 
@@ -205,6 +207,13 @@ nonisolated struct PlayersWord: Sendable {
     /// The sound says so, and the Player hasn't.
     mutating func correct(_ position: Double, at time: Double) {
         if let id = only { place(id, at: position, time) }
+    }
+
+    /// The app itself has sent a Player that is paused somewhere else. It doesn't say so, and nobody asks it until it goes
+    /// on, which would then be from the old place.
+    mutating func hasMoved(_ id: MediaPlayer.ID, to place: SongPlace) {
+        guard let player = players[id], !player.isPlaying else { return }
+        players[id]?.place = place
     }
 
     private mutating func place(_ id: MediaPlayer.ID, at position: Double, _ time: Double) {

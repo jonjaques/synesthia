@@ -10,7 +10,8 @@ import Testing
 ///
 /// The speakers are made up, and so is the time. It goes on with every frame that is drawn, as fast as they can be.
 struct FileSourceTests {
-    private final class Deck {
+    /// Tests of the timeline have one as well.
+    final class Deck {
         let source: FileSource
         let listener: SongListener
         let clock: SongClock
@@ -80,7 +81,7 @@ struct FileSourceTests {
     }
 
     /// Says what it was told to say about every file.
-    private nonisolated struct Knowledge: SongAnalyst {
+    nonisolated struct Knowledge: SongAnalyst {
         var analysis: SongAnalysis?
         func analyze(_ file: URL) async throws -> SongAnalysis {
             guard let analysis else { throw CancellationError() }
@@ -122,9 +123,12 @@ struct FileSourceTests {
             let heard = Double(deck.sample / loudness) / 0.5 * 10
             let known = try #require(deck.listener.state(at: deck.now).known)
             let said = known.position(at: deck.now)
+            let shown = deck.source.position(at: deck.now)
             // The two sides of the end are mixed up in the converter for a moment.
             guard heard > 0.05, heard < 9.95 else { continue }
             #expect(abs(said - heard) < 0.002, "\(said) and not \(heard)")
+            // The timeline needn't be as exact.
+            #expect(abs(shown - heard) < 0.03, "\(shown) and not \(heard)")
         }
     }
 
@@ -261,9 +265,15 @@ struct FileSourceTests {
         try deck.source.load(url: file)
         try await deck.source.jump(to: 6)
         #expect(!deck.source.isPlaying)
+        // However late it gets.
+        #expect(deck.source.position(at: deck.now + 60) == 6)
         try await deck.source.play()
         try await deck.draw(seconds: 0.5)
         #expect(abs(Double(deck.sample) * 20 - 6.5) < 0.05)
+        await deck.source.pause()
+        try await deck.draw(seconds: 1)
+        #expect(abs(deck.source.position(at: deck.now) - 6.5) < 0.05)
+        try await deck.source.play()
         try await deck.source.jump(to: 100)
         #expect(deck.source.isPlaying)
         try await deck.draw(seconds: 0.5)
@@ -288,24 +298,24 @@ struct FileSourceTests {
         return deck.now - before
     }
 
-    /// Somebody puts on headphones. The engine stops and says so, and another one goes on where it was, also if they run
-    /// at another rate. The app has played all along.
-    @Test(arguments: [48_000, 44_100.0])
-    func itGoesOnWithAnotherOutput(rate: Double) async throws {
+    /// Somebody puts on headphones, in the first round or in the second. The engine stops and says so, and another one goes
+    /// on where it was, also if they run at another rate. The app has played all along.
+    @Test(arguments: [(48_000, 3), (44_100, 3), (48_000, 13), (44_100, 23.0)])
+    func itGoesOnWithAnotherOutput(rate: Double, after seconds: Double) async throws {
         let file = try ramp(10, rate: 48_000)
         defer { try? FileManager.default.removeItem(at: file) }
         let beats = Array(stride(from: 0.0, to: 10, by: 0.5))
         let deck = try Deck(Knowledge(analysis: .init(beats: beats)))
         try await deck.source.play(url: file)
         await eventually { deck.source.map != nil }
-        try await deck.draw(seconds: 3)
+        try await deck.draw(seconds: seconds)
         let before = place(deck)
         #expect(abs(before - 3) < 0.05)
         deck.speakers.change(rate: rate)
         _ = try await waitForSound(deck)
         #expect(deck.speakers.made == 2 && deck.source.isPlaying && deck.deaths == 0)
         #expect(abs(place(deck) - before) < 0.05, "\(place(deck)) and not \(before)")
-        // It knows where it is in the song again.
+        // It knows where it is in the song again, and the timeline shows it.
         try await watch(deck, for: 2)
         await deck.source.stop()
     }
@@ -325,21 +335,25 @@ struct FileSourceTests {
         await deck.source.stop()
     }
 
-    /// A paused file gets a new engine when it goes on, for whatever the Mac plays to by then.
-    @Test func aPausedFileGoesOnThroughTheNewOutput() async throws {
+    /// A paused file gets a new engine when it goes on, for whatever the Mac plays to by then. The second time it has gone
+    /// round before that.
+    @Test(arguments: [2, 12.0])
+    func aPausedFileGoesOnThroughTheNewOutput(after seconds: Double) async throws {
         let file = try ramp(10, rate: 48_000)
         defer { try? FileManager.default.removeItem(at: file) }
         let deck = try Deck(Knowledge())
         try await deck.source.play(url: file)
-        try await deck.draw(seconds: 2)
+        try await deck.draw(seconds: seconds)
         let before = place(deck)
         await deck.source.pause()
         deck.source.outputChanged()
         try await deck.draw(seconds: 1)
         #expect(deck.speakers.made == 1 && deck.sample == 0)
+        #expect(abs(deck.source.position(at: deck.now) - before) < 0.05)
         try await deck.source.play()
         try await deck.draw(seconds: 0.5)
         #expect(deck.speakers.made == 2 && abs(place(deck) - before - 0.5) < 0.05)
+        #expect(abs(deck.source.position(at: deck.now) - place(deck)) < 0.05)
         await deck.source.stop()
     }
 
@@ -533,7 +547,7 @@ struct FileSourceTests {
 
     // MARK: - The Demo Track
 
-    /// Somebody has clicked "Continue" on the very first launch. The Demo Track brings its map along, so its first Drop is
+    /// Somebody has clicked "Play the Demo Track" on the very first launch. The Demo Track brings its map along, so its first Drop is
     /// seen coming half a minute ahead, as soon as the source knows where in it it is. Nobody has analyzed anything.
     @Test func theFirstDropOfTheDemoTrackIsKnownAtOnce() async throws {
         let truth = try DemoSong.shared.get().truth
@@ -683,7 +697,7 @@ struct PlayheadTests {
         #expect(playhead.isKnown)
         // The position is that of the time asked about, wherever the player is by then.
         #expect(abs((playhead.position(at: 1_000.5, for: 0.01) ?? 0) - 3.52) < 1e-9)
-        #expect(abs((playhead.reached ?? 0) - 3.53) < 1e-9)
+        #expect(abs(playhead.reached - 3.53) < 1e-9)
     }
 
     /// Whoever stops wants to go on at the same place. Whoever goes somewhere else doesn't.
@@ -694,8 +708,49 @@ struct PlayheadTests {
         playhead.lose()
         #expect(!playhead.isKnown && playhead.position(at: 1_003, for: 0.5) == nil)
         #expect(playhead.reached == 2.5)
-        playhead.forget()
-        #expect(playhead.reached == nil)
+        let turn = playhead.put(at: 7)
+        #expect(playhead.reached == 7)
+        // The player has said something about the old place in the meantime.
+        for time in [1_005, 1_005.02] { playhead.sight(5 + time - 1_005, at: time) }
+        _ = playhead.position(at: 1_006, for: 0)
+        playhead.stay(at: 7, since: turn)
+        #expect(!playhead.isKnown && playhead.position(at: 1_007) == 7)
+        // Somebody has gone on to another place before the player was silent.
+        _ = playhead.put(at: 9)
+        playhead.stay(at: 7, since: turn)
+        #expect(playhead.position(at: 1_007) == 9)
+    }
+
+    /// It has gone round twice when the engine dies. The next one begins in the first round, and nobody may be told to wait
+    /// for the rounds before that.
+    @Test func anotherEngineBeginsInTheFirstRound() {
+        let playhead = Playhead()
+        for time in [1_000, 1_000.02] { playhead.sight(23 + time - 1_000, at: time) }
+        _ = playhead.position(at: 1_001, for: 0)
+        playhead.lose()
+        #expect(playhead.position(at: 1_002) == 24)
+        #expect(playhead.wrap(at: 10) == 4 && playhead.position(at: 1_002) == 4)
+        for time in [1_003, 1_003.02] { playhead.sight(4 + time - 1_003, at: time) }
+        #expect(playhead.position(at: 1_002.9) == 4 && abs(playhead.position(at: 1_004) - 5) < 1e-9)
+    }
+
+    /// The sound of a jump takes a while to be heard. Until then the timeline waits at its target, and doesn't show a
+    /// place before it that nobody has gone to.
+    @Test func nobodyIsBeforeThePlaceWhereItWentOn() {
+        let playhead = Playhead()
+        _ = playhead.put(at: 30)
+        #expect(playhead.position(at: 1_000) == 30)
+        for time in [1_000, 1_000.02] { playhead.sight(30 + time - 1_000, at: time) }
+        // Two seconds are what a speaker takes over AirPlay.
+        for (time, place) in [(1_000, 30), (1_001.5, 30), (1_002, 30), (1_003, 31.0)] {
+            #expect(abs(playhead.position(at: time - 2) - place) < 1e-9)
+        }
+        // It is paused there and goes on.
+        _ = playhead.position(at: 1_004, for: 0)
+        playhead.lose()
+        #expect(playhead.position(at: 1_004) == 34)
+        for time in [1_010, 1_010.02] { playhead.sight(34 + time - 1_010, at: time) }
+        #expect(playhead.position(at: 1_009) == 34 && abs(playhead.position(at: 1_011) - 35) < 1e-9)
     }
 }
 

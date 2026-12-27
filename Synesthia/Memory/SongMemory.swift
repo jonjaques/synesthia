@@ -107,6 +107,7 @@ final class SongMemory {
     @ObservationIgnored private var hasStarted = false
     /// Whether system audio was open when the Track began.
     @ObservationIgnored private var heardTheStart = false
+    @ObservationIgnored private var timeline = TrackOnTimeline()
 
     init(
         listener: SongListener, recorder: TrackRecorder, store: SongStore,
@@ -176,6 +177,7 @@ final class SongMemory {
     /// Lets go of everything but the files.
     private func rest() {
         isListening = false
+        timeline = TrackOnTimeline()
         recorder.drop()
         stopLearning()
         startOver(at: now())
@@ -194,6 +196,8 @@ final class SongMemory {
     /// A Player has said something.
     func hear(_ report: PlayerReport, from player: MediaPlayer) {
         guard isAvailable else { return }
+        // If this is a pause, the map is put aside in a moment.
+        noteTimeline(at: report.time)
         let around = listen(at: report.time)
         take(word.hear(report, from: player.id, asked: around.place), amid: around, at: report.time)
     }
@@ -209,6 +213,7 @@ final class SongMemory {
         if let learning, time - learning.since > Self.patience { stopLearning() }
         keepCatalog()
         lookUp(at: time)
+        noteTimeline(at: time)
     }
 
     /// Whether it may listen, as of now.
@@ -264,6 +269,77 @@ final class SongMemory {
             current = nil
             listener.putMapAside()
         }
+    }
+
+    // MARK: - The timeline
+
+    /// The map of the Track that a Player has on and where in it the music is that is heard, for as long as somebody knows.
+    /// `track` is what the badge shows, `asked` what the Player said about its position when it was last asked, and `way`
+    /// how long the sound takes to the ear.
+    func songOnTimeline(
+        at time: Double, track: NowPlayingTrack?, asked: PlayerPosition?, way: Double
+    ) -> (map: SongMap, position: Double)? {
+        guard isListening else { return nil }
+        let word = track.map { track in
+            TrackOnTimeline.Word(
+                names: track.names, isPlaying: track.isPlaying,
+                position: track.isPlaying ? word.position(at: time) : asked?.seconds,
+                time: asked?.readAt ?? time)
+        }
+        return timeline.look(at: time, known: known(at: time), word: word, way: way)
+    }
+
+    /// The song that the canvas goes by, if it does. A map that has broken its promise goes from the timeline as well. Its
+    /// Drops aren't in this song, and until it is recognized again, or learned anew, it would go on showing them.
+    private func known(at time: Double) -> KnownSong? {
+        guard current != nil else { return nil }
+        if listener.song?.standing == .refuted { timeline = TrackOnTimeline() }
+        return listener.state(at: time).known
+    }
+
+    /// Whoever pauses the music with the pods faded wants to find the timeline there, although nobody has asked for it.
+    private func noteTimeline(at time: Double) {
+        guard isListening, let known = known(at: time), let names = word.names else { return }
+        _ = timeline.look(at: time, known: known, word: .init(names: names, isPlaying: true, time: time))
+    }
+
+    /// Which song the canvas goes by, for a jump that the app makes itself.
+    struct Bearings: Sendable {
+        fileprivate let song: UUID
+        fileprivate let map: SongMap
+        /// How far the sound is ahead of what the Player says, in seconds. It is mostly behind, by what the way to the
+        /// speakers takes.
+        fileprivate let ahead: Double
+    }
+
+    /// Nil unless the canvas goes by a map that is trusted. Ask before the jump: while it is under way, `look` can
+    /// already have seen it and put the map aside.
+    var bearings: Bearings? {
+        let time = now()
+        guard let current, let known = listener.song, known.standing == .trusted else { return nil }
+        let ahead = word.position(at: time).map { known.position(at: time) - $0 } ?? 0
+        // More than that, and one of the two is wrong.
+        return Bearings(song: current, map: known.map, ahead: abs(ahead) <= PlayersWord.tolerance ? ahead : 0)
+    }
+
+    /// The app itself has sent the Player to another place in the same Track. So nobody has to find out anew which song
+    /// it is, and the canvas goes on from there at once. The next lookups and Readings still have to agree.
+    func playerHasJumped(_ player: MediaPlayer, to answer: PlayerPosition, with bearings: Bearings?) {
+        guard isListening else { return }
+        let place = SongPlace(position: answer.seconds, time: answer.readAt)
+        timeline.go(to: place)
+        guard answer.isPlaying else { return word.hasMoved(player.id, to: place) }
+        // Or the map would be put aside.
+        if bearings != nil { current = nil }
+        take(word.hear(position: place.position, at: place.time), amid: surroundings(), at: place.time)
+        // It may have been too short a way for that to be news. The last few seconds of sound are from elsewhere all the
+        // same.
+        startOver(at: place.time)
+        guard let bearings else { return }
+        recorder.drop()
+        listener.know(
+            bearings.map, at: SongPlace(position: place.position + bearings.ahead, time: place.time))
+        current = bearings.song
     }
 
     // MARK: - Learning
@@ -391,6 +467,7 @@ final class SongMemory {
             // the song is learned anew the next time.
             store.remove(place.song)
             count = store.count
+            timeline = TrackOnTimeline()
             return startOver(at: now())
         }
         listener.know(map, at: SongPlace(position: place.position, time: place.time))

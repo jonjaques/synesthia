@@ -35,6 +35,29 @@ nonisolated struct AudioInputDevice: Identifiable, Hashable, Sendable {
     let name: String
 }
 
+/// The Mac's own speakers, microphones and taps, which no test may ask for anything.
+///
+/// Core Audio once stopped answering the whole Mac just as the app around the tests opened a real tap, and a test that
+/// sits in front of a permission dialog waits for somebody who isn't there. So whatever has a real one for its default
+/// calls `reach` first. A test that has forgotten to hand in one that is made up ends there, before it gets any
+/// further, and with it the others, so that nobody can miss it.
+nonisolated enum RealHardware {
+    /// Whether this is the app that hosts the tests.
+    static var isOffLimits: Bool {
+        #if DEBUG
+        ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil
+        #else
+        false
+        #endif
+    }
+
+    static func reach() {
+        guard isOffLimits else { return }
+        fatalError(
+            "A test has reached for the real sound hardware. MadeUpSound.swift has some that is made up.")
+    }
+}
+
 /// Whoever knows the Mac's devices. `CoreAudioHardware` is the real one, and the tests make some up.
 nonisolated protocol SoundHardware: Sendable {
     /// The devices now, and again whenever something about them changes.
@@ -67,20 +90,28 @@ nonisolated protocol AudioObjects: Sendable {
 nonisolated struct CoreAudioObjects: AudioObjects {
     func value<T: BitwiseCopyable>(
         _ address: AudioObjectPropertyAddress, of object: AudioObjectID, startingWith initial: T
-    ) -> T? { object.value(of: address, startingWith: initial) }
+    ) -> T? {
+        RealHardware.reach()
+        return object.value(of: address, startingWith: initial)
+    }
 
     func text(_ selector: AudioObjectPropertySelector, of object: AudioObjectID) -> String? {
-        object.text(selector)
+        RealHardware.reach()
+        return object.text(selector)
     }
 
     func list(
         _ selector: AudioObjectPropertySelector, scope: AudioObjectPropertyScope, of object: AudioObjectID
-    ) -> [AudioObjectID]? { object.objects(selector, scope: scope) }
+    ) -> [AudioObjectID]? {
+        RealHardware.reach()
+        return object.objects(selector, scope: scope)
+    }
 
     func add(
         _ listener: AudioObjectPropertyListenerProc, to object: AudioObjectID,
         _ address: AudioObjectPropertyAddress, context: UnsafeMutableRawPointer
     ) -> Bool {
+        RealHardware.reach()
         var address = address
         return AudioObjectAddPropertyListener(object, &address, listener, context) == noErr
     }

@@ -53,7 +53,7 @@ does that job, and bundling one (along with an XPC service whose whole purpose
 is installing code) invites rejection under guideline 2.4.5. Sparkle is
 therefore linked by the `Synesthia Direct` target and nothing else.
 
-Users of the App Store build lose the transport buttons, real cover art, and
+Users of the App Store build lose the transport buttons, the covers of Players, and
 self-updating. They keep the now-playing badge — title, artist, album, play
 state, for Music and Spotify alike — and the ability to visualize anything the
 Mac plays.

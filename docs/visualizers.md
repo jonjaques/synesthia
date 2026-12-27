@@ -84,8 +84,8 @@ Two pieces, deliberately separated:
 
 - **`VisualizerDescriptor`** — a cheap static _value_: identity, UI strings,
   its [colors](#colors), at most eight options (Nebula has ten, and there are sixteen
-  slots), and a factory closure. Descriptors for every visualizer exist all the time (they
-  populate menus). `energy` and `isBright` say when it is at its best: how much has to be
+  slots), and a factory closure. Descriptors for every visualizer exist all the time (the
+  gallery and the menu are made of them). `energy` and `isBright` say when it is at its best: how much has to be
   going on in the music, from 0 to 1, and whether most of its picture is lit. `month` is for
   one that belongs to a month, as Holidays does. [The Director](rendering.md#the-director)
   chooses the next visualizer by those three.
@@ -315,8 +315,8 @@ visualizer. There are seven, and `Palettes.names` has them in order:
   the stops of the gradient on the swatch. They should look like what the shader passes to `tint`.
   Nothing can check that for you.
 - **A shader never sees Cover without a cover.** The host puts in the default then. A stored
-  choice stays stored. The App Store build asks no Player for anything, so it never has a cover and
-  doesn't offer the Palette.
+  choice stays stored. The App Store build asks no Player for anything, so it only offers the
+  Palette while a file with a cover is open, or if it is the one that was picked.
 - **`CoverColors` finds the four colors**: the ones that cover much of the picture and are strong,
   far enough from one another, with the dark ones lifted until they show on black. They are in
   an order in which the gradient takes the shortest way around. A cover in black and white makes a gray
@@ -803,11 +803,13 @@ that has [several passes, a finish and the past](#several-passes-light-and-the-p
 
 4. **Check it.** `make visualizers ARGS=ripple` draws it to three test songs, without the
    app, and measures it. See [Checking a visualizer](#checking-a-visualizer). With
-   `--thumbnails` it makes the picture that `VisualizerRegistryTests` asks for.
+   `--thumbnails` it makes the picture that `VisualizerRegistryTests` asks for. Somebody who has
+   never seen it chooses it in the gallery by that picture, which can be as small as 96 points
+   across, and reads the tagline once the pointer is on it.
 
 That's the whole job. The Xcode project includes every file under `Synesthia/` by itself
-(don't edit `project.pbxproj`), and the picker menu, options UI, and settings persistence
-all follow from the descriptor. So does a shortcut, for the first nine in the registry:
+(don't edit `project.pbxproj`), and the gallery, the Visualizer menu, options UI, and settings
+persistence all follow from the descriptor. So does a shortcut, for the first nine in the registry:
 ⌘1 to ⌘9, and there is no ⌘10.
 
 ### Several passes, light and the past

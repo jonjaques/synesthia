@@ -3,18 +3,13 @@ import AVFoundation
 /// Everything the menu bar and the canvas chrome need to *say* about the
 /// current source, derived once.
 ///
-/// This exists because there were two of everything. The menu computed the
-/// capture item's title from `sourceKind` and the chrome computed the capture
-/// button's tooltip from `sourceKind`, and they drifted — not in casing, which
-/// is correct and deliberate (menu items are Title Case, tooltips are sentence
-/// case), but in the fact that adding a source meant finding both switches and
-/// nothing failed if you found only one.
+/// This exists because there were two of everything: the menu and the chrome each
+/// had a switch over `sourceKind` for the same words, adding a source meant finding
+/// both, and nothing failed if you found only one.
 ///
 /// Availability was worse: three independent derivations of "can this source
-/// produce audio". `AppState.isSourceAvailable` decided, `ControlsPod`
-/// re-partitioned the list around it, and `WelcomeView.footnote` ignored both
-/// and read the TCC flags directly — so the welcome sheet could promise a
-/// source the picker had greyed out.
+/// produce audio", one of which read the TCC flags directly, so the welcome sheet
+/// could promise a source that didn't run.
 ///
 /// Pure on purpose — no `AppState`, no AppKit, no `UserDefaults` — so every
 /// string and every availability rule is assertable. `AppState.transport`
@@ -33,8 +28,7 @@ struct TransportPresentation {
 
     // MARK: - Visualizer
 
-    /// The selected visualizer's display name, for the menu's "Reset …" item
-    /// and the trailing pod's label — which computed it separately.
+    /// The selected visualizer's display name, for the pod about the picture.
     ///
     /// The fallback matters: `visualizerID` is restored from `UserDefaults`
     /// and can name a visualizer that no longer exists.
@@ -42,46 +36,36 @@ struct TransportPresentation {
         VisualizerRegistry.shared.descriptor(id: visualizerID)?.name ?? "Visualizer"
     }
 
-    // MARK: - Capture control
+    // MARK: - Listening
 
-    /// Title Case, for the Playback menu — the macOS convention for menu items.
-    var captureMenuTitle: String {
-        switch sourceKind {
-        case .demo: isLive ? "Pause Demo Track" : "Play Demo Track"
-        case .audioFile: isLive ? "Pause File" : "Play File"
-        case .systemAudio, .inputDevice: isLive ? "Stop Listening" : "Start Listening"
+    /// For the menus, in Title Case as macOS has it there. Only for what the app listens to: what it plays itself is
+    /// played and paused.
+    var captureMenuTitle: LocalizedStringResource { isLive ? "Stop Listening" : "Start Listening" }
+
+    /// What is going on where nothing says what is playing, and what to do about it. The pod says it in
+    /// place of a title. While the card for a permission is up, that one says what to do, and this only why.
+    func situation(
+        scope: SystemAudioScope, device: String?, blocked: PrivacyPermission?
+    ) -> LocalizedStringResource {
+        switch blocked {
+        case .systemAudio: return "Can't hear your Mac"
+        case .microphone: return "No microphone access"
+        case nil: break
         }
-    }
-
-    /// Sentence case, for tooltips and accessibility labels. Deliberately the
-    /// same *words* as `captureMenuTitle` in different case — `menuTitleAndHelpDifferOnlyInCase`
-    /// pins that, so the pair can be reworded but not allowed to diverge.
-    var captureHelp: String {
-        switch sourceKind {
-        case .demo: isLive ? "Pause demo track" : "Play demo track"
-        case .audioFile: isLive ? "Pause file" : "Play file"
-        case .systemAudio, .inputDevice: isLive ? "Stop listening" : "Start listening"
-        }
-    }
-
-    /// Sources this app is playing itself get transport glyphs; sources it is
-    /// listening to get the capture waveform. Reaching for a waveform to
-    /// silence the demo track is not an obvious move.
-    var captureSymbol: String {
-        switch sourceKind {
-        case .demo, .audioFile:
-            isLive ? "pause.circle.fill" : "play.circle.fill"
-        case .systemAudio, .inputDevice:
-            isLive ? "waveform.circle.fill" : "waveform.circle"
+        return switch (sourceKind, isLive) {
+        case (.systemAudio, true):
+            scope == .players ? "Play something in Music or Spotify" : "Play something on your Mac"
+        case (.inputDevice, true): device.map { "Listening to \($0)" } ?? "Listening"
+        case (.systemAudio, false), (.inputDevice, false): "Not listening"
+        case (.audioFile, _): "No file chosen"
+        case (.demo, _): "Paused"
         }
     }
 
     // MARK: - Availability
 
-    /// Whether a source could produce audio right now, permission-wise.
-    /// Locked sources appear disabled in the source picker; the welcome
-    /// sheet — which explains what each permission buys *before* macOS asks —
-    /// is the granting path.
+    /// Whether a source could produce audio right now, permission-wise. The menus offer
+    /// one that can't all the same: choosing it brings up the card that says what to do.
     func isAvailable(_ kind: AudioSourceKind) -> Bool {
         Self.isAvailable(kind, microphoneStatus: microphoneStatus)
     }
@@ -106,20 +90,6 @@ struct TransportPresentation {
             // triggers the system prompt.
             microphoneStatus != .denied && microphoneStatus != .restricted
         }
-    }
-
-    /// The selectable sources whose permission is granted (or unneeded), plus
-    /// whatever is active right now — the demo, or a source whose permission
-    /// was just revoked — so the checkmark always has a row.
-    var pickerSources: [AudioSourceKind] {
-        var kinds = AudioSourceKind.selectable.filter(isAvailable)
-        if !kinds.contains(sourceKind) { kinds.insert(sourceKind, at: 0) }
-        return kinds
-    }
-
-    /// Sources that need a permission the user hasn't granted, shown disabled.
-    var lockedSources: [AudioSourceKind] {
-        AudioSourceKind.selectable.filter { !isAvailable($0) && $0 != sourceKind }
     }
 
     /// The permission line under a welcome-sheet source row: the cost before

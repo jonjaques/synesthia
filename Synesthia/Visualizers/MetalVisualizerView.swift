@@ -272,13 +272,11 @@ struct MetalVisualizerView: NSViewRepresentable {
                 music: music)
 
             let canvas = FrameTarget(view)
-            // Nothing switches under the hand of somebody in the options or in a menu,
-            // whose Reset and Palette are about the visualizer on the canvas.
-            let isBusy = appState.isTuning || RunLoop.current.currentMode == .eventTracking
             let step = appState.sharedDirector.advance(
                 lineup, at: now, by: dt, moment: song,
-                canvas: lineup.canvas(
-                    selected: appState.visualizerID, isBusy: isBusy, silence: now - lastSound),
+                canvas: appState.directorsCanvas(
+                    lineup, isInMenu: RunLoop.current.currentMode == .eventTracking,
+                    silence: now - lastSound),
                 isOn: appState.director.directs(reduceMotion: appState.reduceMotion),
                 cast: { appState.director.cast() })
             let successor = lineup.advance(

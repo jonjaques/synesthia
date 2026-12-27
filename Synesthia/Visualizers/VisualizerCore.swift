@@ -380,6 +380,12 @@ struct VisualizerDescriptor: Identifiable {
         }
     }
 
+    /// The ones to choose from while this is the cover and that palette is picked. A build that asks no Player for
+    /// covers can still have a file open that brings one.
+    func palettes(hasCovers: Bool = Palettes.hasCovers, cover: CoverColors?, picked: Int) -> [Int] {
+        palettes(hasCovers: hasCovers || cover != nil || picked == Palettes.cover)
+    }
+
     /// The palette to draw with when `stored` is the one that was picked. Where there is
     /// no cover, or this build never has one, that is the visualizer's default. So no
     /// shader has to ask.
@@ -475,10 +481,9 @@ struct VisualizerTuning: Codable, Equatable {
         return tuning
     }
 
-    /// The stored palette, unless this build or this visualizer doesn't offer it. What the
-    /// options show as picked.
+    /// The stored palette, unless this visualizer doesn't offer it. What the options show as picked.
     func palette(for descriptor: VisualizerDescriptor) -> Int {
-        descriptor.palettes().contains(paletteIndex) ? paletteIndex : descriptor.palette
+        descriptor.palettes(hasCovers: true).contains(paletteIndex) ? paletteIndex : descriptor.palette
     }
 
     /// Fills in unset options so a stored tuning can be compared to `defaults`.

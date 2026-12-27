@@ -74,6 +74,10 @@ nonisolated final class FileDeck: @unchecked Sendable {
     /// Whether the sound says where in the file it is, which it does soon after every start.
     var isPlaced: Bool { playhead.isKnown }
 
+    /// Where in the file the music is at the host time `time`, in seconds. It counts on when the file begins again. One
+    /// that is silent stays where it stopped, or where `put` has put it.
+    func position(at time: Double) -> Double { playhead.position(at: time) }
+
     /// Calls `body`, on any thread, when it can't go on and nobody has asked it to stop.
     func onDeath(_ body: @escaping @Sendable () -> Void) { queue.async { self.onDeath = body } }
 
@@ -81,12 +85,14 @@ nonisolated final class FileDeck: @unchecked Sendable {
 
     /// Stops whatever is playing. `tape` is what `play` is about from now on.
     func put(_ tape: Tape) {
+        // Whoever asks for the position right after this mustn't get that of the last tape.
+        let turn = playhead.put(at: tape.start)
         queue.async { [self] in
             clearQueue()
             isWanted = false
             if self.tape?.file !== tape.file { map = nil }
             self.tape = tape
-            playhead.forget()
+            playhead.stay(at: tape.start, since: turn)
         }
     }
 
@@ -303,9 +309,7 @@ nonisolated final class FileDeck: @unchecked Sendable {
         guard let old = rig else { return }
         clearQueue()
         rig = nil
-        if let tape, let reached = playhead.reached {
-            self.tape?.start = reached.truncatingRemainder(dividingBy: tape.length)
-        }
+        if let tape { self.tape?.start = playhead.wrap(at: tape.length) }
         NotificationCenter.default.removeObserver(old.observer)
         old.engine.stop()
     }
@@ -325,19 +329,50 @@ nonisolated final class Playhead: Sendable {
     private struct State {
         var last: Bearing?
         var ahead: Double?
-        var reached: Double?
+        var reached = 0.0
+        /// Where it last went on from. Whoever asks about a moment before that, because it takes until now to be heard,
+        /// hears nothing yet. It hasn't gone back.
+        var began = 0.0
+        /// How often it has been put somewhere.
+        var turn = 0
     }
     private let state = Mutex(State())
 
     var isKnown: Bool { state.withLock { $0.ahead != nil } }
     /// The end of the last piece of the file that was handed on.
-    var reached: Double? { state.withLock { $0.reached } }
+    var reached: Double { state.withLock { $0.reached } }
 
     /// Nobody knows any more, but the place that it has got to stays.
-    func lose() { state.withLock { ($0.last, $0.ahead) = (nil, nil) } }
+    func lose() {
+        state.withLock { $0 = State(reached: $0.reached, began: $0.reached, turn: $0.turn) }
+    }
 
-    /// Another file, or another place in it.
-    func forget() { state.withLock { $0 = State() } }
+    /// Another file, or another place in it. Returns which time that is.
+    func put(at position: Double) -> Int {
+        state.withLock {
+            $0 = State(reached: position, began: position, turn: $0.turn + 1)
+            return $0.turn
+        }
+    }
+
+    /// The player is silent now. Until then it may have said something about the old place. If it has been put somewhere
+    /// else since that time, this is an old place as well.
+    func stay(at position: Double, since turn: Int) {
+        state.withLock {
+            if $0.turn == turn { $0 = State(reached: position, began: position, turn: turn) }
+        }
+    }
+
+    /// The next engine begins in the first round, wherever the last one was. Returns the place it has got to, as if it had
+    /// never gone round.
+    func wrap(at length: Double) -> Double {
+        state.withLock {
+            // Both of them, or `position` waits for the new engine to go as many rounds as the old one had.
+            $0.reached.formTruncatingRemainder(dividingBy: length)
+            $0.began.formTruncatingRemainder(dividingBy: length)
+            return $0.reached
+        }
+    }
 
     /// The file was at `position` at the host time `time`. It takes two that agree, with time between them, because in
     /// the first cycle after a start the times can be from before it.
@@ -349,6 +384,11 @@ nonisolated final class Playhead: Sendable {
             }
             state.last = bearing
         }
+    }
+
+    /// The same as `FileDeck.position`.
+    func position(at time: Double) -> Double {
+        state.withLock { state in state.ahead.map { max($0 + time, state.began) } ?? state.reached }
     }
 
     /// The position of the sound of the host time `time`, in seconds from the start of the file. It counts on when the

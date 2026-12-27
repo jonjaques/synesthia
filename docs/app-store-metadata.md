@@ -158,19 +158,21 @@ Thanks for reviewing Synesthia.
 NO PERMISSIONS ARE NEEDED TO SEE THE APP WORK.
 
 Synesthia launches into a welcome sheet explaining the optional audio sources.
-Click "Continue" — which grants nothing — and it starts playing a bundled demo
-track. The visualizer is animating a second later on a machine that has granted
+Click "Play the Demo Track" — which grants nothing — and it starts playing a
+bundled demo track. The visualizer is animating a second later on a machine that has granted
 no permission at all, and the app is fully functional from there.
 
 To verify quickly:
   1. Launch the app. A welcome sheet explains the audio sources.
-  2. Click "Continue". The bundled demo track begins playing. It is two minutes
-     long, builds up for the first 30 seconds, and repeats.
+  2. Click "Play the Demo Track". It is two minutes long, builds up for the first
+     30 seconds, and repeats.
   3. The canvas is animating in time with the audio. After 30 seconds, when the
      bass comes in, it goes on to another visualizer by itself.
-  4. Use the "Visualizer" menu (Cmd-1 to Cmd-9 for the first nine) to switch
-     between the visualizers. All of them react to the demo track.
+  4. Move the pointer. Click the picture at the lower right (or press Cmd-G) to
+     see all visualizers, and pick one. All of them react to the demo track.
   5. The sliders button opens palette and sensitivity controls.
+  6. The line under the title of the demo track shows its parts. Click one of the
+     two dots to go to where the bass comes in.
 
 No account, no network connection, and no content of any kind is required.
 

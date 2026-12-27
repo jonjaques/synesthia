@@ -243,7 +243,7 @@ what is known about the music:
   somebody is.
 - **A Section can go on for minutes.** After 32 bars it doesn't wait for the next one any more,
   unless that begins within 16.
-- **Something can stand in the way**: the options or a menu are open, because it would pull the
+- **Something can stand in the way**: the gallery, the options or a menu are open, because it would pull the
   visualizer out from under the slider somebody is moving, or the next one isn't ready.
   Then it takes the next bar line on which it can. One that can't be built is left out, and
   somebody else gets picked.
@@ -259,7 +259,8 @@ a Song Map the energy is that of the Section it changes for, and otherwise that 
 **Who overrules it.** Somebody who picks a visualizer keeps it: that turns the Director off until
 they turn it back on. With Reduce Motion it does nothing, and the setting stays. What it picks
 isn't stored, so the next launch starts with the visualizer the user picked. `DirectorSettings`
-has the switch and the two lists, the hidden ones and the favorites. The first launch of 2.0
+has the switch and the two lists, the hidden ones and the favorites. They are set in
+[the gallery](macos-integration.md#the-gallery). The first launch of 2.0
 takes over what 1.4 had stored for its Automatic Switch, and writes down its decision.
 
 ### The next one draws along
@@ -274,7 +275,7 @@ it had been on for a while.
   drawing. It stays as it is, so the first Hit after a break can still bring it in. Music
   with a Hit every twelve seconds would never switch otherwise, and none of them draws for
   nobody through a long break.
-- **When the options or a menu open, or somebody turns the Director off, it is let go.** So is
+- **When the gallery, the options or a menu open, or somebody turns the Director off, it is let go.** So is
   one that may have lost a frame. Later it is built again and gets its five seconds again.
 - **It begins half a second early**, because the moment of the switch is an estimate. In a
   steady song it draws unseen for five and a half seconds.

@@ -112,6 +112,17 @@ struct VisualizerSettingsTests {
         }
     }
 
+    /// The App Store build asks no Player for covers. But a file can bring one, and then there is something to pick, and
+    /// it stays picked when the next file has none.
+    @Test func aFileWithACoverPutsThePaletteOnOffer() {
+        let plain = Self.madeUp("plain", palette: 3)
+        let cover = CoverColors(.zero, .one, .zero, .one)
+        #expect(plain.palettes(hasCovers: false, cover: nil, picked: 3) == [0, 1, 2, 3, 4])
+        #expect(plain.palettes(hasCovers: false, cover: cover, picked: 3).last == Palettes.cover)
+        #expect(plain.palettes(hasCovers: false, cover: nil, picked: Palettes.cover).last == Palettes.cover)
+        #expect(plain.palettes(hasCovers: true, cover: nil, picked: 3).last == Palettes.cover)
+    }
+
     // MARK: - What is stored
 
     /// A corrupt blob reverts every visualizer to defaults rather than

@@ -30,13 +30,15 @@ nonisolated enum AudioSourceKind: String, CaseIterable, Identifiable, Codable {
 
     var id: String { rawValue }
 
-    /// The sources offered in the source picker. The demo track is
-    /// deliberately not one of them — it lives in the welcome window and the
-    /// Help menu, so the picker only lists things a user would genuinely
-    /// listen to.
-    static var selectable: [AudioSourceKind] {
-        allCases.filter { $0 != .demo }
-    }
+    /// The sources that somebody has of their own, which the welcome sheet explains. The Demo Track is what it
+    /// offers to those who don't want to decide yet.
+    static let selectable: [AudioSourceKind] = [.systemAudio, .inputDevice, .audioFile]
+    /// All of them, in the order of the menus.
+    static let menuOrder = selectable + [.demo]
+
+    /// Whether the app hears this one and doesn't play it. Those are listened to and stopped, and the others are
+    /// played and paused.
+    var isListenedTo: Bool { self == .systemAudio || self == .inputDevice }
 
     /// User-facing name in the source menu.
     var label: String {
@@ -142,7 +144,6 @@ enum PrivacyPermission: String, Identifiable, CaseIterable {
 /// Map lies next to it, so its first Drop is known before the first note.
 nonisolated enum DemoTrack {
     static let title = "Synesthia Demo Track"
-    static let subtitle = "Bundled demo — no permissions needed"
 
     static var url: URL? {
         Bundle.main.url(forResource: "DemoLoop", withExtension: "m4a")
@@ -242,9 +243,13 @@ final class InputDeviceCapture: AudioSource {
     let intake: SoundIntake
     private let isAllowed: () async -> Bool
     private let openEar: @Sendable (AudioDeviceID?, SoundIntake) throws -> any OpenEar
+    private let limit: Duration
     private let queue = DispatchQueue(label: "synesthia.input-device", qos: .userInitiated)
     private var ear: (any OpenEar)?
     private var starting: Task<Void, any Error>?
+    /// Whether it is meant to listen. A headset takes seconds to open its microphone, and somebody can have stopped it by
+    /// then.
+    private var isWanted = false
     var isRunning: Bool { ear != nil }
     /// Which device to open. Read at `start`; changing it while running has no
     /// effect until the next one, which is why `AppState` restarts the source
@@ -253,18 +258,24 @@ final class InputDeviceCapture: AudioSource {
     var onStopped: (() -> Void)?
 
     /// `isAllowed` brings up the microphone-permission prompt (TCC) on first use. The tests have neither that nor a
-    /// microphone, and bring their own.
+    /// microphone, and bring their own. After `limit` nobody waits for the microphone any longer.
     init(
-        intake: SoundIntake,
-        isAllowed: @escaping () async -> Bool = { await AVCaptureDevice.requestAccess(for: .audio) },
+        intake: SoundIntake, limit: Duration = .seconds(10),
+        isAllowed: @escaping () async -> Bool = {
+            RealHardware.reach()
+            return await AVCaptureDevice.requestAccess(for: .audio)
+        },
         openEar: @escaping @Sendable (AudioDeviceID?, SoundIntake) throws -> any OpenEar = {
-            try InputEar(device: $0, intake: $1)
+            RealHardware.reach()
+            return try InputEar(device: $0, intake: $1)
         }
     ) {
-        (self.intake, self.isAllowed, self.openEar) = (intake, isAllowed, openEar)
+        (self.intake, self.limit, self.isAllowed, self.openEar) = (intake, limit, isAllowed, openEar)
     }
 
+    /// Comes back when it listens, or when somebody has stopped it in the meantime.
     func start() async throws {
+        isWanted = true
         guard ear == nil else { return }
         // Somebody can press the button again before it has started. That waits for the same start.
         let task = starting ?? Task { try await open() }
@@ -274,19 +285,29 @@ final class InputDeviceCapture: AudioSource {
 
     private func open() async throws {
         defer { starting = nil }
-        guard await isAllowed() else { throw AudioSourceError.microphoneDenied }
-        var ear: any OpenEar
-        var wanted: AudioDeviceID?
-        repeat {
-            wanted = deviceID
-            ear = try await queue.run(within: .seconds(10)) { [intake, openEar, wanted] in
-                try openEar(wanted, intake)
-            } late: {
-                $0.close()
+        guard await isAllowed() else {
+            // Nobody has to be told about a microphone that they no longer want.
+            if isWanted { throw AudioSourceError.microphoneDenied } else { return }
+        }
+        var opened: (any OpenEar)?
+        while isWanted, opened == nil {
+            let device = deviceID
+            do {
+                opened = try await queue.run(within: limit) { [intake, openEar] in
+                    try openEar(device, intake)
+                } late: {
+                    $0.close()
+                }
+            } catch {
+                if isWanted { throw error }
             }
-            // Another one was chosen in the meantime.
-            if wanted != deviceID { close(ear) }
-        } while wanted != deviceID
+            // Another one was chosen in the meantime, or none at all.
+            if let ear = opened, !isWanted || device != deviceID {
+                close(ear)
+                opened = nil
+            }
+        }
+        guard let ear = opened else { return }
         self.ear = ear
         // The hop is also why this checks *which* engine it is about rather than
         // merely that one is running: a notification can still be in flight when a
@@ -303,6 +324,7 @@ final class InputDeviceCapture: AudioSource {
 
     /// Nothing gets into the intake any more when this comes back, although the engine may still be on its way down.
     func stop() {
+        isWanted = false
         guard let ear else { return }
         self.ear = nil
         close(ear)
@@ -425,6 +447,9 @@ final class FileSource {
     private var tape: FileDeck.Tape?
     private(set) var currentURL: URL?
     private(set) var isPlaying = false
+    /// Whether it is meant to play. Speakers take up to five seconds to wake up, and that long it is although nobody
+    /// hears anything.
+    private var isWanted = false
     /// The output is gone and there is no other one, or none that works.
     var onStopped: (() -> Void)?
     /// Goes up with everything that anybody wants. Playing can take seconds to begin, and in between they may have
@@ -436,7 +461,10 @@ final class FileSource {
     /// waits for the speakers any longer. Headphones that are asleep take five seconds.
     init(
         intake: SoundIntake, mapper: SongMapper = SongMapper(), limit: Duration = .seconds(12),
-        makeEngine: @escaping @Sendable () -> AVAudioEngine = { AVAudioEngine() }
+        makeEngine: @escaping @Sendable () -> AVAudioEngine = {
+            RealHardware.reach()
+            return AVAudioEngine()
+        }
     ) {
         self.intake = intake
         self.mapper = mapper
@@ -452,6 +480,7 @@ final class FileSource {
         // A recording that was broken off can be a header and nothing else. The
         // player throws an exception at that which Swift can't catch.
         guard file.length > 0 else { throw AudioSourceError.emptyFile }
+        isWanted = false
         put(file, at: 0)
         currentURL = url
         makeMap(of: url)
@@ -469,10 +498,11 @@ final class FileSource {
     func play() async throws {
         guard tape != nil else { throw AudioSourceError.noFileLoaded }
         wish += 1
+        isWanted = true
         let own = wish
         do { try await deck.play() } catch {
             guard own == wish else { return }
-            isPlaying = false
+            (isPlaying, isWanted) = (false, false)
             throw error
         }
         if own == wish { isPlaying = true }
@@ -480,7 +510,7 @@ final class FileSource {
 
     func pause() async {
         wish += 1
-        isPlaying = false
+        (isPlaying, isWanted) = (false, false)
         await deck.pause()
     }
 
@@ -492,12 +522,12 @@ final class FileSource {
     }
 
     /// Goes on somewhere else in the file, in seconds from its start. A paused one
-    /// waits there.
+    /// waits there. One that is about to begin, or that has only just been sent somewhere else, doesn't play yet, and
+    /// goes on all the same.
     func jump(to position: Double) async throws {
         guard let tape else { throw AudioSourceError.noFileLoaded }
-        let goesOn = isPlaying
         put(tape.file, at: min(max(position, 0), max(tape.length - 0.1, 0)))
-        if goesOn { try await play() }
+        if isWanted { try await play() }
     }
 
     /// The Mac plays to another device from now on.
@@ -514,7 +544,7 @@ final class FileSource {
 
     private func died() {
         guard isPlaying else { return }
-        isPlaying = false
+        (isPlaying, isWanted) = (false, false)
         onStopped?()
     }
 
@@ -533,6 +563,15 @@ final class FileSource {
             self.map = map
             deck.know(map)
         }
+    }
+
+    // MARK: - The position
+
+    /// Where in the file the music is at the host time `time`, in seconds from its start, for the timeline. A paused
+    /// one stays where it is, and no time is from before the place where it last went on (see `Playhead`).
+    func position(at time: Double) -> Double {
+        guard let tape else { return 0 }
+        return deck.position(at: time).truncatingRemainder(dividingBy: tape.length)
     }
 
     /// Whether the sound says where in the file it is, which it does soon after
@@ -554,7 +593,7 @@ extension FileSource: @MainActor RestartableSource {
     /// source's buffers.
     func stop() async {
         wish += 1
-        isPlaying = false
+        (isPlaying, isWanted) = (false, false)
         await deck.stop()
     }
 }

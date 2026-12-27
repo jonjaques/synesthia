@@ -40,7 +40,7 @@ struct Director {
         var current: String
         /// Whether it is there already and has the canvas to itself.
         var isSettled: Bool
-        /// Whether somebody has its options or a menu open. Nothing switches under their hand.
+        /// Whether somebody has the gallery, its options or a menu open. Nothing switches under their hand.
         var isBusy: Bool
         /// Seconds since there was last anything to hear.
         var silence = 0.0

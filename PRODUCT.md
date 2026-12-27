@@ -76,7 +76,7 @@ same work:
   in Spotify, a browser, or a game; Synesthia renders behind or beside it, often
   fullscreen, often unattended for long stretches. It is frequently not the
   focused app.
-- **Audio sources** (control bar, left menu): System audio (a Core Audio
+- **Audio sources** (the menu at the end of the pod for the sound, and the Playback menu): System audio (a Core Audio
   tap, whose System Audio Recording permission covers sound only; everything the
   Mac plays, or only Music and Spotify), Audio input
   (mic/line-in/interface, device picker), Audio file (local file, looped, reopened next
@@ -99,10 +99,18 @@ same work:
 - Six visualizers: **Nebula**, **Spectrum Tunnel**, **Aurora**, **Bars**,
   **Holidays**, **Night Drive**.
 - Five palettes (Prism, Ember, Ocean, Violet, Mono), one of its own colors for a visualizer
-  that was designed with some, and in the direct download one
-  made of the colors of the cover that is showing; global Sensitivity and
+  that was designed with some, and one made of the colors of the cover that
+  is showing, which in the App Store build only a file can have; global Sensitivity and
   Speed; per-visualizer options (at most 8, or 10 for Nebula) that persist per
   visualizer.
+- **The gallery** (⌘G) shows all visualizers at once over the lower part of the canvas. It stays open
+  after a pick, so somebody can try one after another. It is also where a visualizer is marked as a
+  favorite, which comes on twice as often, or hidden, so that it never comes on by itself. A hidden
+  one can still be picked.
+- **The timeline**: a song that has a map shows its Sections and Drops on a line under its title, and
+  a click goes there. That is a file, as soon as it is analyzed, and the Demo Track. In local builds it is also a song from Music
+  or Spotify that is remembered, and with a Player that isn't connected the line only shows where the
+  music is.
 - Switching visualizers crossfades. The app also goes on to another one by itself
   (**Change with the Music**, ⇧⌘A). In a file and in the Demo Track that is where a new part of
   the song begins, and with a cut on a Drop. With a microphone it is on a bar line, and with
@@ -120,9 +128,10 @@ same work:
   including 120 Hz ProMotion while the app is in front and music plays, at 30 fps
   behind other apps; stops rendering entirely when occluded; keeps the display awake
   only while audio is playing and the canvas can be seen.
-- Keyboard: `Space` play/pause · `⌘1`–`⌘9` the first nine visualizers · `⇧⌘A` change with the music
-  · `⌘→/←` track · `⌘L`
-  listen · `⌘O` open file · `⌃⌘F` fullscreen.
+- Keyboard: `Space` play/pause · `⌘G` gallery · `⌘1`–`⌘9` the first nine visualizers · `⇧⌘A` change with the music
+  · `⌘I` options · `⌘D` next Drop · `⌥⌘→/←` Section · `⇧⌘→/←` 5 seconds · `⌘→/←` track · `⌘L`
+  listen · `⌘O` open file · `⌃⌘F` fullscreen. In the gallery the arrows, `Return`, `F`, `H` and `Esc`,
+  which it lists itself.
 - No accounts, no analytics, no networking, no third-party SDKs in the app.
   Audio is analyzed in memory and never saved or transmitted. The app holds the last
   16 seconds at most, to find the beat. A file that is opened is analyzed as a whole,
@@ -252,9 +261,12 @@ is no listing. Performance claims are limited to what is implemented (64 bands,
 - **Reduce Motion is honored** and treated as a correctness requirement, not a
   nicety: it damps beat-driven flashing and smooths brightness. Any new visual
   with transient-driven luminance changes must respect it.
-- **VoiceOver labels throughout** the control bar and options.
-- **Every core action has a keyboard path** (source, transport, visualizer,
-  fullscreen, options).
+- **VoiceOver labels throughout.** The gallery reads as a list with what is on, favorite or hidden, and
+  the timeline is a slider that goes from mark to mark. `ChoosingTests` reads them as VoiceOver does.
+- **Increase Contrast** makes the quiet words and lines over the canvas nearly as strong as the rest.
+- **Every core action has a keyboard path** (source, transport, timeline, gallery,
+  fullscreen, options), and it is in the menu bar. The sliders are only in the options. A key brings
+  the chrome back as the pointer does.
 - **Photosensitivity is a live risk** for this product category: rapid
   full-canvas luminance swings on a large display are the failure mode to design
   against, and Reduce Motion is the sanctioned escape hatch.

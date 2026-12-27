@@ -14,17 +14,18 @@ running, hear about it dying on its own. There are four; exactly one is active a
 _Avoid_: engine, capture, feed, input, backend
 
 **Source Kind**:
-Which of the four Sources is selected. The one the user picks in the source menu.
+Which of the four Sources is selected. The one the user picks in the source menu, at the end of the
+Sound Pod.
 _Avoid_: source type, mode
 
 **Selectable**:
-The Source Kinds the picker offers. The Demo Track is deliberately not one of them.
+The Source Kinds that the Welcome offers in a row. The Demo Track is deliberately not one of them,
+because it isn't somebody's own music. It has the button below the rows.
 
 **Demo Track**:
 The two minutes of music the app brings along and plays itself, over and over. It is a full
-Source — just not a Selectable one, because nobody would choose it over their own music. It
-reaches the user through the welcome sheet and the Help menu instead, and it is the only
-Source that needs no Permission at all.
+Source, last in the source menu and the button in the welcome sheet, and the only one that needs no
+Permission at all.
 _Avoid_: sample track, built-in track, fallback
 
 **Live**:
@@ -133,8 +134,8 @@ textures, buffers and state. Descriptors exist even when their Visualizer does n
 _Avoid_: metadata, config, spec
 
 **Registry**:
-The list of Descriptors the app offers, in menu order. The extension point for a Visualizer
-that isn't built in.
+The list of Descriptors the app offers, in the order of the menu and the Gallery. The extension point
+for a Visualizer that isn't built in.
 
 **Crossfade**:
 The second or so in which one Visualizer gives way to another and both draw. A calm one, with
@@ -156,7 +157,7 @@ _Avoid_: Automatic Switch (what 1.4 had), auto-rotate, shuffle, slideshow, scene
 
 **Hidden**, **Favorite**:
 A Visualizer that the Director never picks, and one that it picks twice as often. Anybody can
-still pick a hidden one by hand.
+still pick a hidden one by hand. Both are set in the Gallery.
 _Avoid_: excluded, disabled, blocked; starred, pinned
 
 **Option**:
@@ -194,7 +195,7 @@ One of the color schemes. A Palette belongs to a Visualizer's Tuning, not to the
 every Descriptor names the one its Visualizer starts with. Two of them aren't the same
 everywhere: **Own** is the colors a Visualizer was designed with, and **Cover** runs through
 four colors of the cover that is showing. A Visualizer without colors of its own doesn't offer
-the first, and a build that never sees a cover doesn't offer the second.
+the first. The second is offered where Players hand over covers, and while a file with one is open.
 _Avoid_: theme
 
 **Render Scale**:
@@ -261,6 +262,30 @@ How much is going on in a song, from 0 to 1: how loud it is next to its loudest,
 drums there are. It has nothing to do with Sensitivity.
 _Avoid_: intensity, level (for the whole of it)
 
+### Over the canvas
+
+**Pod**:
+One of the two pieces of glass along the bottom of the window. The **Sound Pod** has what is
+playing, its buttons and the Source. The **Picture Pod** has the Visualizer that is on, which opens
+the Gallery, its Options and full screen. They fade when the pointer has been still for three seconds.
+_Avoid_: control bar, toolbar, transport
+
+**Gallery**:
+All Visualizers at once, each with a picture and its name, in the place of the Pods. Somebody picks
+one there, and marks which are Favorites and which are Hidden.
+_Avoid_: picker, browser, grid, visualizer menu
+
+**Thumbnail**:
+The picture of a Visualizer in the Gallery and in the Picture Pod. It is drawn ahead of time and
+lies in the bundle.
+_Avoid_: preview, screenshot, poster
+
+**Timeline**:
+The line under a song's title that shows where in it the music is, with a tick for each Section and a
+dot for each Drop, together its **Marks**. A click goes there. It is made of a Song Map, so a First
+Play has none.
+_Avoid_: scrubber, progress bar, Song Map (that is what it is made of)
+
 ### Media players
 
 **Player**:
@@ -273,8 +298,8 @@ What a Player is playing: title, artist, album, and whether it is playing or pau
 also say how long it is. A Track that took that long was played whole.
 
 **Now Playing**:
-What the badge shows — the Track from the winning Player when there is one, or the Demo
-Track's own details. Knowing this costs no Permission. With `PLAYER_INTEGRATION` it can also be
+What the Sound Pod shows, in the part that the code and the docs call the badge: the Track from the
+winning Player when there is one, what a file says about itself, or the Demo Track. Knowing this costs no Permission. With `PLAYER_INTEGRATION` it can also be
 a Name.
 
 **Name**:
@@ -304,10 +329,11 @@ again.
 _Avoid_: linked, authorized, opted in, signed in (there is no account)
 
 **Artwork Tile**:
-The square at the leading edge of the badge. Real cover art when a Connected Player has it
-to give; otherwise a gradient sampled from the current Palette at an offset derived from the
-album, with the Player's icon in the corner. The gradient is the designed answer, not a
-placeholder.
+The square at the leading edge of the Sound Pod. Real cover art when a Connected Player or a file has
+it to give; otherwise a gradient sampled from the current Palette at an offset derived from the
+album, with the Player's icon in the corner, or without a Player a music note in the middle (a
+waveform for a microphone). Never the symbol of the Source, which is at its own button in the same pod.
+The gradient is the designed answer, not a placeholder.
 
 ### Permissions and first run
 

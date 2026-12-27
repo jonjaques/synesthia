@@ -88,6 +88,50 @@ struct AudioSourceTests {
         #expect(reported == 1 && !capture.isRunning && microphones.ears.count == 1)
     }
 
+    /// Somebody stops it while the microphone is still opening, and may want it again before that is done.
+    @Test(arguments: [false, true])
+    func aStopCallsOffAStart(wantsItAgain: Bool) async throws {
+        let openings = DispatchSemaphore(value: 0)
+        let microphones = MadeUpMicrophones(openings: openings)
+        // The main actor can be busy with other tests for longer than anybody would wait for a microphone.
+        let capture = InputDeviceCapture(
+            intake: SoundIntake(analyzer: AudioAnalyzer()), limit: .seconds(3_600), isAllowed: { true },
+            openEar: microphones.open)
+        let start = Task { try await capture.start() }
+        await eventually { microphones.begun == 1 }
+        capture.stop()
+        let again = wantsItAgain ? Task.immediate { try await capture.start() } : nil
+        openings.signal()
+        try await start.value
+        try await again?.value
+        #expect(capture.isRunning == wantsItAgain && microphones.ears.count == 1)
+        let ear = try #require(microphones.ears.first)
+        if !wantsItAgain { await eventually { ear.isClosed } }
+        capture.stop()
+        await eventually { ear.isClosed }
+    }
+
+    /// Nor does anybody want to read that a microphone isn't allowed when they have already stopped it.
+    @Test func aRefusalAfterAStopIsNoFailure() async throws {
+        var answer: CheckedContinuation<Bool, Never>?
+        let capture = InputDeviceCapture(
+            intake: SoundIntake(analyzer: AudioAnalyzer()),
+            isAllowed: { await withCheckedContinuation { answer = $0 } }, openEar: MadeUpMicrophones().open)
+        for stops in [true, false] {
+            answer = nil
+            let start = Task { try await capture.start() }
+            await eventually { answer != nil }
+            if stops { capture.stop() }
+            answer?.resume(returning: false)
+            if stops {
+                try await start.value
+            } else {
+                await #expect(throws: AudioSourceError.self) { try await start.value }
+            }
+            #expect(!capture.isRunning)
+        }
+    }
+
     @Test func aSignalIsHeardHoweverEarlyItComes() {
         let (early, late) = (Signal(), Signal())
         let count = Mutex(0)

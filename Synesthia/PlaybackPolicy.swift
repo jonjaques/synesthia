@@ -26,8 +26,8 @@ struct PlaybackPolicy {
     let hasFile: Bool
     /// The welcome sheet is up, so nothing may start on its own.
     let showsWelcome: Bool
-    /// First run, and the user hasn't chosen a source yet — i.e. Continue
-    /// still means "just show me something".
+    /// First run, and the user hasn't chosen a source yet, so the button of the
+    /// welcome sheet still means "just show me something".
     let firstRunDemoPending: Bool
 
     // MARK: - Starting failed
@@ -126,11 +126,11 @@ struct PlaybackPolicy {
     /// What the newly selected source needs before it can make a sound.
     func bringUpAction() -> BringUpAction {
         switch sourceKind {
-        case .demo, .systemAudio: .start
-        // The user picks one of the input devices, and choosing is what starts it.
-        case .inputDevice: .doNothing
-        // Without a file there is nothing to play, and raising the open panel
-        // off a source switch would be an ambush.
+        // Somebody has just chosen a microphone, so this is the moment for macOS
+        // to ask about it.
+        case .demo, .systemAudio, .inputDevice: .start
+        // Without a file there is nothing to play. The menus ask for one before
+        // they switch.
         case .audioFile: hasFile ? .loadAndPlayFile : .doNothing
         }
     }
@@ -148,9 +148,9 @@ struct PlaybackPolicy {
     }
 
     /// How the welcome sheet ends: `chose` is the source row the user clicked,
-    /// or nil for Continue.
+    /// or nil for the button below them.
     ///
-    /// Continue-without-choosing is the App Review path — it grants nothing
+    /// That button without a choice is the App Review path — it grants nothing
     /// and must still show the app working — and the demo is the answer to it.
     /// `docs/app-store-metadata.md` describes that path and depends on this
     /// staying true. The ordering matters just as much: an explicit choice

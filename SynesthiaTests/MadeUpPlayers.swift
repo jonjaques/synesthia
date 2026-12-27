@@ -32,6 +32,8 @@ nonisolated final class MadeUpPlayers: PlayerLine {
         var seconds = 30.0
         /// Where it is at the moment, for one that really goes on. Without an answer it is at `seconds`.
         var place: (@Sendable () -> Double?)?
+        /// Somebody has sent it to another place.
+        var goes: (@Sendable (Double) -> Void)?
         /// What it answers when asked for a property of the cover. Nothing is an error.
         var cover: [String: Cover] = [:]
 
@@ -113,6 +115,7 @@ nonisolated final class MadeUpPlayers: PlayerLine {
             return state.players[id]!
         }
         guard let player else { throw AppleEventError(code: -609) }
+        if what == "set pPos" { player.goes?(player.seconds) }
         switch what {
         case "get pPlS": return NSAppleEventDescriptor(enumCode: player.state.value)
         case "get pnam": return NSAppleEventDescriptor(string: player.title)

@@ -345,18 +345,24 @@ final class PlayerRemote {
         await tell(player, .previousTrack)
     }
 
-    /// Takes the Player in the badge to another place in its song.
-    func jump(to seconds: Double) async -> Result<Void, PlayerRemoteError> {
-        guard let current = observer.current else { return .success(()) }
-        let result = await tell(current.player, .jump, value: seconds)
-        // Now and not with the next read, or a timeline would show the old place for up to
-        // a second.
-        if case .success = result, followers > 0, observer.current?.player == current.player {
-            position = PlayerPosition(
-                seconds: seconds, isPlaying: observer.current?.track.isPlaying ?? false,
-                readAt: now())
+    /// Takes the Player in the badge to another place in its song, and says where it is now. That is nil if another
+    /// Track or another Player has come on before the answer: the place was in the last one, and nobody knows what has
+    /// become of it.
+    func jump(to seconds: Double) async -> Result<PlayerPosition?, PlayerRemoteError> {
+        guard let before = observer.current else { return .success(nil) }
+        return await tell(before.player, .jump, value: seconds).map {
+            guard let current = observer.current, current.player == before.player,
+                current.track.names == before.track.names
+            else {
+                readPositions()
+                return nil
+            }
+            let place = PlayerPosition(seconds: seconds, isPlaying: current.track.isPlaying, readAt: now())
+            // Now and not with the next read, or a timeline would show the old place for up
+            // to a second.
+            if followers > 0 { position = place }
+            return place
         }
-        return result
     }
 
     private func tell(

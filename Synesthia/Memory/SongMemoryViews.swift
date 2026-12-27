@@ -43,7 +43,7 @@ struct SongMemoryOffer: View {
                     "Then Synesthia knows the next Drop of a song you have played before. It keeps a fingerprint and a map of the beats of each on this Mac, but no sound and no titles. System audio will only hear Music and Spotify."
                 )
                 .font(.subheadline)
-                .foregroundStyle(.white.opacity(0.82))
+                .foregroundStyle(.ink(0.82))
                 .fixedSize(horizontal: false, vertical: true)
             }
             HStack(spacing: 8) {
@@ -51,12 +51,12 @@ struct SongMemoryOffer: View {
                 Button("No Thanks") { answer(false) }
             }
             .font(.callout.weight(.medium))
-            .buttonStyle(ChromeLabelButtonStyle(height: 32, cornerRadius: 8))
+            .buttonStyle(ChromeLabelButtonStyle(height: 32))
         }
         .chromeForeground()
         .padding(12)
         .frame(width: 330, alignment: .leading)
-        .chromeGlass(in: .rect(cornerRadius: 20))
+        .chromeGlass(in: .rect(cornerRadius: PodShape.corner))
     }
 }
 
