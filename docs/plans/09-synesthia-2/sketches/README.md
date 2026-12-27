@@ -29,7 +29,7 @@ models of Music Understanding, add 20.
 
 The names are `night-drive`, `event-horizon`, `silk`, `cymatics`, `fireworks`, `mycelium`, `ink`,
 `ferrofluid`, `pulsar`, `kaleido`, `laser-show`, `medusa`, `marbling`, `murmuration`, `cathedral`,
-`phosphor` and `rain`, and `all` is all of them.
+`lissajous` and `rain`, and `all` is all of them.
 
 What comes after the size decides what the program does.
 
@@ -104,6 +104,9 @@ A video with sound:
     ffmpeg -f rawvideo -pix_fmt bgra -s 1280x800 -r 60 -i - -ss 30 -t 12 -i house.wav \
         -c:v hevc_videotoolbox -q:v 60 -tag:v hvc1 -c:a aac cymatics.mp4
 ```
+
+To see them as a shipped build draws system audio, with nothing but the Hits, give `first_play.py` a
+file with `[]` in it in place of the Readings.
 
 ## The Beat Clock
 

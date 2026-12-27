@@ -72,14 +72,16 @@ class DropEar:
 
 class Energy:
     """How much is going on: half loudness of the last two bars, 18 dB down from the loudest so
-    far, and half drums from the last reading. Both come late, so a Drop counts as full for four bars."""
+    far, and half drums from the last reading. Both come late, so a Drop counts as full for four bars.
+    Where nobody listens there are no drums to go by, and it is loudness alone."""
 
     def __init__(self):
         self.loudest = None
 
     def now(self, level, drums, bars_since_drop, passed):
         self.loudest = level if self.loudest is None else max(self.loudest - passed * 0.1 / 60, level)
-        heard = 0.5 * np.clip(1 + (level - self.loudest) / 18, 0, 1) + 0.5 * drums
+        loud = np.clip(1 + (level - self.loudest) / 18, 0, 1)
+        heard = loud if drums is None else 0.5 * loud + 0.5 * drums
         return max(heard, 1 - bars_since_drop / 4)
 
 
@@ -233,8 +235,9 @@ def listen(sound, readings, tracks=()):
             count.begin_section()
             section, section_bar = section + 1, count.bar
         two_bars = 2 * clock.beats_per_bar * count.period
+        drums = playing["drum"] if readings else None
         target = playing | {
-            "energy": energy.now(sound.loudness(now - two_bars, now), playing["drum"], bars_since_drop, FRAME),
+            "energy": energy.now(sound.loudness(now - two_bars, now), drums, bars_since_drop, FRAME),
             "build": ear.build(clock.beats_per_bar, clock.period) if clock.period else 0,
         }
         for name in smooth:

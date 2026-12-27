@@ -9,17 +9,21 @@ This file is for whoever takes a package. Read its entries before you start. How
 up to you, and the pull request says what you did. "Done when" stays the contract, so if an entry
 can't be settled without changing one of those lines, ask Jon.
 
+Jon has decided some of it since, on December 26, 2026. What listens to the Players or is new about
+them is behind [a flag](../09-synesthia-2.md#the-flag) that only local builds have, and all
+seventeen visualizers are in 2.0. The council hasn't seen the flag,
+[the count that follows Hits](../09-synesthia-2.md#without-the-clock) or package 10.
+
 ## Still open
 
 ### Permission from Spotify and Apple
 
-Packages 0, 10 and 13. Astra, a must.
+Packages 0, 4 and 13. Astra, a must.
 
-Not using Spotify's Web API doesn't settle whether Music Understanding may listen to its songs. The
-plan puts that question to Jon first. Two things are left. Until Jon has answered, the clock's probe
-may only hear music that Jon owns or that is free to use. And when App Review accepts the build in
-package 10, that is Apple's answer about its store. It isn't a permission from Spotify, and only
-Spotify can give that.
+Not using Spotify's Web API doesn't settle whether Music Understanding may listen to its songs. Jon
+has read the terms and says that local builds may. Astra's objection comes back when the flag is to
+be lifted. If App Review accepts a build then, that is Apple's answer about its store. It isn't a
+permission from Spotify, and only Spotify can give that.
 
 ### The gate for the clock is partly luck
 
@@ -52,9 +56,9 @@ Package 13. Astra and Gemini against Fable.
 
 Astra would put it off before the clock or any of the first twelve visualizers, because it raises
 the largest questions about rights and privacy. Gemini wanted it cut. Fable wouldn't let it go,
-because for songs from Spotify and Music it is what Music Understanding is for. The plan keeps it,
-and lets the last five visualizers go first if it gets too much. Don't start it before Jon has
-answered both of its questions in the plan's table, and Apple has answered package 10.
+because for songs from Spotify and Music it is what Music Understanding is for. Jon wants it, behind
+the flag. So the questions only have to be answered before the flag is lifted, but the lines about
+consent and forgetting stand, because nobody will add them later.
 
 ### A surprise Drop on a planned switch
 
@@ -77,9 +81,8 @@ to move with a singer takes the middle bands. Shorter Readings would make that 2
 
 Package 16. Gemini.
 
-It wouldn't file them for 2.0 at all, least of all Phosphor, the only one that needs stereo from
-every Source. The plan keeps them and lets 2.0 go out without them. Whoever files the issues can
-leave these five for later.
+It wouldn't file them for 2.0 at all, least of all Lissajous, the only one that needs stereo from
+every Source. Jon wants all seventeen, so this one is settled.
 
 ### What the flash check proves
 
@@ -98,19 +101,19 @@ in measurements.md both.
 
 Nobody but the author has read these answers. Check them with the code open.
 
-| Package | What was wrong                                                                                       | What the plan says now                                                          |
-| ------: | ---------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------- |
-|       0 | One issue held up everything, and the score forgave a clock that wavered                             | A probe per question, and a stricter score. The clock keeps one way of counting |
-|       1 | `make healthcheck` built two Debug apps into one folder                                              | It builds `Release` and `Direct`                                                |
-|       2 | The limits could shift when somebody rebuilt the checks                                              | The programs that found them move as they are                                   |
-|       4 | The clock kept Readings and values of the song before                                                | "A new song" lists what goes. `make test` uses stored Readings                  |
-|       5 | Nothing in the app could give a Palette the colors of a cover                                        | Both functions get them handed in, and Bars draws its console again             |
-|       5 | Pulses could grow, and accents went by the number of a beat                                          | A pulse keeps its strength, and `inBar` knows the bar                           |
-|       6 | With speakers, a frame asked for sound from the future                                               | The clock looks ahead, and Snapshots are the newest there are                   |
-|       7 | A Drop on a new Section counted twice                                                                | It counts once                                                                  |
-|       8 | Phosphor could have started before the delay it needs                                                | Package 8 waits for 6 and 7                                                     |
-|       9 | A Player that hangs would have held up the other, and people from 1.4 had no way to Spotify's covers | A queue per Player, "Show Spotify's covers", and the hosts that package 0 notes |
-|      12 | A running tap would have needed a new list                                                           | It names both Players by bundle ID                                              |
-|      13 | Two taps would have run at once                                                                      | One. Songs are only learned while it hears nothing but the Players              |
-|      14 | A Crossfade ended 1.3 seconds after the bar line, and there was no Cut                               | It ends on the bar line, and the Cut is new                                     |
-|      18 | 1.4.0 could drop out of the feed, and a price was missing                                            | Both are checked                                                                |
+| Package | What was wrong                                                                                       | What the plan says now                                                                                         |
+| ------: | ---------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------- |
+|       0 | One issue held up everything, and the score forgave a clock that wavered                             | A probe per question, and a stricter score. The clock keeps one way of counting                                |
+|       1 | `make healthcheck` built two Debug apps into one folder                                              | It builds `Release` and `Direct`                                                                               |
+|       2 | The limits could shift when somebody rebuilt the checks                                              | The programs that found them move as they are                                                                  |
+|       4 | The clock kept Readings and values of the song before                                                | "A new song" lists what goes. `make test` uses stored Readings                                                 |
+|       5 | Nothing in the app could give a Palette the colors of a cover                                        | Both functions get them handed in, and Bars draws its console again                                            |
+|       5 | Pulses could grow, and accents went by the number of a beat                                          | A pulse keeps its strength, and `inBar` knows the bar                                                          |
+|       6 | With speakers, a frame asked for sound from the future                                               | The clock looks ahead, and Snapshots are the newest there are                                                  |
+|       7 | A Drop on a new Section counted twice                                                                | It counts once                                                                                                 |
+|       8 | Lissajous could have started before the delay it needs                                               | Package 8 waits for 6 and 7                                                                                    |
+|       9 | A Player that hangs would have held up the other, and people from 1.4 had no way to Spotify's covers | A queue per Player and the hosts that package 0 notes. "Show Spotify's covers" waits for the flag to be lifted |
+|      12 | A running tap would have needed a new list                                                           | It names both Players by bundle ID                                                                             |
+|      13 | Two taps would have run at once                                                                      | One. Songs are only learned while it hears nothing but the Players                                             |
+|      14 | A Crossfade ended 1.3 seconds after the bar line, and there was no Cut                               | It ends on the bar line, and the Cut is new                                                                    |
+|      18 | 1.4.0 could drop out of the feed, and a price was missing                                            | The feed is checked. The price waits for the App Store                                                         |

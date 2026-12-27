@@ -46,7 +46,7 @@ they come about.
 | Third  | Marbling      | L    | **11.0** |  81 MB |       0.79 |      11% |              0 / 0 / 0 |
 |        | Murmuration   | M    |      1.2 |  88 MB |       0.72 |       0% |              0 / 0 / 0 |
 |        | Cathedral     | M    |      2.6 |  49 MB |       0.42 |       3% |        1.0 / 0.7 / 0.0 |
-|        | Phosphor      | L    |      0.9 | 103 MB |       0.46 |      14% |       20.2 / 7.5 / 7.0 |
+|        | Lissajous     | L    |      0.9 | 103 MB |       0.46 |      14% |       20.2 / 7.5 / 7.0 |
 |        | Rain          | M    |  **3.9** |  96 MB |       0.57 |       5% |        8.7 / 6.6 / 0.2 |
 
 Bold costs too much, and the entries below say what to do about it. L means that the drawing has to
@@ -55,14 +55,14 @@ visualizers in 1.4 cost 0.11 to 0.19 ms on an M5, so even the cheapest of these 
 as much. That is why there is a limit.
 
 The beat is done. In all of them the picture changes most right on the beat of the song. The 50 ms
-in which that happens begin at most 14 ms from it, and in Phosphor 42, because its trace is the
+in which that happens begin at most 14 ms from it, and in Lissajous 42, because its trace is the
 sound itself and follows loud kicks that fall between two beats. All of them pass the flash check at
 this size. In a window of 480 × 480 two don't, Pulsar and Laser Show.
 
 **The bands are not.** Four sketches don't listen to them at all, Cymatics only hears how loud it
-is, and only Mycelium, Ink and Phosphor react to all three thirds. Treble is weak nearly everywhere.
-"Reactive means banded" is the rule this app is built on, so in most entries this is the larger part
-of what is left to do.
+is, and only Mycelium, Ink and Lissajous react to all three thirds. Treble is weak nearly
+everywhere. "Reactive means banded" is the rule this app is built on, so in most entries this is the
+larger part of what is left to do.
 
 ## When one is done
 
@@ -77,7 +77,8 @@ that begin at 37.9 and 32.8 begin with a Drop.
    change begin within 50 ms of a true beat.
 2. **No flashing** in the passages, by [all four limits](measurements.md#flashing). It also passes
    at 480 × 480, because a small window is harder. When macOS's detector says no, the tool asks it
-   twice more, and two out of three count.
+   twice more, and two out of three count. The passages also pass without the clock, as
+   [a shipped build](../09-synesthia-2.md#without-the-clock) draws system audio.
 3. **All three thirds of the spectrum.** With the bass, the middle or the treble filtered out of the
    sound, the busiest twentieth of the picture changes by at least 3% in every passage. The filters
    cut at 240 Hz and at 2 kHz, the clock and the song stay as they are, and the automatic gain is
@@ -85,7 +86,7 @@ that begin at 37.9 and 32.8 begin with a Drop.
 4. **At most 3 ms** at 2880 × 1800, as the median of 60 frames right after the first Drop in the
    house, and at most 250 MB of GPU memory. That is for the M6 in the mini, and only a report from
    there counts. If an M1 is four times slower, that is 12 ms and still fits 60 frames a second.
-   Package 0 may change the number.
+   Package 0 tries the sketches on the MacBook Air and may change the number.
 5. **At any frame rate.** At 30 and at 120 frames a second, beat share and brightness are within a
    tenth of what they are at 60, over the moments that all three have in common.
 6. **In silence** it goes on moving. The busiest twentieth of the picture changes by at least 1%
@@ -109,7 +110,8 @@ The rest takes eyes and ears. It is Jon's list, an issue of its own that holds u
   its entry says under "Calm".
 - No more than five bright stripes stand side by side over a large part of the picture, because the
   check can't see [that risk](measurements.md#not-measured).
-- It is good to look at, for some minutes, with music you like.
+- It is good to look at, for some minutes, with music you like. That goes for a local build started
+  with `-playerIntegration NO` as well.
 
 ## Showing the beat
 
@@ -149,7 +151,7 @@ comes later merges `main`. The sketch's uniforms map onto the app's like this.
 | `vocal`, `drum`, `bassI`, `other`                   | `vocal`, `drum`, `bassLine`, `other`                                     |
 | `kick`, `hat`                                       | `kick` and `trebleBeat`, the Analyzer's Envelopes                        |
 | `bass`, `mid`, `treble`, `level`, `bands`           | the same names                                                           |
-| `hist`, `wave`, `xy` (textures and buffer)          | `frame.music`, and for `xy` see Phosphor                                 |
+| `hist`, `wave`, `xy` (textures and buffer)          | `frame.music`, and for `xy` see Lissajous                                |
 | `neon(t)`                                           | `tint(u, t, own)`: the Palette, or `own` when it is set to Own           |
 | `fsPost`, `fsPostFlat`                              | `HDRFinish`                                                              |
 
@@ -163,6 +165,11 @@ Things that will go wrong otherwise:
   somewhere between 0.35 and 0.56 when the Drop comes, and the Drop is known about 0.07 s after it
   lands. So the look of a build has to be there at 0.3, and it has to last when the build goes on
   for longer than expected.
+- **Many people have no clock.** In a shipped build system audio only has
+  [the Hits](../09-synesthia-2.md#without-the-clock). The values mean the same, but beats come
+  unevenly, a Drop never does, `build` stays 0, and who is playing isn't known. A visualizer that
+  keeps its best for the Drop has to be worth watching without one. In the sketches Kaleido flashes
+  too much that way, and Cathedral does in a small window.
 - **Who is playing comes late.** On a first play `vocal`, `drum`, `bassLine` and `other` follow a
   new part of the song after 2 to 7 seconds. They can set a mood. What has to happen at once goes by
   the beat, the bands or a Hit.
@@ -472,9 +479,10 @@ A flight down the nave of a building that is folded out of itself.
 - **Calm.** Half the speed. The horizon doesn't roll.
 - **Options.** Speed, Light, Haze, Stone.
 
-### Phosphor
+### Lissajous
 
-An old oscilloscope that draws the left channel against the right.
+An old oscilloscope that draws the left channel against the right. It is named after the figures
+that come out.
 
 - **Beat.** The trace swells and the glass glows. The afterglow takes half a beat to fall to a
   third. With a shorter one the trace flashes.
@@ -492,7 +500,7 @@ An old oscilloscope that draws the left channel against the right.
   × 480 its change is up to 170 ms off the beat. In silence it is a dot, where a slow figure would
   be better.
 - **Calm.** A longer afterglow.
-- **Options.** Phosphor, Afterglow, Focus, Grid.
+- **Options.** Tube, Afterglow, Focus, Grid.
 
 ### Rain
 

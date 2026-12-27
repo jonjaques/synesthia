@@ -320,7 +320,7 @@ nonisolated final class Pulsar: Sketch {
         return o
     }
 }
-nonisolated final class Phosphor: Sketch {
+nonisolated final class Lissajous: Sketch {
     var t: [MTLTexture]
     let o: MTLTexture
     init(_ k: Kit) {
@@ -401,7 +401,7 @@ nonisolated(unsafe) var registry: [(String, Sketch.Type)] = [
     ("ink", Ink.self), ("kaleido", Kaleido.self), ("night-drive", NightDrive.self), ("silk", Silk.self),
     ("marbling", Marbling.self), ("fireworks", Fireworks.self), ("cymatics", Cymatics.self),
     ("laser-show", LaserShow.self), ("murmuration", Murmuration.self), ("pulsar", Pulsar.self),
-    ("phosphor", Phosphor.self), ("cathedral", Cathedral.self), ("medusa", Medusa.self), ("rain", Rain.self),
+    ("lissajous", Lissajous.self), ("cathedral", Cathedral.self), ("medusa", Medusa.self), ("rain", Rain.self),
     ("strobe-5hz", Flat.self), ("pulse", Flat2.self), ("strobe-corner", Flat3.self),
     ("strobe-gray", Flat4.self), ("strobe-red", Flat5.self), ("strobe-stripes", Flat6.self),
     ("strobe-red-15hz", Flat9.self), ("strobe-stripes-15hz", Flat10.self),

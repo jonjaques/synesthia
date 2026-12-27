@@ -1,4 +1,4 @@
-// Phosphor: left against right on an old oscilloscope
+// Lissajous: left against right on an old oscilloscope
 
 struct LV {
     float4 pos [[position]];

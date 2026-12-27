@@ -111,6 +111,10 @@ nonisolated final class Song {
         }
         guard let count = firstPlay["beats"], let strength = firstPlay["strength"], count.count >= frames
         else { return }
+        guard strength.contains(where: { $0 > 0 }) else {
+            followHits(frames)
+            return
+        }
         var since: Float = 99
         var height: Float = 0
         for k in 0..<frames {
@@ -124,6 +128,42 @@ nonisolated final class Song {
                 height = strength[k] > 0 ? strength[k] : 1
             }
             pulses.append(height * exp(-since * 7))
+        }
+    }
+    /// When nobody listens for the beat, which is what `first_play.py` makes of an empty list of Readings, the
+    /// count goes by the Hits. Each one takes it to its next beat within 50 ms. In between it goes on at the
+    /// pace of the last few and waits short of the beat after. Two seconds without a Hit, and it runs freely.
+    private func followHits(_ frames: Int) {
+        let dt = Float(1 / fps)
+        var count: Float = 0, goal: Float = 0, period: Float = 0.5, since: Float = 99
+        var section: Float = 0, sinceSection: Float = 0
+        let names = [
+            "beats", "period", "strength", "bar", "beat_in_bar", "bar_phase", "section", "section_phase",
+        ]
+        for name in names { firstPlay[name] = [] }
+        for k in 0..<frames {
+            since += dt
+            sinceSection += dt
+            if snap[k].6 > (k > 0 ? snap[k - 1].6 : 0), since >= 0.34 {
+                if since < 1 { period += 0.3 * (since - period) }
+                goal = floor(count) + 1
+                since = 0
+                if sinceSection >= 30 { (section, sinceSection) = (section + 1, 0) }
+            }
+            if count < goal {
+                count = min(goal, count + 20 * dt)
+            } else if since < 2 {
+                count = min(count + dt / period, goal + 0.95)
+            } else {
+                count += dt / period
+            }
+            let bar = floor(count / 4)
+            let values = [
+                count, period, since < 2 ? 1 : 0, bar, floor(count) - 4 * bar, count / 4 - bar, section,
+                min(sinceSection / 30, 0.999),
+            ]
+            for (name, value) in zip(names, values) { firstPlay[name]!.append(value) }
+            pulses.append(exp(-since * 7))
         }
     }
     /// The sound without everything up to 240 Hz, or up to 2 kHz, or above. It goes through the filters

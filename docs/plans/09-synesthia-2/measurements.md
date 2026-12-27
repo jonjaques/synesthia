@@ -268,8 +268,8 @@ count, because there the Drop itself is what changes.
 - **Beat share.** All 17 have at least 0.4 in all five. Cathedral is lowest with 0.42 and Laser Show
   next with 0.43.
 - **Timing.** In 16 of the 17 the change begins at most 14 ms from the beat in every passage.
-  Phosphor is up to 42 ms off, because its trace also follows loud kicks between two beats.
-- **In a small window**, 480 × 480, all of them have at least 0.45. Only Phosphor loses its timing
+  Lissajous is up to 42 ms off, because its trace also follows loud kicks between two beats.
+- **In a small window**, 480 × 480, all of them have at least 0.45. Only Lissajous loses its timing
   there. In three of the five passages it is 68 to 170 ms off.
 
 What the first round of sketches taught:
@@ -303,8 +303,8 @@ are the lowest of the five passages.
   is the least a visualizer has to do.
 - **Four sketches ignore the spectrum** and get 0. They are Silk, Fireworks, Marbling and
   Murmuration. Cymatics only trembles with how loud it is, which makes 2.1% without the bass.
-- **Mycelium, Ink and Phosphor** are above 3% with all three. Two of them are simulations, where a
-  small difference grows by itself, and in Phosphor the sound is the picture. So these numbers say
+- **Mycelium, Ink and Lissajous** are above 3% with all three. Two of them are simulations, where a
+  small difference grows by itself, and in Lissajous the sound is the picture. So these numbers say
   less than the others.
 - **Laser Show and Cathedral** stay under 3% with all three, although a part of each is a spectrum.
   It is too small in the one and too faint in the other.
@@ -312,12 +312,37 @@ are the lowest of the five passages.
   far out, in Event Horizon it is transparent, in Medusa and Rain it is faint, and in Ferrofluid the
   spikes stop at two thirds of the spectrum. Pulsar and Kaleido get to 1.2 and 1.1%.
 
+## Without the clock
+
+A shipped build doesn't let Music Understanding listen to system audio, so there
+[the count follows the Hits](../09-synesthia-2.md#without-the-clock). The same five passages, drawn
+that way, show what is lost.
+
+| Passage                       | On the beat with the clock | Going by Hits |
+| ----------------------------- | -------------------------: | ------------: |
+| House, a verse                |                   17 of 17 |      14 of 17 |
+| House, from a Drop on         |                         17 |             3 |
+| Drum and bass, a verse        |                         17 |             0 |
+| Drum and bass, from a Drop on |                         17 |             2 |
+| Waltz                         |                         17 |             2 |
+
+- **The beat.** In the verse of the house, 14 of 17 are on it, with a beat share of 0.40 to 0.70. In
+  the other four passages Event Horizon and Rain manage it three times each, Lissajous once and the
+  rest never. Most get 0.02 to 0.3. The Hits of 1.4 leave beats out and come between them, and a
+  count that follows them does the same.
+- **What the count is good for.** When it simply ran at 120 BPM, Marbling and Fireworks had a beat
+  share of 0.03 even in the verse of the house. Now they have 0.67 and 0.65. The others moved by
+  0.16 at most there. That is the only passage I compared.
+- **Flashing.** At 1920 × 1200 Kaleido fails in one passage of the drum and bass, with 31% where 25%
+  is the limit. At 480 × 480 Cathedral fails once, by macOS's detector with 12 of 100, Laser Show
+  once with 28%, and Pulsar in all five. The last two fail there with the clock as well.
+
 ## In silence
 
 The sketches also got 16 seconds of nothing, with the count running at 120 BPM and no pulses, as the
 plan wants it. Fourteen change by 3 to 50% within a second, by the measure from above, and Rain by
 1.7%. Two stand still. Ink is an empty sheet of paper, with 92% the brightest picture of all, and
-Phosphor a dot.
+Lissajous a dot.
 
 ## At other frame rates, for ten minutes and coming in
 

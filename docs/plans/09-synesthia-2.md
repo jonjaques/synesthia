@@ -6,8 +6,9 @@ beat and the next bar line are going to be, and in a song it has heard before al
 a rocket can take off a second early and open on the beat.
 
 This rests on Music Understanding, a framework that came with macOS 27. Around it go seventeen new
-visualizers, which makes 22, and control over Music and Spotify in both builds, the App Store's
-included.
+visualizers, which makes 22, and a closer tie to Music and Spotify. Whatever listens to those two,
+remembers their songs or asks Shazam is behind [a flag](#the-flag) that only local builds have. The
+app people download goes without until Jon lifts it.
 
 ![One frame of each of the seventeen](09-synesthia-2/visualizers.jpg)
 
@@ -18,7 +19,10 @@ means banded" (PRODUCT.md) stays true and gets a sense of time.
   gets no more fixes. The update feed offers every Mac the newest version it can run.
 - **Branching.** Every package goes into `main` when it is done. There is no long-lived branch for
   2.0, and nothing is released until Jon releases it.
-- **Reading it.** Everything up to "Scope" is for deciding. The rest is for whoever builds it.
+- **Channel.** 2.0 comes out as the direct download. The Mac App Store follows some time later and
+  isn't part of this plan, but its build keeps compiling.
+- **Reading it.** Everything up to "Scope" says what was decided and why. The rest is for whoever
+  builds it.
 - **Next to this file.** [The visualizers](09-synesthia-2/visualizers.md) with a spec for each,
   [what was measured](09-synesthia-2/measurements.md),
   [what the council still objects to](09-synesthia-2/council.md), and the
@@ -26,9 +30,10 @@ means banded" (PRODUCT.md) stays true and gets a sense of time.
 
 ## What it is like
 
-Spotify is playing and somebody opens Synesthia. Five seconds later the road in Night Drive moves
-one row per beat, and it goes on doing so through the break, where nothing hits. When the bass comes
-back, the sun is up again within the beat. Four bars on, the Director cuts to Fireworks.
+This is a local build. Spotify is playing and somebody opens Synesthia. Five seconds later the road
+in Night Drive moves one row per beat, and it goes on doing so through the break, where nothing
+hits. When the bass comes back, the sun is up again within the beat. Four bars on, the Director cuts
+to Fireworks.
 
 The badge asks whether Synesthia should remember songs, and they say yes. The day after, the same
 song comes on. Now the rockets are in the air before the Drop and open on it. The badge has the
@@ -38,33 +43,39 @@ Drop. A click on a dot goes there.
 macOS asks once per Player whether Synesthia may control it. Whoever says no loses the cover and the
 buttons, and nothing else.
 
-## What Jon decides
+In the app people download, the same evening goes differently for now. The new visualizers, the
+Director and the gallery are there. But with Spotify's songs they move when the bass hits, as 1.4
+does, and only files and the microphone get the clock.
 
-Packages 1 to 3 need nothing from Jon but a merge. Package 0 needs Jon at the Mac, and the clock
-waits for it.
+## What Jon decided
 
-| Question                                                              | I suggest                                                                                                                                                                                                                                                       | Before package |
-| --------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------: |
-| May Music Understanding listen to songs from Spotify and Apple Music? | Yes, but their terms can be read as a no. See below the table.                                                                                                                                                                                                  |              0 |
-| Is there an M1 to try the sketches on?                                | It is probably the slowest Mac that has to work, and I only measured an M6.                                                                                                                                                                                     |              0 |
-| Are these the right seventeen, with the right names, in this order?   | Yes. Strike what you don't like.                                                                                                                                                                                                                                |              8 |
-| Control Spotify and show its covers?                                  | Yes. Spotify's developer terms forbid syncing its music with visuals, but they bind people who use its API, and we use none of it. Apple can also ask whether Spotify allows us to show its covers (guideline 5.2.2), and package 10 finds out whether it does. |              9 |
-| May the App Store build use the network?                              | Yes, for one thing. Spotify hands out covers as a link. Only after Spotify is connected, and only to Spotify's image server.                                                                                                                                    |              9 |
-| Is 2.0 the first version in the App Store?                            | Yes, with an early build sent to Apple's review, because the new entitlement and Spotify's covers are what they could refuse.                                                                                                                                   |             10 |
-| May the app remember songs?                                           | Yes, for people who ask for it. It keeps maps and fingerprints on the Mac, without sound or titles. The switch starts out off, because Apple wants consent before an app keeps a record of what somebody does (guideline 2.5.14).                               |             13 |
-| May the Director replace the Automatic Switch, menus and all?         | Yes, by one switch, which is on for new installs. Whoever updates keeps their setting, and that is mostly off.                                                                                                                                                  |             14 |
-| Do twelve of the seventeen make a 2.0?                                | Yes. The last five can follow in 2.1.                                                                                                                                                                                                                           |             18 |
+On December 26, 2026. Only the last row is open.
 
-**The first of these is the one to think about.** Spotify's
+| Question                                                              | Decision                                                                                                                                  |   Package |
+| --------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- | --------: |
+| May Music Understanding listen to songs from Spotify and Apple Music? | Yes, in local builds. See below the table.                                                                                                |         4 |
+| What does the flag cover?                                             | Everything that listens to the Players or is new about them. That is the clock on system audio, song memory, Shazam and Spotify's covers. |         1 |
+| May the app remember songs?                                           | Yes, behind the flag. It keeps a fingerprint and a map of each, without sound or title.                                                   |        13 |
+| Ask Shazam what is playing when no Player says so?                    | Yes, behind the flag.                                                                                                                     |        10 |
+| Which visualizers?                                                    | All seventeen, all of them in 2.0. The oscilloscope is called Lissajous, because the App Store has a Phosphor Visualizer already.         | 8, 11, 16 |
+| May the Director replace the Automatic Switch?                        | Yes. It is on for new installs, and whoever updates keeps their setting.                                                                  |        14 |
+| Which slow Mac sets the limit for cost?                               | The MacBook Air. There is no M1 to try.                                                                                                   |         0 |
+| Is 2.0 the first version in the App Store?                            | No, the direct download comes first.                                                                                                      |        18 |
+| Does 2.0 come out with the flag lifted?                               | Jon decides when everything is built and has been lived with.                                                                             |        18 |
+
+**About the first.** Spotify's
 [rules for its users](https://www.spotify.com/us/legal/user-guidelines/) forbid them to use its
 content "to train a machine learning or AI model" and also "otherwise ingesting Spotify Content into
 a machine learning or AI model". Apple's
 [terms](https://www.apple.com/legal/internet-services/itunes/us/terms.html) forbid software that
-would "scrape, copy, or perform measurement, analysis, or monitoring of" what its services play. I
-take both to be about copying and training. Synesthia does neither, and no sound leaves the Mac. But
-Music Understanding is a model that analyzes sound, and I am no lawyer. If the answer is no, the
-Beat Clock runs on files and microphones only, system audio keeps the pulses of 1.4, song memory
-goes, and package 0 tries the clock on files that Jon owns.
+would "scrape, copy, or perform measurement, analysis, or monitoring of" what its services play.
+This plan takes both to be about copying and training. Music Understanding trains nothing. It runs
+on the Mac, and no sound leaves it. Neither company has confirmed that reading, which is one more
+reason for the flag. [Lifting the flag](#lifting-the-flag) says what is left to do before others get
+it.
+
+Packages 1 to 3 need nothing from Jon but a merge. Package 0 needs Jon at the Mac, and the clock
+waits for it.
 
 ## What is known
 
@@ -99,28 +110,67 @@ own sandboxed build. Package 0 is there to find out.
 
 ## Scope
 
-**New:** the Beat Clock, Song Maps and song memory, seventeen visualizers, Player Control in both
-builds with a timeline and colors from the cover, a tap that hears only Music and Spotify, the
-Director, a gallery to pick visualizers from, a longer Demo Track with a Drop, and
+**New for everyone:** the Beat Clock on files and microphones, Song Maps for files, seventeen
+visualizers, Palettes that take the colors of a cover, a tap that hears only Music and Spotify, the
+Director, a gallery to pick visualizers from, a timeline, a longer Demo Track with a Drop, and
 `make visualizers`.
+
+**New in local builds:** the Beat Clock on system audio, song memory, names from Shazam, and
+Spotify's covers.
 
 **Gone:**
 
 - macOS 15 and 26, Intel, and what serves them: ScreenCaptureKit, the Screen Recording permission,
   the material behind `chromeGlass`, and the branches for old GPUs in Nebula and Spectrum Tunnel.
-- `MUSIC_APP_SOURCE`, once Apple has accepted a build with Player Control. Then the two builds only
-  differ in Sparkle.
+- The AppleScripts. `PlayerRemote` sends Apple Events of its own making.
 - The Automatic Switch with its menus for beats and seconds.
 
-**Not now:** plugins from outside the app, MilkDrop presets, lyrics, MusicKit (its content "cannot
-be synchronized with any other content"), Spotify's Web API (five users without a business
-agreement), an editor for Palettes, HDR, a screen saver, a recording mode, and an iPad version. A
-Palette that follows the key would suit an app called Synesthia, but 16 seconds of a song aren't
-enough to tell its key. With Song Maps it would work, and I'd try it first after 2.0.
+**Not now:** the App Store listing and Player Control in the App Store build, plugins from outside
+the app, MilkDrop presets, lyrics, MusicKit (its content "cannot be synchronized with any other
+content"), Spotify's Web API (five users without a business agreement), an editor for Palettes, HDR,
+a screen saver, a recording mode, and an iPad version. A Palette that follows the key would suit an
+app called Synesthia, but 16 seconds of a song aren't enough to tell its key. With Song Maps it
+would work, and I'd try it first after 2.0.
 
 ## Design
 
 Under each heading is the package that builds it.
+
+### The flag
+
+Package 1.
+
+`PLAYER_INTEGRATION` is a compilation condition like `MUSIC_APP_SOURCE`. Both app targets define it
+in `Debug` and nowhere else. So `make run` has it, and no setting can bring it into an app that
+somebody downloaded.
+
+|                                                          | Local build (`Debug`)      | `Direct` and `Release`            |
+| -------------------------------------------------------- | -------------------------- | --------------------------------- |
+| Files and the Demo Track                                 | Song Map                   | Song Map                          |
+| Microphone                                               | Beat Clock                 | Beat Clock                        |
+| System audio                                             | Beat Clock                 | Hits, as in 1.4                   |
+| Song memory, Shazam                                      | for those who turn them on | not in the app                    |
+| Music                                                    | buttons, position, cover   | in `Direct`, the same             |
+| Spotify                                                  | buttons, position, cover   | in `Direct`, buttons and position |
+| Visualizers, Director, gallery, "Only Music and Spotify" | yes                        | yes                               |
+
+- **One place knows.** `PlayerIntegration.isOn` is the only code that asks for the condition, except
+  where something must not be in a shipped app at all. That is ShazamKit, song memory and the
+  fetching of Spotify's covers, which stand in `#if`. Whatever only decides something gets the
+  answer handed in as a value, so that tests can try both.
+- **Seeing what others see.** The launch argument `-playerIntegration NO` makes a local build behave
+  like a shipped one. It can't do the reverse.
+- **Entitlements.** `Debug` signs with the file of the Direct build today. It gets
+  `Synesthia-Debug.entitlements`, so that what package 9 tries out never reaches a build that ships.
+- **Tests have to see it too.** `SynesthiaTests` has none of the app's conditions. A test inside
+  `#if PLAYER_INTEGRATION` would compile to nothing and pass. So the test target defines it in
+  `Debug` as well, and `MUSIC_APP_SOURCE` with it, which is what #23 asks for.
+- **A script looks.** `scripts/check-build.sh` takes a built app and says whether the flag is in it.
+  It looks for a string that only code behind the flag uses, and packages 9, 10 and 13 add the
+  entitlement, the link to ShazamKit and the folder of the songs. `make healthcheck` runs it on
+  `Release` and `Direct`, which must have none of it, and on `Debug`, which must have all of it.
+  Otherwise a script that looks in the wrong file would pass for ever. The code of a `Debug` build
+  is in `Synesthia.debug.dylib`. Both release scripts call it as well.
 
 ### Hearing the beat
 
@@ -139,6 +189,9 @@ flowchart LR
     AN -- "Snapshots" --> FC
     FC --> V["VisualizerFrame"]
 ```
+
+Behind the flag that goes for system audio. In a shipped build the tap feeds the Analyzer and
+nothing else, and [the count follows the Hits](#without-the-clock).
 
 `SongListener` keeps the last 16 seconds of sound in memory, mixed to mono at 16 kHz in 16 bits,
 which is half a megabyte. Every so often it asks Music Understanding for their rhythm and
@@ -186,6 +239,27 @@ What visualizers see is not the clock but a count that follows it. `Count` in
 - **Dimmed flashing.** When macOS is set to dim flashing lights (`MADimFlashingLightsEnabled`),
   pulses are a quarter as strong.
 
+### Without the clock
+
+Package 4.
+
+This is what a shipped build does with system audio, where most people's music comes from. The
+visualizers get the same values, so none of them needs a second version. `followHits` in
+[`Song.swift`](09-synesthia-2/sketches/Song.swift) is the reference.
+
+- **A Hit moves the count.** It goes to its next beat within 50 ms. Until the next Hit it goes on at
+  the pace of the last few and waits just short of the beat after. So what is meant for the beat
+  happens on the bass.
+- **Two seconds without a Hit**, and the count runs freely at that pace, with `beatStrength` at 0.
+  With Hits it is 1.
+- **The rest is simple.** A bar has four beats. A Section begins with the first Hit after 30
+  seconds. `energy` is loudness alone, and no Drop is heard.
+
+At first the count just ran at 120 BPM here, and Marbling and Fireworks took no notice of the music.
+Now they move with it, but that isn't the beat.
+[Measured](09-synesthia-2/measurements.md#without-the-clock), 14 of the 17 are on the beat in one
+passage of five, and at most three in any other. That is what the flag costs.
+
 ### In time with the ear
 
 Package 6.
@@ -210,7 +284,7 @@ sound has the same way to go as the rest.
 
 ### Knowing the song
 
-Package 7. Learning and recognizing songs are package 13.
+Package 7. Learning and recognizing songs are package 13 and behind the flag.
 
 A `SongMap` has the beats, bar lines, Sections, Drops, instruments and loudness of a whole song.
 Visualizers get the same values with a map and without. The map makes them exact and lets them look
@@ -288,6 +362,27 @@ song's sound or title. A thousand songs fit, and the one not heard for longest g
 can't take a song out of a catalog, so the catalog is built again from the files whenever a song
 comes or goes.
 
+### Naming a song
+
+Package 10, behind the flag.
+
+Music and Spotify say what they play. A browser, a radio and a turntable don't. For those the app
+can ask Shazam's catalog, which answers with a title and an artist for the badge. It says nothing
+about beats, and a name doesn't get a song into the memory.
+
+- **Only for those who want it.** The switch "Ask Shazam for names" starts out off and says that a
+  fingerprint of the sound goes to Apple.
+- **When.** The Source is a microphone, or system audio that hears everything, and no Player says
+  that it is playing. It asks once there is enough sound since the clock last started over. Without
+  an answer it tries twice more, 30 seconds apart. With one it asks again after three minutes,
+  because the next song may follow without a silence.
+- **What goes out** is the signature that ShazamKit makes of the last seconds in `SongListener`, as
+  many as the catalog takes. Nothing is stored, and the name goes when the clock starts over.
+- **What Apple wants for it.** ShazamKit has to be ticked under App Services for the App ID, which
+  for local builds is `com.jonjaques.Synesthia.debug`. Apple's engineers say in its forum that a
+  sandboxed Mac app needs no entitlement for it besides `network.client`, which local builds have. I
+  haven't tried that.
+
 ### What a visualizer gets
 
 Package 5.
@@ -329,17 +424,18 @@ even number, because the struct starts with a pair of floats and its size is a m
   `kick` and `kickHit`, which stay raw and know no 340 ms.
 - **`MusicTextures`** has the last 32 beats of spectrum (64 bands, 16 rows per beat) and a waveform
   of 1,024 samples. It comes with Night Drive, the first that needs it, and stereo comes with
-  Phosphor.
+  Lissajous.
 - **`HDRFinish`** is bloom, film curve and sRGB conversion in one place. It comes with Night Drive
   too, and only visualizers that ask for it pay for it.
 - **Two new Palettes** go at the end of the list, whose indexes are stored. "Own" means the colors a
   visualizer was designed with. The five old ones have none, so they don't offer it, and Prism stays
   their default. "Cover" runs through the four colors of the cover, in all 22. Without a cover,
-  `FrameComposer` puts in the visualizer's default, so no shader has to ask. A Palette is worked out
-  in two places, `cosPalette` in the shaders and `Palettes.color` in Swift, for the swatches, the
-  gradient tile and the desk in Bars. Neither knows about covers, so both get the four colors handed
-  in, and that changes some thirty calls in the five old shaders. Bars draws its console once and
-  keeps it, so a new cover has to count as a change there.
+  `FrameComposer` puts in the visualizer's default, so no shader has to ask. The App Store build
+  never has one, so it doesn't offer "Cover". A Palette is worked out in two places, `cosPalette` in
+  the shaders and `Palettes.color` in Swift, for the swatches, the gradient tile and the desk in
+  Bars. Neither knows about covers, so both get the four colors handed in, and that changes some
+  thirty calls in the five old shaders. Bars draws its console once and keeps it, so a new cover has
+  to count as a change there.
 - **Descriptors say more.** Each names its default Palette, the swatches for "Own", how much energy
   it is meant for and whether it is bright.
 - **The bar comes from the clock.** The count's number says nothing about it. A beat with number 8
@@ -382,7 +478,7 @@ that with 1.4. Twelve of its files and the Analyzer are enough, and a `main.swif
 all five. For each visualizer, or only for the ones named in `ARGS`, it reports
 
 - a contact sheet: silence, verse, build, Drop, break, the same without bass, without middle and
-  without treble, a small window, a wide one, Reduce Motion
+  without treble, without a clock, a small window, a wide one, Reduce Motion
 - every number that [the list](09-synesthia-2/visualizers.md#when-one-is-done) asks for, next to its
   limit, and the GPU time at 5120 × 2880 as well
 - a thumbnail of 640 × 400, as `Synesthia/Resources/Thumbnails/<id>.jpg`. GitHub shows a JPEG in a
@@ -415,8 +511,9 @@ skill makes.
 
 ### Players
 
-Package 9. Both builds get the same entitlement in place of the exception that only the Direct build
-has:
+Package 9. The Direct build already has buttons for Music and Spotify, and covers from Music. It
+keeps them, along with its entitlements. A local build tries the way that Apple means for this,
+access groups in place of the exception:
 
 ```xml
 <key>com.apple.security.scripting-targets</key>
@@ -435,9 +532,9 @@ has:
 ```
 
 Spotify's two come from a published copy of its dictionary, so package 0 checks them against the
-real one. The Direct build keeps `automation.apple-events`, which the hardened runtime asks for.
-`Release` has the hardened runtime on too, so package 0 also finds out whether the App Store build
-needs it.
+real one. `automation.apple-events` stays next to it, because the hardened runtime asks for that.
+`Release` has the hardened runtime on too, so package 0 also finds out whether an App Store build
+would need it.
 
 - **Nothing is asked for up front.** The badge works without a permission, as today. "Connect Music"
   or "Connect Spotify" is a button in it, and macOS then asks once for that Player. Today a single
@@ -451,19 +548,20 @@ needs it.
 - **Off the main thread.** Today every script runs on it, and a slow Player holds up the canvas.
   `PlayerRemote` builds its Apple Events itself and sends them with `AESendMessage`, which takes a
   timeout. That call blocks until the Player answers, and the question for consent until somebody
-  does, so every Player gets a dispatch queue of its own. No script is left in either build. It
-  reads the position once a second while something needs it.
-- **Spotify's covers** are fetched from its image server by a session that keeps no cookies and no
-  cache. That starts with a click on "Connect Spotify", which says where the cover comes from.
-  Somebody who comes from 1.4 and has the buttons already finds "Show Spotify's covers" in its
-  place. Until they click it, Spotify songs keep the gradient tile.
+  does, so every Player gets a dispatch queue of its own. No script is left. It reads the position
+  once a second while something needs it.
+- **Spotify's covers** are behind the flag. Spotify hands them out as a link, so a session that
+  keeps no cookies and no cache fetches them from its image server. That starts with a click on
+  "Connect Spotify", which says where the cover comes from. In a shipped build Spotify's songs keep
+  the gradient tile.
 
 **Hearing only the Players** is package 12. System audio gets a choice between "Everything" and
 "Only Music and Spotify", and with the second a message sound stops being a beat. The tap names the
 two by bundle ID, and macOS puts them back into it when they quit and start again
 (`isProcessRestoreEnabled`). So the list of a running tap never has to change. It mustn't, because
 writing a description back to a tap can freeze the sound of the whole Mac. Decision record 0002
-threw out a Music Source because it heard the same as system audio. This one hears less.
+threw out a Music Source because it heard the same as system audio. This one hears less. It isn't
+behind the flag, because it only leaves sound out.
 
 ### The Director
 
@@ -472,7 +570,8 @@ Package 14. It decides like the Automatic Switch (stay, prepare, go) and knows m
 - **When.** Never before a visualizer has been on for 20 seconds. After that a known Drop is the
   best moment, and with one less than 20 seconds away the switch waits for it. Otherwise it comes on
   the bar line nearest to the start of a Section, and in a song without a map every 16 bars, or 32
-  when little goes on.
+  when little goes on. Where the count follows the Hits, it is the first Hit after 30 seconds, or
+  after 60.
 - **How.** Usually with a Crossfade that ends on the bar line, so it begins 1.3 seconds earlier. In
   1.4 it begins on the beat. On a known Drop it is a **Cut**, a switch on the frame. The canvas can
   only fade today. If the Drop came as a surprise, the visualizer that is on gets to play it, and
@@ -495,7 +594,8 @@ Package 15.
   move, Return picks, F marks a favorite, H hides one from the Director. No categories and no
   search, 22 fit on one screen.
 - **A timeline** in the badge has a tick per Section and a dot per Drop, for whatever has a map. A
-  click on one of them goes there, in a file and in a connected Player.
+  click on one of them goes there, in a file and in a connected Player. In a shipped build only
+  files have one.
 
 ## Packages
 
@@ -528,7 +628,7 @@ list is an issue of its own, filed without a label. Whoever opens the pull reque
 |   7 | [The song](#7-the-song)                                  | 5                           | M            |
 |   8 | [First six](#8-11-and-16-visualizers), Night Drive first | 6, 7                        | 1 × L, 5 × M |
 |   9 | [Player Control](#9-player-control)                      | 0 (Apple Events), 1         | L            |
-|  10 | [Early review](#10-early-review)                         | 9, Jon                      | S            |
+|  10 | [Naming songs](#10-naming-songs)                         | 4, 12                       | S            |
 |  11 | [Second six](#8-11-and-16-visualizers)                   | Night Drive                 | 2 × M, 4 × L |
 |  12 | [Hearing only the Players](#12-hearing-only-the-players) | 0 (tap), 1                  | S            |
 |  13 | [Song memory](#13-song-memory)                           | 0 (notifications), 7, 9, 12 | L            |
@@ -536,23 +636,23 @@ list is an issue of its own, filed without a label. Whoever opens the pull reque
 |  15 | [Choosing](#15-choosing)                                 | 9, 14                       | M            |
 |  16 | [Last five](#8-11-and-16-visualizers)                    | Night Drive                 | 3 × M, 2 × L |
 |  17 | [Demo Track](#17-demo-track)                             | 7                           | S            |
-|  18 | [Get ready](#18-get-ready)                               | the others but 16           | M            |
+|  18 | [Get ready](#18-get-ready)                               | the others, Jon on the flag | M            |
 
-If it gets too much, the last five visualizers go first, and nothing waits for them. Song memory
-could go as well, but I would fight for it. For songs from Spotify and Music it is what makes a Drop
-known before it comes. The clock, twelve visualizers, Player Control and the Director are what makes
-it a 2.0.
+All of it belongs to 2.0. When several are free, the lowest number goes first. Packages 4, 9, 10 and
+13 are the ones with something behind the flag.
 
 **Words change with what they describe.** A package that makes a sentence untrue fixes it in the
 same pull request, in the app, CLAUDE.md, PRODUCT.md, CONTEXT.md and `docs/`. README and the website
-describe the version people can download, so they wait for package 18. The store listing and the
-privacy page have to be right for package 10 already, because Apple reads both.
+describe the version people can download, so they wait for package 18. What only a local build does
+stands in CLAUDE.md, CONTEXT.md and `docs/`, always with the name of the flag, and nowhere that a
+user reads.
 
 **When the issues are filed**, this plan is on `main`, because the queue doesn't start in a checkout
 with changes. The lines of "Done when" take the place of the template's "scope section is
 implemented in full", and only package 18 keeps the one about the plan file, which it deletes. The
 template puts `agent:ready` on everything, and Jon's issues have to lose it. So do #22 and #23,
-because packages 1 and 9 do them.
+because packages 1 and 9 do them. Issues that belong together name the package first, as in "[2.0 /
+4] The Beat Clock".
 
 ### 0. Find out
 
@@ -563,8 +663,8 @@ The probes are a small app of their own that a script builds from a few Swift fi
 app, because macOS only asks for the tap's permission with the sentence from an Info.plist. It is
 signed for development, with the App Sandbox, the hardened runtime and whichever entitlements are to
 be tried. A Mac doesn't start an app that was signed for the App Store
-([QA1884](https://developer.apple.com/library/archive/qa/qa1884/_index.html)), so that proof has to
-wait for TestFlight in package 10.
+([QA1884](https://developer.apple.com/library/archive/qa/qa1884/_index.html)), so this says nothing
+about what the App Store allows.
 
 - **Clock.** Ten released songs with a steady beat, played by Spotify or Music and heard by the tap
   for 90 seconds each. Jon picks them and looks up their tempo. The probe keeps the sound in memory
@@ -585,8 +685,8 @@ wait for TestFlight in package 10.
   how late they come, and whether one comes after a seek.
 - **Ear.** A flash, a click, and a slider that Jon moves until they fall together, on the speakers,
   over Bluetooth and over AirPlay. Next to it, what Core Audio reports.
-- **Cost** of the seventeen sketches on the Air, and on an M1 if there is one. This sets the limit
-  that visualizers have to keep, which is 3 ms on the M6 until then.
+- **Cost** of the seventeen sketches on the MacBook Air. This sets the limit that visualizers have
+  to keep, which is 3 ms on the M6 until then. The Air is no M1, so the limit leaves room for one.
 
 **Done when** the script builds the app, every probe says on screen what to do and what it found,
 and the ones that need no Player, no permission and no ear have run.
@@ -598,16 +698,23 @@ floor, the tool, the room and Player Control go on.
 
 ### 1. The floor
 
-Deployment target 27.0, arm64 only, and everything under "Gone" that serves older Macs.
+Deployment target 27.0, arm64 only, everything under "Gone" that serves older Macs, and
+[the flag](#the-flag), which has nothing behind it yet but the string that the script looks for.
 
 - `SystemAudioCapture`, `SystemAudioAccess` and `.screenAndSystemAudio` in `AudioSources.swift` and
   their uses in `AppState` and `WelcomeView`, the guard in `chromeGlass`, `.apple7` in
   `NebulaVisualizer` and `TunnelVisualizer`, the check for a universal build in `build-appstore.sh`
   and the word in `build-direct.sh`.
-- Closes #22, that `make healthcheck` never builds the App Store configuration.
+- Closes #22, that `make healthcheck` never builds the App Store configuration. That issue wanted no
+  checks for leaks in there. This one is about a flag that every pull request could let slip, so it
+  goes in.
 
 **Done when** no `#available` is left, both builds say 27.0 and arm64, `make healthcheck` builds the
-two apps as they ship, one in `Release` and one in `Direct`, and a decision record says why.
+two apps as they ship, one in `Release` and one in `Direct`, and a decision record says why. For the
+flag it takes that `check-build.sh` passes on those two, finds the string in a `Debug` build and
+fails when it is given one as `Direct`, that a test shows `-playerIntegration NO` turning it off and
+`YES` turning nothing on where it isn't built in, that a test inside `#if PLAYER_INTEGRATION` runs
+and can fail, and that a second decision record says what is behind it and why.
 
 ### 2. `make visualizers`
 
@@ -644,9 +751,9 @@ The files, the registry, `prepare` and the five seconds of drawing along, as des
 
 ### 4. The Beat Clock
 
-`SongListener`, `BeatClock`, the count, and the time of every block through `TapFeed`. A Debug
-overlay shows the grid, the confidence, each Reading and lost refreshes. The canvas looks the same
-after this.
+`SongListener`, `BeatClock`, the count, and the time of every block through `TapFeed`. The clock on
+system audio is behind the flag, and on a microphone it isn't. A Debug overlay shows the grid, the
+confidence, each Reading and lost refreshes. The canvas looks the same after this.
 
 **Done when**
 
@@ -661,7 +768,9 @@ after this.
 - a test plays the songs one after another in every order, each time with a Reading of the old song
   still under way. When the clock has started over, the count is on the new beats within two of
   them, and within four above 141 BPM
-- the listener never holds more than 16 seconds of sound, and asks for nothing during silence.
+- the listener never holds more than 16 seconds of sound, and asks for nothing during silence
+- with the flag off, a test plays a song through `TapFeed`, and the listener gets no sound and asks
+  for nothing. The count then does what `followHits` does with the same song.
 
 **Then Jon** plays ten songs, among them a live recording, one in 6/8 and one without drums, writes
 down how each went, and watches the overlay for ten minutes, in which no refresh may be lost to a
@@ -672,7 +781,8 @@ Reading.
 The uniforms, `VisualizerFrame`, the Palettes "Own" and "Cover", what Descriptors say, the five old
 visualizers on the clock, and in `Shared.h` the helpers that
 [the sketches use](09-synesthia-2/visualizers.md#porting-a-sketch). "Cover" takes its colors from
-the covers that the Direct build already gets from Music. The others come with package 9.
+the covers that the Direct build already gets from Music. Spotify's come with package 9, in local
+builds.
 
 **Done when**
 
@@ -736,68 +846,55 @@ in.
 
 ### 9. Player Control
 
-The entitlement, one consent per Player, Apple Events off the main thread and the covers.
-`MUSIC_APP_SOURCE` is on in `Release` from here on, and three things there follow it.
+One consent per Player, Apple Events off the main thread, and behind the flag the access groups and
+Spotify's covers. `MUSIC_APP_SOURCE` stays as it is, on in `Debug` and `Direct` and off in
+`Release`.
 
-- The sentence macOS shows when it asks, `NSAppleEventsUsageDescription`. `Release` has none, and
-  the other configurations name only Music. It has to name both Players.
-- `build-appstore.sh` stops today when it finds an entitlement for Apple Events or a script for a
-  Player. The first check turns around, and the second goes, because there are no scripts left.
-- `network.client`, for Spotify's covers.
+- `NSAppleEventsUsageDescription`, the sentence macOS shows when it asks, only names Music today
+  although the Direct build controls Spotify too. It has to name both.
+- `build-appstore.sh` proves that `Release` sends no Apple Events by looking for the text of a
+  script, and there won't be any. `check-build.sh` looks for something that `PlayerRemote` always
+  uses instead, and shows on a Direct build that it finds it.
 
 Closes #23, that a Player can be missing from the table of scripts without anybody noticing.
 
 **Done when**
 
-- `MediaPlayer.isScriptable` is the one place that says which Players a build may control. One
-  script takes a built app and checks that it has the groups of exactly those, the sentence, and no
-  exception for Apple Events. Both release scripts call it, and so does `make healthcheck`, on the
-  `Release` build and the Direct one
-- a test builds every command for every Player that is scriptable
+- `MediaPlayer.isScriptable` is the one place that says which Players a build may control.
+  `check-build.sh` compares a built app with it. `Release` has nothing for Apple Events. `Direct`
+  has the exception for exactly those Players and no access groups, and `Debug` the reverse. Both
+  have the sentence
+- a test builds every command for every Player that is scriptable, and fails when one is missing
 - tests with a made-up Player that refuses, hangs, quits and comes back show no wait on the main
   thread, and the badge never gets stuck
 - a test shows that the session for covers refuses every address but the hosts that package 0 noted,
   over HTTPS, also when it is sent there by another, and that nothing goes out before a click on
-  "Connect Spotify" or "Show Spotify's covers"
+  "Connect Spotify" or with the flag off
 - an update keeps what people allowed. Tests cover a switch that was on with a Player that only
   starts an hour later, one that macOS doesn't allow, and a switch that was off.
   `take-screenshots.sh` passes the new setting in place of `-playerControlEnabled`
-- decision record 0003 has a successor, and the section of `docs/roadmap.md` about Apple Events is
-  gone. "No networking" and "sends no Apple Events" are true again wherever the app and its docs say
-  them, or no longer said.
+- the docs no longer say that Music and Spotify declare no access groups.
 
-**Then Jon** connects, refuses and disconnects both Players in both builds, jumps around in a song
-and compares the position in the log with the Player's, and takes a screenshot with a cover.
+**Then Jon** connects, refuses and disconnects both Players in a local build and in a Direct one,
+jumps around in a song and compares the position in the log with the Player's, and takes a
+screenshot with a cover from Spotify.
 
-### 10. Early review
+### 10. Naming songs
 
-Jon sends a build with Player Control to TestFlight's review for external testers and then to App
-Review, held back from release. It doesn't have to wait for new visualizers. An agent writes the
-notes for Apple, which explain the entitlement and how to try it, and brings the listing and the
-privacy answers in `docs/app-store-metadata.md` up to what this build does. The privacy page gets a
-paragraph that says what 2.0 does differently from the version people have. It also says today that
-Synesthia has no price, and PRODUCT.md has decided on one for the App Store.
+Shazam's catalog, as designed above. All of it is behind the flag.
 
-This build is not a release. `VERSION` stays at 1.4.0 and no tag is made, because
-`release-integrity.yml` compares both with the published feed. So `build-appstore.sh` learns to take
-a version and a build number, and this one is 2.0.0 (9.1), which sorts between 1.4.0's 9 and the 10
-of the next `make bump`.
+**Done when**, with a made-up catalog in place of Shazam's,
 
-`docs/roadmap.md` wanted a version without control in the store first. That was about a temporary
-exception, which Apple judges case by case. An access group is the way its documentation tells a
-sandboxed app to take.
+- tests show that nothing is asked while the switch is off, a Player says that it is playing, system
+  audio hears only the Players, the Source is a file or the Demo Track, or it is silent
+- they show the three tries, the pause of three minutes after an answer, and that an answer for the
+  song before never gets into the badge
+- without a network the badge stays as it is, and nothing is tried more often
+- `check-build.sh` finds that `Release` and `Direct` don't link ShazamKit, and that `Debug` does
+- nothing about the song is written to disk.
 
-**Done when** `build-appstore.sh` takes the two numbers and hands them on, which
-`xcodebuild -showBuildSettings` shows with the same arguments, notes, listing and privacy answers
-are written, and `make check-metadata` passes.
-
-**Then Jon** makes the build and sends it, and files what follows from Apple's answer.
-
-- Yes: `MUSIC_APP_SOURCE` goes.
-- No to control: the flag is off in `Release` again, and with it the entitlement. Everything else in
-  this plan goes on.
-- No to Spotify alone: in the App Store build Spotify isn't scriptable, and its groups go. Music
-  stays. If it is only about the covers, those go and the buttons stay.
+**Then Jon** ticks ShazamKit for the App ID of local builds, and tries a song in a browser and one
+from a loudspeaker.
 
 ### 12. Hearing only the Players
 
@@ -813,7 +910,8 @@ The choice between "Everything" and "Only Music and Spotify", as designed above.
 
 ### 13. Song memory
 
-Learning, recognizing and forgetting, with the length of a Track read from the notifications.
+Learning, recognizing and forgetting, with the length of a Track read from the notifications. All of
+it is behind the flag.
 
 **Done when**, with a made-up Player that feeds songs faster than they play,
 
@@ -830,8 +928,8 @@ Learning, recognizing and forgetting, with the length of a Track read from the n
 - the switch and the button to forget leave no file, no sound in memory and no analysis running
 - the folder contains no sound and no names, and when it is full, the song not heard for longest
   goes
-- what the app and its docs say about sound is still true. "Never recorded, stored or sent" becomes
-  a sentence that names what is kept.
+- `check-build.sh` finds nothing of `SongMemory` in `Release` and `Direct`. There "Never recorded,
+  stored or sent" stays, and stays true. A local build says in its place what is kept.
 
 **Then Jon** plays an album from Spotify twice.
 
@@ -882,30 +980,58 @@ and `toDrop` is known on the very first launch.
 
 ### 18. Get ready
 
-This starts when the issues with Jon's lists are closed. It is everything a release needs: listing,
-the website, README and release notes. These sentences are in them and stop being true: "no
-networking", "never recorded, stored, or transmitted", "sends no Apple Events", "five visualizers",
-"universal", "macOS 15" and Screen Recording. If songs are remembered, the privacy page says plainly
-that a song's sound stays in memory while it plays, and that maps and fingerprints are kept. The
-download page says macOS 27 and Apple silicon, because it hands everybody the newest version.
+This starts when the issues with Jon's lists are closed and Jon has said whether 2.0 comes out with
+the flag. If it does, [Lifting the flag](#lifting-the-flag) comes first, as an issue of its own.
 
-**Done when** none of these sentences is left in the repository, except where it is about 1.4 or an
-older version. `make-appcast.sh` fails unless 1.4.0 (build 9) is still in the feed for macOS 15,
-which has been tried on a made-up feed. The website and the listing name a price for each channel,
-as PRODUCT.md asks, "Free on the Mac App Store." is gone, and `make check-metadata` passes. This
+It is everything the direct download needs: the website, README and release notes. These words are
+in them and stop being true: "five visualizers", "universal", "macOS 15" and Screen Recording. With
+the flag off, the texts say that the clock hears files and microphones, and promise nothing of the
+kind for Spotify and Apple Music. The download page says macOS 27 and Apple silicon, because it
+hands everybody the newest version.
+
+**Done when** none of these words is left where it isn't about 1.4 or an older version, and every
+sentence about sound, the network and Apple Events is true of the build that ships.
+`make-appcast.sh` fails unless 1.4.0 (build 9) is still in the feed for macOS 15, which has been
+tried on a made-up feed. If the flag stays, "Lifting the flag" has moved to `docs/roadmap.md`. This
 plan, its folder and the sketches are deleted.
 
 **Then Jon** takes the screenshots of all visualizers and releases it.
+
+## Lifting the flag
+
+Not part of 2.0 unless Jon says so. For the direct download it takes
+
+- the condition in `Direct`, and the entitlements that worked in local builds
+- another look at the terms above, and at Apple's for ShazamKit, because now it is about other
+  people's Macs
+- the privacy page. It has to say that a song's sound stays in memory while it plays, that maps and
+  fingerprints are kept, that Shazam gets a fingerprint and that covers come from Spotify's server
+- "Show Spotify's covers" for people who have the buttons from 1.4 already and never clicked
+  "Connect Spotify"
+- both switches, "Remember songs" and "Ask Shazam for names", still off at first.
+
+The App Store build needs more. It has no Player Control, no sentence for Apple Events and no
+`network.client`. Apple wants consent before an app keeps a record of what somebody does (guideline
+2.5.14), and can ask whether Spotify allows its covers to be shown (5.2.2). So a build goes to
+TestFlight's review for external testers and then to App Review, held back from release, before
+anything is announced. `docs/roadmap.md` wants a version without control in the store first. An
+access group is the way Apple's documentation tells a sandboxed app to take, and one app with it is
+in the store, but nobody has asked about ours.
 
 ## Risks
 
 - **The clock is wrong for some music.** Three of eleven songs missed a limit, two of them by a lot,
   and none of the eleven was a released song. Pulses at half strength while it is unsure are the
   answer, and package 0 stops the clock if that isn't enough.
-- **Apple refuses the entitlement.** Package 10 finds out early, and the App Store build can do
-  without.
-- **Spotify objects.** The app would lose Spotify's cover and buttons. Its sound arrives as
-  everybody else's does.
+- **What ships does less than what Jon sees.** Most people play from Spotify or Apple Music, and
+  with the flag off they get no clock. Then the picture is
+  [rarely on the beat](09-synesthia-2/measurements.md#without-the-clock), and "all on the beat"
+  can't be said of 2.0. The visualizers have to be worth watching on Hits alone, which is why
+  [their list](09-synesthia-2/visualizers.md#when-one-is-done) has Jon look at that too.
+- **The flag leaks.** Then people get an app that does things its privacy page denies.
+  `check-build.sh` runs on every pull request and in every release script.
+- **Spotify or Apple objects** once the flag is lifted. The app would lose the clock on system audio
+  and the memory, and be what it is with the flag off.
 - **Slow Macs.** 3 ms on the M6 is a guess at what an M1 can take, and 5120 × 2880 costs 2.3 to 2.8
   times as much. Render Scale steps in where it is wrong. For six seconds around an automatic switch
   two visualizers draw at once, and the numbers from package 0 say whether a slow Mac can take that.
@@ -929,5 +1055,5 @@ For CONTEXT.md, with the package that brings them.
 - **Director.** Picks the next Visualizer and the moment for it. Replaces **Automatic Switch**.
 - **Cut.** A switch without a Crossfade. The glossary lists "cut" as a word to avoid for Crossfade,
   which stays right, since it now means something else.
-- **App Store build** and **Direct build** lose their sentences about Player Control, and
-  **Permission** the one about macOS before 27.
+- **Local build.** What `make run` starts. The only one with `PLAYER_INTEGRATION`.
+- **Permission** loses the sentence about macOS before 27.
