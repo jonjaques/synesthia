@@ -142,16 +142,11 @@ struct SystemAudioTapTests {
             openTap: { audio.open($0, $1) }, appsPlaying: { audio.appsPlaying() })
     }
 
-    private func settle(until condition: () -> Bool) async {
-        for _ in 0..<2000 where !condition() { try? await Task.sleep(for: .milliseconds(5)) }
-    }
-
     /// Long enough for a silent tap to be replaced and reported, if that is what comes
     /// of it.
     private func waitForLooks(at audio: FakeAudio) async {
         let enough = audio.looks.load(ordering: .relaxed) + 10
-        await settle { audio.looks.load(ordering: .relaxed) >= enough }
-        #expect(audio.looks.load(ordering: .relaxed) >= enough)
+        await eventually { audio.looks.load(ordering: .relaxed) >= enough }
     }
 
     private let everything = SystemAudioScope.everything.request
@@ -163,13 +158,13 @@ struct SystemAudioTapTests {
         try await tap.start()
         tap.scope = .everything
         tap.scope = .players
-        await settle { audio.log.count == 3 }
+        await eventually { audio.log.count == 3 }
         #expect(audio.log == [.opened(everything), .closed(everything), .opened(players)])
         #expect(tap.isRunning)
         // If the new tap has been made but not yet put in place, it is taken down a
         // moment after `stop` returns.
         tap.stop()
-        await settle { audio.log.last == .closed(players) }
+        await eventually { audio.log.last == .closed(players) }
         #expect(audio.log.last == .closed(players))
     }
 
@@ -209,12 +204,12 @@ struct SystemAudioTapTests {
         let tap = tap(.everything, with: audio)
         audio.isPrompting.store(true, ordering: .relaxed)
         let start = Task { try await tap.start() }
-        await settle { audio.isAsking.load(ordering: .relaxed) }
+        await eventually { audio.isAsking.load(ordering: .relaxed) }
         tap.scope = .players
         try await Task.sleep(for: .milliseconds(50))
         audio.isPrompting.store(false, ordering: .relaxed)
         try await start.value
-        await settle { audio.log.last == .opened(players) }
+        await eventually { audio.log.last == .opened(players) }
         #expect(audio.log == [.opened(everything), .closed(everything), .opened(players)])
         tap.stop()
     }
@@ -228,14 +223,14 @@ struct SystemAudioTapTests {
         try await tap.start()
         audio.isPrompting.store(true, ordering: .relaxed)
         let renewal = Task { await tap.renew() }
-        await settle { audio.isAsking.load(ordering: .relaxed) }
+        await eventually { audio.isAsking.load(ordering: .relaxed) }
         for scope in [SystemAudioScope.players, .everything, .players] {
             tap.scope = scope
             try await Task.sleep(for: .milliseconds(10))
         }
         audio.isPrompting.store(false, ordering: .relaxed)
         await renewal.value
-        await settle { audio.log.last == .opened(players) }
+        await eventually { audio.log.last == .opened(players) }
         // Nothing comes after it.
         try await Task.sleep(for: .milliseconds(50))
         #expect(
@@ -273,7 +268,7 @@ struct SystemAudioTapTests {
         tap.onHearing = { findings.append($0) }
         tap.playerIsPlaying = { true }
         try await tap.start()
-        await settle { !findings.isEmpty }
+        await eventually { !findings.isEmpty }
         let surroundings = TapWatch.Surroundings(
             request: players, appsPlaying: ["com.google.Chrome", "com.spotify.client"], playerIsPlaying: true)
         #expect(findings == [.silence(surroundings)])
@@ -291,10 +286,10 @@ struct SystemAudioTapTests {
         var findings: [TapWatch.Finding] = []
         tap.onHearing = { findings.append($0) }
         try await tap.start()
-        await settle { audio.looks.load(ordering: .relaxed) == 2 }
+        await eventually { audio.looks.load(ordering: .relaxed) == 2 }
         tap.scope = .players
         audio.heldLook.store(0, ordering: .relaxed)
-        await settle { tap.hears == players }
+        await eventually { tap.hears == players }
         #expect(tap.hears == players)
         #expect(findings.isEmpty)
         tap.stop()
@@ -307,7 +302,7 @@ struct SystemAudioTapTests {
         store.set(AudioSourceKind.systemAudio.rawValue, forKey: "sourceKind")
         let app = AppState(defaults: store, systemCapture: { scope, _ in tap(scope, with: audio) })
         app.toggleSource()
-        await settle { app.isLive }
+        await eventually { app.isLive }
         return app
     }
 
@@ -319,7 +314,7 @@ struct SystemAudioTapTests {
 
     private func stop(_ app: AppState) async {
         app.toggleSource()
-        await settle { !app.isLive }
+        await eventually { !app.isLive }
     }
 
     @Test func theChoiceIsStoredAndReachesTheTap() async {
@@ -329,7 +324,7 @@ struct SystemAudioTapTests {
         app.systemAudioScope = .players
         // It has been chosen, and the other tap still delivers.
         #expect(!app.hearsOnlyPlayers)
-        await settle { app.hearsOnlyPlayers }
+        await eventually { app.hearsOnlyPlayers }
         #expect(app.hearsOnlyPlayers)
         #expect(audio.log == [.opened(everything), .closed(everything), .opened(players)])
         await stop(app)
@@ -363,7 +358,7 @@ struct SystemAudioTapTests {
         #expect(audio.log == [.opened(players)])
 
         audio.play("com.google.Chrome", "com.spotify.client")
-        await settle { app.blockedPermission != nil }
+        await eventually { app.blockedPermission != nil }
         #expect(app.blockedPermission == .systemAudio)
         #expect(audio.log == [.opened(players), .closed(players), .opened(players)])
 

@@ -227,6 +227,7 @@ struct VizUniformsTests {
                 "flameColor": 0, "flameHeight": 1, "flicker": 2, "sparks": 3,
                 "firelight": 4, "decorations": 5,
             ],
+            "night-drive": ["hills": 0, "sun": 1, "haze": 2, "grid": 3],
         ]
         #expect(Set(expected.keys) == Set(VisualizerRegistry.shared.all.map(\.id)), "a visualizer has no row")
         for (id, table) in expected {

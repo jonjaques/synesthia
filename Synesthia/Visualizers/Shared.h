@@ -162,12 +162,15 @@ static inline float3 paletteColor(PaletteWave w, float t) {
 // The chosen palette at t. Where that is Own, it runs through four colors of the swatch.
 static inline float3 cosPalette(float t, constant VizUniforms& u) { return paletteColor(paletteWave(u), t); }
 
+// Whether the Palette is Own, the colors that the visualizer was designed with.
+static inline bool isOwn(constant VizUniforms& u) { return int(u.palette + 0.5) == 5; }
+
 // The chosen palette at t, or `own` where that is set to Own: the color that the
 // visualizer was designed with for the same place. `tint(u, t, neon(t))` says it with a
 // gradient of its own, and `tint(u, 0.1, float3(1.0, 0.85, 0.6))` with a single color.
 // The swatches in its descriptor (`ownColors`) should look like what is passed in here.
 static inline float3 tint(constant VizUniforms& u, float t, float3 own) {
-    return select(cosPalette(t, u), own, int(u.palette + 0.5) == 5);
+    return select(cosPalette(t, u), own, isOwn(u));
 }
 
 // Blue, violet, pink, orange and back, the colors that many of the newer visualizers were
@@ -184,7 +187,7 @@ static inline float3 neon(float t) {
 // ---- The beat
 //
 // The clock says when, the bands say what and how hard. All of this works without the
-// Beat Clock too: then the Hits lead the Count.
+// Beat Clock too: then the Hits lead the Count, and `clockConfidence` is 0.
 
 // Which one of its bar the beat number `n` of the Count is, from 0, for one that is past
 // or to come as well. A beat's own number doesn't say: beat 8 needn't begin a bar, and a
@@ -198,7 +201,9 @@ static inline float inBar(constant VizUniforms& u, float n) {
 
 // The Count as something that jumps ahead on every beat and nearly rests until the next.
 // For whatever turns, flies or flows: moving on the beat shows it better than anything
-// that lights up. Without a beat to go by it runs evenly.
+// that lights up. It runs evenly in a song whose beat nobody has found yet. But where the
+// Hits lead, it waits with the Count for the next one, for up to two seconds, so nothing
+// that has to keep moving may go by it alone.
 static inline float leaps(constant VizUniforms& u) {
     float rest = 1.0 - pow(1.0 - u.beatPhase, 5.0);
     return floor(u.beats) + mix(u.beatPhase, rest, 0.85 * min(1.0, 1.6 * u.beatStrength));
@@ -237,6 +242,37 @@ static inline float waveAt(constant float* wave, float x) {
     return (wave[a] + wave[i] + wave[b]) / 3.0;
 }
 
+// The spectrum as it was `ago` beats ago, 0 to 32 of them, at x in 0...1 as in `bandAt`.
+// `past` and `now` are those of `frame.music`: the texture has a row for every sixteenth of a
+// beat, and `now` is where in it this moment is. It is smooth both ways, and 0 is one sixteenth
+// of a beat behind `bands`: until then nobody knows what comes after it.
+//
+// The rows are from before the user's Sensitivity, and no Afterglow has been over them. `heard`
+// puts the first one in.
+static inline float bandAgo(texture2d<float> past, float now, float x, float ago) {
+    constexpr sampler smooth(filter::linear, address::clamp_to_edge);
+    // `past` has the 64 beats of its circle, and the first row once more at the end.
+    float row = (now - clamp(ago, 0.0, 31.9)) * 16.0 - 1.0;
+    row += row < 0.0 ? 1024.0 : 0.0;
+    return past.sample(smooth, float2((saturate(x) * 63.0 + 0.5) / 64.0, (row + 0.5) / 1025.0), level(0.0)).x;
+}
+
+// A band with the user's Sensitivity. Above 1 that lifts what is quiet and leaves what is loud, as
+// an `Afterglow` does. As a factor it would make a loud band three times as loud, and three times as
+// far to fall, so whatever large follows it would flash. `most` is where it stops, for what flashes
+// even so.
+static inline float heard(constant VizUniforms& u, float band, float most = 3.0) {
+    float gain = min(u.sensitivity, most), v = saturate(band);
+    return gain <= 1.0 ? v * gain : 1.0 - pow(1.0 - v, gain);
+}
+
+// The newest 1,024 samples at x in 0...1, the newest at 1. `wave` is `frame.music.wave`, four
+// times as fine as what `waveAt` reads, and it goes straight from one sample to the next.
+static inline float sampleAt(texture2d<float> wave, float x) {
+    constexpr sampler smooth(filter::linear, address::clamp_to_edge);
+    return wave.sample(smooth, float2((saturate(x) * 1023.0 + 0.5) / 1024.0, 0.5), level(0.0)).x;
+}
+
 // ---- Noise and shapes
 
 // Cheap 2D → pseudo-random hash in 0...1. Not statistically great, but fast
@@ -272,6 +308,18 @@ static inline float fbm(float2 p) {
     return v;
 }
 
+// A number in 0...1 for a whole one, or for a cell of a grid. Unlike `hash21` it is as good for
+// cell 100,000 as for cell 1, so whatever scrolls for hours should use these. M. O'Neill's PCG,
+// as M. Jarzynski and M. Olano use it for GPUs (jcgt.org/published/0009/03/02). `scramble` has
+// all 32 bits of it, for whoever needs several numbers.
+static inline uint scramble(uint v) {
+    uint s = v * 747796405u + 2891336453u;
+    uint w = ((s >> ((s >> 28u) + 4u)) ^ s) * 277803737u;
+    return (w >> 22u) ^ w;
+}
+static inline float scatter(uint v) { return float(scramble(v)) / 4294967295.0; }
+static inline float scatter(int2 p) { return scatter(uint(p.x) * 1597334677u ^ uint(p.y) * 3812015801u); }
+
 // 2D rotation by angle a.
 static inline float2 rot2(float2 p, float a) {
     float c = cos(a), s = sin(a);
@@ -296,4 +344,26 @@ static inline float sdRoundBox(float2 p, float2 b, float r) {
 // from crawling when it moves.
 static inline float aaFill(float d, float aa) {
     return smoothstep(aa, -aa, d);
+}
+
+// ---- The finish
+//
+// For visualizers that count in light and not in what a display is sent: `HDRFinish` does all of
+// this, and a picture on paper ends with `displayed` alone.
+
+// Light of any strength in 0...1, as film takes it: shadows get a little deeper, and what is far
+// too bright turns white and not into a flat patch. K. Narkowicz's fit of the ACES curve. A color
+// that should stay one has to stay below 1 or so in every channel.
+static inline float3 filmed(float3 light) {
+    light = max(light, 0.0);
+    return saturate((light * (2.51 * light + 0.03)) / (light * (2.43 * light + 0.59) + 0.14));
+}
+
+// Light in 0...1 as the bytes that a canvas wants, which are sRGB, for the pixel at `position`.
+// It comes with noise of the size of one step. Without that a dark sky has stairs in it.
+static inline float3 displayed(float3 light, float2 position) {
+    light = saturate(light);
+    float3 encoded = select(1.055 * pow(light, 1.0 / 2.4) - 0.055, light * 12.92, light <= 0.0031308);
+    int2 pixel = int2(position);
+    return encoded + (scatter(pixel) + scatter(pixel + int2(7919, 104729)) - 1.0) / 255.0;
 }

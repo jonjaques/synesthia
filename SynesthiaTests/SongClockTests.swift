@@ -339,17 +339,13 @@ struct SongClockTests {
         }
     }
 
-    private func settle(until condition: () -> Bool) async {
-        for _ in 0..<2_000 where !condition() { try? await Task.sleep(for: .milliseconds(5)) }
-    }
-
     /// A few seconds of the Demo Track are read once, and nothing comes of it.
     @Test func theModelsArePreparedOnce() async throws {
         let (notes, demo) = (Notes(), try #require(DemoTrack.url))
         let listener = SongListener(reader: notes)
         for _ in 0..<2 {
             listener.prepare(with: demo)
-            await settle { !listener.state.isAsking }
+            await eventually { !listener.state.isAsking }
         }
         let windows = notes.windows.withLock { $0 }
         #expect(windows.count == 1)
@@ -442,7 +438,7 @@ struct SongClockTests {
         await Self.play(app.songClock, from: 1_000, for: 6)
         #expect(app.songClock.listener.state.clock.isRunning)
         app.sourceKind = .audioFile
-        await settle { app.songClock.source == .audioFile }
+        await eventually { app.songClock.source == .audioFile }
         #expect(app.songClock.source == .audioFile)
         #expect(!app.songClock.listener.state.clock.isRunning)
     }
@@ -460,7 +456,7 @@ struct SongClockTests {
         let notes = Notes()
         let app = makeApp(.systemAudio, reader: notes)
         app.prepareModels()
-        await settle { !app.songClock.listener.state.isAsking }
+        await eventually { !app.songClock.listener.state.isAsking }
         #expect(notes.windows.withLock { $0.count } == 1)
     }
 
@@ -487,7 +483,7 @@ struct SongClockTests {
         let clock = app.songClock
         app.setCanvas(ObjectIdentifier(canvas), isVisible: true)
         app.setCanvas(ObjectIdentifier(canvas), isVisible: false)
-        await settle { clock.listener.isResting }
+        await eventually { clock.listener.isResting }
         await Self.play(clock, from: 1_000, for: 6)
         #expect(notes.windows.withLock { $0.isEmpty } && clock.listener.held > 5.9)
         app.setCanvas(ObjectIdentifier(canvas), isVisible: true)
@@ -505,7 +501,7 @@ struct SongClockTests {
         func render() async throws {
             for _ in 0..<30 { #expect(speakers.play() != nil) }
             // All of it, so that nothing comes in after the next song has begun.
-            await settle { listener.held > 0.49 }
+            await eventually { listener.held > 0.49 }
             #expect(listener.held > 0.49)
         }
         try await file.play(url: #require(DemoTrack.url))

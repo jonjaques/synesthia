@@ -195,7 +195,6 @@ final class TunnelVisualizer: Visualizer {
         }
     }
 
-    private let device: MTLDevice
     private let pipelines: Pipelines
 
     // Written once.
@@ -230,7 +229,7 @@ final class TunnelVisualizer: Visualizer {
     private nonisolated static let samples = 2
     /// What the mesh pass draws into, before the samples are averaged onto the
     /// canvas.
-    private nonisolated(unsafe) var depthTarget, colorTarget: MTLTexture?
+    private let depthTarget, colorTarget: OffscreenTarget
 
     private var flight = TunnelFlight()
     private var afterglow = Afterglow()
@@ -241,7 +240,6 @@ final class TunnelVisualizer: Visualizer {
     }
 
     private nonisolated init(_ pipelines: Pipelines, device: MTLDevice, width: Int, height: Int) throws {
-        self.device = device
         self.pipelines = pipelines
         shaped = try Self.made(device.makeFence(), "fences")
         lit = try Self.made(device.makeFence(), "fences")
@@ -294,8 +292,12 @@ final class TunnelVisualizer: Visualizer {
         look = try table("look", Self.lookStride)
         columnTable = try table("columns", (Int(map.column) + map.columns) * Self.columnStride)
         rowTable = try table("rows", Int(map.row + map.rows) * Self.rowStride)
-        depthTarget = Self.attachment(Self.depthFormat, width, height, device)
-        colorTarget = Self.attachment(pipelines.pixelFormat, width, height, device)
+        depthTarget = try OffscreenTarget(
+            device: device, format: Self.depthFormat, samples: Self.samples, label: "Tunnel depth",
+            width: width, height: height)
+        colorTarget = try OffscreenTarget(
+            device: device, format: pipelines.pixelFormat, samples: Self.samples, label: "Tunnel samples",
+            width: width, height: height)
 
         let mesh = TunnelMesh()
         draws = mesh.parts
@@ -410,11 +412,9 @@ final class TunnelVisualizer: Visualizer {
         _ commandBuffer: MTLCommandBuffer, _ frame: TunnelFlight.Frame, _ uniforms: VizUniforms,
         into target: MTLTexture
     ) {
-        if depthTarget?.width != target.width || depthTarget?.height != target.height {
-            depthTarget = Self.attachment(Self.depthFormat, target.width, target.height, device)
-            colorTarget = Self.attachment(pipelines.pixelFormat, target.width, target.height, device)
-        }
-        guard let depthTarget, let colorTarget else { return }
+        guard let depthTarget = depthTarget.sized(target.width, target.height),
+            let colorTarget = colorTarget.sized(target.width, target.height)
+        else { return }
         let pass = MTLRenderPassDescriptor.offscreen(
             [colorTarget], clear: MTLClearColor(red: 0, green: 0, blue: 0, alpha: 1))
         pass.colorAttachments[0].resolveTexture = target
@@ -462,24 +462,6 @@ final class TunnelVisualizer: Visualizer {
         encoder.dispatchThreads(
             MTLSize(width: section.columns, height: Int(section.rows), depth: 1),
             threadsPerThreadgroup: MTLSize(width: 8, height: 8, depth: 1))
-    }
-
-    /// A texture for the mesh pass to draw into. Nothing reads it once the pass is
-    /// over, so it stays in tile memory. (An `OffscreenTarget` is for keeping.)
-    private nonisolated static func attachment(
-        _ format: MTLPixelFormat, _ width: Int, _ height: Int, _ device: MTLDevice
-    ) -> MTLTexture? {
-        let descriptor = MTLTextureDescriptor()
-        descriptor.textureType = .type2DMultisample
-        descriptor.sampleCount = Self.samples
-        descriptor.pixelFormat = format
-        descriptor.width = max(width, 1)
-        descriptor.height = max(height, 1)
-        descriptor.usage = .renderTarget
-        descriptor.storageMode = .memoryless
-        let texture = device.makeTexture(descriptor: descriptor)
-        texture?.label = "Tunnel attachment"
-        return texture
     }
 }
 

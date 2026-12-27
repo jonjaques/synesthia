@@ -18,7 +18,7 @@ shaders, Apple Events, sandboxing…) are introduced where they're used.
    app knows where the beat is.
 3. **[Rendering](rendering.md)** — how frames get drawn: Metal in a nutshell,
    the render loop, and the CPU→GPU data contract.
-4. **[Visualizers](visualizers.md)** — the plugin system, how the five
+4. **[Visualizers](visualizers.md)** — the plugin system, how the
    built-in visualizers work, and a step-by-step guide to writing a new one and
    checking it.
 5. **[macOS integration](macos-integration.md)** — permissions, sandboxing,
@@ -121,7 +121,7 @@ Synesthia/
     ├── ParticleSystem.swift      GPU-resident particle simulation scaffolding
     ├── Shared.h                  What all shaders have in common (build-time compiled)
     ├── Shared.metal              The functions every pass can use
-    ├── {Nebula,Tunnel,Aurora,Bars,Holidays}.metal
+    ├── {Nebula,Tunnel,Aurora,Bars,Holidays,NightDrive}.metal
     ├── MetalVisualizerView.swift The render loop host
     ├── CanvasTime.swift          What there is to hear when a frame of this canvas is seen
     ├── WayToTheGlass.swift       How long a frame takes until somebody sees it
@@ -139,6 +139,9 @@ Synesthia/
     ├── PanelPixels.swift         How many pixels the display can really show
     ├── VisualizerWorkshop.swift  Builds visualizers off the main thread
     ├── RenderPasses.swift        Helpers for visualizers with more than one pass
+    ├── MusicTextures.swift       The last 32 beats, for pictures that show more than this moment
+    ├── HDRFinish.swift, .metal   Glow, film curve and sRGB, for pictures that are made of light
+    ├── Spring.swift              A value on a spring, the same at any frame rate
     ├── FullscreenShaderVisualizer.swift
     │                             One fragment shader, nothing else — where a
     │                             new visualizer starts
@@ -147,7 +150,10 @@ Synesthia/
     ├── TunnelVisualizer.swift    Spectrum-tunnel visualizer
     ├── AuroraVisualizer.swift    One ribbon per register, under a night sky
     ├── BarsVisualizer.swift      Studio-console visualizer
-    └── HolidaysVisualizer.swift  Yule-log visualizer
+    ├── HolidaysVisualizer.swift  Yule-log visualizer
+    ├── NightDriveVisualizer.swift
+    │                             A road at night, through hills made of the last beats
+    └── NightRide.swift           Where its car, its sun and its camera are
 
 SynesthiaTests/                   Swift Testing bundle; audio analysis, the beat, now-playing, the
                                   frame loop's decisions, and what the visualizers

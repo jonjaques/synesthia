@@ -164,9 +164,7 @@ struct SoundHardwareTests {
         deinit { task?.cancel() }
 
         func settle(until condition: (SoundDevices) -> Bool) async {
-            func isDone() -> Bool { devices.map(condition) ?? false }
-            for _ in 0..<2_000 where !isDone() { try? await Task.sleep(for: .milliseconds(5)) }
-            #expect(isDone())
+            await eventually { devices.map(condition) ?? false }
         }
     }
 
@@ -249,8 +247,7 @@ struct SoundHardwareTests {
         // The default output, the devices and the restart, four things about the device and one about its stream.
         #expect(before.count == 8)
         objects.restart()
-        for _ in 0..<2_000 where Set(objects.heard) != before { try? await Task.sleep(for: .milliseconds(5)) }
-        #expect(Set(objects.heard) == before)
+        await eventually { Set(objects.heard) == before }
         objects[.system, kAudioHardwarePropertyDefaultOutputDevice] = AudioObjectID(20)
         await listener.settle { $0.output?.uid == "Interface" }
     }
@@ -261,7 +258,7 @@ struct SoundHardwareTests {
         // All eight the first time, and half of them the second.
         objects.refuse(12)
         let listener = Listener(objects)
-        for _ in 0..<2_000 where objects.heard.count < 8 { try? await Task.sleep(for: .milliseconds(5)) }
+        await eventually { objects.heard.count >= 8 }
         objects[.system, kAudioHardwarePropertyDefaultOutputDevice] = AudioObjectID(20)
         await listener.settle { $0.output?.uid == "Interface" }
     }

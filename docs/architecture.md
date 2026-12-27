@@ -32,7 +32,7 @@ flowchart LR
     subgraph render["Render loop (main thread, every frame)"]
         FT["CanvasTime<br>which moment is this frame about?"]
         MVV["MetalVisualizerView<br>(MTKView host)"]
-        VIZ["Active Visualizer<br>(Nebula / Tunnel / Aurora / Bars / Holidays)"]
+        VIZ["Active Visualizer<br>(one of those in VisualizerRegistry)"]
         GPU[["GPU"]]
     end
 

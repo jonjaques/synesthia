@@ -107,6 +107,9 @@ struct MetalVisualizerView: NSViewRepresentable {
         /// Builds each frame's uniforms, and keeps the little state that takes
         /// (last frame's envelopes, the counters, the Reduce Motion smoother, the cover).
         private var composer = FrameComposer()
+        /// The music of the last 32 beats, for whichever visualizer wants it. Nothing is drawn
+        /// without it.
+        private lazy var music = workshop.build(now: MusicTextures.init(device:))
 
         /// How much of the display's resolution to render at (see
         /// `adaptResolution`).
@@ -265,7 +268,8 @@ struct MetalVisualizerView: NSViewRepresentable {
             updateWatched(isVisible: true)
             composer.advance(
                 snapshot: snapshot, moment: song, cover: appState.coverColors(at: now),
-                time: Float(now - startTime), dt: Float(dt), reduceMotion: appState.reduceMotion)
+                time: Float(now - startTime), dt: Float(dt), reduceMotion: appState.reduceMotion,
+                music: music)
 
             let canvas = FrameTarget(view)
             // Nothing switches under the hand of somebody in the options or in a menu,
@@ -282,7 +286,7 @@ struct MetalVisualizerView: NSViewRepresentable {
                 isCalm: appState.reduceMotion, hasLostFrame: takeFinishedFrames(), step: step)
             if let successor { appState.directVisualizer(successor) }
             ladders.follow(turn: lineup.turn, isShared: lineup.isShared)
-            guard lineup.current != nil else { return }
+            guard lineup.current != nil, let music else { return }
             warmUpOnce()
 
             // Standard Metal frame: record GPU work into a command buffer,
@@ -298,7 +302,8 @@ struct MetalVisualizerView: NSViewRepresentable {
                     sinceBuild: Float(now - act.enteredAt))
                 act.visualizer.draw(
                     VisualizerFrame(
-                        target: target, commandBuffer: commandBuffer, uniforms: uniforms, snapshot: snapshot))
+                        target: target, commandBuffer: commandBuffer, uniforms: uniforms, snapshot: snapshot,
+                        music: music))
             }
             let drawable = view.currentDrawable
             if let drawable {

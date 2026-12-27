@@ -49,10 +49,14 @@ struct FrameComposer {
 
     /// Takes in the music for a new frame. Once per frame, however many
     /// visualizers draw in it. `cover` is nil while none is showing.
+    ///
+    /// `music` moves on with it. It has no default, because a host that forgot it would
+    /// have pictures in which the past stands still, and nobody would be told.
     mutating func advance(
         snapshot: AudioSnapshot, moment: SongMoment, cover: CoverColors? = nil,
-        time: Float, dt: Float, reduceMotion: Bool
+        time: Float, dt: Float, reduceMotion: Bool, music: MusicTextures?
     ) {
+        music?.advance(to: moment, hearing: snapshot, passed: Double(dt))
         shared = VizUniforms()
         shared.time = time
         shared.dt = dt
@@ -133,7 +137,10 @@ struct FrameComposer {
         shared.bar = Float(moment.bar)
         shared.barPhase = Float(moment.barPhase)
         shared.bpm = Float(moment.bpm)
-        shared.clockConfidence = Float(moment.confidence)
+        // The clock has none when it has just begun, and after every Reading that misses. It goes on all
+        // the same, and so do the Count and the Pulses. Only 0 says that there is no beat to go by.
+        shared.clockConfidence =
+            moment.hasGrid ? max(Float(moment.confidence), VizUniforms.leastConfidence) : 0
         shared.section = Float(moment.section)
         shared.sectionPhase = Float(moment.sectionPhase)
 

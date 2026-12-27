@@ -2,7 +2,7 @@
 
 Visualizers are Synesthia's plugin system: self-contained modules that turn
 the shared audio analysis into imagery. This document explains the contract,
-walks through the five built-ins, and shows how to add a new one.
+walks through the built-in ones, and shows how to add a new one.
 Code: `Synesthia/Visualizers/`.
 
 ## The plugin contract
@@ -18,6 +18,7 @@ classDiagram
         +commandBuffer: MTLCommandBuffer
         +uniforms: VizUniforms
         +snapshot: AudioSnapshot
+        +music: MusicTextures
     }
     class VisualizerDescriptor {
         +id: String
@@ -67,11 +68,14 @@ classDiagram
     TunnelVisualizer --> TunnelFlight : steers by
     TunnelVisualizer --> TunnelRock : carves what it asks for
     HolidaysVisualizer --> HearthFire : burns
+    NightDriveVisualizer --> NightRide : is driven by
+    NightDriveVisualizer --> HDRFinish : ends with
     Visualizer <|.. NebulaVisualizer
     Visualizer <|.. TunnelVisualizer
     Visualizer <|.. AuroraVisualizer
     Visualizer <|.. BarsVisualizer
     Visualizer <|.. HolidaysVisualizer
+    Visualizer <|.. NightDriveVisualizer
     Visualizer <|.. FullscreenShaderVisualizer
     VisualizerSettings ..> VisualizerDescriptor : persists per id
 ```
@@ -120,7 +124,8 @@ the Director brings yours on, and you can't tell which.
 Two can be alive at once, so keep state in the object and not in statics. The host has already
 put together `frame.uniforms`, which has the music, the beat, the user's tuning and your
 option values in `p[0…15]`. `frame.snapshot` is for bulk data: the 64 bands of the
-spectrum and the 256 points of the waveform.
+spectrum and the 256 points of the waveform. `frame.music` has [what was to be heard
+before this moment](#what-was-to-be-heard-before).
 
 **Everything else is automatic.** Declare options in the descriptor and they
 appear in the Options popover, arrive in the shader's `p` array at the slot each
@@ -175,7 +180,7 @@ with a hi-hat and with anything that starts to sound, and fall again smoothly.
 | `beatsPerBar`     | 4, or 3 in a waltz                                                                  |
 | `bar`, `barPhase` | bars so far, and the way through this one                                           |
 | `bpm`             | the tempo                                                                           |
-| `clockConfidence` | how many of the last three Readings fit, 0 to 1                                     |
+| `clockConfidence` | how many of the last three Readings fit, 0.1 to 1, and 0 if nobody knows the beat   |
 
 **All of it works while nobody knows the beat, too**, so a visualizer is written once and not
 twice:
@@ -187,6 +192,9 @@ twice:
   the Count runs on evenly and `beatStrength` is 0. Kicks set off the Pulse meanwhile, at
   full strength. So `beat` always has something to show, and whatever is scaled by
   `beatStrength` stays away until there is a beat it could be on.
+- **`clockConfidence` is 0 in both cases, and never while there is a beat to go by.** Ask that if
+  you have to know, as Night Drive does before it marks bars ahead. It is low when the clock has just begun and
+  after a Reading that misses, and the Count is on the beats all the same.
 
 What a shader mustn't do is work out the bar from the Count. Beat 8 needn't begin one, and a
 waltz has three beats to a bar. Ask `beatInBar`, or `inBar(u, n)` for another beat than this
@@ -238,7 +246,8 @@ dull, and one that only follows the bands misses the beat.
 
 - **Move on the beat rather than light up.** `leaps(u)` is the Count as something that jumps
   ahead on every beat and nearly rests until the next. Whatever turns, flies or flows can
-  go by it.
+  go by it. But where the kicks lead, it stands still until the next one, for up to two seconds, so
+  whatever has to keep moving [needs more than that](#several-passes-light-and-the-past).
 - **Send something off.** `sinceBeat(u)`, `toBeat(u)` and `sinceBar(u)` are in seconds, so a
   ring that travels by them takes as long at any tempo. Nebula's shockwave, the tunnel's
   ring of light and the light that runs along Aurora's ribbons are made this way. It has to
@@ -315,9 +324,40 @@ visualizer. There are seven, and `Palettes.names` has them in order:
 - **On the CPU it is `u.paletteWave.color(t)`.** To find out whether something baked is stale,
   compare `u.paletteWave` and not `u.palette`, which stays the same from one cover to the next.
 
+### What was to be heard before
+
+`frame.music` keeps the last 32 beats, for a picture that shows more than this moment.
+`FrameComposer.advance` moves it on once a frame, whichever visualizer is on the canvas. So one that comes
+in finds the music from before it came.
+
+| Texture            | What is in it                                                    | Read it with                 |
+| ------------------ | ---------------------------------------------------------------- | ---------------------------- |
+| `frame.music.past` | the 64 bands, a row for every sixteenth of a beat, 32 beats back | `bandAgo(past, now, x, ago)` |
+| `frame.music.wave` | the newest 1,024 samples, four times as fine as `frame.snapshot` | `sampleAt(wave, x)`          |
+
+Bind them with `setVertexTexture` or `setFragmentTexture`, wherever you like. `now` is `frame.music.now`, a
+float that you hand over yourself. `ago` is in beats, and between two rows it is smooth.
+
+- **A row is written once and stays as it is.** So a shape made of one keeps it for as long as it is in
+  the picture. If the shape belongs to a moment, as a ring that grows does, keep `frame.music.beats` from
+  then. What that is less than now is its `ago`. If it stands still and the sound runs through it, `ago` is
+  its distance over a speed. That is how the hills of Night Drive work.
+- **It is a sixteenth of a beat behind `bands`**, which is 30 ms at 120 beats a minute. Take `bandAt` for
+  what has to answer at once.
+- **A hi-hat is only a row or two long.** If your samples are further apart than that, it falls through
+  between them. Take the loudest of a few rows, as `nightHeight` does.
+- **The rows are from before Sensitivity.** `heard(u, band)` puts it in, and lifts what is quiet without
+  making what is loud any louder. Don't multiply by `u.sensitivity`: at 3 every loud note is a flash then.
+  An `Afterglow` doesn't reach the rows either, so nothing large may light up by the newest ones.
+- **It goes on while the Count waits.** Where only the Hits lead, `u.beats` stops short of a beat until the
+  next Hit, for up to two seconds. The past has beats of its own that go on at the tempo. So don't subtract
+  `u.beats` from anything in it.
+- **There are never holes in it.** Rows that no frame fell on lie between their neighbors. When the window was
+  hidden for more than a beat, the music goes on right behind what was heard last.
+
 ## How the audio maps to visuals
 
-All five built-ins follow the same philosophy — _different registers drive
+All built-ins follow the same philosophy — _different registers drive
 different elements_, so the picture decomposes the music rather than just
 pulsing with loudness:
 
@@ -334,6 +374,9 @@ pulsing with loudness:
 
 Nebula, Spectrum Tunnel and Aurora read the bands, the registers and the level from an
 [`Afterglow`](#showing-the-beat).
+
+Night Drive is the first one from after the Beat Clock and the Song Map. What drives it is less this moment
+than the last beats and the song, so it has no column here. Its section says what it takes from where.
 
 ### Spectrum Tunnel (`TunnelVisualizer` + the `tunnel…` shaders)
 
@@ -606,6 +649,63 @@ stages:
 It finishes with Bars' exposure curve rather than the S-curve, for Bars' reason:
 it is a lit room, not a glow on black.
 
+### Night Drive (`NightDriveVisualizer` + `NightRide` + the `night…` shaders)
+
+A wet road at night, with a grid on it that comes toward you by one row a beat, and hills that are the
+last beats of the spectrum. The newest sound stands next to the car and runs off to the horizon, so what
+you just heard is still there to see. It is made of light throughout, and the shortest one to read
+that has [several passes, a finish and the past](#several-passes-light-and-the-past).
+
+1. **The air** is drawn at a quarter of the width and height: sky, clouds and the light around the sun.
+   Three things read it, namely the sky itself, the haze that swallows the land, and the road that
+   mirrors it. So the land always fades into exactly what is behind it.
+2. **The world** is one pass with a depth buffer and four samples per pixel: the land as a strip of
+   triangles per row, near to far, then the sky with the stars and the sun where there is no land,
+   then the light fences, and before a Drop a gate.
+3. **`HDRFinish`** makes it glow and brings it to the canvas.
+
+- **Each third of the spectrum has a place and a shape.** Bass raises the ridge beside the road, the
+  middle the slopes behind it, and treble the peaks. Those are far off in a narrow window. So treble has
+  something close by as well: fences of light along the road, four posts to a row, each as high as the
+  treble was when it passed there. Hi-hats run along them as they were played, and the rail that the posts
+  stand on glows as long as there is treble at all.
+- **The posts are stripes**, dozens of them side by side, and nothing measures
+  [that](plans/09-synesthia-2/measurements.md#not-measured). At first Hills made them higher along with the
+  land, and at 2 more than five of them stood next to each other over a quarter of the picture. Now Hills
+  above 1 leaves them as they are, and of the four in a row only the first has all of its light. At the busiest
+  moment of the test songs, the end of a Build, that leaves 6% of the picture, and 10% in a pale Palette.
+  The rows of the grid are stripes as well, thinner and closer together toward the horizon. There are more
+  than five over up to 28% of the picture, without the hills. They all flow one way.
+- **What is close to the car is dimmer.** The rows of the grid and the posts are at their largest there, and
+  they go by at the pace of the beat and of the hi-hats. At full strength they flashed on more than half of a
+  10° field, on top of what the beat lights up. For the same reason the lines have no more light in a pale
+  Palette than in the visualizer's own, and Grid above 1 takes away from what a beat adds.
+- **Every beat lights a row**, from one end of the land to the other, and the row then comes toward you as it
+  goes out. The first beat of a bar is pink and the others blue. It lights up five units ahead, because a row
+  under the car would be below the picture.
+- **`NightRide` drives.** With the Beat Clock it turns the Count into rows, so one arrives with every beat, and
+  every beat gives the car a push. It never stands still in between. Where only the Hits lead, the Count
+  waits for the next one, and the car stood still with it for up to two seconds. So there it has an odometer:
+  it goes on at the tempo, every Hit pushes it and lights the row that is ahead at that moment, and
+  every fourth of those is pink. When the clock finds the beat, the car speeds up a little until the rows fit.
+  The sun, the height of the camera and its lens hang on a
+  [`Spring`](../Synesthia/Visualizers/Spring.swift), whose steps are exact, so a Drop bounces the same at
+  30 and at 120 frames a second.
+- **The song changes the picture more than the beat does.** During a Build the sun sinks, the light
+  goes and the camera gets closer to the road. On a Drop the sun jumps back up and a ripple runs through all of
+  the land. Another Section is another hour: dusk, night or dawn.
+- **If a Song Map says when the Drop comes, there is a gate across the road.** It is seen from far off, and its
+  four outlines light up on the last four beats, like the lights at the start of a race. On the Drop it stands
+  eleven units ahead and frames the picture, also in a square window. Then three of the outlines go
+  out, and the car goes through the last one some six beats later. With all four of them, and the camera
+  bouncing, a small window flashed on up to a third of a 10° field.
+- **`vocal` only warms the clouds.** It is some seconds late, so nothing may move with it.
+- **With Reduce Motion** the first beat of a bar lights its row and every other one after it, but never two
+  in a row, so in a waltz it is the first alone. The car goes at an even pace, and the camera neither sways
+  nor bounces.
+- **It can run all night.** Whatever is random on the land goes by the number of its row and `scatter`,
+  and the rows start over after 4,096. The clouds add up `dt`.
+
 ## Adding a visualizer, step by step
 
 1. **Write the shader(s).** Give your visualizer a `.metal` file of its own next to the
@@ -624,8 +724,9 @@ it is a lit room, not a glow on black.
        float2 p = in.uv * 2.0 - 1.0;                 // uv is 0...1 from the bottom left
        p.x *= u.resolution.x / u.resolution.y;
        float r = length(p);
-       // The rings run outward, and most of the way on the beat.
-       float ring = 0.5 + 0.5 * sin((r * u.p[kRippleCount] - leaps(u) * u.speed) * 6.2832);
+       // The rings run outward, and most of the way on the beat. The Count can wait, so a little goes by the time.
+       float way = (leaps(u) + 0.2 * u.time) * u.speed;
+       float ring = 0.5 + 0.5 * sin((r * u.p[kRippleCount] - way) * 6.2832);
        float light = 0.3 + 2.0 * u.beat * exp(-3.0 * r) + bandAt(bands, r * 0.5) * u.sensitivity;
        float3 col = cosPalette(r * 0.4, u) * pow(ring, 8.0) * exp(-r) * light;
        return float4(col / (1.0 + col), 1.0);        // tone mapping
@@ -689,7 +790,8 @@ it is a lit room, not a glow on black.
    with the size of the canvas. And `draw(_:)` encodes a frame. One rule there is yours to
    keep, because the host can't: do the CPU and compute work first, and take
    `frame.target.pass()` as late as possible, because it blocks until Core Animation hands
-   over a drawable. `AuroraVisualizer` is the shortest one to read.
+   over a drawable. [Several passes, light and the past](#several-passes-light-and-the-past)
+   has one to copy.
 
 3. **Register it.** Give `RippleVisualizer.descriptor` a line in
    `VisualizerRegistry.swift` (or call `VisualizerRegistry.shared.register(_:)` at
@@ -707,6 +809,125 @@ That's the whole job. The Xcode project includes every file under `Synesthia/` b
 (don't edit `project.pbxproj`), and the picker menu, options UI, and settings persistence
 all follow from the descriptor. So does a shortcut, for the first nine in the registry:
 ⌘1 to ⌘9, and there is no ⌘10.
+
+### Several passes, light and the past
+
+What to start from when one fragment function isn't enough. `NightDriveVisualizer` is all of this in use.
+
+```swift
+final class RippleVisualizer: Visualizer {
+    nonisolated struct Pipelines: VisualizerPipelines {
+        fileprivate let rings: any MTLRenderPipelineState
+        fileprivate let finish: HDRFinish.Pipelines
+
+        init(device: any MTLDevice, library: any MTLLibrary, pixelFormat: MTLPixelFormat) throws {
+            rings = try makeRenderPipeline(
+                device: device, library: library, vertex: "fullscreenVertex",
+                fragment: "rippleFragment", pixelFormat: HDRFinish.format)  // of the scene, not of the canvas
+            finish = try HDRFinish.Pipelines(device: device, library: library, pixelFormat: pixelFormat)
+        }
+
+        func prepare(device: any MTLDevice, width: Int, height: Int) throws -> any Visualizer {
+            try RippleVisualizer(self, device: device, width: width, height: height)
+        }
+    }
+
+    private let pipelines: Pipelines
+    private let finish: HDRFinish
+
+    private nonisolated init(_ pipelines: Pipelines, device: any MTLDevice, width: Int, height: Int) throws {
+        self.pipelines = pipelines
+        finish = try HDRFinish(pipelines.finish, device: device, width: width, height: height)
+    }
+
+    func draw(_ frame: VisualizerFrame) {
+        guard let scene = finish.scene(for: frame.target),
+            let encoder = frame.commandBuffer.makeRenderCommandEncoder(descriptor: .offscreen([scene]))
+        else { return }
+        encoder.setFragmentInputs(frame.uniforms, frame.snapshot)
+        encoder.setFragmentTexture(frame.music.past, index: 0)
+        encoder.setFragmentBytes(of: frame.music.now, index: 3)  // the inputs take 0 to 2
+        encoder.drawFullscreen(pipelines.rings)
+        encoder.endEncoding()
+        finish.draw(frame, HDRFinish.Look(exposure: 0.9 * frame.uniforms.intro))  // last: it asks for the canvas
+    }
+}
+```
+
+And in a `.metal` file of its own:
+
+```metal
+#include "Shared.h"
+
+// Rings of bass that run outward, four beats from the middle to the corners or so.
+fragment float4 rippleFragment(FSQuadOut in [[stage_in]],
+                               constant VizUniforms& u [[buffer(0)]],
+                               constant float& now [[buffer(3)]],
+                               texture2d<float> past [[texture(0)]]) {
+    float away = length((in.uv - 0.5) * float2(u.resolution.x / u.resolution.y, 1.0));
+    float bass = heard(u, bandAgo(past, now, 0.08, away * 4.5));
+    // Light, so there is no curve here and no sRGB.
+    return float4(tint(u, 0.6 * away, float3(0.05, 0.40, 1.00)) * bass * bass, 1.0);
+}
+```
+
+The order of a frame is always the same: whatever has a memory moves on by `dt`, then kernels and small
+textures, then the picture into `scene`, then the finish.
+
+- **Put what has a memory into a value of its own** that takes `VizUniforms` and gives back what the
+  shaders need, like `NightRide` or `HearthFire`. It is tested without a GPU. Mirror its struct in the
+  `.metal` file, all of it `Float`s, with a `static_assert` on the size there. Two fields that changed places
+  have the same size, so a test on this side writes a number into each and asks the shader for it by name.
+  `SharedShader.File` in the tests does that, and lets a test call any other function of your file too.
+- **What travels must not stop when the Count does.** Every shipped build has only the kicks to go by in system audio,
+  and there `u.beats` and `leaps` wait for the next one. The first Night Drive stood still in almost half of the frames of the
+  waltz. Give such a thing an odometer. `frame.music.beats` is one: it goes on at the tempo while the Count waits. With
+  a beat to go by it is as fast as the Count, but its whole numbers aren't the beats.
+  If something has to arrive on the beat, do as `NightRide.drive` does: go by the Count while `clockConfidence` is above
+  0, go on at the tempo otherwise, and catch up when the clock comes back. The tool plays the songs without the
+  clock too, but it has no limit for this. So test it with a `SongFollower` that nobody listens for (`of: nil`) and
+  kicks 1 and 1.5 s apart, as `theCarGoesOnWhileTheCountWaits` does.
+- **In `scene` a color is an amount of light**, and nothing in it is encoded or tone-mapped. `HDRFinish`
+  adds the glow, applies the film curve, turns the sum into sRGB and dithers it. The dither comes last,
+  because any filter or blend after it would undo it.
+- **Strong isn't the same as colorful.** Everything far above 1 comes out white. A line that should be pink
+  stays at 1 or so in its strongest channel and gets its strength from the glow around it. Keep the
+  hot white for the one thing that deserves it.
+- **A picture on paper**, with ink and not with light, needs neither glow nor curve. It works in light all
+  the same, draws straight into `frame.target`, and ends its fragment function with
+  `return float4(displayed(color, in.position.xy), 1)`.
+- **For depths or several samples** make an `OffscreenTarget` with `format: .depth32Float` or
+  `samples: 4`. Those stay in the GPU's tile memory and cost next to nothing. Resolve the samples into `scene`
+  (`storeAction = .multisampleResolve`), and tell every pipeline of the pass the same `depthFormat` and
+  `samples`. Let depth run from 1 in front to 0 far away (`clearDepth = 0`, `.greaterEqual`). The other way
+  around, distant things have no precision left and flicker.
+- **`dfdx` and `fwidth` are wrong now and then where two triangles share a pixel**, if it has several samples.
+  On the hills of Night Drive that made dark dots along the seams. `nightLandFragment` asks an
+  `interpolant` for the value at two sides of the pixel instead, which costs nothing that can be
+  measured. What isn't a position is `[[centroid_perspective]]`: the middle of a pixel can lie outside of a
+  triangle that covers it, and seen from the side the value there can be anything.
+- **Draw a line no thinner than a pixel, and make it dimmer instead.** Where lines lie closer together than
+  two pixels, return their average. `nightLandFragment` does both, and without it a grid boils
+  toward the horizon.
+- **Whatever scrolls for hours gets its randomness from `scatter`** and the number of its row. `hash21` loses
+  its precision with a large float, and the noise turns into stripes.
+- **Look at every Palette.** Mono, Ocean and a pale cover are lighter than what you design with. At first Night
+  Drive had a milky sky and lines without a color in them. Its lights are now brought up to what their
+  strongest channel can do, with a limit on how much light that may be (`nightNeon`), and its sky is the Palette
+  squared (`nightShade`). A large area that is almost nothing but red, as in Ember, counts as a flash at the
+  least change, so it gets a little green and blue (`nightNotRed`).
+- **Two opposite colors meet in gray.** A blue sun that turns golden within a second is a gray one for half
+  of that. Make such a change in a tenth of a second or send it through a third color.
+- **Whatever passes the camera counts as flashing**, even if nothing lights up: a bright line that sweeps
+  over a spot is a rise and a fall. With two rows and four hi-hats a second and a light on every beat,
+  Night Drive had seven of those right after a Drop, on 55% of a 10° field. Dim what is close, and see to
+  it that treble also has something steady, because brightness that hops around with every hi-hat is the first
+  thing that has to go.
+- **What comes toward the camera is out of the picture before it gets there.** So something that has to
+  arrive on a beat arrives some way ahead. The first gate of Night Drive stood where the camera would be on
+  the Drop, and it had left the picture three beats before. The second stood on the row that a beat
+  lights up, where all but the legs of it was outside. Work out where the thing is in the picture, at 1:1
+  too, and let a test do the same. `NightRideTests` asks the shader's own `nightProject`.
 
 ### Checking a visualizer
 
@@ -732,14 +953,14 @@ make visualizers ARGS=--help
   beat, whether it flashes, what it does with each third of the spectrum, what it costs, and
   whether it holds up at 30 and 120 frames a second, in silence and after ten minutes.
   [When one is done](plans/09-synesthia-2/visualizers.md#when-one-is-done) explains the limits.
-  All five built-ins are older than those. They pass everything about flashing and the beat, in every
+  The first five built-ins are older than those. They pass everything about flashing and the beat, in every
   Palette and with any one slider at its end, but most change too little without the treble. "Not
   checked", above the table, is what you have to see to yourself.
 - **Beat and flashing are measured twice**, with the Beat Clock and by the Hits alone ("by Hits"). For
   flashing every Pulse is as strong as it can get ("strongest"), because the next song may have that
   much energy all the way through.
 - **Flashing is also measured in every other Palette**, at 480 × 480. In a large window those were looked
-  at once, for the five built-ins, and none of them did worse there.
+  at once, for the first five built-ins, and none of them did worse there.
 - **And with each slider and each option at its ends**, one at a time and at that size. With two of them
   at once it can still flash.
 - **The passages come at different times after launch**, from none to fifty minutes, because what
@@ -789,8 +1010,8 @@ else to do.
   softens the transient features and the clock, which covers most visualizers;
   an effect with no audio feature behind it — turbulence, a strobe — has to
   check the flag and tone itself down.
-- **End fullscreen shaders with tone mapping** (`col / (1.0 + col)`) if you
-  accumulate brightness additively.
+- **End with tone mapping** if you add up light: `HDRFinish`, or `col / (1.0 + col)` in a
+  single fullscreen shader.
 - **Keep `draw` allocation-light** — it runs once per refresh, up to 120 times a
   second, on the main thread. Pipelines are made in the first step and everything else
   in the second. A texture that follows the canvas is made in `prepare` like the rest,

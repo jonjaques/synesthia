@@ -70,6 +70,33 @@ struct SharedShaderTests {
         }
     }
 
+    // MARK: - The bands
+
+    /// Above 1 Sensitivity lifts what is quiet and hardly touches what is loud. As a factor it would make every loud note
+    /// three times as loud and three times as far to fall, and whatever large follows it would flash.
+    @Test func sensitivityLiftsWhatIsQuiet() throws {
+        let bands: [Float] = [0, 0.1, 0.3, 0.6, 0.9, 1, 1.4]
+        func heard(at sensitivity: Float, _ most: String = "") throws -> [Float] {
+            var u = VizUniforms()
+            u.sensitivity = sensitivity
+            return try SharedShader.answers("float4(heard(u, x\(most)))", bands.map { (u, $0) }).map(\.x)
+        }
+        let plain = try heard(at: 1)
+        #expect(zip(plain, bands).allSatisfy { abs($0 - min($1, 1)) < 1e-5 })
+        #expect(try zip(heard(at: 0.5), plain).allSatisfy { abs($0 - $1 / 2) < 1e-5 })
+
+        let loud = try heard(at: 3)
+        #expect(loud.allSatisfy { $0 <= 1 } && loud[0] == 0)
+        #expect(zip(loud, loud.dropFirst()).allSatisfy { $0 <= $1 })
+        let lifted = zip(loud, plain).map { $0 - $1 }
+        #expect(lifted[2] > 0.3 && lifted[4] < 0.11)
+        // From a quiet note to a loud one it is no farther than it was.
+        #expect(loud[4] - loud[2] < plain[4] - plain[2])
+
+        // And no further than `most`.
+        #expect(try heard(at: 3, ", 1.3") == heard(at: 1.3))
+    }
+
     // MARK: - The beat
 
     private func uniforms(
@@ -128,7 +155,8 @@ struct SharedShaderTests {
         let questions = (0..<3_600).map { frame in
             moment.beats = start + Double(frame) / 60 / moment.period
             composer.advance(
-                snapshot: AudioSnapshot(), moment: moment, time: 0, dt: 1 / 60, reduceMotion: false)
+                snapshot: AudioSnapshot(), moment: moment, time: 0, dt: 1 / 60, reduceMotion: false,
+                music: nil)
             let u = composer.uniforms(
                 tuning: VisualizerTuning(), descriptor: BarsVisualizer.descriptor, resolution: .zero,
                 sinceBuild: 1)

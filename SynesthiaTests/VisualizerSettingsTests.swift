@@ -99,8 +99,8 @@ struct VisualizerSettingsTests {
         #expect(colored.palettes(hasCovers: true) == [0, 1, 2, 3, 4, Palettes.own, Palettes.cover])
         for descriptor in VisualizerRegistry.shared.all {
             #expect(
-                !descriptor.palettes().contains(Palettes.own), "\(descriptor.id) has colors of its own by now"
-            )
+                descriptor.palettes(hasCovers: false).contains(descriptor.palette),
+                "\(descriptor.id) begins with a Palette it doesn't have")
         }
         // These tests run where Players can be asked for covers. The App Store build can't.
         #expect(Palettes.hasCovers)

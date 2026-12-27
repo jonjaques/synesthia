@@ -122,7 +122,8 @@ sketches, and these are the lessons.
 
 - **Move on the beat, and rest in between.** It works better than anything that lights up.
   `leaps(u)` is the beat count as something that jumps ahead on every beat and nearly stands until
-  the next. Give it to whatever turns, flies or flows. Without a clock it runs evenly.
+  the next. Give it to whatever turns, flies or flows. But by the Hits it waits for the next one, and
+  [whatever travels must not](../../visualizers.md#several-passes-light-and-the-past).
 - **Light has to travel or stay small.** A picture that gets brighter as a whole on every beat trips
   macOS's flash detector. A ring, a shot along a beam or a wave through a flock doesn't.
 - **Let areas grow and not radii.** Most of a ring that opens evenly appears at the end, about 70 ms
@@ -155,7 +156,8 @@ whoever merges them keeps both. The sketch's uniforms map onto the app's like th
 | `bass`, `mid`, `treble`, `level`, `bands`           | the same names                                                           |
 | `hist`, `wave`, `xy` (textures and buffer)          | `frame.music`, and for `xy` see Lissajous                                |
 | `neon(t)`                                           | `tint(u, t, own)`: the Palette, or `own` when it is set to Own           |
-| `fsPost`, `fsPostFlat`                              | `HDRFinish`                                                              |
+| `fsPost`                                            | `HDRFinish`                                                              |
+| `fsPostFlat`, for pictures on paper                 | `displayed` from `Shared.h`, straight into the canvas                    |
 
 Things that will go wrong otherwise:
 

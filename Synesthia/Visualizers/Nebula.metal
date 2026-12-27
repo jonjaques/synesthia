@@ -823,13 +823,6 @@ vertex NebulaLightOut nebulaGlowVertex(uint vid [[vertex_id]],
     return nebulaQuad(vid, m.center, m.along, m.glowExtent, m.glow.w, m.glow.rgb, u);
 }
 
-// Scrambles a number into 32 bits that look random (the output step of PCG).
-static uint nebulaScramble(uint x) {
-    x = x * 747796405u + 2891336453u;
-    x = ((x >> ((x >> 28u) + 4u)) ^ x) * 277803737u;
-    return (x >> 22u) ^ x;
-}
-
 // Deep-space stars, twinkling harder as the air band opens up. One in five is
 // large; the others are half as wide and half as bright, and twinkle twice as
 // fast. They are numbered outward from the middle of the frame to where the
@@ -838,7 +831,7 @@ vertex NebulaLightOut nebulaStarVertex(uint vid [[vertex_id]],
                                        uint iid [[instance_id]],
                                        constant uint& count [[buffer(0)]],
                                        constant VizUniforms& u [[buffer(1)]]) {
-    uint a = nebulaScramble(iid), b = nebulaScramble(a);
+    uint a = scramble(iid), b = scramble(a);
     float2 at = float2((float(iid) + 0.5) / float(count) * 2.0, float(a & 0xffffu) / 32767.5 - 1.0);
     at.x = (a & 0x10000u) != 0u ? at.x : -at.x;
     float bright = float(b & 0xffffu) / 65535.0;

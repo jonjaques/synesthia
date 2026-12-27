@@ -81,6 +81,7 @@ final class CanvasRehearsal {
     private(set) var framesOfTwo = 0.0
 
     private let context: MetalRenderContext
+    private let textures: MusicTextures
     private let director: SharedDirector
     private var canvas: MTLTexture
     private let bench = Bench()
@@ -115,6 +116,7 @@ final class CanvasRehearsal {
         dice: @escaping () -> Double = { 0 }, director: SharedDirector? = nil
     ) throws {
         context = try #require(MetalRenderContext.shared)
+        textures = try MusicTextures(device: context.device)
         (self.music, self.buildTime, self.fps) = (music, buildTime, fps)
         self.director = director ?? SharedDirector(Director(dice: dice))
         canvas = try Self.texture(context.device, 64, 40)
@@ -239,7 +241,7 @@ final class CanvasRehearsal {
             act.visualizer.draw(
                 VisualizerFrame(
                     target: target, commandBuffer: commandBuffer, uniforms: VizUniforms(),
-                    snapshot: AudioSnapshot()))
+                    snapshot: AudioSnapshot(), music: textures))
         }
         commandBuffer.commit()
         if drawn.count == 2 { framesOfTwo += 1 }

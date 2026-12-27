@@ -48,11 +48,12 @@ struct CoverPictureTests {
         snapshot.waveform = snapshot.waveform.indices.map { 0.4 * sin(Float($0) / 8) }
         (snapshot.bass, snapshot.mid, snapshot.treble, snapshot.level) = (0.6, 0.5, 0.4, 0.5)
         var composer = FrameComposer()
+        let music = try MusicTextures(device: context.device)
         for frame in 0..<40 {
             let time = Float(frame) / 20
             composer.advance(
                 snapshot: snapshot, moment: SongMoment(), cover: cover(time), time: time, dt: 1 / 20,
-                reduceMotion: false)
+                reduceMotion: false, music: music)
             let uniforms = composer.uniforms(
                 tuning: tuning, descriptor: descriptor,
                 resolution: SIMD2(Float(Self.width), Float(Self.height)), sinceBuild: 10)
@@ -60,7 +61,7 @@ struct CoverPictureTests {
             visualizer.draw(
                 VisualizerFrame(
                     target: FrameTarget(canvas), commandBuffer: commands, uniforms: uniforms,
-                    snapshot: snapshot))
+                    snapshot: snapshot, music: music))
             commands.commit()
             commands.waitUntilCompleted()
             try #require(commands.status == .completed)

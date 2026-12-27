@@ -405,7 +405,7 @@ even number, because the struct starts with a pair of floats and its size is a m
 | ---------------------------------------------------- | ------------------------------------------------------------------------------------------------------------- |
 | `beats`, `beatPhase`, `beatStrength`                 | the count, the way to the next beat, how strong a pulse may be                                                |
 | `beatInBar`, `beatsPerBar`, `bar`, `barPhase`, `bpm` | the bar                                                                                                       |
-| `clockConfidence`                                    | how many of the last three Readings fit                                                                       |
+| `clockConfidence`                                    | how many of the last three Readings fit, and 0 only while nobody knows the beat                               |
 | `energy`, `build`, `drop`, `sinceDrop`, `toDrop`     | as in the table above. `drop` is 1 on a Drop and falls to a third in 1.2 s. The last two are counted in beats |
 | `section`, `sectionPhase`                            | how many Sections so far, and the way through this one, which on a first play means its 16 bars               |
 | `vocal`, `drum`, `bassLine`, `other`                 | how much each is playing, from 0 to 1                                                                         |

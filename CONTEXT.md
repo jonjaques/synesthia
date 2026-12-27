@@ -183,6 +183,12 @@ The Snapshot as something large may follow it: its values come up within a momen
 slowly, and Sensitivity lifts what is quiet and not what is loud. Apart from that only the Pulse may light up much of a picture.
 _Avoid_: smoothing, damping (that is Reduce Motion)
 
+**Music Textures**:
+What was to be heard in the last 32 beats, and the waveform at its full length, for a Visualizer that
+shows more than this moment. The host keeps them and moves them on once a frame. A row of them is a sixteenth
+of a beat and doesn't change anymore. They go by the Count, and by the tempo while the Count waits for a Hit.
+_Avoid_: history, spectrogram
+
 **Palette**:
 One of the color schemes. A Palette belongs to a Visualizer's Tuning, not to the app, and
 every Descriptor names the one its Visualizer starts with. Two of them aren't the same

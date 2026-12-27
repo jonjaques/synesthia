@@ -96,9 +96,10 @@ same work:
 
 **Confirmed app capabilities**
 
-- Five visualizers: **Nebula**, **Spectrum Tunnel**, **Aurora**, **Bars**,
-  **Holidays**.
-- Five palettes (Prism, Ember, Ocean, Violet, Mono), and in the direct download one
+- Six visualizers: **Nebula**, **Spectrum Tunnel**, **Aurora**, **Bars**,
+  **Holidays**, **Night Drive**.
+- Five palettes (Prism, Ember, Ocean, Violet, Mono), one of its own colors for a visualizer
+  that was designed with some, and in the direct download one
   made of the colors of the cover that is showing; global Sensitivity and
   Speed; per-visualizer options (at most 8, or 10 for Nebula) that persist per
   visualizer.
@@ -119,7 +120,7 @@ same work:
   including 120 Hz ProMotion while the app is in front and music plays, at 30 fps
   behind other apps; stops rendering entirely when occluded; keeps the display awake
   only while audio is playing and the canvas can be seen.
-- Keyboard: `Space` play/pause · `⌘1`–`⌘5` visualizer · `⇧⌘A` change with the music
+- Keyboard: `Space` play/pause · `⌘1`–`⌘9` the first nine visualizers · `⇧⌘A` change with the music
   · `⌘→/←` track · `⌘L`
   listen · `⌘O` open file · `⌃⌘F` fullscreen.
 - No accounts, no analytics, no networking, no third-party SDKs in the app.

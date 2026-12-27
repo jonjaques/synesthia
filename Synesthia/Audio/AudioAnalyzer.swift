@@ -19,6 +19,7 @@ import Foundation
 nonisolated struct AudioSnapshot: Sendable {
     static let bandCount = 64
     static let waveformCount = 256
+    static let sampleCount = 1024
     static let componentCount = 8
 
     /// The frequency spectrum, reduced to 64 bands covering ~30 Hz–16 kHz.
@@ -31,6 +32,9 @@ nonisolated struct AudioSnapshot: Sendable {
     /// cone, downsampled to 256 points. Good for drawing oscilloscope-style
     /// shapes; useless for "how loud is the bass" questions (use `bands`).
     var waveform = [Float](repeating: 0, count: AudioSnapshot.waveformCount)
+    /// The newest samples as they came in, all 1,024 that `waveform` takes every fourth of.
+    /// `MusicTextures` hands them to the shaders.
+    var samples = [Float](repeating: 0, count: AudioSnapshot.sampleCount)
     /// Overall loudness (RMS mapped through dB), 0...1. When loudness
     /// normalization is on (the default) the mapping slowly adapts to the
     /// source's program level, so "how loud the music feels" rather than
@@ -499,9 +503,10 @@ nonisolated final class AudioAnalyzer: @unchecked Sendable {
         let moment = end - Double(Self.lateness) / sampleRate
         history.add(at: moment, end: end) { snapshot in
             for b in 0..<AudioSnapshot.bandCount { snapshot.bands[b] = smoothed[b] }
-            // Downsample the newest 1024 samples to 256 points for the waveform.
-            let stride = max(1, 1024 / AudioSnapshot.waveformCount)
-            let start = fftSize - AudioSnapshot.waveformCount * stride
+            // The newest 1024 samples, and every fourth of them for the waveform.
+            let start = fftSize - AudioSnapshot.sampleCount
+            for i in 0..<AudioSnapshot.sampleCount { snapshot.samples[i] = recent[start + i] }
+            let stride = AudioSnapshot.sampleCount / AudioSnapshot.waveformCount
             for i in 0..<AudioSnapshot.waveformCount { snapshot.waveform[i] = recent[start + i * stride] }
             for c in 0..<AudioSnapshot.componentCount { snapshot.components[c] = average(componentRanges[c]) }
             snapshot.level = level
@@ -560,6 +565,7 @@ nonisolated extension AudioSnapshot {
         for i in bands.indices { bands[i] *= fading.slow }
         for i in components.indices { components[i] *= fading.slow }
         for i in waveform.indices { waveform[i] *= fading.middle }
+        for i in samples.indices { samples[i] *= fading.middle }
         level *= fading.slow
         bass *= fading.slow
         mid *= fading.slow

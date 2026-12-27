@@ -3,8 +3,8 @@
 The state of [the run](../09-synesthia-2.md#the-run) that builds 2.0. Whoever works on it keeps this
 true with every commit, so that the next session can go on from here.
 
-**Now:** packages 0 to 7, 9, 10, 12, 13, 14 and 17 are done, but the flash check of 5 is still open (see
-there). Night Drive and 15 are being built.
+**Now:** packages 0 to 7, 9, 10, 12, 13, 14 and 17 and Night Drive are done, but the flash check of 5 is
+still open (see there). That and 15 are being built. The other visualizers follow when both are in.
 
 On December 27, 2026, Jon wrote: "Keep in mind that you are smarter and better than those who
 implemented 1.4 and its priors. Pay no mind to them, evolve the product as you see fit." So the five
@@ -21,7 +21,7 @@ plan, the lines under "Done when" and people's stored settings stay.
 |       5 | The frame                                            | open        | the red rule, see below |
 |       6 | In time with the ear                                 | done        | see below               |
 |       7 | The song                                             | done        | see below               |
-|      8a | Night Drive                                          | being built |                         |
+|      8a | Night Drive                                          | done        | see below               |
 |      8b | Event Horizon, Silk, Cymatics, Fireworks, Mycelium   | not started |                         |
 |      8c | Nebula, Spectrum Tunnel, Aurora, Bars, Holidays anew | not started |                         |
 |       9 | Player Control                                       | done        | see below               |
@@ -168,6 +168,27 @@ With a map `toDrop` is 0 within 2 ms of the Drop. A map takes 0.4 to 1.3 s for s
 and up to 580 MB of memory for 15 minutes. On 156 pieces that come with iMovie and Slideshows, a map was
 trusted 95.3% of the time. The position in a file has only been tried on an engine that plays into memory.
 
+### 8a. Night Drive
+
+A synthwave road that moves one grid row per beat, with everything from its entry in the plan, and a gate
+of light that stands at the end of a Build and is driven through on the Drop. It brought what the others
+stand on: `HDRFinish`, `MusicTextures` (`frame.music`), `Spring`, targets with depth and several samples per
+pixel, and in `Shared.h` the helpers for the past of the sound. "Several passes, light and the past" in
+[visualizers.md](../../visualizers.md) is the recipe.
+
+| Run of December 27, on the M6                    |                   Measured |      Limit |
+| ------------------------------------------------ | -------------------------: | ---------: |
+| GPU time at 2880 × 1800 and 5120 × 2880          |           1.33 and 3.65 ms |            |
+| Memory                                           |                      98 MB |            |
+| Share of the movement that goes with the beat    |         0.81, 0 ms from it |            |
+| Flashing at 1920 × 1200 and at 480 × 480         |               3.1 and 4.0% |        25% |
+| Flashing at the ends of its sliders, by the Hits |              14.1% and 12% |        25% |
+| What changes without bass, middle and treble     |           4.9, 4.1 and 4.3 | at least 3 |
+| Ten minutes later, and at 30 and 120 fps         | 0.96 ×, and 0.99 to 1.00 × |            |
+
+The glow and the film curve take about 0.5 ms and 48 MB of that, and the textures 150 KB. All 37 checks
+pass, but they are the ones from before the stricter count of red. Nobody has seen it move on a display yet.
+
 ### 9. Player Control
 
 Each Player is connected by itself, and nothing about it runs on the main thread. `PlayerDialect` has
@@ -310,6 +331,19 @@ What was decided along the way, and where it is in the code.
 - **7.** The welcome sheet says that a file you open is analyzed as a whole, on this Mac.
 - **17.** A beat less than 0.1 s before the first beat of the next round counts as that one, in every file.
   `SongMap.version` is 2 for it.
+- **8a.** `clockConfidence` stays at 0.1 or more while there is a grid, so 0 means that nobody knows the
+  beat (`VizUniforms.leastConfidence`).
+- **8a.** Where only the Hits lead, the road has an odometer of its own and every Hit pushes the car a
+  little. By the Count it would stand still for up to two seconds (`NightRide.drive`).
+- **8a.** With Reduce Motion the first row of a bar lights up and every other one after it, never two in a
+  row, and in a waltz only the first.
+- **8a.** The gate comes only with a Song Map, because a first play doesn't know when a Drop is due.
+- **8a.** Voices only warm the clouds. That settles the council's "Voice isn't live" for this one.
+- **8a.** Dusk, night and dawn take turns with each Section, in 1.1 s, or 0.12 s on a Drop.
+- **8a.** Hills above 1 leaves out fences, and Sensitivity above 1 bends a curve instead of cutting off.
+- **8a.** Large areas are never pure red.
+- **8a.** The texts for the App Store no longer say how many visualizers there are. App Review reads that
+  ⌘1 to ⌘9 are the first nine.
 - **9.** After a no, the badge stops offering that Player. The menus and Settings still do. Settings has
   a new section for it, because there was no place to disconnect one.
 - **9.** Whoever comes from 1.4 with Spotify connected gets its covers in a local build only after turning
@@ -456,6 +490,20 @@ What was decided along the way, and where it is in the code.
 - In tests a new song begins with `state.clock.startOver()` and not with a new `BeatClock()`.
 - `CanvasRehearsal`, `MadeUpMusic` and `Playlist` in `SynesthiaTests` run the canvas and songs without the app.
 - README.md and `web/` still say "Switch Automatically". Package 18 changes that.
+- By the Hits `u.beats` and `leaps(u)` stand still until the next one, for up to two seconds. Whatever travels
+  needs an odometer, or `frame.music.beats`. Test it with a `SongFollower` that follows nobody and kicks 1.0
+  and 1.5 s apart.
+- `dfdx` and `fwidth` are wrong along the seams of triangles with several samples per pixel. Take
+  `interpolant` and `[[centroid_perspective]]`.
+- `toDrop` jumps on the frame of a Drop. Bright lines that sweep the picture while the camera bounces count
+  as flashing.
+- Colors that are normalized to their strongest channel flash in Mono, Ocean and Cover. Limit the luminance.
+- With Ember up to 44% of Night Drive is saturated red. Watch it with the stricter count.
+- A test should lay a struct that Swift and a shader share out field by field, as
+  `NightRideTests.theFrameIsLaidOutLikeTheShaders` does.
+- App Store Connect takes ten pictures, and `make screenshots` makes two per visualizer.
+- A test waits with `eventually`, which goes by the clock. A number of looks runs out on CI, where other tests
+  keep all of Swift's threads busy.
 - `MemoryStage` in `SynesthiaTests` is a whole app with made-up Players, a clock of its own and a finder. A
   connected Player there answers Apple Events.
 - `PlayerRemote.position` can be a second old. Go by its `readAt`. With Remember Songs on, a connected Player

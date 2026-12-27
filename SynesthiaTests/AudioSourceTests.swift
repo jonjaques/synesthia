@@ -84,7 +84,7 @@ struct AudioSourceTests {
         var reported = 0
         capture.onStopped = { reported += 1 }
         try await capture.start()
-        for _ in 0..<2_000 where reported == 0 { try await Task.sleep(for: .milliseconds(5)) }
+        await eventually { reported > 0 }
         #expect(reported == 1 && !capture.isRunning && microphones.ears.count == 1)
     }
 

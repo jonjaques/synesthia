@@ -182,10 +182,6 @@ struct CoverColorsTests {
 
     // MARK: - The one that is showing
 
-    private func settle(_ reader: CoverReader, until condition: (CoverColors?) -> Bool) async {
-        for _ in 0..<2_000 where !condition(reader.colors) { try? await Task.sleep(for: .milliseconds(5)) }
-    }
-
     @Test func theReaderKeepsUpWithTheCover() async throws {
         let covers = [try Self.plain([0.75, 0.1, 0.12]), try Self.photo()].map {
             NSImage(cgImage: $0, size: .zero)
@@ -198,14 +194,14 @@ struct CoverColorsTests {
         #expect(reader.colors == nil)
         for (cover, expected) in zip(covers, expected) {
             reader.look(at: cover, now: 1)
-            await settle(reader) { $0 == expected }
+            await eventually { reader.colors == expected }
             #expect(reader.colors == expected)
         }
         // Somebody skips two songs, and only the last cover counts.
         reader.look(at: covers[0], now: 2)
         reader.look(at: covers[1], now: 2)
         try await Task.sleep(for: .milliseconds(100))
-        await settle(reader) { $0 == expected[1] }
+        await eventually { reader.colors == expected[1] }
         #expect(reader.colors == expected[1])
     }
 
@@ -215,7 +211,7 @@ struct CoverColorsTests {
         let reader = CoverReader()
         let cover = NSImage(cgImage: try Self.photo(), size: .zero)
         reader.look(at: cover, now: 10)
-        await settle(reader) { $0 != nil }
+        await eventually { reader.colors != nil }
         for time in stride(from: 11, to: 11 + CoverReader.patience - 0.1, by: 0.1) {
             reader.look(at: nil, now: time)
             #expect(reader.colors != nil)

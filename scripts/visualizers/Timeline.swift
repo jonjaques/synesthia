@@ -96,7 +96,8 @@ struct StoredFirstPlay: Decodable {
         moment.section = Int(section[row])
         moment.period = period[row]
         moment.confidence = confidence[row]
-        moment.hasGrid = confidence[row] > 0
+        // The clock runs without any confidence at first, and a beat has some strength from the first one on.
+        moment.hasGrid = strength[row] > 0
         moment.strength = strength[row]
         (moment.energy, moment.build, moment.sectionPhase) = (energy[row], build[row], sectionPhase[row])
         // Seconds there, and 99 of them are the same as never.

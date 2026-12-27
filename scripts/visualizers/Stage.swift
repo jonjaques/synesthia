@@ -36,6 +36,7 @@ final class Stage {
     private let descriptor: VisualizerDescriptor
     private let visualizer: any Visualizer
     private var composer = FrameComposer()
+    private let music: MusicTextures
     private let canvas: MTLTexture
     private let copy: MTLBuffer
     private var bytes: [UInt8]
@@ -46,6 +47,7 @@ final class Stage {
     init(_ descriptor: VisualizerDescriptor, _ width: Int, _ height: Int, studio: Studio) throws {
         (self.studio, self.descriptor, self.width, self.height) = (studio, descriptor, width, height)
         tuning = .defaults(for: descriptor)
+        music = try MusicTextures(device: studio.device)
         let library = Controls.all.contains { $0.id == descriptor.id } ? studio.controls : studio.library
         visualizer = try descriptor.make(studio.device, library, Self.format)
             .prepare(device: studio.device, width: width, height: height)
@@ -69,14 +71,14 @@ final class Stage {
         }
         composer.advance(
             snapshot: snapshot, moment: moment, cover: cover, time: Float(time),
-            dt: Float(dt), reduceMotion: reduceMotion)
+            dt: Float(dt), reduceMotion: reduceMotion, music: music)
         let uniforms = composer.uniforms(
             tuning: tuning, descriptor: descriptor,
             resolution: SIMD2(Float(width), Float(height)), sinceBuild: .infinity)
         visualizer.draw(
             VisualizerFrame(
                 target: FrameTarget(canvas), commandBuffer: commandBuffer, uniforms: uniforms,
-                snapshot: snapshot))
+                snapshot: snapshot, music: music))
         commandBuffer.commit()
         commandBuffer.waitUntilCompleted()
         if let error = commandBuffer.error {

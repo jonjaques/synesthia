@@ -11,10 +11,14 @@ import MetalKit
 /// Ask for it every frame. The canvas changes size on every frame of a live
 /// resize and whenever the adaptive-resolution ladder takes a step, so the size
 /// it was made with is wrong within seconds.
+///
+/// One with several `samples` per pixel, or for depths, is for a single pass: it stays in
+/// the GPU's tile memory (`.memoryless`), costs nothing and is gone when the pass ends.
 final class OffscreenTarget {
     private let device: MTLDevice
     private let format: MTLPixelFormat
     private let usage: MTLTextureUsage
+    private let samples: Int
     private let label: String
     /// Unsafe only to the compiler, which doesn't take `MTLTexture` for `Sendable`:
     /// `init` runs off the main actor.
@@ -23,21 +27,22 @@ final class OffscreenTarget {
     /// Without a texture yet.
     nonisolated init(
         device: MTLDevice, format: MTLPixelFormat,
-        usage: MTLTextureUsage = [.renderTarget, .shaderRead], label: String
+        usage: MTLTextureUsage = [.renderTarget, .shaderRead], samples: Int = 1, label: String
     ) {
         self.device = device
         self.format = format
         self.usage = usage
+        self.samples = samples
         self.label = label
     }
 
     /// With one of this size, for `prepare`, so that the first frame finds it there.
     nonisolated convenience init(
         device: MTLDevice, format: MTLPixelFormat,
-        usage: MTLTextureUsage = [.renderTarget, .shaderRead], label: String,
+        usage: MTLTextureUsage = [.renderTarget, .shaderRead], samples: Int = 1, label: String,
         width: Int, height: Int
     ) throws {
-        self.init(device: device, format: format, usage: usage, label: label)
+        self.init(device: device, format: format, usage: usage, samples: samples, label: label)
         texture = made(max(width, 1), max(height, 1))
         if texture == nil { throw VisualizerError.allocationFailed("\(label), \(width) × \(height)") }
     }
@@ -56,8 +61,13 @@ final class OffscreenTarget {
     private nonisolated func made(_ width: Int, _ height: Int) -> MTLTexture? {
         let descriptor = MTLTextureDescriptor.texture2DDescriptor(
             pixelFormat: format, width: width, height: height, mipmapped: false)
-        descriptor.usage = usage
-        descriptor.storageMode = .private
+        let isForOnePass = samples > 1 || format == .depth32Float
+        if samples > 1 {
+            descriptor.textureType = .type2DMultisample
+            descriptor.sampleCount = samples
+        }
+        descriptor.usage = isForOnePass ? .renderTarget : usage
+        descriptor.storageMode = isForOnePass ? .memoryless : .private
         let texture = device.makeTexture(descriptor: descriptor)
         texture?.label = label
         return texture

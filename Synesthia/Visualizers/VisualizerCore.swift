@@ -119,7 +119,9 @@ struct VizUniforms {
     var bar: Float = 0
     var barPhase: Float = 0
     var bpm: Float = 120
-    /// How many of the last three Readings fit, 0 to 1.
+    /// How many of the last three Readings fit, 0 to 1. It is 0 only while nobody knows the
+    /// beat, and otherwise never less than `leastConfidence`, so that a visualizer can go by
+    /// that. `beatStrength` doesn't tell, because it is up where the Hits lead as well.
     var clockConfidence: Float = 0
     // What the song is doing. All but `section` are at rest where nobody knows, see `SongMoment`.
     /// How much is going on, 0 to 1.
@@ -162,6 +164,8 @@ struct VizUniforms {
 
     /// What `sinceDrop` and `toDrop` read while nobody knows of one.
     static let farAway: Float = 1000
+    /// What `clockConfidence` reads at least while there is a beat to go by.
+    static let leastConfidence: Float = 0.1
 
     private static let coverKeyPaths: [WritableKeyPath<VizUniforms, Float>] = [
         \.cover0, \.cover1, \.cover2, \.cover3, \.cover4, \.cover5,
@@ -428,6 +432,8 @@ struct VisualizerFrame {
     /// The full 64-band array and the waveform, for whoever wants more than the scalar
     /// features. Its `beat` is the raw one, which the uniforms have as `kick`.
     let snapshot: AudioSnapshot
+    /// The last 32 beats of the spectrum, and the waveform at its full length.
+    let music: MusicTextures
 }
 
 /// The whole runtime contract: once per frame, encode your drawing into the frame's
@@ -662,13 +668,16 @@ nonisolated func makeRenderPipeline(
 }
 
 /// The same for a fragment function that writes several targets at once
-/// (`[[color(0)]]`, `[[color(1)]]`, …), in attachment order.
+/// (`[[color(0)]]`, `[[color(1)]]`, …), in attachment order, and for a pass that has depths
+/// or several samples per pixel. Every pipeline of such a pass has to say so.
 nonisolated func makeRenderPipeline(
     device: MTLDevice,
     library: MTLLibrary,
     vertex: String,
     fragment: String,
     pixelFormats: [MTLPixelFormat],
+    depthFormat: MTLPixelFormat = .invalid,
+    samples: Int = 1,
     blend: Blend? = nil
 ) throws -> MTLRenderPipelineState {
     guard let vertexFunction = library.makeFunction(name: vertex) else {
@@ -681,6 +690,8 @@ nonisolated func makeRenderPipeline(
     descriptor.label = fragment
     descriptor.vertexFunction = vertexFunction
     descriptor.fragmentFunction = fragmentFunction
+    descriptor.depthAttachmentPixelFormat = depthFormat
+    descriptor.rasterSampleCount = samples
     for (index, format) in pixelFormats.enumerated() {
         let attachment = descriptor.colorAttachments[index]!
         attachment.pixelFormat = format

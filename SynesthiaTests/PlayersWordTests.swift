@@ -108,10 +108,7 @@ struct PlayersWordTests {
                 ["Name": "Angel", "Player State": "Paused", "Duration": 378_000, "Playback Position": 12.5],
                 from: .spotify)
         }.value
-        for _ in 0..<5_000 {
-            if reports.count == 2 { break }
-            try await Task.sleep(for: .milliseconds(1))
-        }
+        await eventually { reports.count == 2 }
         let (music, spotify) = try (#require(reports[.music]), #require(reports[.spotify]))
         #expect(music.length == 329.773 && music.position == nil && !music.isAnswer)
         #expect(spotify.length == 378 && spotify.position == 12.5)

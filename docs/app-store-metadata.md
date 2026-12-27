@@ -31,7 +31,7 @@ public.app-category.music`. Secondary: Entertainment.
 Editable without a new build — use it for release news.
 
 ```
-Five GPU visualizers driven by a live 64-band FFT, including a Yule log that burns on your music. Use system audio, a mic, or a file. Demo track built in, no permissions.
+GPU visualizers driven by a live 64-band FFT, from a drive at night to a Yule log. Use system audio, a mic, or a file. Demo track built in, no permissions.
 ```
 
 ## Keywords (≤100)
@@ -49,11 +49,11 @@ visualizer,spectrum,equalizer,fft,audio,waveform,metal,gpu,ambient,vj,analyzer,d
 Synesthia turns whatever your Mac is playing into light.
 
 A 64-band FFT runs over the live audio a few dozen times a second, and its
-output drives five visualizers rendered on the GPU with Metal. Bass moves
-differently from treble. Transients hit. It responds to the music rather than
-just wobbling along near it.
+output drives visualizers rendered on the GPU with Metal. Bass moves differently
+from treble. Transients hit. It responds to the music rather than just wobbling
+along near it.
 
-FIVE VISUALIZERS
+THE VISUALIZERS
 
 Nebula — a particle cloud in orbit, every particle bound to one frequency band
 and flaring when its band hits.
@@ -69,6 +69,9 @@ scope, and a desk of faders riding the mix.
 
 Holidays — a Yule log in a brick fireplace. Kicks climb the flames and throw
 sparks. Burn it natural, or in red and green, blue and silver, green, or violet.
+
+Night Drive — a wet road toward a striped sun, through hills made of the last
+few bars you heard. Every beat lights up a line across the road.
 
 Each one has its own palette, sensitivity, speed, and shape controls, and
 remembers them separately.
@@ -165,9 +168,8 @@ To verify quickly:
      long, builds up for the first 30 seconds, and repeats.
   3. The canvas is animating in time with the audio. After 30 seconds, when the
      bass comes in, it goes on to another visualizer by itself.
-  4. Use the "Visualizer" menu (or Cmd-1 through Cmd-5) to switch between
-     Nebula, Spectrum Tunnel, Aurora, Bars, and Holidays. All five react to the
-     demo track.
+  4. Use the "Visualizer" menu (Cmd-1 to Cmd-9 for the first nine) to switch
+     between the visualizers. All of them react to the demo track.
   5. The sliders button opens palette and sensitivity controls.
 
 No account, no network connection, and no content of any kind is required.

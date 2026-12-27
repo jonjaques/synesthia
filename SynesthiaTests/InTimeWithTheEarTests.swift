@@ -302,7 +302,8 @@ struct InTimeWithTheEarTests {
                 let frame = try await room.draw()
                 let time = try #require(room.clock.frame).time - Room.start
                 composer.advance(
-                    snapshot: frame.snapshot, moment: frame.song, time: 0, dt: 1 / 60, reduceMotion: false)
+                    snapshot: frame.snapshot, moment: frame.song, time: 0, dt: 1 / 60, reduceMotion: false,
+                    music: nil)
                 let uniforms = composer.uniforms(
                     tuning: VisualizerTuning(), descriptor: BarsVisualizer.descriptor,
                     resolution: SIMD2(1920, 1200), sinceBuild: 1)
@@ -401,11 +402,6 @@ private final class Stores {
 struct OtherDevicesTests {
     private let stores = Stores()
 
-    private func settle(until condition: () -> Bool) async {
-        for _ in 0..<2_000 where !condition() { try? await Task.sleep(for: .milliseconds(5)) }
-        #expect(condition())
-    }
-
     private func makeApp(
         _ hardware: MadeUpHardware, _ store: UserDefaults, speakers: MadeUpSpeakers = MadeUpSpeakers(),
         microphones: MadeUpMicrophones = MadeUpMicrophones(),
@@ -460,13 +456,13 @@ struct OtherDevicesTests {
         }
         #expect(way(app) == 0)
         app.followHardware()
-        await settle { app.ear.device == desk }
+        await eventually { app.ear.device == desk }
         #expect(abs(way(app) - 0.05) < 1e-6 && app.ear.delay == 0)
         app.ear.delay = 120
         #expect(abs(way(app) - 0.17) < 1e-6)
 
         hardware.change(to: SoundDevices(output: sofa))
-        await settle { app.ear.device == sofa }
+        await eventually { app.ear.device == sofa }
         #expect(abs(way(app) - 1.8) < 1e-4 && app.ear.delay == 0)
         app.ear.delay = -1_500
         #expect(abs(way(app) - 0.3) < 1e-4)
@@ -476,13 +472,13 @@ struct OtherDevicesTests {
         slower.rate = 24_000
         for (device, expected) in [(desk, 0.17), (sofa, 0.3), (slower, 0.22)] {
             hardware.change(to: SoundDevices(output: device))
-            await settle { app.ear.device == device }
+            await eventually { app.ear.device == device }
             #expect(abs(way(app) - expected) < 1e-4)
         }
 
         let later = makeApp(MadeUpHardware(SoundDevices(output: sofa)), store)
         later.followHardware()
-        await settle { later.ear.device == sofa }
+        await eventually { later.ear.device == sofa }
         #expect(later.ear.delay == -1_500 && abs(way(later) - 0.3) < 1e-4)
     }
 
@@ -521,17 +517,17 @@ struct OtherDevicesTests {
         let hardware = MadeUpHardware()
         let app = makeApp(hardware, stores.make())
         app.followHardware(patience: .milliseconds(20))
-        await settle { app.statusMessage != nil }
+        await eventually { app.statusMessage != nil }
         #expect(app.statusMessage == AudioSourceError.notAnswering.localizedDescription)
         #expect(app.inputDevices.isEmpty && app.ear.device == nil)
         let microphone = AudioInputDevice(id: 7, name: "Microphone")
         hardware.change(to: SoundDevices(output: .madeUp("Desk", way: 0.01), inputs: [microphone]))
-        await settle { app.statusMessage == nil }
+        await eventually { app.statusMessage == nil }
         #expect(app.inputDevices == [microphone] && app.ear.device?.uid == "Desk")
         // One that is unplugged can't be chosen any longer.
         app.selectedInputDeviceID = 7
         hardware.change(to: SoundDevices(output: .madeUp("Desk", way: 0.01)))
-        await settle { app.inputDevices.isEmpty }
+        await eventually { app.inputDevices.isEmpty }
         #expect(app.selectedInputDeviceID == nil)
     }
 
@@ -543,7 +539,7 @@ struct OtherDevicesTests {
         let hardware = MadeUpHardware(SoundDevices(output: .madeUp("Desk", way: 0.01)))
         let app = makeApp(hardware, store, speakers: speakers)
         app.followHardware()
-        await settle { app.ear.device != nil }
+        await eventually { app.ear.device != nil }
         // Real time goes by here, because nothing in the app knows of any other. So they play on a thread of their own, as
         // real ones do, and don't stop when the main actor or all of Swift's threads are busy with other tests.
         let isOver = Mutex(false)
@@ -552,15 +548,15 @@ struct OtherDevicesTests {
         }.start()
         defer { isOver.withLock { $0 = true } }
         app.playDemo()
-        await settle { app.isLive }
-        await settle { speakers.played > 20 }
+        await eventually { app.isLive }
+        await eventually { speakers.played > 20 }
         #expect(speakers.made == 1)
         speakers.goDeaf()
         hardware.change(to: SoundDevices(output: .madeUp("Headphones", way: 0.2)))
-        await settle { speakers.made > 1 }
+        await eventually { speakers.made > 1 }
         #expect(speakers.made == 2 && app.isLive)
         app.toggleSource()
-        await settle { !app.isLive }
+        await eventually { !app.isLive }
     }
 
     /// Core Audio stops answering while system audio plays. Whoever chooses the Demo Track then doesn't wait for a tap
@@ -571,13 +567,13 @@ struct OtherDevicesTests {
         store.set(true, forKey: "hasSeenWelcome")
         let app = makeApp(MadeUpHardware(), store, speakers: speakers) { StuckTap($0, $1, until: gate) }
         app.toggleSource()
-        await settle { app.isLive }
+        await eventually { app.isLive }
         app.sourceKind = .demo
-        await settle { app.isLive && speakers.made == 1 }
+        await eventually { app.isLive && speakers.made == 1 }
         #expect(app.songClock.source == .demo && app.statusMessage == nil)
         gate.signal()
         app.toggleSource()
-        await settle { !app.isLive }
+        await eventually { !app.isLive }
     }
 
     /// Two changes of the source right after one another. The Demo Track takes a while to stop, and when the first of
@@ -589,18 +585,18 @@ struct OtherDevicesTests {
             StuckTap($0, $1, until: gate)
         }
         app.playDemo()
-        await settle { app.isLive }
+        await eventually { app.isLive }
         app.sourceKind = .inputDevice
         app.sourceKind = .systemAudio
         pauses.signal()
         for _ in 0..<50 { try? await Task.sleep(for: .milliseconds(2)) }
         #expect(!app.isLive)
         pauses.signal()
-        await settle { app.isLive }
+        await eventually { app.isLive }
         #expect(app.songClock.source == .systemAudio && app.songClock.listener.held > 0)
         gate.signal()
         app.toggleSource()
-        await settle { !app.isLive }
+        await eventually { !app.isLive }
     }
 
     /// The interface that the user has chosen is unplugged. The app says that it has stopped, and doesn't go on with the
@@ -614,22 +610,22 @@ struct OtherDevicesTests {
         let hardware = MadeUpHardware(SoundDevices(inputs: both))
         let app = makeApp(hardware, store, microphones: microphones)
         app.followHardware()
-        await settle { app.inputDevices == both }
+        await eventually { app.inputDevices == both }
         app.selectedInputDeviceID = 7
         app.toggleSource()
-        await settle { app.isLive }
+        await eventually { app.isLive }
         hardware.change(to: SoundDevices(inputs: [both[1]]))
-        await settle { app.selectedInputDeviceID == nil }
+        await eventually { app.selectedInputDeviceID == nil }
         #expect(!app.isLive && app.statusMessage?.hasPrefix("Stopped listening") == true)
         // Its engine says so as well, a moment later.
         try #require(microphones.ears.first).change.send()
         for _ in 0..<5 { try? await Task.sleep(for: .milliseconds(2)) }
         #expect(microphones.ears.map(\.device) == [7] && !app.isLive)
         app.toggleSource()
-        await settle { app.isLive }
+        await eventually { app.isLive }
         #expect(microphones.ears.map(\.device) == [7, nil])
         app.toggleSource()
-        await settle { !app.isLive }
+        await eventually { !app.isLive }
     }
 }
 

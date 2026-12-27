@@ -624,18 +624,6 @@ struct PlayerRemoteTests {
     private func arrivals(of event: String) -> Int {
         players.arrived(at: .music).filter { $0 == event }.count
     }
-
-    /// Waits for something that another thread brings about. The main actor is free in the
-    /// meantime.
-    private func eventually(
-        _ condition: () async -> Bool, sourceLocation: SourceLocation = #_sourceLocation
-    ) async {
-        for _ in 0..<4000 {
-            if await condition() { return }
-            try? await Task.sleep(for: .milliseconds(5))
-        }
-        Issue.record("this never came true", sourceLocation: sourceLocation)
-    }
 }
 
 /// A Mac that has given the permission, and a Player that takes no events all the same.

@@ -11,11 +11,6 @@ import Testing
 /// and somebody playing, so what is tested here is what happens to its samples.
 @MainActor
 struct TapFeedTests {
-    /// For what happens on other threads. Whatever is only about the queue waits for `feed.settle()`.
-    private func settle(until condition: () -> Bool) async {
-        for _ in 0..<2000 where !condition() { try? await Task.sleep(for: .milliseconds(5)) }
-    }
-
     /// A tone that is played on one side only is still there, at the same pitch. Read
     /// as if it weren't interleaved, it would come out an octave lower.
     ///
@@ -44,7 +39,7 @@ struct TapFeedTests {
         try? await Task.sleep(for: .milliseconds(50))
         #expect(!feed.hasHeard)
         feed.write([0, 0, 0, 1e-6], channels: 2, at: 0)
-        await settle { feed.hasHeard }
+        await eventually { feed.hasHeard }
         #expect(feed.hasHeard)
     }
 
@@ -56,7 +51,7 @@ struct TapFeedTests {
         try? await Task.sleep(for: .milliseconds(50))
         #expect(!feed.hasHeard)
         feed.write([Float](repeating: 1, count: 512), channels: 1, at: 0)
-        await settle { feed.hasHeard }
+        await eventually { feed.hasHeard }
         #expect(feed.hasHeard)
     }
 
@@ -88,7 +83,7 @@ struct TapFeedTests {
             feed.write(block.flatMap { [$0, $0] }, channels: 2, at: start + Double(first) / rate)
             await feed.settle()
         }
-        await settle { !notes.windows.withLock { $0.isEmpty } }
+        await eventually { !notes.windows.withLock { $0.isEmpty } }
         let window = try #require(notes.windows.withLock { $0.first })
         #expect(abs(window.start - start) < 0.0002)
         for click in clicks where click < 3.9 {
@@ -130,7 +125,7 @@ struct TapFeedTests {
         let before = CACurrentMediaTime()
         intake.take(buffer, at: time)
         let after = CACurrentMediaTime()
-        await settle { !notes.windows.withLock { $0.isEmpty } }
+        await eventually { !notes.windows.withLock { $0.isEmpty } }
         let window = try #require(notes.windows.withLock { $0.first })
         if hasHostTime {
             #expect(abs(window.start - 1_000) < 0.0002)

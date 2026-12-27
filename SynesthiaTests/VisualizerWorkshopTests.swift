@@ -73,10 +73,10 @@ struct VisualizerWorkshopTests {
             let commandBuffer = try #require(context.queue.makeCommandBuffer())
             var uniforms = VizUniforms()
             uniforms.resolution = SIMD2(Float(canvas.width), Float(canvas.height))
-            visualizer.draw(
+            try visualizer.draw(
                 VisualizerFrame(
                     target: FrameTarget(canvas), commandBuffer: commandBuffer, uniforms: uniforms,
-                    snapshot: AudioSnapshot()))
+                    snapshot: AudioSnapshot(), music: MusicTextures(device: context.device)))
             commandBuffer.commit()
             #expect(device.memory == prepared, "\(descriptor.id)")
         }

@@ -56,7 +56,7 @@ struct SongFrames {
             composer.advance(
                 snapshot: snapshot, moment: clock.advance(to: start + now, hearing: snapshot),
                 time: Float(now),
-                dt: Float(passed), reduceMotion: false)
+                dt: Float(passed), reduceMotion: false, music: nil)
             frames.append(
                 Frame(
                     time: now, snapshot: snapshot,

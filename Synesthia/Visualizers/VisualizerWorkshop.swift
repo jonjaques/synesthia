@@ -62,6 +62,16 @@ nonisolated final class VisualizerWorkshop: Sendable {
         }
     }
 
+    /// The same without a wait, for something small that compiles nothing and belongs to the main thread.
+    @MainActor func build<Built>(now make: @MainActor (MTLDevice) throws -> Built) -> Built? {
+        do {
+            return try make(device)
+        } catch {
+            log.error("\(Built.self) not built: \(error.localizedDescription, privacy: .public)")
+            return nil
+        }
+    }
+
     /// Compiles the shaders of all of these, one after the other, and throws the
     /// pipelines away.
     func warmUp(_ makes: [VisualizerDescriptor.Make]) async {

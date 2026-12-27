@@ -257,6 +257,17 @@ nonisolated struct AudioAnalyzerTests {
         }
     }
 
+    /// The waveform is the coarse version of the same moment, so a line drawn from one lies on a
+    /// line drawn from the other.
+    @Test func theWaveformIsEveryFourthOfTheSamples() {
+        let snapshot = feedSine(frequency: 1_000, amplitude: 0.5)
+        #expect(snapshot.samples.count == AudioSnapshot.sampleCount)
+        #expect(abs(snapshot.samples.max()! - 0.5) < 0.01)
+        #expect(
+            snapshot.waveform
+                == stride(from: 0, to: AudioSnapshot.sampleCount, by: 4).map { snapshot.samples[$0] })
+    }
+
     // MARK: - Loudness normalization (auto-gain)
 
     /// The headline property: once the tracker converges, a quiet source and

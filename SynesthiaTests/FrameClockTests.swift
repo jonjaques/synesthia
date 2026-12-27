@@ -127,6 +127,25 @@ struct FrameClockTests {
         #expect(count > (song.name == "waltz" ? 50 : 100))
     }
 
+    // MARK: - Night Drive
+
+    /// The clock begins without any confidence, and here it begins three times. From its first beat on, a row of the road
+    /// lights up on every Pulse, and the pink ones are those on the first beat of a bar.
+    @Test(arguments: TestSong.all)
+    func nightDriveKnowsTheBarsAsSoonAsTheClockDoes(song: TestSong) async throws {
+        let played = try await played(song, hasClock: true)
+        var (ride, lit) = (NightRide(), 0)
+        for (_, now) in played.steps {
+            let u = now.uniforms
+            let frame = ride.advance(u)
+            guard u.beatHit == 1, u.beatStrength > 0 else { continue }
+            #expect(u.clockConfidence > 0)
+            #expect(frame.litFirst[0] == (u.beatInBar == 0 ? 1 : 0), "\(now.time)")
+            lit += 1
+        }
+        #expect(lit > 30)
+    }
+
     // MARK: - Bars
 
     /// Three beats to a bar. Everybody would see that a visualizer counts to four. `beatInBar` says it for the beat that

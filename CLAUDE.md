@@ -137,10 +137,11 @@ Synesthia/
     ├── ParticleSystem.swift      GPUParticleSystem: device-private ping-pong particle
     │                             buffers, GPU seed/step kernels, instanced sprite draw
     ├── Shared.h                  MSL's VizUniforms, palettes, the beat's helpers, noise, bandAt
-    │                             and waveAt for any visualizer, and what else more than one uses.
+    │                             and waveAt for any visualizer, bandAgo and sampleAt for the past
+    │                             in MusicTextures, and what else more than one uses.
     │                             `static inline`, no entry points
     ├── Shared.metal              Entry points every pass can use: fullscreenVertex, the crossfade
-    ├── {Nebula,Tunnel,Aurora,Bars,Holidays}.metal
+    ├── {Nebula,Tunnel,Aurora,Bars,Holidays,NightDrive}.metal
     │                             Each visualizer's own shaders and kernels
     ├── MetalVisualizerView.swift MetalRenderContext (optional), MTKView host, the frame loop:
     │                             occlusion pausing, drawable size, command buffer
@@ -165,7 +166,11 @@ Synesthia/
     │                             The 30 fps behind other apps is deliberate; leave it
     ├── FrameComposer.swift       Snapshot + SongMoment + cover + Tuning → VizUniforms, plus the
     │                             state that takes (hit edges, counters, Reduce Motion smoother).
-    │                             Takes the clock as values, so it is deterministic and testable
+    │                             Moves the canvas's MusicTextures on as well. Takes the clock as
+    │                             values, so it is deterministic and testable
+    ├── MusicTextures.swift       The spectrum of the last 32 beats and the last 1,024 samples, for
+    │                             shaders. One for each canvas, whatever draws on it
+    ├── Spring.swift              A value on a spring, exact at any frame rate
     ├── RenderScaleLadder.swift   The adaptive-resolution decision, from lost refreshes and
     │                             late frames, never GPU time; and what happens to it while two
     │                             visualizers draw
@@ -175,11 +180,14 @@ Synesthia/
     ├── PanelPixels.swift         Caps the canvas at the panel's real pixels on scaled displays
     ├── RenderPasses.swift        Offscreen targets and one-line encoder helpers for
     │                             visualizers that need more than one pass
+    ├── HDRFinish.{swift,metal}   Glow, film curve, sRGB and dither, for pictures made of light. The
+    │                             last passes of whoever draws in half floats
     ├── FullscreenShaderVisualizer.swift
     │                             Host for a visualizer that is one fragment function;
     │                             where a new one starts
     ├── NebulaCloud.swift         Which of Nebula's particles differ, and how many are alike
-    └── {Nebula,Tunnel,Aurora,Bars,Holidays}Visualizer.swift
+    ├── NightRide.swift           Where Night Drive's car, sun, camera and gate are
+    └── {Nebula,Tunnel,Aurora,Bars,Holidays,NightDrive}Visualizer.swift
 
 SynesthiaTests/                   Swift Testing bundle; AudioAnalyzer DSP, VizUniforms layout,
                                   now-playing parsing/arbitration, PlayerDialect, PlayerRemote
@@ -200,11 +208,15 @@ SynesthiaTests/                   Swift Testing bundle; AudioAnalyzer DSP, VizUn
                                   Crossfade, Lineup, Director, SharedDirector, Cast, DirectorSettings,
                                   VisualizerWorkshop, VisualizerRegistry, CanvasPower, and the CPU half of
                                   each visualizer (NebulaCloud, TunnelFlight, AuroraStar, Bars,
-                                  HearthFire and HearthLayout).
+                                  HearthFire, HearthLayout and NightRide), MusicTextures, HDRFinish.
                                   FrameClockTests play songs up to the floats that visualizers get
                                   (SongFrames.swift), SharedShaderTests run the functions of
-                                  Shared.h on the GPU (SharedShader.swift), and CoverPictureTests
-                                  draw every visualizer under two covers
+                                  Shared.h on the GPU (SharedShader.swift, which can also take
+                                  those of a visualizer's own .metal file), and CoverPictureTests
+                                  draw every visualizer under two covers. Whatever waits for
+                                  another thread does so with `eventually` (Eventually.swift), and
+                                  whatever plays songs on the main actor `takesTurns`
+                                  (TurnTaking.swift), or it fails on CI
 SynesthiaTests/Songs/             House, drum and bass and a waltz whose every beat is known, as AAC,
                                   each with its truth, Readings, First Play and what Music
                                   Understanding says about all of it. `TestSong` in
@@ -241,7 +253,7 @@ web/functions/                    Pages Functions: /appcast.xml, /download, /dow
 
 Data flow: audio threads → `SoundIntake.take` → `AudioAnalyzer.append` (NSLock; the system-audio tap and files go through `TapFeed`'s lock-free rings and a queue first) → render loop asks `CanvasTime`, which knows which moment the frame is about and pulls everything about it through `SongClock.look`: what the analyzer said then (`latest(at:)`) and where the music was, from the `SongListener`, which gets the sound from the intake too. That of system audio also goes to the `TrackRecorder` of song memory in a local build. Every block of sound comes with its host time, and the analyzer, the listener and the clock never ask what time it is, so tests can play songs faster than they are. The exception is a new song that `AppState` or `FileSource` reports: it begins at the real time (a file asks `SoundIntake.now`, which tests replace), and older sound is thrown away. Beside the sound a file says where in it that is, which is what makes its Song Map worth anything. Audio never publishes into SwiftUI; only what changes at human speed is observable: `AppState`, `NowPlayingObserver`, `PlayerRemote`, `WayToTheEar`, `SongNames`, `SongMemory` and the settings.
 
-**Plugin contract**: a visualizer = class conforming to `Visualizer` + its `Pipelines` + static `VisualizerDescriptor` (at most 8 options, 10 for Nebula, surfaced automatically in the UI, each delivered to the `p[16]` slot it declares via `VisualizerOption.slot`, and the Palette it starts with) + shader functions in a `.metal` file of its own that includes `Shared.h`. Give it a line in `VisualizerRegistry.swift`, a row in `VizUniformsTests` and a thumbnail. **It is built in two steps**, both `nonisolated` and off the main thread: `make` compiles pipelines and nothing else, because that runs for every visualizer after launch, and `Pipelines.prepare(device:width:height:)` makes the textures, the buffers and the state. A test fails if the first step makes a texture or a buffer. A visualizer may encode compute passes as well as render passes — `GPUParticleSystem` is the reusable scaffolding for GPU-resident simulations (Nebula runs on it), and `RenderPasses.swift` has the plumbing for everything else. Before writing a per-pixel effect, read "Keeping it cheap" in `docs/rendering.md`.
+**Plugin contract**: a visualizer = class conforming to `Visualizer` + its `Pipelines` + static `VisualizerDescriptor` (at most 8 options, 10 for Nebula, surfaced automatically in the UI, each delivered to the `p[16]` slot it declares via `VisualizerOption.slot`, and the Palette it starts with) + shader functions in a `.metal` file of its own that includes `Shared.h`. Give it a line in `VisualizerRegistry.swift`, a row in `VizUniformsTests` and a thumbnail. **It is built in two steps**, both `nonisolated` and off the main thread: `make` compiles pipelines and nothing else, because that runs for every visualizer after launch, and `Pipelines.prepare(device:width:height:)` makes the textures, the buffers and the state. A test fails if the first step makes a texture or a buffer. A visualizer may encode compute passes as well as render passes — `GPUParticleSystem` is the reusable scaffolding for GPU-resident simulations (Nebula runs on it), and `RenderPasses.swift` has the plumbing for everything else. A picture made of light draws into half floats and ends with `HDRFinish`; `frame.music` has the last 32 beats of the spectrum. Before writing a per-pixel effect, read "Keeping it cheap" in `docs/rendering.md`.
 
 **Only the Pulse (`u.beat`) may light up something large.** It comes three times a second at the most. The bands, the levels, `kick` and `trebleBeat` come far more often, and a picture that follows them flashes, however dim it is. Large things follow an `Afterglow` or travel; small ones can follow anything. "Showing the beat" in `docs/visualizers.md` has the ways to do it.
 

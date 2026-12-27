@@ -88,11 +88,6 @@ struct FileSourceTests {
         }
     }
 
-    private func settle(until isDone: () -> Bool) async throws {
-        for _ in 0..<12_000 where !isDone() { try await Task.sleep(for: .milliseconds(5)) }
-        #expect(isDone())
-    }
-
     // MARK: - Where it is
 
     /// The mixer makes one channel 3 dB quieter, because it gives it to both sides.
@@ -141,7 +136,7 @@ struct FileSourceTests {
         let beats = Array(stride(from: 0.0, to: 10, by: 0.5))
         let deck = try Deck(Knowledge(analysis: .init(beats: beats)))
         try deck.source.load(url: file)
-        try await settle { deck.source.map != nil }
+        await eventually { deck.source.map != nil }
         try await deck.source.play()
         // Two rounds and a bit.
         try await watch(deck, for: 23)
@@ -171,7 +166,7 @@ struct FileSourceTests {
             let file = try ramp(10, rate: rate, layout: layout)
             defer { try? FileManager.default.removeItem(at: file) }
             try deck.source.load(url: file)
-            try await settle { deck.source.map != nil }
+            await eventually { deck.source.map != nil }
             try await deck.source.play()
             try await watch(
                 deck, for: 6, loudness: layout == kAudioChannelLayoutTag_Mono ? Self.mono : 1)
@@ -191,7 +186,7 @@ struct FileSourceTests {
         let deck = try Deck(
             Knowledge(analysis: .init(beats: beats)), speakers: MadeUpSpeakers(layout: layout))
         try await deck.source.play(url: file)
-        try await settle { deck.source.map != nil }
+        await eventually { deck.source.map != nil }
         try await watch(deck, for: 2)
         await deck.source.stop()
     }
@@ -302,7 +297,7 @@ struct FileSourceTests {
         let beats = Array(stride(from: 0.0, to: 10, by: 0.5))
         let deck = try Deck(Knowledge(analysis: .init(beats: beats)))
         try await deck.source.play(url: file)
-        try await settle { deck.source.map != nil }
+        await eventually { deck.source.map != nil }
         try await deck.draw(seconds: 3)
         let before = place(deck)
         #expect(abs(before - 3) < 0.05)
@@ -376,7 +371,7 @@ struct FileSourceTests {
         try await deck.draw(seconds: 2)
         let before = place(deck)
         deck.speakers.vanish()
-        try await settle { deck.deaths > 0 }
+        await eventually { deck.deaths > 0 }
         #expect(deck.deaths == 1 && !deck.source.isPlaying)
         await #expect(throws: (any Error).self) { try await deck.source.play() }
         #expect(!deck.source.isPlaying)
@@ -396,7 +391,7 @@ struct FileSourceTests {
         try await deck.source.play(url: file)
         try await deck.draw(seconds: 1)
         deck.speakers.goDeaf(forGood: true)
-        try await settle {
+        await eventually {
             // The deck looks 50 times a second, and here every look comes a few seconds later.
             for _ in 0..<60 { _ = deck.speakers.play() }
             return deck.deaths > 0
@@ -443,10 +438,10 @@ struct FileSourceTests {
         await #expect(throws: AudioSourceError.self) { try await source.play() }
         #expect(!source.isPlaying && speakers.made == 0)
         gate.signal()
-        try await settle { speakers.made == 1 }
+        await eventually { speakers.made == 1 }
         // Whatever the deck still has to do comes before this.
         await source.stop()
-        try await settle { speakers.play() == nil }
+        await eventually { speakers.play() == nil }
         #expect(!source.isPlaying)
     }
 
@@ -459,7 +454,7 @@ struct FileSourceTests {
         let truth = try song.truth()
         let deck = try Deck(Knowledge(analysis: song.analysis()))
         try await deck.source.play(url: song.file())
-        try await settle { deck.source.map != nil }
+        await eventually { deck.source.map != nil }
         let map = try #require(deck.source.map)
 
         /// When `toDrop` gets to 0 in the next seconds, in host time, and how often the Section changes.
@@ -526,7 +521,7 @@ struct FileSourceTests {
         let before = deck.clock.moment
         #expect(before.hasGrid && before.toDrop == SongMoment.farAway && before.section == 0)
         analyst.answer("house.m4a")
-        try await settle { deck.source.map != nil }
+        await eventually { deck.source.map != nil }
         // It needs the next piece of sound to know where it is.
         try await deck.draw(seconds: 0.2)
         let after = deck.clock.moment
@@ -645,13 +640,13 @@ struct FileSourceTests {
         let analyst = Slow(analysis: try waltz.analysis())
         let deck = try Deck(analyst)
         try await deck.source.play(url: house.file())
-        try await settle { analyst.asked == ["house.m4a"] }
+        await eventually { analyst.asked == ["house.m4a"] }
         try deck.source.load(url: waltz.file())
-        try await settle { analyst.cancelled == ["house.m4a"] && analyst.asked.count == 2 }
+        await eventually { analyst.cancelled == ["house.m4a"] && analyst.asked.count == 2 }
         #expect(deck.source.map == nil)
         analyst.answer("house.m4a")
         analyst.answer("waltz.m4a")
-        try await settle { deck.source.map != nil }
+        await eventually { deck.source.map != nil }
         // How loud it is can differ by the last bit, because the decoder does.
         #expect(try deck.source.map?.beats == waltz.map().beats)
         // Another one is loaded, and its map isn't this one's.
@@ -665,7 +660,7 @@ struct FileSourceTests {
         let song = TestSong(name: "house")
         let deck = try Deck(Knowledge(analysis: song.analysis()))
         try deck.source.load(url: song.file())
-        try await settle { deck.source.map != nil }
+        await eventually { deck.source.map != nil }
         let block = [Float](repeating: 0.1, count: 4_800)
         deck.listener.hear(block, count: 4_800, sampleRate: 48_000, at: deck.now, position: 1)
         #expect(deck.listener.state.known == nil)

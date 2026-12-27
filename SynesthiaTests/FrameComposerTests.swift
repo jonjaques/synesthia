@@ -39,7 +39,8 @@ struct FrameComposerTests {
         var settings = tuning ?? VisualizerTuning()
         if tuning == nil { settings.speed = speed }
         composer.advance(
-            snapshot: snapshot, moment: moment, time: 1, dt: dt, reduceMotion: reduceMotion)
+            snapshot: snapshot, moment: moment, time: 1, dt: dt, reduceMotion: reduceMotion,
+            music: nil)
         return composer.uniforms(
             tuning: settings,
             descriptor: descriptor,
@@ -93,7 +94,8 @@ struct FrameComposerTests {
             var snapshot = AudioSnapshot()
             (snapshot.beat, snapshot.trebleBeat, snapshot.isWaiting) = (envelope, envelope, waiting)
             composer.advance(
-                snapshot: snapshot, moment: SongMoment(), time: 1, dt: 1 / 60, reduceMotion: false)
+                snapshot: snapshot, moment: SongMoment(), time: 1, dt: 1 / 60, reduceMotion: false, music: nil
+            )
             let uniforms = composer.uniforms(
                 tuning: VisualizerTuning(), descriptor: descriptor, resolution: SIMD2(1920, 1200),
                 sinceBuild: 1)
@@ -128,11 +130,27 @@ struct FrameComposerTests {
         var composer = FrameComposer()
         var moment = SongMoment()
         (moment.beats, moment.beatInBar, moment.beatsPerBar, moment.bar) = (101.25, 2, 3, 40)
-        (moment.section, moment.period, moment.confidence, moment.strength) = (5, 0.4, 0.75, 0.5)
+        (moment.section, moment.period, moment.strength) = (5, 0.4, 0.5)
+        (moment.hasGrid, moment.confidence) = (true, 0.75)
         let u = compose(&composer, moment: moment)
         #expect(u.beats == 101.25 && u.beatPhase == 0.25)
         #expect(u.beatInBar == 2 && u.beatsPerBar == 3 && u.bar == 40 && u.barPhase == 0.75)
         #expect(u.section == 5 && u.bpm == 150 && u.clockConfidence == 0.75 && u.beatStrength == 0.5)
+    }
+
+    /// The clock has no confidence when it has just begun and after every Reading that misses, and runs all the same. A
+    /// visualizer that took this for no clock at all would lose the beat for two seconds and more.
+    @Test func onlyWithoutABeatIsThereNoConfidence() {
+        var composer = FrameComposer()
+        func confidence(_ hasGrid: Bool, _ confidence: Double) -> Float {
+            var moment = SongMoment()
+            (moment.hasGrid, moment.confidence) = (hasGrid, confidence)
+            return compose(&composer, moment: moment).clockConfidence
+        }
+        #expect(confidence(false, 0) == 0)
+        #expect(confidence(true, 0) == VizUniforms.leastConfidence)
+        #expect(confidence(true, 1.0 / 3) == Float(1.0 / 3))
+        #expect(confidence(true, 1) == 1)
     }
 
     /// After hours the Count is too large for a Float to say where between two beats it is. The phase says it anyway.
@@ -306,7 +324,8 @@ struct FrameComposerTests {
         }
         var (snapshot, moment) = (AudioSnapshot(), SongMoment())
         func advance() {
-            composer.advance(snapshot: snapshot, moment: moment, time: 0, dt: 1.0 / 60, reduceMotion: false)
+            composer.advance(
+                snapshot: snapshot, moment: moment, time: 0, dt: 1.0 / 60, reduceMotion: false, music: nil)
         }
         advance()
         snapshot.beat = 1
@@ -329,6 +348,22 @@ struct FrameComposerTests {
     private static let blue = CoverColors(
         [0.2, 0.4, 0.9], [0.3, 0.8, 0.9], [0.5, 0.4, 0.9], [0.8, 0.8, 0.9])
 
+    /// The past belongs to the frame as much as the uniforms do. It used to be a call of its own, which every host had
+    /// to remember.
+    @Test func thePastMovesOnWithTheFrame() throws {
+        let music = try MusicTextures(device: #require(MetalRenderContext.shared).device)
+        var (composer, moment) = (FrameComposer(), SongMoment())
+        moment.hasGrid = true
+        for frame in 0...8 {
+            moment.beats = 10 + Double(frame) / 4
+            composer.advance(
+                snapshot: AudioSnapshot(), moment: moment, time: 0, dt: 1.0 / 60, reduceMotion: false,
+                music: music)
+        }
+        // The first frame has no other to count from, so it goes by the seconds.
+        #expect(abs(music.beats - 2 - 1.0 / 30) < 1e-6)
+    }
+
     /// What every one of the app's visualizers gets in a frame, with the palette Cover picked in all of them.
     private func covered(
         _ composer: inout FrameComposer, _ cover: CoverColors?, dt: Float = 1.0 / 60,
@@ -336,7 +371,7 @@ struct FrameComposerTests {
     ) -> [VizUniforms] {
         composer.advance(
             snapshot: AudioSnapshot(), moment: SongMoment(), cover: cover, time: 0, dt: dt,
-            reduceMotion: false)
+            reduceMotion: false, music: nil)
         return VisualizerRegistry.shared.all.map {
             composer.uniforms(
                 tuning: VisualizerTuning(paletteIndex: stored), descriptor: $0, resolution: SIMD2(1920, 1200),
@@ -366,7 +401,11 @@ struct FrameComposerTests {
         for (descriptor, u) in zip(VisualizerRegistry.shared.all, covered(&composer, nil)) {
             #expect(u.palette == Float(descriptor.palette))
         }
-        for u in covered(&composer, Self.red, stored: Palettes.own) { #expect(u.palette == 0) }
+        for (descriptor, u) in zip(
+            VisualizerRegistry.shared.all, covered(&composer, Self.red, stored: Palettes.own))
+        {
+            #expect(u.palette == Float(descriptor.ownColors.isEmpty ? descriptor.palette : Palettes.own))
+        }
         // And when it goes away again.
         #expect(covered(&composer, Self.red).allSatisfy { $0.palette == Float(Palettes.cover) })
         #expect(covered(&composer, nil).allSatisfy { $0.palette != Float(Palettes.cover) })

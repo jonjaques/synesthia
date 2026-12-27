@@ -182,9 +182,9 @@ final class MemoryStage {
     var time: Double { clock.time }
     /// The one of the whole app has nothing to do with this.
     private let analyzer = AudioAnalyzer()
-    /// How often `wait` looks before it gives up, which is after half a minute at most. The real Music Understanding gets
-    /// ten, because with two apps asking at once a song can take it longer than one.
-    private let patience: Int
+    /// How long `wait` waits before it gives up. By the clock, for the reason that `eventually` has. The real Music
+    /// Understanding gets longer, because with two apps asking at once a song can take it more than a minute.
+    private let patience: Duration
     private var hasGivenUp = false
 
     /// Called for every half second that has gone by.
@@ -210,7 +210,7 @@ final class MemoryStage {
         isReal: Bool = false,
         settings: StageSettings? = nil, test name: String = #function
     ) async {
-        patience = isReal ? 300_000 : 15_000
+        patience = .seconds(isReal ? 600 : 300)
         self.settings = settings ?? StageSettings(name)
         let store = self.settings.store
         store.set(kind.rawValue, forKey: "sourceKind")
@@ -411,10 +411,13 @@ final class MemoryStage {
     func wait(until condition: () -> Bool) async {
         // The test has failed by then. It needn't say so again for every half second of a song.
         guard !hasGivenUp else { return }
-        for turn in 0..<patience {
+        let limit = ContinuousClock.now + patience
+        var looks = 0
+        while ContinuousClock.now < limit {
             if condition() { return }
             // Most answers are there in no time.
-            if turn < 50 { await Task.yield() } else { try? await Task.sleep(for: .milliseconds(1)) }
+            looks += 1
+            if looks < 50 { await Task.yield() } else { try? await Task.sleep(for: .milliseconds(1)) }
         }
         guard !condition() else { return }
         hasGivenUp = true

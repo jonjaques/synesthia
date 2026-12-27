@@ -498,10 +498,6 @@ struct SongNamesTests {
         func settle(until condition: () -> Bool) async {
             for _ in 0..<20 where !condition() { await Task.yield() }
         }
-
-        func wait(until condition: () -> Bool) async {
-            for _ in 0..<2_000 where !condition() { try? await Task.sleep(for: .milliseconds(5)) }
-        }
     }
 
     private static let song = SongName(
@@ -518,7 +514,7 @@ struct SongNamesTests {
         let stage = Stage(source, catalog: MadeUpCatalog(.success(Self.song)), "\(#function).\(source)")
         #expect(stage.app.nowPlaying == nil)
         await stage.play(16)
-        await stage.wait { stage.names.name != nil }
+        await eventually { stage.names.name != nil }
         let info = try #require(stage.app.nowPlaying)
         #expect(info.title == Self.song.title && info.artist == "Somebody" && info.page == Self.song.page)
         #expect(info.player == nil && info.artwork == nil && info.offer == nil)
@@ -536,7 +532,7 @@ struct SongNamesTests {
         let stage = Stage(catalog: catalog, "\(#function).\(longest)")
         await stage.play(4, loudness: 0.5)
         await stage.play(16)
-        await stage.wait { !catalog.asked.isEmpty }
+        await eventually { !catalog.asked.isEmpty }
         let window = try #require(catalog.asked.first)
         #expect(window.samples.count == Int(expected * SongSound.rate))
         #expect(window.end <= stage.time + 0.001 && window.end > stage.time - 16)
@@ -550,7 +546,7 @@ struct SongNamesTests {
         stage.app.nowPlayingObserver.ingest(.track(Self.track("Old", isPlaying: false)), from: .music)
         #expect(stage.app.nowPlaying?.title == "Old")
         await stage.play(16)
-        await stage.wait { stage.names.name != nil }
+        await eventually { stage.names.name != nil }
         #expect(stage.app.nowPlaying?.title == Self.song.title)
 
         stage.app.nowPlayingObserver.ingest(.track(Self.track("New")), from: .spotify)
@@ -590,7 +586,7 @@ struct SongNamesTests {
         stage.app.systemAudioScope = .everything
         stage.app.nowPlayingObserver.ingest(.track(Self.track("Known", isPlaying: false)), from: .music)
         await stage.play(14)
-        await stage.wait { stage.names.name != nil }
+        await eventually { stage.names.name != nil }
         #expect(stage.catalog.asked.count == 1 && stage.app.nowPlaying?.title == Self.song.title)
     }
 
@@ -598,11 +594,11 @@ struct SongNamesTests {
     @Test func theNameGoesWithTheSource() async {
         let stage = Stage(.inputDevice, catalog: MadeUpCatalog(.success(Self.song)))
         await stage.play(16)
-        await stage.wait { stage.names.name != nil }
+        await eventually { stage.names.name != nil }
         #expect(stage.app.nowPlaying != nil)
         stage.app.sourceKind = .systemAudio
         #expect(stage.app.nowPlaying == nil)
-        await stage.wait { stage.app.songClock.source == .systemAudio }
+        await eventually { stage.app.songClock.source == .systemAudio }
         #expect(stage.app.nowPlaying == nil && stage.names.name == nil)
     }
 
@@ -618,19 +614,19 @@ struct SongNamesTests {
         } onChange: {
             hasChanged.withLock { $0 = true }
         }
-        await stage.wait { stage.app.songClock.source == .systemAudio }
+        await eventually { stage.app.songClock.source == .systemAudio }
         stage.catchUp()
         await stage.play(12)
         #expect(!hasChanged.withLock { $0 })
         await stage.play(2)
-        await stage.wait { stage.names.name != nil }
+        await eventually { stage.names.name != nil }
         #expect(hasChanged.withLock { $0 } && stage.app.nowPlaying?.title == Self.song.title)
     }
 
     @Test func tenSecondsOfSilenceEndTheSongAndItsName() async {
         let stage = Stage(catalog: MadeUpCatalog(.success(Self.song)))
         await stage.play(16)
-        await stage.wait { stage.names.name != nil }
+        await eventually { stage.names.name != nil }
         await stage.play(8, loudness: 0)
         #expect(stage.names.name != nil)
         await stage.play(3, loudness: 0)
@@ -647,7 +643,7 @@ struct SongNamesTests {
         let stage = Stage(catalog: MadeUpCatalog(.success(Self.song)), "\(#function).\(hasLooked)")
         stage.catalog.hold()
         await stage.play(16)
-        await stage.wait { stage.catalog.isWaiting }
+        await eventually { stage.catalog.isWaiting }
         stage.listener.startOver(at: stage.time)
         if hasLooked { await stage.play(2) }
         stage.catalog.letGo()
@@ -667,11 +663,11 @@ struct SongNamesTests {
         let stage = Stage(catalog: MadeUpCatalog(late), "\(#function).\(isError)")
         stage.catalog.hold()
         await stage.play(16)
-        await stage.wait { stage.catalog.isWaiting }
+        await eventually { stage.catalog.isWaiting }
         stage.catalog.answer(.success(Self.song))
         stage.catalog.holdNoMore()
         await stage.play(30)
-        await stage.wait { stage.names.name != nil }
+        await eventually { stage.names.name != nil }
         stage.catalog.letGo()
         for _ in 0..<20 {
             try? await Task.sleep(for: .milliseconds(5))
@@ -685,7 +681,7 @@ struct SongNamesTests {
         let stage = Stage(catalog: MadeUpCatalog(.success(Self.song)))
         stage.catalog.hold()
         await stage.play(16)
-        await stage.wait { stage.catalog.isWaiting }
+        await eventually { stage.catalog.isWaiting }
         stage.names.isOn = false
         stage.names.isOn = true
         stage.catalog.letGo()
@@ -711,7 +707,7 @@ struct SongNamesTests {
         await stage.play(11)
         #expect(stage.catalog.asked.isEmpty)
         await stage.play(2)
-        await stage.wait { stage.names.name != nil }
+        await eventually { stage.names.name != nil }
         #expect(stage.catalog.asked.count == 1)
         stage.names.isOn = false
         #expect(stage.names.name == nil && !stage.store.bool(forKey: "asksShazam"))
@@ -739,9 +735,9 @@ struct SongNamesTests {
         #expect(looks == 0 && !stage.names.isLooking)
 
         stage.names.start()
-        await stage.wait { looks > 0 }
+        await eventually { looks > 0 }
         stage.hear(13)
-        await stage.wait { stage.names.name != nil }
+        await eventually { stage.names.name != nil }
         #expect(stage.catalog.asked.count == 1 && stage.app.nowPlaying?.title == Self.song.title)
 
         stage.names.isOn = false
@@ -752,7 +748,7 @@ struct SongNamesTests {
         #expect(looks == 0 && stage.catalog.asked.count == 1)
 
         stage.names.isOn = true
-        await stage.wait { looks > 2 }
+        await eventually { looks > 2 }
         #expect(looks > 2 && stage.names.isLooking)
         stage.names.isOn = false
     }
@@ -777,11 +773,11 @@ struct SongNamesTests {
         let stage = Stage(catalog: MadeUpCatalog(.success(Self.song)), reader: AnotherBeat())
         let start = Date()
         await stage.play(16)
-        await stage.wait { stage.names.name != nil }
+        await eventually { stage.names.name != nil }
         #expect(!stage.names.isUnanswered)
         stage.catalog.answer(.failure(missing))
         await stage.play(600)
-        await stage.wait { stage.names.isUnanswered && stage.catalog.asked.count == 4 }
+        await eventually { stage.names.isUnanswered && stage.catalog.asked.count == 4 }
         #expect(stage.names.isUnanswered && stage.catalog.asked.count == 4)
         #expect(stage.listener.state.clock.grids > 4 && stage.listener.state.song == 0)
         #expect(stage.app.nowPlaying?.title == Self.song.title)
@@ -819,7 +815,7 @@ struct SongNamesTests {
         }
 
         await stage.play(200)
-        await stage.wait { stage.names.name == song }
+        await eventually { stage.names.name == song }
         #expect(stage.app.nowPlaying?.title == song.title && !stage.app.windowTitle.contains(id))
         try await expectNothing(when: "while it is shown")
         stage.names.isOn = false

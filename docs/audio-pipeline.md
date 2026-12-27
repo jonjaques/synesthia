@@ -357,7 +357,8 @@ Everything below is computed from the band array and packed into
 | Feature                   | What it is                                         | How it's computed                                   |
 | ------------------------- | -------------------------------------------------- | --------------------------------------------------- |
 | `bands[64]`               | The spectrum itself                                | Steps 1–4 above                                     |
-| `waveform[256]`           | The raw wave shape, for oscilloscope-style visuals | Time-domain samples, downsampled                    |
+| `samples[1024]`           | The newest 1,024 samples, for a line up close      | As they came in                                     |
+| `waveform[256]`           | The raw wave shape, for oscilloscope-style visuals | Every fourth of those                               |
 | `level`                   | Overall loudness                                   | RMS of the window, dB-mapped (plus auto-gain)       |
 | `bass` / `mid` / `treble` | Coarse register energies                           | Averages over band ranges                           |
 | `components[8]`           | Finer named sub-bands (sub-bass … air)             | Averages over ranges mapped from fixed Hz edges     |

@@ -73,6 +73,7 @@ sequenceDiagram
     SC-->>C: AudioSnapshot and SongMoment (where in the beat and the bar the music is)
     C->>AS: which visualizer is selected, and the colors of the cover?
     C->>FC: advance(snapshot, moment, cover, clock…)
+    FC->>FC: MusicTextures.advance(moment, snapshot)
     C->>D: advance(moment, who is ready, whether a menu is open…)
     D-->>C: stay, prepare the next one, fade to it or cut to it
     C->>L: advance(selected, clock, canvas size, what the Director says…)
@@ -290,7 +291,7 @@ it had been on for a while.
 ## Where shaders live
 
 Each visualizer has a **`.metal` file of its own** next to its Swift file, written in the
-Metal Shading Language (MSL — a C++ dialect). What they have in common is in two more:
+Metal Shading Language (MSL — a C++ dialect). What they have in common is in three more:
 
 - **`Shared.h`** has the uniforms, the palettes, the noise and what reads the spectrum and the
   waveform, for any of them to use, and whatever else more than one of them needs. Every file
@@ -298,6 +299,7 @@ Metal Shading Language (MSL — a C++ dialect). What they have in common is in t
 - **`Shared.metal`** has the functions that every pass can use, which are `fullscreenVertex` and the
   crossfade. The name of a vertex, fragment or kernel function has to be the only one of its
   kind in the app, so these can't be in a header.
+- **`HDRFinish.metal`** has the passes of the [finish](#the-finish) that several visualizers share.
 
 Xcode compiles all of them at build time into the
 app's **default library** (`default.metallib` inside the bundle), which the
@@ -389,6 +391,26 @@ How they get there:
 Bulk data rides alongside the uniforms the same way: the 64-float band array
 and the 256-float waveform are passed with `setFragmentBytes` / `setBytes`,
 Metal's no-ceremony path for small per-draw data (< 4 KB).
+
+**What was to be heard in the last 32 beats** is too much for that, and it hardly changes from one frame
+to the next. It is in `MusicTextures`: 64 bands × 16 rows a beat, and next to it the waveform with all of its
+1,024 samples. The host has one of them, and `FrameComposer` moves it on once a frame, before anybody draws, so
+two visualizers in the same frame see the same. [How to read it](visualizers.md#what-was-to-be-heard-before)
+is in the other document. How it is made:
+
+- **The CPU writes while the GPU still reads**, without a copy per frame and without waiting. The rows go
+  around in a circle twice as long as anybody may read, so a row that is being written is never one that
+  a frame on its way asks for. The waveforms take turns.
+- **Both are linear textures**, which means plain memory with a texture on top (`makeTexture` of an `MTLBuffer`).
+  A texture of its own would have its neighbors stored together in blocks, and writing a row into that
+  while the GPU reads the next one isn't allowed. A linear texture can't repeat, so the first row is there
+  once more below the last one, and filtering finds a neighbor.
+- **A row is a sixteenth of a beat and is written once.** At 30 frames a second and a high tempo some rows have
+  no frame of their own, and those lie on the way between two others. More than a beat at once means that the
+  window was hidden. Then the next row follows the last one as if nothing had been in between.
+- **It counts beats of its own**, which `now` tells the shaders. With the Beat Clock they go by the Count. Where
+  only the Hits lead, the Count waits for the next one, and going by it piled up to two seconds of music in
+  one row. So there they go by the tempo.
 
 A number that both sides build on, such as the size of a grid, is written down on
 both and pinned by a test. Spectrum Tunnel has nine of them that only make sense
@@ -519,6 +541,33 @@ These are the graphics idioms you'll meet in the shaders, all standard:
 - **Dither**: smooth gradients near black show their 8-bit steps. A little fixed
   noise, less than one step, hides them.
 
+### The finish
+
+`HDRFinish` is the end of a picture that is made of light, in one place. A visualizer that has one draws
+into `scene`, a texture of 16-bit floats in which a color is an amount of light, and never touches the
+canvas itself:
+
+```mermaid
+flowchart LR
+    SCENE["scene<br>rgba16Float, as large as the canvas"] --> D1["shrink<br>1/2"] --> D2["1/4"] --> D3["… 1/64"]
+    D3 --> U2["widen, added onto<br>the size above"] --> U1["… 1/2"]
+    SCENE --> F["finish: scene + glow<br>→ film curve → sRGB → dither"]
+    U1 --> F --> CANVAS["canvas<br>bgra8Unorm"]
+```
+
+- **The glow** is the scene at six sizes, each half as large as the one before, added up from the smallest to the
+  largest. Every step filters with a small tent, and together they make a glow that is bright and narrow in the
+  middle and as wide as a good tenth of the picture's height. All of the scene glows a little, without a threshold, because
+  a threshold makes a line flicker that is just at it. The way up adds onto the textures of the
+  way down and needs none of its own.
+- **The film curve** (`filmed` in `Shared.h`) is K. Narkowicz's fit of ACES. Shadows get a little deeper, and what is
+  far too bright turns white and not into a flat patch.
+- **sRGB**: the canvas is `bgra8Unorm`, so nobody else turns light into what a display expects. `displayed` does
+  it, and adds the dither. The five older visualizers add up light too, but their own tone curves go straight to the
+  bytes of the canvas, without this step. So a shader of theirs that is moved into `scene` comes out too bright.
+- **It costs** 48 MB at 2880 × 1800 and about two fifths of the 1.3 ms that the GPU needs for a frame of Night
+  Drive there. Only a visualizer that makes one pays for it.
+
 ## Keeping it cheap
 
 An Apple GPU works through a frame one small tile at a time, in fast memory of
@@ -547,7 +596,9 @@ useful first:
   channel, which can go past 1.0, and which never reaches memory (`.memoryless`):
   the last draw of the same pass reads it back and writes the finished color. A
   full-size target that one pass stores and another reads costs more than most of
-  what the shaders do with it.
+  what the shaders do with it. The [finish](#the-finish) is such a target and can't do without, because
+  a glow reads its neighbors. Depths and the four samples per pixel of Night Drive do stay in the tile: an
+  `OffscreenTarget` with `samples:` or a depth format is `.memoryless`.
 - **Give each kind of thing its own small shader.** Code that a pixel skips still
   slows it down, because the GPU sets registers aside for the longest path.
 - **Use `half`** for colors and masks. Positions, distances and clocks need the
@@ -566,15 +617,17 @@ Two traps when measuring:
 
 ## Where the pixels come from, per visualizer
 
-| Visualizer      | CPU work per frame                                                 | When something changes                                       | GPU passes, every frame                                                                                                   |
-| --------------- | ------------------------------------------------------------------ | ------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------- |
-| Nebula          | an `Afterglow`                                                     | how many particles each mote stands for, on a new Density    | compute (simulation, sky) → haze, a sixth as wide and as tall → sharp light at full size, tone-mapped in the same pass    |
-| Spectrum Tunnel | an `Afterglow`, the flight and the camera                          | the rock, a stretch ahead of the flight                      | compute (the wall and the steam, then the light on every texel of it) → a mesh of the wall, with a depth buffer           |
-| Aurora          | an `Afterglow`, the last two seconds of each register → one buffer | more stars, on a canvas wider than any before                | compute (512 × 320 grid) → that grid over the canvas, a crest strip per ribbon, a sprite per star                         |
-| Bars            | console ballistics → one buffer                                    | the unlit console, on a new size, new colors or a new option | that texture over the canvas, then an opaque quad per lit thing                                                           |
-| Holidays        | fuel history → one buffer                                          | the room and the wood, on a new size or Decorations          | compute (three sheets of flame) → meshes that light the bakes, then candles, bulbs and up to 232 sparks blended over them |
+| Visualizer      | CPU work per frame                                                 | When something changes                                       | GPU passes, every frame                                                                                                        |
+| --------------- | ------------------------------------------------------------------ | ------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------ |
+| Nebula          | an `Afterglow`                                                     | how many particles each mote stands for, on a new Density    | compute (simulation, sky) → haze, a sixth as wide and as tall → sharp light at full size, tone-mapped in the same pass         |
+| Spectrum Tunnel | an `Afterglow`, the flight and the camera                          | the rock, a stretch ahead of the flight                      | compute (the wall and the steam, then the light on every texel of it) → a mesh of the wall, with a depth buffer                |
+| Aurora          | an `Afterglow`, the last two seconds of each register → one buffer | more stars, on a canvas wider than any before                | compute (512 × 320 grid) → that grid over the canvas, a crest strip per ribbon, a sprite per star                              |
+| Bars            | console ballistics → one buffer                                    | the unlit console, on a new size, new colors or a new option | that texture over the canvas, then an opaque quad per lit thing                                                                |
+| Holidays        | fuel history → one buffer                                          | the room and the wood, on a new size or Decorations          | compute (three sheets of flame) → meshes that light the bakes, then candles, bulbs and up to 232 sparks blended over them      |
+| Night Drive     | where the car, the sun and the camera are                          | nothing                                                      | the air, a quarter as wide and as tall → the land, the sky and the fences, with depths and four samples per pixel → the finish |
 
-On an M6 at 2880 × 1800 a frame takes the GPU 0.09 to 0.13 ms. Before the work described
+On an M6 at 2880 × 1800 a frame takes the GPU 1.3 ms in Night Drive, where every pixel is made of light, and
+0.09 to 0.13 ms in the five others. Before the work described
 under "Keeping it cheap" it took an M5 1.6 ms (Bars) to 24 ms (Spectrum Tunnel), and 0.11 to
 0.19 ms after it. Filling the canvas with one flat color took 0.09 there.
 
