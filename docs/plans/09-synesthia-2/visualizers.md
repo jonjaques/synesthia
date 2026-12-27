@@ -66,8 +66,8 @@ larger part of what is left to do.
 
 ## When one is done
 
-These are the acceptance criteria of every visualizer issue. An agent can check all of them with
-`make visualizers` (package 2), whose report goes into the pull request.
+This goes for every visualizer. An agent can check all of it with `make visualizers` (package 2).
+Its numbers go into [progress.md](progress.md).
 
 "The passages" are ten seconds each, on a first play and at 1920 × 1200. They begin at 14 and at
 37.9 seconds in the house, at 13 and at 32.8 in the drum and bass, and at 20 in the waltz. The two
@@ -100,7 +100,8 @@ that begin at 37.9 and 32.8 begin with a Drop.
 9. **At most eight Options**, with a row for their slots in `VizUniformsTests`, a tagline, a default
    Palette, a thumbnail, and tests for its CPU half if it has one.
 
-The rest takes eyes and ears. It is Jon's list, an issue of its own that holds up nothing.
+The rest takes eyes and ears. Judge it yourself from the contact sheets and go on. What only music
+and a person can tell goes into one issue for all seventeen, at the end of the run.
 
 - You can tap along to ten seconds of it with the sound off, and with the sound on the two belong
   together.
@@ -135,9 +136,9 @@ sketches, and these are the lessons.
 
 ## Porting a sketch
 
-One pull request per visualizer: `<Name>Visualizer.swift`, `<Name>.metal`, a line in the registry
-and a row in `VizUniformsTests`. Those last two will conflict when several are open, and whoever
-comes later merges `main`. The sketch's uniforms map onto the app's like this.
+One commit or branch per visualizer: `<Name>Visualizer.swift`, `<Name>.metal`, a line in the
+registry and a row in `VizUniformsTests`. Those last two will conflict when several are open, and
+whoever merges them keeps both. The sketch's uniforms map onto the app's like this.
 
 | Sketch                                              | App                                                                      |
 | --------------------------------------------------- | ------------------------------------------------------------------------ |

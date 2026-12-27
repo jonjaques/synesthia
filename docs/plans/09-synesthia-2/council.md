@@ -6,8 +6,9 @@ approved it. Astra and Gemini wanted changes first. Most of those are in the tex
 review ended there, so none of the three has seen them.
 
 This file is for whoever takes a package. Read its entries before you start. How to settle them is
-up to you, and the pull request says what you did. "Done when" stays the contract, so if an entry
-can't be settled without changing one of those lines, ask Jon.
+up to you, and [progress.md](progress.md) says what you did. "Done when" stays the contract. If an
+entry can't be settled without changing one of those lines, take the plainest way, write it down and
+go on.
 
 Jon has decided some of it since, on December 26, 2026. What listens to the Players or is new about
 them is behind [a flag](../09-synesthia-2.md#the-flag) that only local builds have, and all

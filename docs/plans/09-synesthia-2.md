@@ -17,8 +17,9 @@ means banded" (PRODUCT.md) stays true and gets a sense of time.
 
 - **Floor.** macOS 27 and Apple silicon, without fallbacks. Macs on 15 and 26 stay on 1.4.0, which
   gets no more fixes. The update feed offers every Mac the newest version it can run.
-- **Branching.** Every package goes into `main` when it is done. There is no long-lived branch for
-  2.0, and nothing is released until Jon releases it.
+- **How it gets built.** All of it, in [one long autonomous run](#the-run) on the branch
+  `synesthia-2`. Nothing in it waits for Jon. What turns out to need Jon becomes an issue, and the
+  run goes on.
 - **Channel.** 2.0 comes out as the direct download. The Mac App Store follows some time later and
   isn't part of this plan, but its build keeps compiling.
 - **Reading it.** Everything up to "Scope" says what was decided and why. The rest is for whoever
@@ -73,9 +74,6 @@ This plan takes both to be about copying and training. Music Understanding train
 on the Mac, and no sound leaves it. Neither company has confirmed that reading, which is one more
 reason for the flag. [Lifting the flag](#lifting-the-flag) says what is left to do before others get
 it.
-
-Packages 1 to 3 need nothing from Jon but a merge. Package 0 needs Jon at the Mac, and the clock
-waits for it.
 
 ## What is known
 
@@ -420,8 +418,8 @@ even number, because the struct starts with a pair of floats and its size is a m
   and either way at least 340 ms after the last one. It begins at `beatStrength`, or at 1 with a
   Hit, and falls to a third within 0.16 s. `beatHit` and `beatCount` go by the pulse too. So the
   five old visualizers land on the beat, and their shaders don't change for it. They also pulse up
-  to five times as often, so Jon looks at each of them. One that means the bass itself can read
-  `kick` and `kickHit`, which stay raw and know no 340 ms.
+  to five times as often, so look at each of them next to 1.4. One that means the bass itself can
+  read `kick` and `kickHit`, which stay raw and know no 340 ms.
 - **`MusicTextures`** has the last 32 beats of spectrum (64 bands, 16 rows per beat) and a waveform
   of 1,024 samples. It comes with Night Drive, the first that needs it, and stereo comes with
   Lissajous.
@@ -452,7 +450,7 @@ Package 3.
   and `Shared.metal` for the functions that every pass uses.
 - The registry gets a file of its own with a line per visualizer. `take-screenshots.sh` reads it out
   of `VisualizerCore.swift` today and has to follow. The registry, `Shared.h` and every `.metal` go
-  on the list of risk paths, so that Jon goes on merging what people will look at.
+  on the list of risk paths, so that after 2.0 Jon goes on merging what people will look at.
 - `SynesthiaApp.swift:129` makes a shortcut from the number of a visualizer. With a tenth one that
   is two characters, and **the app crashes at launch**. ⌘1 to ⌘9 stay, the rest go without.
 - **Building a visualizer becomes two steps.** `init` makes pipelines and nothing else, so the
@@ -506,8 +504,8 @@ textures. From package 5 on `sinceDrop` counts beats, and the beat share wants s
 It runs on a Mac with a real GPU and not in CI. Every visualizer gets a process of its own, or its
 memory would count what the one before left behind, and they run one after another, because the
 flash detector in macOS gives other numbers while the Mac is busy. The report names the Mac and goes
-into the pull request, its numbers as text and the contact sheet as a link that the `share-media`
-skill makes.
+into [progress.md](09-synesthia-2/progress.md) as numbers. The contact sheets of all of them go into
+the pull request at the end, as links that the `share-media` skill makes.
 
 ### Players
 
@@ -597,67 +595,109 @@ Package 15.
   click on one of them goes there, in a file and in a connected Player. In a shipped build only
   files have one.
 
+## The run
+
+Jon wants all of it built in one long autonomous run, with issues only for what needed Jon. This is
+how.
+
+**One branch.** `synesthia-2` exists and starts at the plan. Work there, not from `main`, whose copy
+of this plan is older. Commit as you go, at least once per package. After the first package open one
+draft pull request to `main`, so that CI runs on every push. Never merge into `main` or push to it.
+Jon does that once, at the end.
+
+**This isn't the queue.** Don't run `/queue`, don't file an issue per package or visualizer, and
+don't stop for a merge or a review between packages. The rules in `docs/autonomy.md` about claiming
+and merging are for the queue. Its rules about releases and `CLAUDE.md` hold here too. No release,
+no tag, no `make bump`.
+
+**Never wait.** When something needs Jon, try to do without first, but never work around a consent
+prompt, a login or a refusal. If that fails, take the default from the table below or the plainest
+one there is, build on it and go on. Write down what you assumed in
+[progress.md](09-synesthia-2/progress.md). Don't end the run with a question.
+
+**Issues are for what needed Jon.** File one when you have got as far as you can alone, with
+`needs:human` and without `agent:ready`. It says what to do in a few steps, what you assumed
+meanwhile, and what changes in the code if the answer is another one. Put things that take the same
+sitting into one issue, such as everything that wants Spotify playing. An issue never says that
+something waits for it.
+
+| What may need Jon                                                       | Go on with                                                                                                               |
+| ----------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------ |
+| Released songs from a real Player, to try the clock                     | The clock as `beat_clock.py` has it. It passed on eight of eleven songs                                                  |
+| Consent for Apple Events, or a Player that isn't installed or signed in | The entitlements in this plan, and a made-up Player in tests                                                             |
+| The hosts of Spotify's covers                                           | `i.scdn.co`, and the gradient tile for any other                                                                         |
+| Consent for the tap, and whether it hears a Player by its bundle ID     | The two bundle IDs in this plan                                                                                          |
+| What the Players' notifications carry                                   | Length and place when they are there. A Track without a length isn't learned, and one without a place takes four lookups |
+| Whether sound and picture meet, by ear                                  | What Core Audio reports, with the slider at 0                                                                            |
+| Cost on the MacBook Air                                                 | 3 ms on the M6                                                                                                           |
+| ShazamKit ticked for the App ID                                         | The code, and a made-up catalog in tests                                                                                 |
+| Whether it looks and sounds good                                        | Your own eye on the contact sheets, held against the entry in visualizers.md                                             |
+| Whether 2.0 ships with the flag                                         | It stays off in `Direct` and `Release`                                                                                   |
+
+**Order.** Packages 1 to 7 and then Night Drive go one after another, because each stands on the one
+before. After Night Drive the other sixteen visualizers don't touch each other and can go to
+delegates, each in a worktree of its own off `synesthia-2`. Whoever leads merges them back. Packages
+9, 12, 14 and 17 can run next to them, then 10, 13 and 15. The probes of package 0 fit in anywhere.
+Measure one visualizer at a time and on the mini, because the flash detector gives other numbers
+when the Mac is busy. `make healthcheck` passes before every push.
+
+**Picking it up.** A session can end before the run does. `progress.md` says which packages are
+done, what comes next and what was assumed, so the next one starts there and not from the beginning.
+Keep it true with every commit.
+
+**The run is over** when every package is done, `make healthcheck` and CI pass, and the pull request
+is ready for review. Its description lists what was built, what wasn't checked and why, and the
+issues that were filed. If a line of "Done when" can't be met, don't reword it. Say so there, and
+file an issue if only Jon can settle it.
+
 ## Packages
 
-Sizes compare packages with one another. They aren't days. An issue per package goes into the queue,
-and one per visualizer. Package 0 is seven.
+Sizes compare packages with one another. They aren't days.
 
 **"Done when" is the contract**, and an agent can check every line of it. A line is a test in
 `make test`, unless it names something else. Tests that ask Music Understanding or ShazamKit
 themselves run on a Mac and are left out on CI, because nobody knows whether the runner has the
-models. The others use what lies next to the test songs. Whatever takes a release script, a
-permission from macOS or a real Player is on Jon's lists instead.
+models. The others use what lies next to the test songs.
+
+**"Left for Jon"** is what takes a person's ears, eyes, accounts or consent. Do as much of it as you
+can yourself. The rest goes into the issues at the end, and nothing waits for it.
 
 **What the reviewers still object to** is in [council.md](09-synesthia-2/council.md), by package.
-How to settle it is up to whoever takes the package.
+How to settle it is up to you.
 
-**"Then Jon" holds up nothing**, except in package 0. Jon merges when "Done when" is met, which
-nearly every pull request needs, because CLAUDE.md is a risk path and lists every source file. Each
-list is an issue of its own, filed without a label. Whoever opens the pull request puts
-`needs:human` on it, and only package 18 waits for it.
+|   # | Package                                                  | Needs       | Size         |
+| --: | -------------------------------------------------------- | ----------- | ------------ |
+|   0 | [Find out](#0-find-out)                                  |             | S            |
+|   1 | [The floor](#1-the-floor)                                |             | M            |
+|   2 | [`make visualizers`](#2-make-visualizers)                | 1           | M            |
+|   3 | [Room](#3-room)                                          | 2           | M            |
+|   4 | [The Beat Clock](#4-the-beat-clock)                      | 2           | L            |
+|   5 | [The frame](#5-the-frame)                                | 3, 4        | L            |
+|   6 | [In time with the ear](#6-in-time-with-the-ear)          | 5           | M            |
+|   7 | [The song](#7-the-song)                                  | 5           | M            |
+|   8 | [First six](#8-11-and-16-visualizers), Night Drive first | 6, 7        | 1 × L, 5 × M |
+|   9 | [Player Control](#9-player-control)                      | 1           | L            |
+|  10 | [Naming songs](#10-naming-songs)                         | 4, 12       | S            |
+|  11 | [Second six](#8-11-and-16-visualizers)                   | Night Drive | 2 × M, 4 × L |
+|  12 | [Hearing only the Players](#12-hearing-only-the-players) | 1           | S            |
+|  13 | [Song memory](#13-song-memory)                           | 7, 9, 12    | L            |
+|  14 | [The Director](#14-the-director)                         | 7           | M            |
+|  15 | [Choosing](#15-choosing)                                 | 9, 14       | M            |
+|  16 | [Last five](#8-11-and-16-visualizers)                    | Night Drive | 3 × M, 2 × L |
+|  17 | [Demo Track](#17-demo-track)                             | 7           | S            |
+|  18 | [Get ready](#18-get-ready)                               | the others  | M            |
 
-|   # | Package                                                  | Needs                       | Size         |
-| --: | -------------------------------------------------------- | --------------------------- | ------------ |
-|   0 | [Find out](#0-find-out)                                  | Jon at the Mac              | S            |
-|   1 | [The floor](#1-the-floor)                                |                             | M            |
-|   2 | [`make visualizers`](#2-make-visualizers)                | 1                           | M            |
-|   3 | [Room](#3-room)                                          | 2                           | M            |
-|   4 | [The Beat Clock](#4-the-beat-clock)                      | 0 (clock), 2                | L            |
-|   5 | [The frame](#5-the-frame)                                | 3, 4                        | L            |
-|   6 | [In time with the ear](#6-in-time-with-the-ear)          | 5                           | M            |
-|   7 | [The song](#7-the-song)                                  | 5                           | M            |
-|   8 | [First six](#8-11-and-16-visualizers), Night Drive first | 6, 7                        | 1 × L, 5 × M |
-|   9 | [Player Control](#9-player-control)                      | 0 (Apple Events), 1         | L            |
-|  10 | [Naming songs](#10-naming-songs)                         | 4, 12                       | S            |
-|  11 | [Second six](#8-11-and-16-visualizers)                   | Night Drive                 | 2 × M, 4 × L |
-|  12 | [Hearing only the Players](#12-hearing-only-the-players) | 0 (tap), 1                  | S            |
-|  13 | [Song memory](#13-song-memory)                           | 0 (notifications), 7, 9, 12 | L            |
-|  14 | [The Director](#14-the-director)                         | 7                           | M            |
-|  15 | [Choosing](#15-choosing)                                 | 9, 14                       | M            |
-|  16 | [Last five](#8-11-and-16-visualizers)                    | Night Drive                 | 3 × M, 2 × L |
-|  17 | [Demo Track](#17-demo-track)                             | 7                           | S            |
-|  18 | [Get ready](#18-get-ready)                               | the others, Jon on the flag | M            |
+All of it belongs to 2.0. Packages 4, 9, 10 and 13 are the ones with something behind the flag.
 
-All of it belongs to 2.0. When several are free, the lowest number goes first. Packages 4, 9, 10 and
-13 are the ones with something behind the flag.
-
-**Words change with what they describe.** A package that makes a sentence untrue fixes it in the
-same pull request, in the app, CLAUDE.md, PRODUCT.md, CONTEXT.md and `docs/`. README and the website
-describe the version people can download, so they wait for package 18. What only a local build does
-stands in CLAUDE.md, CONTEXT.md and `docs/`, always with the name of the flag, and nowhere that a
-user reads.
-
-**When the issues are filed**, this plan is on `main`, because the queue doesn't start in a checkout
-with changes. The lines of "Done when" take the place of the template's "scope section is
-implemented in full", and only package 18 keeps the one about the plan file, which it deletes. The
-template puts `agent:ready` on everything, and Jon's issues have to lose it. So do #22 and #23,
-because packages 1 and 9 do them. Issues that belong together name the package first, as in "[2.0 /
-4] The Beat Clock".
+**Words change with what they describe.** A package that makes a sentence untrue fixes it along with
+the code, in the app, CLAUDE.md, PRODUCT.md, CONTEXT.md and `docs/`. README and the website describe
+the version people can download, so they wait for package 18. What only a local build does stands in
+CLAUDE.md, CONTEXT.md and `docs/`, always with the name of the flag, and nowhere that a user reads.
 
 ### 0. Find out
 
-In the first issue an agent writes six probes. Then there is one with `needs:human` for each, in
-which Jon runs it. The table above says which package waits for which. The last two hold up nothing.
+Six probes for what nobody knows yet. Write them, run what runs without a person, and go on. No
+package waits for an answer. When one comes and says otherwise, the code follows it.
 
 The probes are a small app of their own that a script builds from a few Swift files. It has to be an
 app, because macOS only asks for the tap's permission with the sentence from an Info.plist. It is
@@ -667,13 +707,13 @@ be tried. A Mac doesn't start an app that was signed for the App Store
 about what the App Store allows.
 
 - **Clock.** Ten released songs with a steady beat, played by Spotify or Music and heard by the tap
-  for 90 seconds each. Jon picks them and looks up their tempo. The probe keeps the sound in memory
-  and writes only numbers, the Readings and the true beats. It finds those the way `steady.py` does,
-  and plays ten seconds back with a click on each. If the clicks are off, that song says nothing
-  about the clock, and another takes its place. Then [`score.py`](09-synesthia-2/clock/score.py)
-  judges. Seven of the ten have to pass both of its limits: 90% of the announced beats are within 35
-  ms, and 90% of the beats after the first ten seconds were announced, at the song's tempo or at
-  half of it. Of the eleven songs measured so far, eight do.
+  for 90 seconds each, with their tempo looked up. The probe keeps the sound in memory and writes
+  only numbers, the Readings and the true beats. It finds those the way `steady.py` does, and plays
+  ten seconds back with a click on each. If the clicks are off, that song says nothing about the
+  clock, and another takes its place. Then [`score.py`](09-synesthia-2/clock/score.py) judges. Seven
+  of the ten have to pass both of its limits: 90% of the announced beats are within 35 ms, and 90%
+  of the beats after the first ten seconds were announced, at the song's tempo or at half of it. Of
+  the eleven songs measured so far, eight do.
 - **Apple Events** from the sandbox, with `scripting-targets` alone and then with
   `automation.apple-events` added. With Music and Spotify playing it reads the state, seeks and gets
   the cover with `AESendMessage`, and notes the hosts that Spotify's covers come from. It asks
@@ -683,18 +723,17 @@ about what the App Store allows.
   again.
 - **Notifications** of both Players. Whether they carry the length of the Track and the place in it,
   how late they come, and whether one comes after a seek.
-- **Ear.** A flash, a click, and a slider that Jon moves until they fall together, on the speakers,
-  over Bluetooth and over AirPlay. Next to it, what Core Audio reports.
+- **Ear.** A flash, a click, and a slider to move until they fall together, on the speakers, over
+  Bluetooth and over AirPlay. Next to it, what Core Audio reports.
 - **Cost** of the seventeen sketches on the MacBook Air. This sets the limit that visualizers have
   to keep, which is 3 ms on the M6 until then. The Air is no M1, so the limit leaves room for one.
 
 **Done when** the script builds the app, every probe says on screen what to do and what it found,
 and the ones that need no Player, no permission and no ear have run.
 
-**Then Jon** runs them, with Spotify installed. Each issue is closed when its answer is in
-measurements.md and this plan says what follows from it. If the clock misses its limits, its issue
-stays open until the clock has been thought over, and with it package 4 and all that needs that. The
-floor, the tool, the room and Player Control go on.
+**Left for Jon:** running the ones that need Spotify, consent or an ear. If the clock misses its
+limits on released songs, that is worth an issue of its own with the numbers in it, and the clock
+stays in until it is better.
 
 ### 1. The floor
 
@@ -772,9 +811,9 @@ confidence, each Reading and lost refreshes. The canvas looks the same after thi
 - with the flag off, a test plays a song through `TapFeed`, and the listener gets no sound and asks
   for nothing. The count then does what `followHits` does with the same song.
 
-**Then Jon** plays ten songs, among them a live recording, one in 6/8 and one without drums, writes
-down how each went, and watches the overlay for ten minutes, in which no refresh may be lost to a
-Reading.
+**Left for Jon:** playing ten songs, among them a live recording, one in 6/8 and one without drums,
+writing down how each went, and watching the overlay for ten minutes, in which no refresh may be
+lost to a Reading.
 
 ### 5. The frame
 
@@ -799,7 +838,7 @@ builds.
   stored Palette keeps it
 - the five pass the flash check with their new pulses.
 
-**Then Jon** looks at the five with music, next to 1.4.
+**Left for Jon:** looking at the five with music, next to 1.4.
 
 ### 6. In time with the ear
 
@@ -813,7 +852,7 @@ Both ways, the slider, and Snapshots that wait for the ear, as designed above.
 - a test with a made-up device shows that frames follow what Core Audio reports and what the slider
   adds, and that every device gets its own slider back.
 
-**Then Jon** tries it with Bluetooth headphones and over AirPlay.
+**Left for Jon:** trying it with Bluetooth headphones and over AirPlay.
 
 ### 7. The song
 
@@ -832,13 +871,13 @@ position of `FileSource`.
   Beat Clock
 - a map whose beats are shifted by 200 ms is given up after two Readings.
 
-**Then Jon** opens a familiar song as a file and watches a build.
+**Left for Jon:** opening a familiar song as a file and watching a build.
 
 ### 8, 11 and 16. Visualizers
 
-One issue and one pull request each, worked on the mini, because only its GPU times count.
-[visualizers.md](09-synesthia-2/visualizers.md) has the specs, the traps in porting a sketch, and
-the [list that says when one is done](09-synesthia-2/visualizers.md#when-one-is-done).
+Work on the mini, because only its GPU times count. [visualizers.md](09-synesthia-2/visualizers.md)
+has the specs, the traps in porting a sketch, and the
+[list that says when one is done](09-synesthia-2/visualizers.md#when-one-is-done).
 
 Night Drive goes first and alone. It brings `HDRFinish` and `MusicTextures` and proves the path, so
 all the others need it. None of them needs another, and the waves are only the order I would do them
@@ -867,17 +906,17 @@ Closes #23, that a Player can be missing from the table of scripts without anybo
 - a test builds every command for every Player that is scriptable, and fails when one is missing
 - tests with a made-up Player that refuses, hangs, quits and comes back show no wait on the main
   thread, and the badge never gets stuck
-- a test shows that the session for covers refuses every address but the hosts that package 0 noted,
-  over HTTPS, also when it is sent there by another, and that nothing goes out before a click on
-  "Connect Spotify" or with the flag off
+- a test shows that the session for covers refuses every address but `i.scdn.co` and what else
+  package 0 may have noted, over HTTPS, also when it is sent there by another, and that nothing goes
+  out before a click on "Connect Spotify" or with the flag off
 - an update keeps what people allowed. Tests cover a switch that was on with a Player that only
   starts an hour later, one that macOS doesn't allow, and a switch that was off.
   `take-screenshots.sh` passes the new setting in place of `-playerControlEnabled`
 - the docs no longer say that Music and Spotify declare no access groups.
 
-**Then Jon** connects, refuses and disconnects both Players in a local build and in a Direct one,
-jumps around in a song and compares the position in the log with the Player's, and takes a
-screenshot with a cover from Spotify.
+**Left for Jon:** connecting, refusing and disconnecting both Players in a local build and in a
+Direct one, jumping around in a song and comparing the position in the log with the Player's, and
+taking a screenshot with a cover from Spotify.
 
 ### 10. Naming songs
 
@@ -893,8 +932,8 @@ Shazam's catalog, as designed above. All of it is behind the flag.
 - `check-build.sh` finds that `Release` and `Direct` don't link ShazamKit, and that `Debug` does
 - nothing about the song is written to disk.
 
-**Then Jon** ticks ShazamKit for the App ID of local builds, and tries a song in a browser and one
-from a loudspeaker.
+**Left for Jon:** ticking ShazamKit for the App ID of local builds, and trying a song in a browser
+and one from a loudspeaker.
 
 ### 12. Hearing only the Players
 
@@ -906,7 +945,8 @@ The choice between "Everything" and "Only Music and Spotify", as designed above.
 - a test shows that a silent tap only counts as a missing permission while one of the two says that
   it is playing, whatever other apps do.
 
-**Then Jon** listens to Spotify while another app makes noise, quits it and starts it again.
+**Left for Jon:** listening to Spotify while another app makes noise, quitting it and starting it
+again.
 
 ### 13. Song memory
 
@@ -931,7 +971,7 @@ it is behind the flag.
 - `check-build.sh` finds nothing of `SongMemory` in `Release` and `Direct`. There "Never recorded,
   stored or sent" stays, and stays true. A local build says in its place what is kept.
 
-**Then Jon** plays an album from Spotify twice.
+**Left for Jon:** playing an album from Spotify twice.
 
 ### 14. The Director
 
@@ -954,7 +994,7 @@ the hidden visualizers and the favorites.
   passes them, don't count
 - `take-screenshots.sh` passes the argument that switches it off.
 
-**Then Jon** lets it run for half an hour.
+**Left for Jon:** letting it run for half an hour with real music.
 
 ### 15. Choosing
 
@@ -965,7 +1005,7 @@ shows whatever has a map without a permission, a click on a dot takes a file and
 within 0.1 s of the Drop, and an app with one visualizer hidden and one marked still has both after
 a restart.
 
-**Then Jon** uses it for a day.
+**Left for Jon:** using it for a day.
 
 ### 17. Demo Track
 
@@ -976,12 +1016,14 @@ analysis makes of it, and the script only writes down what it should say.
 **Done when** every beat, bar line and Drop in the map is within 5 ms of the time the script knows,
 and `toDrop` is known on the very first launch.
 
-**Then Jon** says whether it is music.
+**Left for Jon:** saying whether it is music.
 
 ### 18. Get ready
 
-This starts when the issues with Jon's lists are closed and Jon has said whether 2.0 comes out with
-the flag. If it does, [Lifting the flag](#lifting-the-flag) comes first, as an issue of its own.
+Written for the flag staying off, because that is how it is until Jon lifts it. This goes on a
+second branch, `synesthia-2-release`, with a pull request against `synesthia-2`. `main` is what the
+website is built from, so these words must not get there before the release does. It also has the
+screenshots of all visualizers, if the Mac allows taking them.
 
 It is everything the direct download needs: the website, README and release notes. These words are
 in them and stop being true: "five visualizers", "universal", "macOS 15" and Screen Recording. With
@@ -992,10 +1034,10 @@ hands everybody the newest version.
 **Done when** none of these words is left where it isn't about 1.4 or an older version, and every
 sentence about sound, the network and Apple Events is true of the build that ships.
 `make-appcast.sh` fails unless 1.4.0 (build 9) is still in the feed for macOS 15, which has been
-tried on a made-up feed. If the flag stays, "Lifting the flag" has moved to `docs/roadmap.md`. This
-plan, its folder and the sketches are deleted.
+tried on a made-up feed. "Lifting the flag" has moved to `docs/roadmap.md`. This plan, its folder
+and the sketches are deleted.
 
-**Then Jon** takes the screenshots of all visualizers and releases it.
+**Left for Jon:** merging, the release itself, and lifting the flag.
 
 ## Lifting the flag
 
@@ -1022,7 +1064,7 @@ in the store, but nobody has asked about ours.
 
 - **The clock is wrong for some music.** Three of eleven songs missed a limit, two of them by a lot,
   and none of the eleven was a released song. Pulses at half strength while it is unsure are the
-  answer, and package 0 stops the clock if that isn't enough.
+  answer. Released songs are for Jon to try, and if they go badly, that becomes an issue.
 - **What ships does less than what Jon sees.** Most people play from Spotify or Apple Music, and
   with the flag off they get no clock. Then the picture is
   [rarely on the beat](09-synesthia-2/measurements.md#without-the-clock), and "all on the beat"
