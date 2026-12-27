@@ -589,8 +589,10 @@ struct OtherDevicesTests {
         app.sourceKind = .inputDevice
         app.sourceKind = .systemAudio
         pauses.signal()
-        for _ in 0..<50 { try? await Task.sleep(for: .milliseconds(2)) }
-        #expect(!app.isLive)
+        await eventually { !app.isLive }
+        // The first one knows by now that the Demo Track has stopped, and would have begun a song in the same moment.
+        let heard = app.songClock.source
+        #expect(heard == .demo)
         pauses.signal()
         await eventually { app.isLive }
         #expect(app.songClock.source == .systemAudio && app.songClock.listener.held > 0)
