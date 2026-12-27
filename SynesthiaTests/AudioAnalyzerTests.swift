@@ -1,3 +1,4 @@
+import AVFAudio
 import Foundation
 import Testing
 
@@ -419,6 +420,37 @@ struct AudioAnalyzerTests {
         let snapshot = analyzer.latest()
         #expect(snapshot.bands.count == AudioSnapshot.bandCount)
         #expect(snapshot.bands.allSatisfy { $0 >= 0 && $0 <= 1 })
+    }
+
+    /// What AVAudioEngine's taps hand over, whichever way its channels lie. The two
+    /// sides of a buffer are averaged, so equal ones stay as loud as they are and
+    /// opposite ones cancel out. The pitch says that `stride` was respected. Read
+    /// without it, an interleaved buffer comes out an octave lower.
+    @Test(arguments: [true, false])
+    func buffersAreMixedDownToMono(interleaved: Bool) throws {
+        let format = try #require(
+            AVAudioFormat(
+                commonFormat: .pcmFormatFloat32, sampleRate: Self.sampleRate, channels: 2,
+                interleaved: interleaved))
+        let frames = Self.windowSize
+        func mixed(right: Float) throws -> AudioSnapshot {
+            let pcm = try #require(
+                AVAudioPCMBuffer(pcmFormat: format, frameCapacity: AVAudioFrameCount(frames)))
+            pcm.frameLength = AVAudioFrameCount(frames)
+            let sides = try #require(pcm.floatChannelData)
+            for i in 0..<frames {
+                let wave = 0.5 * Float(sin(2 * .pi * 1_000 * Double(i) / Self.sampleRate))
+                sides[0][i * pcm.stride] = wave
+                sides[1][i * pcm.stride] = wave * right
+            }
+            let analyzer = AudioAnalyzer()
+            analyzer.appendMono(from: AVReadOnlyAudioPCMBuffer(copying: pcm))
+            return analyzer.latest()
+        }
+        let equal = try mixed(right: 1)
+        #expect(abs(equal.waveform.map(abs).max()! - 0.5) < 0.01)
+        #expect(peakBand(equal) == expectedBand(for: 1_000))
+        #expect(try mixed(right: -1).waveform.allSatisfy { abs($0) < 1e-6 })
     }
 
     @Test func emptyBufferIsIgnored() {

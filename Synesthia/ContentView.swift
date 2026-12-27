@@ -384,33 +384,14 @@ struct ChromeIconButtonStyle: ButtonStyle {
 // MARK: - Chrome material
 
 extension View {
-    /// The background shared by every floating pod. On macOS 26 this is real
-    /// Liquid Glass; on macOS 15 it degrades to a shaped material with a
-    /// hairline edge and a drop shadow, which is the same job the glass does —
-    /// separate the chrome from an arbitrary, moving Metal canvas behind it.
+    /// The background shared by every floating pod: Liquid Glass, which separates
+    /// the chrome from an arbitrary, moving Metal canvas behind it. The one place
+    /// that says so, for all of them to stay alike.
     ///
-    /// `interactive` maps to `Glass.interactive()`, the highlight-on-press
-    /// variant used by the two pods that contain controls. It has no pre-26
-    /// equivalent and is simply ignored there.
-    func chromeGlass<S: InsettableShape>(in shape: S, interactive: Bool = false) -> some View {
-        modifier(ChromeGlass(shape: shape, interactive: interactive))
-    }
-}
-
-private struct ChromeGlass<S: InsettableShape>: ViewModifier {
-    let shape: S
-    let interactive: Bool
-
-    @ViewBuilder
-    func body(content: Content) -> some View {
-        if #available(macOS 26.0, *) {
-            content.glassEffect(interactive ? .regular.interactive() : .regular, in: shape)
-        } else {
-            content
-                .background(.ultraThinMaterial, in: shape)
-                .overlay { shape.strokeBorder(.white.opacity(0.14), lineWidth: 1) }
-                .shadow(color: .black.opacity(0.35), radius: 10, y: 3)
-        }
+    /// `interactive` is the highlight-on-press variant, used by the two pods that
+    /// contain controls.
+    func chromeGlass(in shape: some Shape, interactive: Bool = false) -> some View {
+        glassEffect(interactive ? .regular.interactive() : .regular, in: shape)
     }
 }
 

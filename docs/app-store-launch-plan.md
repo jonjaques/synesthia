@@ -67,7 +67,8 @@ by construction — the store build does not contain the feature at all.
 ### App hardening and quality
 
 - [x] `MACOSX_DEPLOYMENT_TARGET` 26.5 → **26.0** (`glassEffect` is a 26.0 API)
-- [x] …then 26.0 → **15.0**, once `glassEffect` moved behind `chromeGlass`'s `#available` guard. Post-1.0.1: the App Store listing's minimum OS and the site's `RELEASE.requires` both need to follow the binary down to macOS 15
+- [x] …then 26.0 → **15.0**, once `glassEffect` moved behind `chromeGlass`'s `#available` guard.
+- [x] …then 15.0 → **27.0**, and Apple silicon alone, for 2.0 ([decision record 0004](adr/0004-macos-27-and-apple-silicon-only.md)). The App Store listing's minimum OS and the site's `RELEASE.requires` have to follow when it comes out
 - [x] `SWIFT_VERSION` 5.0 → **6.0**; `nonisolated struct AudioSnapshot`
 - [x] **Power** — MTKView pauses on occlusion/miniaturize; 30 fps when inactive or idle and 15 when both; full display rate (incl. 120 Hz ProMotion) only in front and while music plays (`CanvasPower`)
 - [x] **Sleep** — `beginActivity(.idleDisplaySleepDisabled)` held only while the canvas is in view and something has been heard in the last two minutes
@@ -100,7 +101,7 @@ rather than a sine, because a sine is not a cymbal. One test was found vacuous
 
 ### Verified as already correct
 
-- Release archives are universal (`x86_64 arm64`) — asserted by the build script
+- Release archives are `arm64` for macOS 27.0 — asserted by `scripts/check-build.sh`
 - Hardened runtime on, App Sandbox on, `get-task-allow` stripped
 - Genuine 1024×1024 icon rendition in the asset catalog
 
@@ -190,7 +191,7 @@ certificate is in place.
 
 - [x] Subtitle, promotional text, description, keywords — all within limits
 - [x] Category: Music; copyright, age rating, App Privacy answers
-- [x] Review notes — lead with the zero-permission repro path, then explain why a music visualizer needs screen recording and that the video leg is 2×2 px and discarded
+- [x] Review notes — lead with the zero-permission repro path, then explain what a music visualizer needs the sound of other apps for
 - [ ] **Price: paid, one-time purchase** (see PRODUCT.md); the amount is undecided. The site advertises free, which is right for the direct download only: update `offers`, `ctaHeading` and the hero's spec line in `web/src/pages/index.astro` before `APP_STORE_AVAILABLE` flips
 
 All in `docs/app-store-metadata.md`; re-check with `make check-metadata`.
@@ -244,8 +245,8 @@ LEAK` form fails _open_ — the `MUSIC_APP_SOURCE` leak assertion was silently
   copy inside the image without a ticket — which is the copy users run, and the
   one Sparkle installs.
 - **Two factual errors were caught before they reached the listing**: the site
-  claimed macOS 26.5 (target is 26.0) and Apple silicon only (archives are
-  universal; Tahoe is the last Intel release).
+  claimed macOS 26.5 (the target was 26.0) and Apple silicon only (archives were
+  universal then).
 
 ---
 

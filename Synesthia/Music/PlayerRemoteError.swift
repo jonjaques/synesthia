@@ -1,11 +1,8 @@
 /// Why an Apple Event to a media player didn't work.
 ///
-/// Deliberately **outside** `#if MUSIC_APP_SOURCE`, for two reasons. It is a
-/// mapping from an OSA error number to a meaning — it contains no AppleScript,
-/// so nothing here can reach the App Store binary that `build-appstore.sh`
-/// greps for. And the test bundle does not define `MUSIC_APP_SOURCE`: a test
-/// file wrapped in that condition compiles to nothing and passes silently, so
-/// anything worth asserting has to live where the tests can see it.
+/// Deliberately **outside** `#if MUSIC_APP_SOURCE`. It is a mapping from an OSA
+/// error number to a meaning — it contains no AppleScript, so nothing here can
+/// reach the App Store binary that `build-appstore.sh` greps for.
 ///
 /// Not `Equatable`: `MediaPlayer`'s synthesized conformance is main-actor
 /// isolated under `SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor`, so a synthesized

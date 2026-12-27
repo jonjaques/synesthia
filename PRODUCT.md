@@ -8,8 +8,8 @@ macos
 
 Two design surfaces, one product record (confirmed scope):
 
-- **The app** — native macOS, SwiftUI + Metal. `SDKROOT = macosx`, deployment
-  target **macOS 15.0**, built against the macOS 27 SDK. No iOS or Catalyst
+- **The app** — native macOS, SwiftUI + Metal. `SDKROOT = macosx`, for
+  **macOS 27 and Apple silicon** alone. No iOS or Catalyst
   target exists. Native macOS conventions (menu bar commands, Settings scene,
   window/fullscreen behavior, keyboard shortcuts, TCC permission flow) are
   product constraints, not stylistic choices. No shipped Impeccable native
@@ -76,16 +76,14 @@ same work:
   in Spotify, a browser, or a game; Synesthia renders behind or beside it, often
   fullscreen, often unattended for long stretches. It is frequently not the
   focused app.
-- **Audio sources** (control bar, left menu): System audio (on macOS
-  27 a Core Audio tap, whose System Audio Recording permission covers sound
-  only; on 15 and 26 ScreenCaptureKit, which needs Screen & System Audio
-  Recording, video leg 2×2 px and discarded), Audio input (mic/line-in/
-  interface, device picker), Audio file (local file, looped, reopened next
+- **Audio sources** (control bar, left menu): System audio (a Core Audio
+  tap, whose System Audio Recording permission covers sound only), Audio input
+  (mic/line-in/interface, device picker), Audio file (local file, looped, reopened next
   launch via a security-scoped bookmark). Plus the bundled demo loop.
 - **Permission flow is part of the experience, not an aside.** First-run welcome
-  sheet explains each source and its cost; the first `startCapture` after a
-  fresh grant can need a second attempt; a Debug build is a separate TCC subject
-  from a shipped one.
+  sheet explains each source and its cost; macOS doesn't say whether system
+  audio is allowed, so the app goes by whether it hears anything; a Debug build
+  is a separate TCC subject from a shipped one.
 - **Two channels with different capabilities.** Mac App Store (`Release`) and
   notarized direct download with Sparkle (`Direct`). Transport control and real
   album artwork exist only in the direct build, opt-in, and only after the user
@@ -107,7 +105,7 @@ same work:
   Reduce Motion.
 - **Normalize Loudness** (Settings, ⌘,, on by default): slow auto-gain so a
   quiet mic and loud mastered music read the same without retuning.
-- Universal binary (Apple silicon + Intel). Full-screen edge to edge; chrome
+- Full-screen edge to edge; chrome
   auto-hides after 3 s of pointer stillness. Renders at display refresh
   including 120 Hz ProMotion while the app is in front and music plays, at 30 fps
   behind other apps; stops rendering entirely when occluded; keeps the display awake
@@ -122,8 +120,13 @@ same work:
 
 **Durable constraints**
 
-- **macOS 15.0 floor.** One binary serves 15, 26 and 27; the only 26-only API is
-  Liquid Glass, behind a single `#available` check with a material fallback.
+- **macOS 27 and Apple silicon, without fallbacks.** Older Macs stay on 1.4.0.
+  The version people can download today still runs on macOS 15 and on Intel, and
+  the site and the README describe that one until 2.0 is out.
+- **What is new about the Players is in local builds only**, behind
+  `PLAYER_INTEGRATION`, until Jon lifts it
+  (`docs/adr/0005-player-integration-in-local-builds.md`). Nothing a user reads
+  mentions it.
 - **App Sandbox** in both targets. The store build carries no Apple Events
   entitlement and no `network.client`; the release script asserts against the
   built archive that no automation entitlement, no `tell application "…"`

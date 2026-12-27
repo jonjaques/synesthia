@@ -2,7 +2,7 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
-	<!-- Direct-download (Developer ID / notarized) and Debug entitlements.
+	<!-- Direct-download (Developer ID / notarized) entitlements.
 	     Identical to the App Store set plus the two Apple Events entitlements
 	     the optional player-control layer needs.
 

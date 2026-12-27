@@ -7,20 +7,16 @@ import Testing
 /// Tests for the decisions `AppState` used to make in the middle of making
 /// their effects.
 ///
-/// None of this was reachable before. `handleAppActivation` was four lines of
-/// policy wrapped around `CGPreflightScreenCaptureAccess()`; the 350 ms retry
-/// was three lines inside a `catch` that also called ScreenCaptureKit; and
-/// `private init` plus `static let shared` meant no test could build a second
-/// `AppState` to try any of it. Checking the retry rule meant running the app
-/// and revoking a permission by hand.
+/// None of this was reachable before. The 350 ms retry was three lines inside a
+/// `catch` that also called into the capture, and `private init` plus `static let
+/// shared` meant no test could build a second `AppState` to try any of it. Checking
+/// the retry rule meant running the app and revoking a permission by hand.
 @MainActor
 struct PlaybackPolicyTests {
 
     private func policy(
         _ kind: AudioSourceKind,
         live: Bool = false,
-        screen: Bool = true,
-        tap: Bool = false,
         mic: AVAuthorizationStatus = .authorized,
         blocked: PrivacyPermission? = nil,
         hasFile: Bool = false,
@@ -30,8 +26,6 @@ struct PlaybackPolicyTests {
         PlaybackPolicy(
             sourceKind: kind,
             isLive: live,
-            systemAudio: SystemAudioAccess(
-                permission: tap ? .systemAudio : .screenAndSystemAudio, isGranted: screen),
             microphoneStatus: mic,
             blockedPermission: blocked,
             hasFile: hasFile,
@@ -39,9 +33,9 @@ struct PlaybackPolicyTests {
             firstRunDemoPending: demoPending)
     }
 
-    /// Stands in for whatever the engine threw. Which error it is only matters
-    /// for `microphoneDenied`, which is the one the policy reads.
-    private let failure = AudioSourceError.noDisplay
+    /// Stands in for whatever the engine threw. Which error it is only matters for
+    /// `microphoneDenied` and `promptUnanswered`, the two the policy reads.
+    private let failure = AudioSourceError.tapFailed(-50)
 
     // MARK: - Migration
 
@@ -53,20 +47,11 @@ struct PlaybackPolicyTests {
 
     // MARK: - A start that failed
 
-    /// A permission that was never granted is not a transient error, and a
-    /// banner that clears itself after eight seconds is the wrong answer to it.
-    @Test func aMissingScreenPermissionBlocksRatherThanRetrying() {
-        let p = policy(.systemAudio, screen: false)
-        #expect(p.startFailure(for: failure, isRetry: false) == .blocked(.screenAndSystemAudio))
-        #expect(p.startFailure(for: failure, isRetry: true) == .blocked(.screenAndSystemAudio))
-    }
-
-    /// The rule from CLAUDE.md: the first `startCapture` after a fresh grant
-    /// can fail, so it is swallowed once. Exactly once — a permission that is
-    /// granted and still failing has something else wrong with it, and the
-    /// user should be told.
-    @Test func aGrantedPermissionRetriesExactlyOnce() {
-        let p = policy(.systemAudio, screen: true)
+    /// The permission can't be what a tap failed over, because without it nothing
+    /// fails. So there is no card for it, only one more try. Exactly one: a tap
+    /// that fails twice has something wrong with it, and the user should be told.
+    @Test func aTapThatFailsIsRetriedExactlyOnce() {
+        let p = policy(.systemAudio)
         #expect(p.startFailure(for: failure, isRetry: false) == .retryQuietly)
         guard case .banner(let message) = p.startFailure(for: failure, isRetry: true) else {
             Issue.record("a retried failure should surface")
@@ -75,8 +60,8 @@ struct PlaybackPolicyTests {
         #expect(message.hasPrefix("Couldn't start listening to system audio: "))
     }
 
-    /// Only system audio gets the quiet retry; nothing else has a permission
-    /// that behaves that way, so a microphone failure is reported at once.
+    /// Only system audio gets the quiet retry. A microphone failure is reported at
+    /// once.
     @Test func onlySystemAudioSwallowsTheFirstFailure() {
         let p = policy(.inputDevice)
         #expect(p.startFailure(for: failure, isRetry: false) == .banner(failure.localizedDescription))
@@ -94,15 +79,14 @@ struct PlaybackPolicyTests {
     // MARK: - Returning from System Settings
 
     @Test func activationRetriesOnlyTheBlockedSourceOnceItIsAllowed() {
-        let stillBlocked = policy(
-            .systemAudio, screen: false, blocked: .screenAndSystemAudio)
+        let stillBlocked = policy(.inputDevice, mic: .denied, blocked: .microphone)
         #expect(stillBlocked.activationAction() == .doNothing)
 
-        let nowAllowed = policy(.systemAudio, screen: true, blocked: .screenAndSystemAudio)
+        let nowAllowed = policy(.inputDevice, mic: .authorized, blocked: .microphone)
         #expect(nowAllowed.activationAction() == .retryCapture)
 
         // A microphone grant must not make the system-audio source retry.
-        let wrongPermission = policy(.systemAudio, screen: true, blocked: .microphone)
+        let wrongPermission = policy(.systemAudio, blocked: .microphone)
         #expect(wrongPermission.activationAction() == .doNothing)
 
         // Nothing was ever blocked; coming back to the foreground is not a
@@ -110,8 +94,7 @@ struct PlaybackPolicyTests {
         #expect(policy(.systemAudio).activationAction() == .doNothing)
 
         // Already running — whatever was blocked has been dealt with.
-        let alreadyLive = policy(
-            .systemAudio, live: true, screen: true, blocked: .screenAndSystemAudio)
+        let alreadyLive = policy(.inputDevice, live: true, blocked: .microphone)
         #expect(alreadyLive.activationAction() == .doNothing)
     }
 
@@ -119,14 +102,12 @@ struct PlaybackPolicyTests {
     /// source is live and blocked at once, and the permission only counts for a
     /// new tap.
     @Test func aDeafTapIsReplacedOnTheWayBackFromSystemSettings() {
-        let deaf = policy(.systemAudio, live: true, screen: false, tap: true, blocked: .systemAudio)
+        let deaf = policy(.systemAudio, live: true, blocked: .systemAudio)
         #expect(deaf.activationAction() == .renewTap)
-        #expect(
-            policy(.systemAudio, live: true, screen: true, tap: true).activationAction() == .doNothing)
+        #expect(policy(.systemAudio, live: true).activationAction() == .doNothing)
         // Somebody has switched to the microphone since.
         #expect(
-            policy(.inputDevice, live: true, tap: true, blocked: .systemAudio).activationAction()
-                == .doNothing)
+            policy(.inputDevice, live: true, blocked: .systemAudio).activationAction() == .doNothing)
     }
 
     /// A second try would put the prompt back in the face of somebody who isn't
@@ -134,19 +115,8 @@ struct PlaybackPolicyTests {
     @Test func anUnansweredPromptIsNotRetried() {
         let error = AudioSourceError.promptUnanswered
         #expect(
-            policy(.systemAudio, screen: false, tap: true).startFailure(for: error, isRetry: false)
+            policy(.systemAudio).startFailure(for: error, isRetry: false)
                 == .lastingBanner(error.localizedDescription))
-    }
-
-    /// The permission can't be what a tap failed over, because without it nothing
-    /// fails.
-    @Test func aTapThatFailsIsNotAPermissionProblem() {
-        let p = policy(.systemAudio, screen: false, tap: true)
-        #expect(p.startFailure(for: failure, isRetry: false) == .retryQuietly)
-        guard case .banner = p.startFailure(for: failure, isRetry: true) else {
-            Issue.record("a retried failure should surface")
-            return
-        }
     }
 
     // MARK: - Launch

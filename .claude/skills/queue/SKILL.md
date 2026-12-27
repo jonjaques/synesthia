@@ -69,7 +69,7 @@ Implement against the **acceptance criteria, verbatim**. They are the contract.
 Then, before opening anything:
 
 ```bash
-make healthcheck          # lint + test + build-direct. Not optional.
+make healthcheck          # lint, test, and both apps as they ship. Not optional.
 ```
 
 Plus whatever the issue's **Verification command** says. If the issue asks for a behavioural

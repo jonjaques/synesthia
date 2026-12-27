@@ -17,7 +17,6 @@ struct PlaybackPolicy {
     let sourceKind: AudioSourceKind
     /// Audio is flowing into the analyzer right now (see CONTEXT.md, "Live").
     let isLive: Bool
-    let systemAudio: SystemAudioAccess
     let microphoneStatus: AVAuthorizationStatus
     /// The permission the active source is stuck behind, if it is stuck. Both
     /// an input here and an output of applying the answer — `AppState` owns
@@ -38,8 +37,8 @@ struct PlaybackPolicy {
         /// A missing permission isn't transient: the explainer card, not a
         /// banner that clears itself.
         case blocked(PrivacyPermission)
-        /// A freshly granted permission can fail its first attempt (see
-        /// CLAUDE.md), so the first failure is swallowed and retried.
+        /// Core Audio refused to set up a tap. One more try before anybody is
+        /// told.
         case retryQuietly
         case banner(String)
         /// One that doesn't clear itself, because nobody was there to read it.
@@ -59,7 +58,8 @@ struct PlaybackPolicy {
             return .lastingBanner(error.localizedDescription)
         }
         guard sourceKind == .systemAudio else { return .banner(error.localizedDescription) }
-        if !systemAudio.isAvailable { return .blocked(systemAudio.permission) }
+        // Never the permission: without it a tap starts all the same and hears
+        // nothing.
         if !isRetry { return .retryQuietly }
         return .banner("Couldn't start listening to system audio: \(error.localizedDescription)")
     }
@@ -80,10 +80,8 @@ struct PlaybackPolicy {
     /// system-audio source try again, and a source that is already live has
     /// nothing to retry.
     func activationAction() -> ActivationAction {
-        let needed = sourceKind == .systemAudio ? systemAudio.permission : sourceKind.requiredPermission
-        guard let blocked = blockedPermission, needed == blocked,
-            TransportPresentation.isAvailable(
-                sourceKind, systemAudio: systemAudio, microphoneStatus: microphoneStatus)
+        guard let blocked = blockedPermission, sourceKind.requiredPermission == blocked,
+            TransportPresentation.isAvailable(sourceKind, microphoneStatus: microphoneStatus)
         else { return .doNothing }
         guard isLive else { return .retryCapture }
         return blocked == .systemAudio ? .renewTap : .doNothing
@@ -105,8 +103,8 @@ struct PlaybackPolicy {
     /// has been read — which is the whole reason the sheet exists.
     ///
     /// Of the rest, the demo needs no permission at all, and system audio is what
-    /// the user chose to listen to last time. It has its grant already, or fails
-    /// straight into the explainer card, or, once per Mac, asks for it.
+    /// the user chose to listen to last time. It has its grant already, or hears
+    /// nothing and earns the explainer card, or, once per Mac, asks for it.
     /// A microphone that starts listening the moment the app opens, and a file
     /// that starts playing, both wait to be asked.
     func startupAction() -> StartupAction {

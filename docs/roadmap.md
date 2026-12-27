@@ -56,7 +56,7 @@ should wait longest — the third-party screen saver story on macOS 26 is in bad
     (the assertion was widened from `tell application "Music"` to any player).
   - **A source disappeared instead of one being added.** `.musicApp` was never
     a distinct audio path — Music exposes no stream, so it already went through
-    the same ScreenCaptureKit tap as System Audio — which meant the picker
+    the same capture as System Audio — which meant the picker
     offered two options that sounded identical and differed only in metadata.
     Now-playing became a _layer_ over System Audio, and the roadmap's
     `NowPlayingSource` protocol was unnecessary: `MediaPlayer` is a table row.
@@ -216,7 +216,7 @@ host worse: it no longer sends `stopAnimation` or destroys instances,
 third-party savers break multi-display setups, and the settings UI launches
 duplicate instances (see the Aerial project's tracking issue). The killer
 for Synesthia specifically: the renderer needs live audio, a saver runs
-inside Apple's host process, so the Screen & System Audio Recording grant
+inside Apple's host process, so the System Audio Recording grant
 would belong to `legacyScreenSaver`, not to us — a permissions story
 somewhere between confusing and broken.
 

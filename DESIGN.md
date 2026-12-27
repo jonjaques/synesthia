@@ -248,20 +248,19 @@ In the app there is no custom typography at all: every label uses a SwiftUI sema
 
 Flat, with light in exactly two places. Surfaces are separated by a hairline and a one-step tonal lift (Raised Indigo on Indigo Black), not by shadow: `.surface` carries `1px solid` Indigo Hairline and no blur, no gradient, no shadow at all. The one thing that does get shadow is a real capture of the app — and it gets two passes, one black for depth and one indigo, because a screenshot whose own background is `#000` needs coloured light to separate from a near-black page. That indigo pass is the system's single decorative flourish, and it is pointed at the product.
 
-The app's chrome is the exception that proves the rule: it floats over a live canvas, so it has to be a material rather than a tone. On macOS 26 that is real Liquid Glass (`.glassEffect`, `.interactive()` on the two pods containing controls); on macOS 15 it degrades to `.ultraThinMaterial` plus a 14%-white hairline and a soft drop shadow — same job, separating chrome from arbitrary moving colour. Route every new chrome background through the `chromeGlass` modifier; nothing else in the app is allowed to call `glassEffect` directly.
+The app's chrome is the exception that proves the rule: it floats over a live canvas, so it has to be a material rather than a tone. That is real Liquid Glass (`.glassEffect`, `.interactive()` on the two pods containing controls). Route every new chrome background through the `chromeGlass` modifier; nothing else in the app is allowed to call `glassEffect` directly.
 
 ### Shadow Vocabulary
 
 - **Plate** (`box-shadow: 0 18px 44px rgba(0,0,0,0.5), 0 4px 30px color-mix(in oklab, var(--color-accent) 12%, transparent)`): Framed, opaque captures (the fullscreen shots), which also get a clipping radius and a hairline.
 - **Shot** (`filter: drop-shadow(0 24px 60px rgba(0,0,0,0.7)) drop-shadow(0 6px 44px color-mix(in oklab, var(--color-accent) 20%, transparent))`): Windowed captures, which carry their own rounded corners and traffic lights in the alpha channel. A `filter` rather than a `box-shadow` precisely so the shadow follows the alpha instead of a rectangle — this is why they are never given a frame.
-- **Glass fallback** (`shadow(color: .black.opacity(0.35), radius: 10, y: 3)`): App only, macOS 15 path, under a pod.
 - **Glyph shadow** (`shadow(color: .black.opacity(0.35), radius: 3, y: 1)`): App only, applied by `chromeForeground()` _inside_ the glass so it lands on the glyphs and not on the capsule. Invisible against dark material; the entire point is the frame where a bright canvas pushes the glass light and white-on-glass has no guaranteed contrast.
 
 ### Named Rules
 
 **The Light Comes From the Work Rule.** Shadows exist to lift the product's own output off the page. A card, a panel, a button, or a nav bar that wants a shadow gets a hairline and a tonal step instead.
 
-**The Glass Is One Modifier Rule.** All chrome material in the app goes through `chromeGlass(in:interactive:)`. It owns the macOS 26 / 15 split; a direct `glassEffect` call compiles fine on both and silently breaks the fallback, which nothing catches.
+**The Glass Is One Modifier Rule.** All chrome material in the app goes through `chromeGlass(in:interactive:)`. It owns how the chrome looks; a direct `glassEffect` call compiles fine and goes its own way the next time that changes, which nothing catches.
 
 ## Shapes
 
@@ -364,7 +363,7 @@ The square at the leading edge of the app's now-playing badge, and the system's 
 - **Don't** exceed 14% saturation in chrome, or let anything on a page be brighter than the captures.
 - **Don't** add a shadow to a card, panel, button, or nav bar. Hairline plus one tonal step.
 - **Don't** use pills on the site, or rounded rectangles for the app's floating pods.
-- **Don't** call `glassEffect` directly, or use any macOS 26 API without an `#available` guard — the deployment target is 15.0.
+- **Don't** call `glassEffect` directly; `chromeGlass` does.
 - **Don't** simulate, illustrate, mock up, or re-create the app's output. Captures come from `make screenshots` off the shipping build, or they don't ship.
 - **Don't** hardcode a text size in the app; semantic styles only (icon glyph sizes excepted).
 - **Don't** use `Divider()` inside a glass pod — the system separator reads as a dark scratch. Use the soft-white capsule rule.

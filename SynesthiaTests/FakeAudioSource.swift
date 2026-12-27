@@ -3,7 +3,7 @@ import Foundation
 @testable import Synesthia
 
 /// The suite's own `AudioSource`, and the second adapter that justifies the
-/// interface existing at all: the real ones are ScreenCaptureKit, an
+/// interface existing at all: the real ones are a Core Audio tap, an
 /// AVAudioEngine input node and an AVAudioPlayerNode graph, none of which can
 /// be built in a test — one needs a TCC grant, one needs hardware, and the
 /// third needs an output device.

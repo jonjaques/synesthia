@@ -51,14 +51,13 @@ xcodebuild archive \
 ARCHIVED_APP="$ARCHIVE/Products/Applications/$APP_NAME.app"
 
 step "Pre-flight checks on the archive"
-# Each of these has bitten this project or is an outright rejection.
-ARCH_LIST=$(lipo -archs "$ARCHIVED_APP/Contents/MacOS/$APP_NAME")
-echo "  architectures        : $ARCH_LIST"
-case "$ARCH_LIST" in
-	*arm64*x86_64*|*x86_64*arm64*) ;;
-	*) fail "archive is not universal (got: $ARCH_LIST); macOS 26 still supports Intel" ;;
-esac
+# What every pull request is checked for too: the macOS and the processor it
+# needs, and that nothing is in there that only local builds may have.
+./scripts/check-build.sh "$ARCHIVED_APP" "$CONFIGURATION" \
+	|| fail "the archive is not what a $CONFIGURATION build has to be"
 
+# Each of these has bitten this project or is an outright rejection.
+#
 # Capture once, then match against the variables. Piping into `grep -q` here is
 # actively unsafe: with `set -o pipefail`, a grep that MATCHES exits early, the
 # producer dies of SIGPIPE, the pipeline reports non-zero, and `if` reads that as
@@ -116,14 +115,6 @@ echo "  demo track           : present"
 	"$ARCHIVED_APP/Contents/Info.plist" >/dev/null 2>&1 \
 	|| fail "ITSAppUsesNonExemptEncryption is missing; every upload will prompt"
 echo "  export compliance    : pre-answered"
-
-# INFOPLIST_KEY_NSAudioCaptureUsageDescription is dropped without a warning, so the
-# key comes from Synesthia-Info.plist. Without it macOS never asks for the
-# permission, and system audio is silence.
-/usr/libexec/PlistBuddy -c "Print :NSAudioCaptureUsageDescription" \
-	"$ARCHIVED_APP/Contents/Info.plist" >/dev/null 2>&1 \
-	|| fail "NSAudioCaptureUsageDescription is missing; system audio would be silent"
-echo "  system audio prompt  : present"
 
 step "Exporting for the App Store"
 xcodebuild -exportArchive \

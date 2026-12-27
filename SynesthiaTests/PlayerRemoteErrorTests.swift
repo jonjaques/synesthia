@@ -7,11 +7,9 @@ import Testing
 /// remembers which player refused us.
 ///
 /// `PlayerRemote` itself has never had a test and still doesn't: its logic is
-/// private, entangled with `NSAppleScript`, and inside `#if MUSIC_APP_SOURCE`,
-/// which the test bundle does not define — a test file wrapped in that
-/// condition compiles to nothing and passes silently. `PlayerRemoteError` and
-/// `PlayerDenials` are deliberately outside it, which is the whole reason any
-/// of this is assertable.
+/// private and entangled with `NSAppleScript`. `PlayerRemoteError` and
+/// `PlayerDenials` are apart from it, which is the whole reason any of this is
+/// assertable.
 @MainActor
 struct PlayerRemoteErrorTests {
 

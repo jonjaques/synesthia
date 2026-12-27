@@ -53,7 +53,7 @@ final class AppState {
     let settings: VisualizerSettings
     let automaticSwitch: AutomaticSwitchSettings
 
-    private let systemCapture: any AudioSource
+    private let systemCapture: SystemAudioTap
     private let inputCapture: InputDeviceCapture
     private let fileSource: FileSource
     /// Separate from `fileSource` so switching between the demo and a chosen
@@ -108,10 +108,8 @@ final class AppState {
     /// Whether audio is flowing into the analyzer right now — true both for the
     /// sources the app plays itself and the ones it listens to (see CONTEXT.md,
     /// "Live"). Mirrors `activeSource.isRunning` for SwiftUI: the engines are
-    /// not `@Observable` — `SystemAudioCapture` is an `NSObject` SCK delegate,
-    /// and the macro on an NSObject subclass is a fight not worth having — so
-    /// the single fact the UI needs is republished here, from one place instead
-    /// of three properties synced at eight call sites.
+    /// not `@Observable`, so the single fact the UI needs is republished here,
+    /// from one place instead of three properties synced at eight call sites.
     private(set) var isLive = false { didSet { refreshPowerAssertion() } }
     /// Transient user-facing error/hint, shown as a banner and mostly auto-cleared.
     var statusMessage: String?
@@ -128,11 +126,15 @@ final class AppState {
     /// offers and the welcome rows' footnotes. Refreshed on app activation
     /// and around every capture attempt — macOS has no TCC change
     /// notification to subscribe to.
-    private(set) var systemAudio = SystemAudioAccess(isGranted: false)
+    ///
+    /// For system audio that is whether a tap has ever heard something, because
+    /// macOS says nothing about its permission (see `SystemAudioTap`).
+    private(set) var hasHeardSystemAudio = false
     private(set) var microphoneStatus = AVCaptureDevice.authorizationStatus(for: .audio)
-    /// The permission the active source is stuck behind after a failed
-    /// capture start. Rendered as a centered explainer card over the canvas
-    /// rather than a status banner.
+    /// The permission the active source can't hear anything without (see
+    /// CONTEXT.md, "Blocked"). A microphone doesn't start. System audio is live
+    /// and silent. Rendered as a centered explainer card over the canvas rather
+    /// than a status banner.
     private(set) var blockedPermission: PrivacyPermission?
 
     #if MUSIC_APP_SOURCE
@@ -172,10 +174,7 @@ final class AppState {
         self.defaults = defaults
         settings = VisualizerSettings(defaults: defaults)
         automaticSwitch = AutomaticSwitchSettings(defaults: defaults)
-        systemCapture =
-            SystemAudioAccess.usesTap
-            ? SystemAudioTap(analyzer: AudioAnalyzer.shared)
-            : SystemAudioCapture(analyzer: AudioAnalyzer.shared)
+        systemCapture = SystemAudioTap(analyzer: AudioAnalyzer.shared)
         inputCapture = InputDeviceCapture(analyzer: AudioAnalyzer.shared)
         fileSource = FileSource(analyzer: AudioAnalyzer.shared)
         demoSource = FileSource(analyzer: AudioAnalyzer.shared)
@@ -202,7 +201,7 @@ final class AppState {
         for kind in AudioSourceKind.allCases {
             source(for: kind).onStopped = { [weak self] in self?.handleSourceStopped(kind) }
         }
-        (systemCapture as? SystemAudioTap)?.onHearing = { [weak self] in self?.handleHearing($0) }
+        systemCapture.onHearing = { [weak self] in self?.handleHearing($0) }
         refreshPermissions()
         // didSet doesn't fire during init, so push the stored values once.
         analyzer.setAutoGainEnabled(loudnessNormalizationEnabled)
@@ -221,8 +220,8 @@ final class AppState {
     /// `musicApp` was retired: now-playing is a layer over system audio rather
     /// than a source of its own, and system audio is what that source was
     /// really listening to all along (Music.app exposes no audio stream, so it
-    /// went through the same ScreenCaptureKit tap). Anyone whose last session
-    /// used it lands on the source that still behaves identically.
+    /// went through the same capture). Anyone whose last session used it lands
+    /// on the source that still behaves identically.
     ///
     /// Internal rather than private only so it can be tested: it is the one
     /// piece of this class that runs before anything else exists, and it runs
@@ -238,7 +237,6 @@ final class AppState {
         PlaybackPolicy(
             sourceKind: sourceKind,
             isLive: isLive,
-            systemAudio: systemAudio,
             microphoneStatus: microphoneStatus,
             blockedPermission: blockedPermission,
             hasFile: fileURL != nil,
@@ -282,9 +280,9 @@ final class AppState {
         isLive = activeSource.isRunning
     }
 
-    /// A source died without us stopping it: the SCK stream torn down
-    /// (permission revoked, display reconfigured), or an input device
-    /// unplugged. Without this the app would go on saying that it is listening.
+    /// A source died without us stopping it: an input device unplugged, or a
+    /// tap that couldn't be replaced. Without this the app would go on saying
+    /// that it is listening.
     ///
     /// A source that isn't the active one has nothing to resync — it was
     /// already stopped when the source changed.
@@ -309,7 +307,7 @@ final class AppState {
         // permission, no polling, one callback per track change.
         nowPlayingObserver.onTrackChange = { [weak self] player, track in
             self?.handleTrackChange(player: player, track: track)
-            if track.isPlaying { (self?.systemCapture as? SystemAudioTap)?.recheck() }
+            if track.isPlaying { self?.systemCapture.recheck() }
         }
         nowPlayingObserver.start()
         seedConnectedPlayers()
@@ -348,7 +346,7 @@ final class AppState {
         TransportPresentation(
             sourceKind: sourceKind,
             isLive: isLive,
-            systemAudio: systemAudio,
+            hasHeardSystemAudio: hasHeardSystemAudio,
             microphoneStatus: microphoneStatus,
             visualizerID: visualizerID)
     }
@@ -659,10 +657,7 @@ final class AppState {
     // MARK: - Permissions
 
     func refreshPermissions() {
-        // The tap has nothing to ask macOS (see `SystemAudioTap`).
-        systemAudio.isGranted =
-            SystemAudioAccess.usesTap
-            ? defaults.bool(forKey: Self.heardSystemAudioKey) : CGPreflightScreenCaptureAccess()
+        hasHeardSystemAudio = defaults.bool(forKey: Self.heardSystemAudioKey)
         microphoneStatus = AVCaptureDevice.authorizationStatus(for: .audio)
     }
 
@@ -674,7 +669,7 @@ final class AppState {
         switch policy.activationAction() {
         case .retryCapture: toggleSource()
         case .renewTap: renewTap()
-        case .doNothing: (systemCapture as? SystemAudioTap)?.recheck()
+        case .doNothing: systemCapture.recheck()
         }
     }
 
@@ -686,7 +681,7 @@ final class AppState {
     }
 
     private func renewTap() {
-        Task { await (systemCapture as? SystemAudioTap)?.renew() }
+        Task { await systemCapture.renew() }
     }
 
     /// The tap hears something, or doesn't although another app is playing.
@@ -697,13 +692,13 @@ final class AppState {
     /// takes a Player that says it is playing.
     private func handleHearing(_ hears: Bool) {
         if hears {
-            if !systemAudio.isGranted {
+            if !hasHeardSystemAudio {
                 defaults.set(true, forKey: Self.heardSystemAudioKey)
                 refreshPermissions()
             }
             if blockedPermission == .systemAudio { blockedPermission = nil }
         } else if sourceKind == .systemAudio, isLive,
-            !systemAudio.isGranted || detectedTrack?.isPlaying == true
+            !hasHeardSystemAudio || detectedTrack?.isPlaying == true
         {
             blockedPermission = .systemAudio
         }
@@ -738,10 +733,9 @@ final class AppState {
         syncLiveState()
     }
 
-    /// Starts one of the two sources the app *listens* to. They fail in the
-    /// same three ways — a permission the user has to grant, a first attempt
-    /// that a freshly granted permission loses, and everything else — so the
-    /// reading of a failure lives in `PlaybackPolicy` and this performs it.
+    /// Starts one of the two sources the app *listens* to. How a failure is
+    /// read — a permission the user has to grant, one worth a second attempt,
+    /// anything else — lives in `PlaybackPolicy`, and this performs it.
     ///
     /// The source is bound once, on entry. Every `await` below — the start
     /// itself, the retry's 350 ms nap — is a window in which the user can
@@ -769,8 +763,8 @@ final class AppState {
             // The failure belongs to a source that is no longer selected;
             // the new one has its own bring-up and its own way of failing.
             guard sourceKind == kind else { return }
-            // Before asking: the answer turns on whether the permission is in
-            // hand *now*, which is exactly what a failed start casts doubt on.
+            // A microphone that was just refused has to show as locked in the
+            // picker.
             refreshPermissions()
             switch policy.startFailure(for: error, isRetry: isRetry) {
             case .blocked(let permission):
@@ -930,13 +924,12 @@ final class AppState {
     /// go on. A file is there to be heard, and a microphone takes longer to start.
     func setCanvas(_ canvas: ObjectIdentifier, isVisible: Bool) {
         if isVisible { visibleCanvases.insert(canvas) } else { visibleCanvases.remove(canvas) }
-        guard let tap = systemCapture as? SystemAudioTap else { return }
         restTask?.cancel()
-        guard visibleCanvases.isEmpty else { return tap.rest(false) }
+        guard visibleCanvases.isEmpty else { return systemCapture.rest(false) }
         // Mission Control and Spaces cover a window for a moment.
         restTask = Task {
             try? await Task.sleep(for: .seconds(3))
-            if !Task.isCancelled { tap.rest(true) }
+            if !Task.isCancelled { systemCapture.rest(true) }
         }
     }
 

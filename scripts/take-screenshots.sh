@@ -348,13 +348,17 @@ fi
 # ------------------------------------------------------------------- inputs
 
 if [[ -z "$APP" ]]; then
+    # The other target would leave a mix of the two in the same folder (CLAUDE.md,
+    # "Two app targets").
+    SCHEME="Synesthia"
+    if [[ "$CONFIGURATION" == "Direct" ]]; then SCHEME="Synesthia Direct"; fi
     if [[ $DO_BUILD -eq 1 ]]; then
-        step "Building Synesthia ($CONFIGURATION)"
-        xcodebuild -project "$PROJECT" -scheme Synesthia \
+        step "Building $SCHEME ($CONFIGURATION)"
+        xcodebuild -project "$PROJECT" -scheme "$SCHEME" \
                    -configuration "$CONFIGURATION" build >"$WORK/build.log" 2>&1 \
             || { tail -40 "$WORK/build.log" >&2; echo "build failed — full log: $WORK/build.log" >&2; exit 1; }
     fi
-    PRODUCTS_DIR="$(xcodebuild -project "$PROJECT" -scheme Synesthia \
+    PRODUCTS_DIR="$(xcodebuild -project "$PROJECT" -scheme "$SCHEME" \
                                -configuration "$CONFIGURATION" -showBuildSettings 2>/dev/null \
                     | awk -F' = ' '/ BUILT_PRODUCTS_DIR = /{print $2; exit}')"
     APP="$PRODUCTS_DIR/Synesthia.app"
@@ -428,12 +432,14 @@ quit_app() {
 }
 
 # Launches the app for one visualizer and echoes its pid. `hasSeenWelcome`
-# keeps the first-run sheet from covering the canvas; none of these argument
-# values are written back to the user's preferences.
+# keeps the first-run sheet from covering the canvas, and
+# `SUEnableAutomaticChecks` does the same for Sparkle's windows in a Direct build;
+# none of these argument values are written back to the user's preferences.
 launch_app() {
     local visualizer="$1" pid=""
     open -a "$APP" --args \
         -hasSeenWelcome YES \
+        -SUEnableAutomaticChecks NO \
         -sourceKind "$SOURCE_KIND" \
         -playerControlEnabled YES \
         -automaticSwitch NO \

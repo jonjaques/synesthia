@@ -2,7 +2,7 @@
 
 The App Store build contains no AppleScript, sends no Apple Events, and ships neither the
 automation entitlement nor the Music exception. Player Control and real cover art exist only
-in the Direct build, behind `MUSIC_APP_SOURCE`. Requesting automation access for a
+in the Direct build and in local ones, behind `MUSIC_APP_SOURCE`. Requesting automation access for a
 visualizer was the single largest review risk this project had, and the feature it buys is an
 enhancement — the canvas is fully alive without it.
 
@@ -20,7 +20,9 @@ Two app targets, both producing `Synesthia.app`, because SPM attaches a package 
 rather than a configuration — so keeping Sparkle out of the store build requires a second
 target, and it carries the Apple Events split with it. Build settings are not shared between
 them and must be changed in both places. `scripts/build-appstore.sh` asserts against the
-built archive that neither leaked.
+built archive that neither leaked. `make healthcheck` builds the store app in `Release`, the
+only configuration without the flag, so code that forgot its `#if` fails on the pull request
+and not on the day of a release.
 
 **Now Playing is deliberately not gated by this.** Title, artist, album and play state arrive
 on distributed notifications and cost no permission at all, so the store build shows the

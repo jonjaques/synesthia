@@ -84,7 +84,7 @@ FOUR WAYS TO FEED IT
 
 BUILT FOR MACOS
 
-• Universal — Apple silicon and Intel
+• For Apple silicon, on macOS 27 or later
 • Full screen, edge to edge, with controls that fade away when you stop moving
   the pointer
 • Renders at your display's full refresh rate while it's in front, including
@@ -146,8 +146,8 @@ download only: update `offers`, `ctaHeading` and the hero's spec line in
 
 Paste into the "Notes" field of the submission. Written to pre-empt the two
 rejections this app is most exposed to: "does not function" from a reviewer who
-grants nothing, and questions about why a music visualizer wants screen
-recording.
+grants nothing, and questions about why a music visualizer wants to hear other
+apps.
 
 ```
 Thanks for reviewing Synesthia.
@@ -172,23 +172,11 @@ No account, no network connection, and no content of any kind is required.
 
 HEARING OTHER APPS (OPTIONAL FEATURE)
 
-If you choose the "System audio" source, macOS 27 and later asks for System
-Audio Recording. Synesthia uses a Core Audio process tap there, which carries
-sound only. See SystemAudioTap in the source.
-
-On macOS 15 and 26 the same source asks for Screen & System Audio Recording.
-This is not a screen-capture feature. On those versions Synesthia captures the
-sound with ScreenCaptureKit, which attaches an audio stream to a screen
-capture and needs the screen-recording permission for it. It configures the
-capture's video leg at 2x2 pixels, at 5 fps, with showsCursor disabled,
-registers a screen output purely because SCStream requires one, and discards
-every frame it receives without reading, storing, or transmitting any of it.
-Only the audio buffers are used, and only to compute FFT magnitudes for the
-current video frame.
-
-See SystemAudioCapture in the source: config.width = 2, config.height = 2,
-and the stream(_:didOutputSampleBuffer:of:) callback returns immediately for
-anything that is not .audio.
+If you choose the "System audio" source, macOS asks for System Audio Recording.
+Synesthia uses a Core Audio process tap, which carries sound only and has
+nothing to do with the screen. The sound is used to compute FFT magnitudes for
+the picture and is never stored or transmitted. See SystemAudioTap in the
+source.
 
 MICROPHONE (OPTIONAL FEATURE)
 

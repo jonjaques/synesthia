@@ -97,7 +97,13 @@ APP_ENTS=$(codesign -d --entitlements - --xml "$APP" 2>/dev/null || true)
 if grep -q "get-task-allow" <<<"$APP_ENTS"; then
 	fail "com.apple.security.get-task-allow is present — this is a debug signature"
 fi
-echo "Signature OK — universal: $(lipo -archs "$APP/Contents/MacOS/$APP_NAME")"
+echo "Signature OK"
+
+step "Checking what is in it"
+# What every pull request is checked for too: the macOS and the processor it
+# needs, and that nothing is in there that only local builds may have.
+./scripts/check-build.sh "$APP" "$CONFIGURATION" \
+	|| fail "the app is not what a $CONFIGURATION build has to be"
 
 step "Verifying Sparkle"
 # Everything below is silent-failure territory: the app launches, looks fine,
@@ -116,11 +122,6 @@ ED_KEY=$(/usr/libexec/PlistBuddy -c "Print :SUPublicEDKey" "$APP/Contents/Info.p
 FEED=$(/usr/libexec/PlistBuddy -c "Print :SUFeedURL" "$APP/Contents/Info.plist" 2>/dev/null || true)
 [[ -n "$FEED" ]] || fail "SUFeedURL is missing from Info.plist"
 [[ "$FEED" == https://* ]] || fail "SUFeedURL is not HTTPS: $FEED"
-
-# Not one of INFOPLIST_KEY_*'s keys either. Without it macOS never asks for the
-# permission, and system audio is silence.
-/usr/libexec/PlistBuddy -c "Print :NSAudioCaptureUsageDescription" "$APP/Contents/Info.plist" >/dev/null 2>&1 \
-	|| fail "NSAudioCaptureUsageDescription is missing; system audio would be silent"
 
 # `Current` is a symlink to the real version directory (`B` today). Going
 # through the symlink means this keeps working if Sparkle ever bumps it.

@@ -14,6 +14,10 @@
 SHELL := /bin/bash
 .DEFAULT_GOAL := help
 
+# One after another, also with `-j`. The gate checks what it has just built, and
+# xcodebuild uses every core by itself.
+.NOTPARALLEL:
+
 PROJECT       := Synesthia.xcodeproj
 # Two app targets, two schemes. `Synesthia` is the Mac App Store build and links
 # nothing; `Synesthia Direct` links Sparkle and is what ships from the website.
@@ -21,6 +25,10 @@ PROJECT       := Synesthia.xcodeproj
 SCHEME        := Synesthia
 DIRECT_SCHEME := Synesthia Direct
 CONFIGURATION ?= Debug
+# Both make a Synesthia.app, and in one configuration they make it in the same
+# folder, out of each other's parts (CLAUDE.md, "Two app targets"). So whoever asks
+# for `Direct` gets the target that ships in it.
+APP_SCHEME     = $(if $(filter Direct,$(CONFIGURATION)),$(DIRECT_SCHEME),$(SCHEME))
 DESTINATION   ?= platform=macOS
 ARGS          ?=
 BUMP          ?= patch
@@ -49,7 +57,7 @@ SIGNING := CODE_SIGN_STYLE=Manual CODE_SIGN_IDENTITY=- DEVELOPMENT_TEAM= PROVISI
 endif
 
 .PHONY: help build bump build-direct run test clean app-path \
-        install healthcheck metal-toolchain lint format \
+        install healthcheck check-build metal-toolchain lint format \
         demo-track screenshots check-metadata \
         appstore appstore-upload direct direct-fast bump version \
         sparkle-keys appcast publish-release publish-dry-run \
@@ -67,10 +75,13 @@ help: ## List the available targets
 
 # ==== App
 
-build: ## Build the App Store app (CONFIGURATION=Debug by default)
-	xcodebuild -project $(PROJECT) -scheme $(SCHEME) -configuration $(CONFIGURATION) $(SIGNING) build
+build: ## Build the app (CONFIGURATION=Debug by default; Direct is the Sparkle-enabled one)
+	xcodebuild -project $(PROJECT) -scheme "$(APP_SCHEME)" -configuration $(CONFIGURATION) $(SIGNING) build
 
-build-direct: ## Build the Sparkle-enabled direct app (same product name — see docs)
+# In Direct unless told otherwise, not in Debug like everything else, where it would
+# share a folder with `make build` and `make test`.
+build-direct: CONFIGURATION = Direct
+build-direct: ## Build the Sparkle-enabled direct app (CONFIGURATION=Direct by default)
 	xcodebuild -project $(PROJECT) -scheme "$(DIRECT_SCHEME)" -configuration $(CONFIGURATION) $(SIGNING) build
 
 run: build ## Build and launch the app
@@ -94,7 +105,28 @@ install: ## Install npm dependencies: root formatting tools
 # The PR quality gate: what .github/workflows/healthcheck.yml runs on the
 # macOS side, as `make install && make healthcheck`. Order matters — the cheap
 # check fails first. `web/` is its own project and is gated separately.
-healthcheck: metal-toolchain lint test build-direct ## Everything a PR has to pass: toolchain, lint, tests, both builds
+#
+# After the tests it builds the two apps as they ship. Release is the only one that
+# compiles without MUSIC_APP_SOURCE. Then `check-build` looks into those two and
+# into the Debug app that `make test` left behind.
+#
+# The last step gives it that Debug app as a Direct one. It has to object, and to
+# the flag, or it is looking in the wrong place and would pass anything.
+healthcheck: metal-toolchain lint test ## Everything a PR has to pass: toolchain, lint, tests, both apps as they ship
+	$(MAKE) build check-build CONFIGURATION=Release
+	$(MAKE) build-direct check-build CONFIGURATION=Direct
+	$(MAKE) check-build CONFIGURATION=Debug
+	@app=$$($(MAKE) -s --no-print-directory app-path CONFIGURATION=Debug); \
+	out=$$(./scripts/check-build.sh "$$app" Direct 2>&1 || true); \
+	if ! grep -q 'FAIL.*PLAYER_INTEGRATION' <<<"$$out"; then \
+		echo "$$out" >&2; \
+		echo "error: check-build.sh took a local build for one that ships" >&2; \
+		exit 1; \
+	fi; \
+	echo "check-build.sh turns down the Debug app as a Direct one, as it should"
+
+check-build: ## Check the built app: macOS, processor, and nothing in it that only local builds have
+	./scripts/check-build.sh "$(BUILT_PRODUCTS_DIR)/Synesthia.app" $(CONFIGURATION)
 
 # Shaders.metal compiles at build time, and without the Metal Toolchain the
 # build fails on it with nothing to say the toolchain is the cause; it reads as

@@ -17,6 +17,7 @@ struct SynesthiaApp: App {
         // Single-window app: disable window tabbing so View ▸ Show Tab Bar /
         // Show All Tabs don't appear in the menu bar.
         NSWindow.allowsAutomaticWindowTabbing = false
+        PlayerIntegration.log()
     }
 
     var body: some Scene {

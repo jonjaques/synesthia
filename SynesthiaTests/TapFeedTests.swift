@@ -21,27 +21,36 @@ struct TapFeedTests {
     }
 
     private func settle(until condition: () -> Bool) async {
-        for _ in 0..<200 where !condition() { try? await Task.sleep(for: .milliseconds(5)) }
+        for _ in 0..<2000 where !condition() { try? await Task.sleep(for: .milliseconds(5)) }
     }
 
     /// A tone that is played on one side only is still there, at the same pitch. Read
     /// as if it weren't interleaved, it would come out an octave lower.
+    ///
+    /// The tone goes on until both Analyzers say the same. Without sound for a quarter
+    /// of a second an Analyzer fades, and the main actor can be away for longer than
+    /// that while other tests have it.
     @Test func stereoIsMixedDownWithoutLosingItsPitch() async {
         let (tapped, plain) = (AudioAnalyzer(), AudioAnalyzer())
         for analyzer in [tapped, plain] { analyzer.setAutoGainEnabled(false) }
         let feed = TapFeed(analyzer: tapped)
-        for block in 0..<40 {
+        var (heard, expected) = (tapped.latest(), plain.latest())
+        func loudest(_ snapshot: AudioSnapshot) -> Int? {
+            snapshot.bands.indices.max { snapshot.bands[$0] < snapshot.bands[$1] }
+        }
+        func levelsDiffer() -> Float { abs(heard.level - expected.level) }
+        var block = 0
+        await settle {
             let tone = (0..<512).map { Float(sin(Double(block * 512 + $0) * 1000 * 2 * .pi / 48_000)) }
             write(tone.flatMap { [$0, 0] }, channels: 2, to: feed)
             plain.append(tone.map { $0 / 2 }, count: 512, sampleRate: 48_000)
+            block += 1
+            (heard, expected) = (tapped.latest(), plain.latest())
+            return expected.level > 0.5 && levelsDiffer() < 0.02 && loudest(heard) == loudest(expected)
         }
-        await settle { tapped.latest().level > 0.5 && tapped.latest().bands.max()! > 0.5 }
-        func loudest(_ analyzer: AudioAnalyzer) -> Int? {
-            let bands = analyzer.latest().bands
-            return bands.indices.max { bands[$0] < bands[$1] }
-        }
-        #expect(loudest(tapped) == loudest(plain))
-        #expect(abs(tapped.latest().level - plain.latest().level) < 0.02)
+        #expect(expected.level > 0.5)
+        #expect(levelsDiffer() < 0.02)
+        #expect(loudest(heard) == loudest(expected))
     }
 
     /// This is what tells a permission from a quiet Mac.

@@ -177,20 +177,15 @@ final class TunnelVisualizer: Visualizer {
 
     /// Samples per pixel of the mesh pass. Two are enough to take the stairs
     /// off the silhouettes.
-    private let samples: Int
-    /// What the mesh pass draws into. With one sample per pixel its colors go
-    /// straight to the canvas, and there is no `colorTarget`.
+    private nonisolated static let samples = 2
+    /// What the mesh pass draws into, before the samples are averaged onto the
+    /// canvas.
     private var depthTarget, colorTarget: MTLTexture?
 
     private var flight = TunnelFlight()
 
     nonisolated init(device: MTLDevice, library: MTLLibrary, pixelFormat: MTLPixelFormat) throws {
         self.device = device
-
-        // An Apple GPU averages the samples in tile memory and never writes
-        // them out. Any other needs textures to hold them, with color and depth
-        // four times the size of the canvas.
-        samples = device.supportsFamily(.apple7) ? 2 : 1
 
         let constants = MTLFunctionConstantValues()
         for (name, value) in Self.layout {
@@ -220,7 +215,7 @@ final class TunnelVisualizer: Visualizer {
         draw.fragmentFunction = try function("tunnelFragment")
         draw.colorAttachments[0].pixelFormat = pixelFormat
         draw.depthAttachmentPixelFormat = Self.depthFormat
-        draw.rasterSampleCount = samples
+        draw.rasterSampleCount = Self.samples
         meshPipeline = try device.makeRenderPipelineState(descriptor: draw)
         // Nearer is greater, which spreads a float's precision evenly over
         // the length of the tunnel.
@@ -400,14 +395,12 @@ final class TunnelVisualizer: Visualizer {
         into target: MTLTexture
     ) {
         depthTarget = attachment(depthTarget, Self.depthFormat, matching: target)
-        if samples > 1 { colorTarget = attachment(colorTarget, target.pixelFormat, matching: target) }
-        guard depthTarget != nil, samples == 1 || colorTarget != nil else { return }
+        colorTarget = attachment(colorTarget, target.pixelFormat, matching: target)
+        guard let depthTarget, let colorTarget else { return }
         let pass = MTLRenderPassDescriptor.offscreen(
-            [colorTarget ?? target], clear: MTLClearColor(red: 0, green: 0, blue: 0, alpha: 1))
-        if samples > 1 {
-            pass.colorAttachments[0].resolveTexture = target
-            pass.colorAttachments[0].storeAction = .multisampleResolve
-        }
+            [colorTarget], clear: MTLClearColor(red: 0, green: 0, blue: 0, alpha: 1))
+        pass.colorAttachments[0].resolveTexture = target
+        pass.colorAttachments[0].storeAction = .multisampleResolve
         pass.depthAttachment.texture = depthTarget
         pass.depthAttachment.loadAction = .clear
         pass.depthAttachment.clearDepth = 0
@@ -454,20 +447,20 @@ final class TunnelVisualizer: Visualizer {
     }
 
     /// A texture for the mesh pass to draw into, `old` if that still has the
-    /// size of the canvas. Nothing reads it once the pass is over, so on an
-    /// Apple GPU it stays in tile memory. (An `OffscreenTarget` is for keeping.)
+    /// size of the canvas. Nothing reads it once the pass is over, so it stays in
+    /// tile memory. (An `OffscreenTarget` is for keeping.)
     private func attachment(
         _ old: MTLTexture?, _ format: MTLPixelFormat, matching target: MTLTexture
     ) -> MTLTexture? {
         if let old, old.width == target.width, old.height == target.height { return old }
         let descriptor = MTLTextureDescriptor()
-        descriptor.textureType = samples > 1 ? .type2DMultisample : .type2D
-        descriptor.sampleCount = samples
+        descriptor.textureType = .type2DMultisample
+        descriptor.sampleCount = Self.samples
         descriptor.pixelFormat = format
         descriptor.width = target.width
         descriptor.height = target.height
         descriptor.usage = .renderTarget
-        descriptor.storageMode = samples > 1 ? .memoryless : .private
+        descriptor.storageMode = .memoryless
         let texture = device.makeTexture(descriptor: descriptor)
         texture?.label = "Tunnel attachment"
         return texture

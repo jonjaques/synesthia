@@ -37,9 +37,8 @@ import simd
 /// rather than a blur of the picture, and is drawn a sixth as wide and as tall as
 /// the canvas, with the sky and the motes that are wide and soft themselves. The last
 /// draw adds the two halves and maps the total to the display with Reinhard and
-/// an S-curve, so bright cores roll off instead of clipping. On Apple GPUs it
-/// belongs to the same pass as the light and reads it straight out of tile
-/// memory.
+/// an S-curve, so bright cores roll off instead of clipping. It belongs to the
+/// same pass as the light and reads it straight out of tile memory.
 final class NebulaVisualizer: Visualizer {
     static let descriptor = VisualizerDescriptor(
         id: "nebula",
@@ -75,15 +74,14 @@ final class NebulaVisualizer: Visualizer {
         var traits = SIMD4<Float>()
     }
 
-    /// Mirror of `NebulaMote`, for the same reasons. Its colors are half
-    /// floats, a type Swift doesn't have on Intel Macs.
+    /// Mirror of `NebulaMote`, for the same reasons.
     private struct GPUMote {
         var center = SIMD2<Float>()
         var along = SIMD2<Float>()
         var extent = SIMD2<Float>()
         var glowExtent = SIMD2<Float>()
-        var light = SIMD4<UInt16>()
-        var glow = SIMD4<UInt16>()
+        var light = SIMD4<Float16>()
+        var glow = SIMD4<Float16>()
     }
 
     /// Bytes of simulation state per particle, straight from the mirror's
@@ -109,16 +107,6 @@ final class NebulaVisualizer: Visualizer {
     /// Must match `kNebulaScopeSteps` in Shaders.metal.
     static let scopeSteps = 510
 
-    /// How the light added up in the HDR target gets from there to the display.
-    private enum Finish {
-        /// Within the pass that gathered it, by fragment shaders that read what
-        /// the tile holds. The HDR target takes up no memory.
-        case inTile(haze: MTLRenderPipelineState, resolve: MTLRenderPipelineState)
-        /// In a pass of its own that samples the HDR target, for GPUs whose
-        /// fragment shaders can't read the attachments they draw into.
-        case plain(MTLRenderPipelineState)
-    }
-
     private let device: MTLDevice
     private let cloud = NebulaCloud()
     /// How many particles each mote stands for in a cloud of `weighed`.
@@ -133,7 +121,10 @@ final class NebulaVisualizer: Visualizer {
     private let scopePipeline: MTLRenderPipelineState
     private let spritePipeline: MTLRenderPipelineState
     private let wideSpritePipeline: MTLRenderPipelineState
-    private let finish: Finish
+    /// These two end their pass by reading what the tile holds: the glows, and
+    /// the light.
+    private let hazePipeline: MTLRenderPipelineState
+    private let resolvePipeline: MTLRenderPipelineState
     private let smoke: OffscreenTarget
     private var needsSmoke = true
     private let sky: OffscreenTarget
@@ -142,11 +133,8 @@ final class NebulaVisualizer: Visualizer {
 
     nonisolated init(device: MTLDevice, library: MTLLibrary, pixelFormat: MTLPixelFormat) throws {
         self.device = device
-        // Every Apple GPU in a Mac reads its own attachments. Elsewhere such a
-        // pipeline doesn't build at all.
-        let readsTile = device.supportsFamily(.apple7)
         let light = MTLPixelFormat.rgba16Float
-        let canvas = readsTile ? [light, pixelFormat] : [light]
+        let canvas = [light, pixelFormat]
 
         func adding(
             _ vertex: String, _ fragment: String, to targets: [MTLPixelFormat]
@@ -168,12 +156,8 @@ final class NebulaVisualizer: Visualizer {
         scopePipeline = try adding("nebulaScopeVertex", "nebulaSoftFragment", to: canvas)
         spritePipeline = try adding("nebulaSpriteVertex", "nebulaSpriteFragment", to: canvas)
         wideSpritePipeline = try adding("nebulaWideSpriteVertex", "nebulaSpriteFragment", to: [light])
-        finish =
-            readsTile
-            ? .inTile(
-                haze: try filling("nebulaHazeFragment", [light]),
-                resolve: try filling("nebulaResolveFragment", canvas))
-            : .plain(try filling("nebulaPlainFragment", [pixelFormat]))
+        hazePipeline = try filling("nebulaHazeFragment", [light])
+        resolvePipeline = try filling("nebulaResolveFragment", canvas)
         smoke = OffscreenTarget(
             device: device, format: .r16Float, usage: [.shaderWrite, .shaderRead], label: "Nebula smoke")
         sky = OffscreenTarget(
@@ -231,8 +215,7 @@ final class NebulaVisualizer: Visualizer {
         compute.dispatch(skyPipeline, width: sky.width, height: sky.height)
         compute.endEncoding()
 
-        // The glows, and where a tile can be read back, the sky behind them and
-        // the wide sprites on top.
+        // The glows, the sky behind them, and the wide sprites on top.
         guard
             let glows = commandBuffer.makeRenderCommandEncoder(
                 descriptor: .offscreen([haze], clear: MTLClearColor()))
@@ -241,45 +224,23 @@ final class NebulaVisualizer: Visualizer {
         glows.setRenderPipelineState(glowPipeline)
         particles.encodeSprites(into: glows, count: weights.count)
         encodeScope(scopeGlowPipeline, into: glows)
-        if case .inTile(let hazePipeline, _) = finish {
-            glows.setFragmentInputs(uniforms, snapshot)
-            glows.setFragmentTexture(sky, index: 0)
-            glows.drawFullscreen(hazePipeline)
-            encodeWideSprites(into: glows)
-        }
+        glows.setFragmentInputs(uniforms, snapshot)
+        glows.setFragmentTexture(sky, index: 0)
+        glows.drawFullscreen(hazePipeline)
+        encodeWideSprites(into: glows)
         glows.endEncoding()
 
         // The target comes last: when it is the drawable, asking for it blocks
         // until Core Animation has one to spare.
-        switch finish {
-        case .inTile(_, let resolvePipeline):
-            guard let picture = target.texture() else { return }
-            let pass = MTLRenderPassDescriptor.offscreen([hdr, picture], clear: MTLClearColor())
-            pass.colorAttachments[0].storeAction = .dontCare
-            guard let encoder = commandBuffer.makeRenderCommandEncoder(descriptor: pass) else { return }
-            encodeLight(uniforms, snapshot, into: encoder)
-            encoder.setFragmentInputs(uniforms, snapshot)
-            encoder.setFragmentTexture(haze, index: 0)
-            encoder.drawFullscreen(resolvePipeline)
-            encoder.endEncoding()
-        case .plain(let pipeline):
-            guard
-                let lights = commandBuffer.makeRenderCommandEncoder(
-                    descriptor: .offscreen([hdr], clear: MTLClearColor()))
-            else { return }
-            encodeLight(uniforms, snapshot, into: lights)
-            // The glows are still on their own here, so there is no haze for the
-            // wide sprites to go into.
-            encodeWideSprites(into: lights)
-            lights.endEncoding()
-            guard let pass = target.pass(clear: false),
-                let encoder = commandBuffer.makeRenderCommandEncoder(descriptor: pass)
-            else { return }
-            encoder.setFragmentInputs(uniforms, snapshot)
-            encoder.setFragmentTextures([haze, sky, hdr], range: 0..<3)
-            encoder.drawFullscreen(pipeline)
-            encoder.endEncoding()
-        }
+        guard let picture = target.texture() else { return }
+        let pass = MTLRenderPassDescriptor.offscreen([hdr, picture], clear: MTLClearColor())
+        pass.colorAttachments[0].storeAction = .dontCare
+        guard let encoder = commandBuffer.makeRenderCommandEncoder(descriptor: pass) else { return }
+        encodeLight(uniforms, snapshot, into: encoder)
+        encoder.setFragmentInputs(uniforms, snapshot)
+        encoder.setFragmentTexture(haze, index: 0)
+        encoder.drawFullscreen(resolvePipeline)
+        encoder.endEncoding()
     }
 
     /// Everything that has to be sharp: the stars, the scope, and the sprites
@@ -322,20 +283,14 @@ final class NebulaVisualizer: Visualizer {
         encoder.setVertexBytes(of: snapshot.waveform, index: GPUParticleSystem.VertexBinding.custom)
     }
 
-    /// The target the light is added up in, at the canvas's size. In tile
-    /// memory alone where the pass that fills it also reads it.
+    /// The target the light is added up in, at the canvas's size. It exists in
+    /// tile memory alone, because the pass that fills it also reads it.
     private func hdrTarget(_ width: Int, _ height: Int) -> MTLTexture? {
         if let hdr, hdr.width == width, hdr.height == height { return hdr }
         let descriptor = MTLTextureDescriptor.texture2DDescriptor(
             pixelFormat: .rgba16Float, width: width, height: height, mipmapped: false)
-        switch finish {
-        case .inTile:
-            descriptor.usage = .renderTarget
-            descriptor.storageMode = .memoryless
-        case .plain:
-            descriptor.usage = [.renderTarget, .shaderRead]
-            descriptor.storageMode = .private
-        }
+        descriptor.usage = .renderTarget
+        descriptor.storageMode = .memoryless
         hdr = device.makeTexture(descriptor: descriptor)
         hdr?.label = "Nebula light"
         return hdr

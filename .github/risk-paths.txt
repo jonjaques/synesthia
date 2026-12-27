@@ -35,6 +35,7 @@ VERSION
 scripts/bump-version.sh
 scripts/build-appstore.sh
 scripts/build-direct.sh
+scripts/check-build.sh
 scripts/make-appcast.sh
 scripts/publish-release.sh
 scripts/release-notes.py

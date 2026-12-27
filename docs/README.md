@@ -49,6 +49,7 @@ Synesthia/
 ├── AppState.swift                Central state hub and composition root
 ├── PlaybackPolicy.swift          Its decisions, extracted pure and testable
 ├── TransportPresentation.swift   What the UI says about the current source
+├── PlayerIntegration.swift       Whether this is a local build with the Players' new parts
 ├── ContentView.swift             The window's UI: canvas + floating chrome
 ├── WelcomeView.swift             First-run explainer: sources and permissions
 ├── WindowChrome.swift            Strips the title bar off the AppKit window
@@ -57,7 +58,7 @@ Synesthia/
 ├── Audio/
 │   ├── AudioAnalyzer.swift       FFT analysis; produces AudioSnapshot
 │   ├── AudioSources.swift        The audio capture/playback engines
-│   └── SystemAudioTap.swift      The Mac's own sound on macOS 27, without the screen
+│   └── SystemAudioTap.swift      The Mac's own sound, without the screen
 ├── Music/
 │   ├── NowPlayingObserver.swift  Reads what Music/Spotify are playing from their
 │   │                             distributed notifications — no permission at all

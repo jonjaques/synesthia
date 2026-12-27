@@ -267,25 +267,23 @@ nonisolated final class AudioAnalyzer: @unchecked Sendable {
     ///
     /// Analysis only cares about spectral content, not stereo placement, so
     /// channels are averaged into one signal before the FFT.
-    func appendMono(from buffer: AVAudioPCMBuffer) {
-        guard let channels = buffer.floatChannelData else { return }
-        let n = Int(buffer.frameLength)
-        guard n > 0 else { return }
+    func appendMono(from buffer: AVReadOnlyAudioPCMBuffer) {
+        let n = buffer.frameLength
         let channelCount = Int(buffer.format.channelCount)
-        if channelCount == 1 {
-            append(channels[0], count: n, sampleRate: buffer.format.sampleRate)
-        } else {
-            // Sum all channels then scale by 1/channelCount, using vDSP
-            // (Accelerate's SIMD vector math) to stay cheap on the audio thread.
-            var mono = [Float](repeating: 0, count: n)
-            for c in 0..<channelCount {
-                vDSP_vadd(mono, 1, channels[c], 1, &mono, 1, vDSP_Length(n))
+        guard n > 0, channelCount > 0 else { return }
+        // Sum all channels then scale by 1/channelCount, using vDSP
+        // (Accelerate's SIMD vector math) to stay cheap on the audio thread.
+        var mono = [Float](repeating: 0, count: n)
+        for c in 0..<channelCount {
+            guard case .float(let samples) = buffer.channelData(c) else { return }
+            samples.withUnsafeBufferPointer {
+                vDSP_vadd(mono, 1, $0.baseAddress!, buffer.stride, &mono, 1, vDSP_Length(n))
             }
-            var scale = 1.0 / Float(channelCount)
-            vDSP_vsmul(mono, 1, &scale, &mono, 1, vDSP_Length(n))
-            mono.withUnsafeBufferPointer {
-                append($0.baseAddress!, count: n, sampleRate: buffer.format.sampleRate)
-            }
+        }
+        var scale = 1.0 / Float(channelCount)
+        vDSP_vsmul(mono, 1, &scale, &mono, 1, vDSP_Length(n))
+        mono.withUnsafeBufferPointer {
+            append($0.baseAddress!, count: n, sampleRate: buffer.format.sampleRate)
         }
     }
 

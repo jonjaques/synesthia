@@ -238,11 +238,6 @@
         "purpose": "Windowed captures. A filter, not a box-shadow, so the shadow follows the capture's alpha corners instead of a rectangle."
       },
       {
-        "name": "glass-fallback",
-        "value": "0 3px 10px rgba(0,0,0,0.35)",
-        "purpose": "App only, macOS 15 path: under a chrome pod, alongside a 14%-white hairline, standing in for Liquid Glass."
-      },
-      {
         "name": "glyph",
         "value": "0 1px 3px rgba(0,0,0,0.35)",
         "purpose": "App only. Applied by chromeForeground() inside the glass so it lands on glyphs, guaranteeing contrast when a bright canvas pushes the material light."
@@ -359,7 +354,7 @@
       "name": "Chrome Pod (app)",
       "kind": "custom",
       "refersTo": "chrome-pod",
-      "description": "The app's floating control capsule, rendered here as its macOS 15 fallback (ultraThinMaterial ≈ blur + 14%-white hairline + drop shadow). On macOS 26 the same modifier produces real Liquid Glass. Exactly 56pt tall; icon buttons are 32pt circles.",
+      "description": "The app's floating control capsule, approximated here in CSS (blur + 14%-white hairline + drop shadow). In the app the chromeGlass modifier produces real Liquid Glass. Exactly 56pt tall; icon buttons are 32pt circles.",
       "html": "<div class=\"ds-pod\"><span class=\"ds-pod-menu\"><svg viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path d=\"M12 3a1 1 0 0 1 1 1v16a1 1 0 0 1-2 0V4a1 1 0 0 1 1-1zm-4 4a1 1 0 0 1 1 1v8a1 1 0 0 1-2 0V8a1 1 0 0 1 1-1zm8 0a1 1 0 0 1 1 1v8a1 1 0 0 1-2 0V8a1 1 0 0 1 1-1zM4 10a1 1 0 0 1 1 1v2a1 1 0 0 1-2 0v-2a1 1 0 0 1 1-1zm16 0a1 1 0 0 1 1 1v2a1 1 0 0 1-2 0v-2a1 1 0 0 1 1-1z\"/></svg><span>System audio</span></span><span class=\"ds-pod-rule\"></span><button type=\"button\" class=\"ds-pod-btn ds-pod-btn-prominent\" aria-label=\"Stop listening\"><svg viewBox=\"0 0 24 24\" aria-hidden=\"true\"><circle cx=\"12\" cy=\"12\" r=\"11\"/><path fill=\"#fff\" d=\"M11.4 7h1.2v10h-1.2zm-3 2.4h1.2v5.2H8.4zm6 0h1.2v5.2h-1.2zM5.4 11h1.2v2H5.4zm12 0h1.2v2h-1.2z\"/></svg></button><span class=\"ds-pod-rule\"></span><button type=\"button\" class=\"ds-pod-btn\" aria-label=\"Previous track\"><svg viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path d=\"M18 5v14l-11-7z\"/><rect x=\"4\" y=\"5\" width=\"2\" height=\"14\" rx=\"1\"/></svg></button><button type=\"button\" class=\"ds-pod-btn\" aria-label=\"Next track\"><svg viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path d=\"M6 5v14l11-7z\"/><rect x=\"18\" y=\"5\" width=\"2\" height=\"14\" rx=\"1\"/></svg></button></div>",
       "css": ".ds-pod { display: inline-flex; align-items: center; gap: 8px; height: 56px; padding: 0 14px; border-radius: 9999px; background: rgba(255,255,255,0.08); backdrop-filter: blur(20px) saturate(140%); border: 1px solid rgba(255,255,255,0.14); box-shadow: 0 3px 10px rgba(0,0,0,0.35); color: #fff; text-shadow: 0 1px 3px rgba(0,0,0,0.35); } .ds-pod-menu { display: inline-flex; align-items: center; gap: 6px; font-family: -apple-system, 'IBM Plex Sans', sans-serif; font-size: 0.8125rem; font-weight: 600; padding: 0 4px; } .ds-pod-menu svg { width: 17px; height: 17px; fill: rgba(255,255,255,0.72); } .ds-pod-rule { width: 1px; height: 20px; border-radius: 1px; background: rgba(255,255,255,0.18); margin: 0 2px; } .ds-pod-btn { width: 32px; height: 32px; display: inline-flex; align-items: center; justify-content: center; border: none; border-radius: 50%; background: transparent; cursor: pointer; transition: background-color 0.12s ease-out, transform 0.1s ease-out; } .ds-pod-btn svg { width: 15px; height: 15px; fill: rgba(255,255,255,0.78); } .ds-pod-btn:hover { background: rgba(255,255,255,0.1); } .ds-pod-btn:hover svg { fill: #fff; } .ds-pod-btn:active { background: rgba(255,255,255,0.18); transform: scale(0.92); } .ds-pod-btn:focus-visible { outline: 2px solid var(--color-accent, #6e4bff); outline-offset: 2px; } .ds-pod-btn-prominent { width: 30px; height: 30px; } .ds-pod-btn-prominent svg { width: 24px; height: 24px; fill: #7163ff; filter: drop-shadow(0 0 6px rgba(113,99,255,0.7)); } .ds-pod-btn-prominent:hover { background: transparent; }"
     }
@@ -433,7 +428,7 @@
       },
       {
         "name": "The Glass Is One Modifier Rule",
-        "body": "All chrome material in the app goes through chromeGlass(in:interactive:). It owns the macOS 26 / 15 split; a direct glassEffect call compiles fine on both and silently breaks the fallback, which nothing catches.",
+        "body": "All chrome material in the app goes through chromeGlass(in:interactive:). It owns how the chrome looks; a direct glassEffect call compiles fine and goes its own way the next time that changes, which nothing catches.",
         "section": "elevation"
       },
       {
@@ -466,7 +461,7 @@
       "Don't exceed 14% saturation in chrome, or let anything on a page be brighter than the captures.",
       "Don't add a shadow to a card, panel, button, or nav bar. Hairline plus one tonal step.",
       "Don't use pills on the site, or rounded rectangles for the app's floating pods.",
-      "Don't call glassEffect directly, or use any macOS 26 API without an #available guard — the deployment target is 15.0.",
+      "Don't call glassEffect directly; chromeGlass does.",
       "Don't simulate, illustrate, mock up, or re-create the app's output. Captures come from make screenshots off the shipping build, or they don't ship.",
       "Don't hardcode a text size in the app; semantic styles only (icon glyph sizes excepted).",
       "Don't use Divider() inside a glass pod — the system separator reads as a dark scratch. Use the soft-white capsule rule.",

@@ -1,8 +1,6 @@
 import AVFoundation
 import CoreAudio
-import CoreMedia
 import Foundation
-import ScreenCaptureKit
 
 /// The places audio can come from. Exactly one is active at a time
 /// (`AppState.sourceKind`); all of them end up funneling PCM buffers into the
@@ -12,14 +10,14 @@ import ScreenCaptureKit
 ///   The only source that needs **no** permission at all, which is why it is
 ///   the first-launch default — the visuals are provably alive before any TCC
 ///   prompt fires (see docs/app-store-launch-plan.md §B4).
-/// - `systemAudio`: everything the Mac plays, captured with a Core Audio tap, or
-///   with ScreenCaptureKit before macOS 27 (see `SystemAudioAccess`).
-///   This is also where now-playing lives: `NowPlayingObserver` recognizes
-///   whatever media player is producing that audio and the badge names the
-///   track. There is deliberately no separate "Music app" source any more —
-///   it was never a distinct *audio* path (Music exposes no stream, so it went
-///   through this same tap), and making it a source meant a user had to know
-///   which one to pick. See docs/macos-integration.md.
+/// - `systemAudio`: everything the Mac plays, captured with a Core Audio tap
+///   (see `SystemAudioTap`). This is also where now-playing lives:
+///   `NowPlayingObserver` recognizes whatever media player is producing that
+///   audio and the badge names the track. There is deliberately no separate
+///   "Music app" source any more — it was never a distinct *audio* path (Music
+///   exposes no stream, so it went through the same capture), and making it a
+///   source meant a user had to know which one to pick. See
+///   docs/macos-integration.md.
 /// - `inputDevice`: a microphone/line-in, tapped with AVAudioEngine.
 /// - `audioFile`: a local file played by this app itself.
 enum AudioSourceKind: String, CaseIterable, Identifiable, Codable {
@@ -63,7 +61,7 @@ enum AudioSourceKind: String, CaseIterable, Identifiable, Codable {
     var requiredPermission: PrivacyPermission? {
         switch self {
         case .demo, .audioFile: nil
-        case .systemAudio: SystemAudioAccess.permission
+        case .systemAudio: .systemAudio
         case .inputDevice: .microphone
         }
     }
@@ -75,8 +73,6 @@ enum AudioSourceKind: String, CaseIterable, Identifiable, Codable {
 enum PrivacyPermission: String, Identifiable, CaseIterable {
     /// Sound only, for `SystemAudioTap`.
     case systemAudio
-    /// Sound by way of the screen, for `SystemAudioCapture`.
-    case screenAndSystemAudio
     case automation
     case microphone
 
@@ -87,7 +83,6 @@ enum PrivacyPermission: String, Identifiable, CaseIterable {
     var title: String {
         switch self {
         case .systemAudio: "System Audio Recording"
-        case .screenAndSystemAudio: "Screen & System Audio Recording"
         case .automation: "Automation"
         case .microphone: "Microphone"
         }
@@ -97,7 +92,7 @@ enum PrivacyPermission: String, Identifiable, CaseIterable {
     /// the permission, this one asks for it.
     var actionTitle: String {
         switch self {
-        case .systemAudio, .screenAndSystemAudio: "Allow System Audio Recording"
+        case .systemAudio: "Allow System Audio Recording"
         case .automation: "Allow Control of Music"
         case .microphone: "Allow Microphone Access"
         }
@@ -108,8 +103,6 @@ enum PrivacyPermission: String, Identifiable, CaseIterable {
         case .systemAudio:
             // It can't say that the permission is missing, because macOS doesn't.
             "Synesthia isn't hearing anything from the other apps on your Mac. If music is playing, turn Synesthia on in System Settings, in the list called System Audio Recording Only. The sound is drawn as it arrives and never recorded."
-        case .screenAndSystemAudio:
-            "Synesthia hears other apps through macOS's screen recording, which carries the sound alongside the picture, so that is the permission it asks for. It keeps the sound and throws the picture away: it is captured at 2×2 pixels and every frame is discarded."
         case .automation:
             "Optional. Synesthia already knows what's playing without this. Granting it adds play, pause, and skip buttons for your music player, and pulls in real album artwork. Nothing is written back to your library."
         case .microphone:
@@ -120,7 +113,6 @@ enum PrivacyPermission: String, Identifiable, CaseIterable {
     var symbol: String {
         switch self {
         case .systemAudio: "speaker.wave.3"
-        case .screenAndSystemAudio: "rectangle.inset.filled.and.person.filled"
         case .automation: "gearshape.2"
         case .microphone: "mic"
         }
@@ -131,33 +123,11 @@ enum PrivacyPermission: String, Identifiable, CaseIterable {
         let anchor =
             switch self {
             case .systemAudio: "Privacy_AudioCapture"
-            case .screenAndSystemAudio: "Privacy_ScreenCapture"
             case .automation: "Privacy_Automation"
             case .microphone: "Privacy_Microphone"
             }
         return URL(string: "x-apple.systempreferences:com.apple.preference.security?\(anchor)")
     }
-}
-
-/// Whether the Mac's own sound may be listened to.
-///
-/// There are two ways to capture it. A Core Audio tap takes a permission for sound
-/// alone, and ScreenCaptureKit takes the one for the whole screen. The tap has been
-/// measured on macOS 27 only, where it returns what was played (see
-/// docs/audio-pipeline.md). Reports differ on whether it does on 26, and none
-/// compares the two on 15, so those stay with what is known to work.
-struct SystemAudioAccess: Equatable {
-    static let usesTap: Bool = if #available(macOS 27, *) { true } else { false }
-    static let permission: PrivacyPermission = usesTap ? .systemAudio : .screenAndSystemAudio
-
-    var permission = Self.permission
-    /// For the tap this means that it has heard something once, because macOS
-    /// doesn't say.
-    var isGranted: Bool
-
-    /// Whether choosing the source can lead anywhere. The tap's permission is asked
-    /// for when it starts, so it always can.
-    var isAvailable: Bool { isGranted || permission == .systemAudio }
 }
 
 // MARK: - Bundled demo track
@@ -175,7 +145,6 @@ enum DemoTrack {
 }
 
 enum AudioSourceError: LocalizedError {
-    case noDisplay
     case noInputDevice
     case microphoneDenied
     case noFileLoaded
@@ -184,8 +153,6 @@ enum AudioSourceError: LocalizedError {
 
     var errorDescription: String? {
         switch self {
-        case .noDisplay:
-            "No display to listen through. macOS carries system audio alongside a screen capture, so it needs at least one display available."
         case .noInputDevice: "No audio input device found. Connect a microphone or interface and try again."
         case .microphoneDenied:
             "Microphone access was denied. Enable it in System Settings › Privacy & Security › Microphone."
@@ -201,7 +168,7 @@ enum AudioSourceError: LocalizedError {
 
 /// One place audio can come from, as the app drives it.
 ///
-/// The engines underneath are genuinely different — ScreenCaptureKit, an
+/// The engines underneath are genuinely different — a Core Audio tap, an
 /// AVAudioEngine input node, an AVAudioPlayerNode graph — but `AppState` only
 /// ever needs to start one, stop it, ask whether it is running, and hear about
 /// it dying on its own. Before this existed, "is it running" was answered by
@@ -210,9 +177,8 @@ enum AudioSourceError: LocalizedError {
 /// unplugging a USB interface left the app claiming to be listening forever.
 protocol AudioSource: AnyObject {
     var isRunning: Bool { get }
-    /// Fired when the source stopped without being asked to — permission
-    /// revoked, display reconfigured, interface unplugged. Never for a normal
-    /// `stop()`.
+    /// Fired when the source stopped without being asked to — an interface
+    /// unplugged, a tap that couldn't be replaced. Never for a normal `stop()`.
     var onStopped: (() -> Void)? { get set }
 
     func start() async throws
@@ -224,118 +190,6 @@ protocol AudioSource: AnyObject {
 /// microphone.
 protocol RestartableSource: AudioSource {
     func restart() throws
-}
-
-// MARK: - System audio (ScreenCaptureKit)
-
-/// Captures the Mac's system audio output (everything except this app) and
-/// feeds it to the analyzer, on macOS 15 and 26 (see `SystemAudioAccess`).
-///
-/// ScreenCaptureKit (SCK) is the *screen*-recording framework, which can attach
-/// an audio stream to a display capture. So this class sets up a nominal
-/// screen capture of the main display — shrunk to 2×2 px at 5 fps, with the
-/// video frames thrown away — purely to get the audio leg. That's also why
-/// the permission users must grant is "Screen & System Audio Recording".
-final class SystemAudioCapture: NSObject, SCStreamDelegate, SCStreamOutput, AudioSource {
-    private let analyzer: AudioAnalyzer
-    private var stream: SCStream?
-    /// Serial queue SCK delivers sample buffers on (off the main thread).
-    private let sampleQueue = DispatchQueue(label: "synesthia.system-audio")
-    private(set) var isRunning = false
-    /// Called (on the main actor) after the stream is torn down *externally* —
-    /// permission revoked, display reconfigured — never for a normal `stop()`.
-    /// Lets the owner resync `isLive`, the power assertion, and the UI, which
-    /// would otherwise all stay stuck claiming audio is flowing.
-    var onStopped: (() -> Void)?
-
-    init(analyzer: AudioAnalyzer) {
-        self.analyzer = analyzer
-        super.init()
-    }
-
-    func start() async throws {
-        guard stream == nil else { return }
-        // Enumerate capturable content; this is also the call that fails if
-        // the Screen & System Audio Recording permission is missing.
-        let content = try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: false)
-        guard let display = content.displays.first else { throw AudioSourceError.noDisplay }
-        // Capture the whole display, excluding no apps: system-wide audio.
-        let filter = SCContentFilter(display: display, excludingApplications: [], exceptingWindows: [])
-
-        let config = SCStreamConfiguration()
-        config.capturesAudio = true
-        // Don't capture our own output (e.g. the file player), which would
-        // feed back into the analysis.
-        config.excludesCurrentProcessAudio = true
-        config.sampleRate = 48_000
-        config.channelCount = 2
-        // We only attach an audio output; keep the (unused) video leg minimal.
-        config.width = 2
-        config.height = 2
-        config.minimumFrameInterval = CMTime(value: 1, timescale: 5)
-        config.showsCursor = false
-
-        let stream = SCStream(filter: filter, configuration: config, delegate: self)
-        try stream.addStreamOutput(self, type: .audio, sampleHandlerQueue: sampleQueue)
-        // Register a (discarded) screen output too, or SCStream logs a
-        // "stream output NOT found" error for every video frame.
-        try stream.addStreamOutput(self, type: .screen, sampleHandlerQueue: sampleQueue)
-        try await stream.startCapture()
-        self.stream = stream
-        isRunning = true
-    }
-
-    func stop() async {
-        guard let stream else { return }
-        self.stream = nil
-        isRunning = false
-        try? await stream.stopCapture()
-    }
-
-    /// SCK's per-buffer callback, invoked on `sampleQueue`. `nonisolated`
-    /// because the project defaults everything to the main actor and this
-    /// must run on the capture queue instead.
-    nonisolated func stream(
-        _ stream: SCStream,
-        didOutputSampleBuffer sampleBuffer: CMSampleBuffer,
-        of type: SCStreamOutputType
-    ) {
-        guard type == .audio, sampleBuffer.isValid else { return }
-        let analyzer = self.analyzer
-        // Wrap the sample buffer's audio memory directly (no copy); it stays
-        // valid for the duration of the closure, and appendMono copies out.
-        // (Copy-based extraction via CMSampleBufferCopyPCMDataIntoAudioBufferList
-        // silently fails here — see CLAUDE.md — so don't "simplify" this.)
-        try? sampleBuffer.withAudioBufferList { audioBufferList, _ in
-            guard let asbd = sampleBuffer.formatDescription?.audioStreamBasicDescription,
-                asbd.mSampleRate > 0,
-                let format = AVAudioFormat(
-                    standardFormatWithSampleRate: asbd.mSampleRate,
-                    channels: asbd.mChannelsPerFrame),
-                let pcm = AVAudioPCMBuffer(
-                    pcmFormat: format,
-                    bufferListNoCopy: audioBufferList.unsafePointer)
-            else { return }
-            analyzer.appendMono(from: pcm)
-        }
-    }
-
-    nonisolated func stream(_ stream: SCStream, didStopWithError error: Error) {
-        // Stream was torn down externally (e.g. permission revoked). Identity
-        // travels as an ObjectIdentifier because SCStream itself isn't
-        // Sendable, so it can't cross into the main-actor task.
-        let stopped = ObjectIdentifier(stream)
-        Task { @MainActor in self.handleExternalStop(of: stopped) }
-    }
-
-    /// Ignores errors from a stream we already replaced or shut down: only the
-    /// *current* stream dying means capture state must resync.
-    private func handleExternalStop(of stopped: ObjectIdentifier) {
-        guard let stream, ObjectIdentifier(stream) == stopped else { return }
-        self.stream = nil
-        isRunning = false
-        onStopped?()
-    }
 }
 
 // MARK: - Audio-thread callbacks
@@ -350,9 +204,10 @@ final class SystemAudioCapture: NSObject, SCStreamDelegate, SCStreamOutput, Audi
 /// `swift_task_checkIsolatedSwift`, on the first buffer, every time. Building
 /// the block out here, outside any actor, is what keeps it off the main actor.
 ///
-/// Same reasoning as the `nonisolated` SCStreamOutput callbacks below and
-/// `nonisolated final class AudioAnalyzer` — see CLAUDE.md.
-private nonisolated func makeAnalyzerTap(_ analyzer: AudioAnalyzer) -> AVAudioNodeTapBlock {
+/// Same reasoning as `nonisolated final class AudioAnalyzer` — see CLAUDE.md.
+private nonisolated func makeAnalyzerTap(
+    _ analyzer: AudioAnalyzer
+) -> @Sendable (AVReadOnlyAudioPCMBuffer, AVAudioTime) -> Void {
     { buffer, _ in analyzer.appendMono(from: buffer) }
 }
 
@@ -443,12 +298,14 @@ final class InputDeviceCapture: AudioSource {
         // AVAudioEngine always opens the *default* input; picking a specific
         // device means reaching under the hood and pointing the input node's
         // underlying audio unit at that device ID.
-        if let deviceID, let unit = input.audioUnit {
-            var id = deviceID
-            AudioUnitSetProperty(
-                unit, kAudioOutputUnitProperty_CurrentDevice,
-                kAudioUnitScope_Global, 0, &id,
-                UInt32(MemoryLayout<AudioDeviceID>.size))
+        if var deviceID {
+            input.withAudioUnit { unit in
+                guard let unit else { return }
+                AudioUnitSetProperty(
+                    unit, kAudioOutputUnitProperty_CurrentDevice,
+                    kAudioUnitScope_Global, 0, &deviceID,
+                    UInt32(MemoryLayout<AudioDeviceID>.size))
+            }
         }
         let format = input.inputFormat(forBus: 0)
         guard format.sampleRate > 0, format.channelCount > 0 else {
@@ -457,9 +314,9 @@ final class InputDeviceCapture: AudioSource {
         // The tap block runs on an audio thread, so it is built by a
         // nonisolated factory (see makeAnalyzerTap) rather than written inline;
         // it captures only the analyzer, never `self`.
-        input.installTap(
+        try input.installAudioTap(
             onBus: 0, bufferSize: 1024, format: format,
-            block: makeAnalyzerTap(analyzer))
+            tapProvider: makeAnalyzerTap(analyzer))
         engine.prepare()
         try engine.start()
         self.engine = engine
@@ -482,8 +339,8 @@ final class InputDeviceCapture: AudioSource {
         // rather than merely that one is: a notification for this engine can
         // still be in flight when a device switch has already replaced it, and
         // acting on it would stop the healthy replacement and report a death
-        // that never happened. Same guard as `SystemAudioCapture`'s, and an
-        // `ObjectIdentifier` for the same reason — the engine isn't Sendable.
+        // that never happened. It travels as an `ObjectIdentifier` because the
+        // engine isn't Sendable.
         let started = ObjectIdentifier(engine)
         configurationObserver = NotificationCenter.default.addObserver(
             forName: .AVAudioEngineConfigurationChange, object: engine, queue: .main
@@ -545,7 +402,6 @@ final class FileSource {
     init(analyzer: AudioAnalyzer) {
         self.analyzer = analyzer
         engine.attach(player)
-        engine.connect(player, to: engine.mainMixerNode, format: nil)
     }
 
     func load(url: URL) throws {
@@ -553,10 +409,10 @@ final class FileSource {
         let file = try AVAudioFile(forReading: url)
         self.file = file
         currentURL = url
-        // Reconnect with the file's own format so the engine resamples
-        // correctly if the new file's sample rate differs from the old one's.
+        // Connect with the file's own format so the engine resamples correctly
+        // if the new file's sample rate differs from the old one's.
         engine.disconnectNodeOutput(player)
-        engine.connect(player, to: engine.mainMixerNode, format: file.processingFormat)
+        try engine.connectNode(player, to: engine.mainMixerNode, format: file.processingFormat)
     }
 
     /// Plays `url`, loading it first unless it is already the loaded file.
@@ -571,9 +427,9 @@ final class FileSource {
         guard let file else { throw AudioSourceError.noFileLoaded }
         if !engine.isRunning {
             if !tapInstalled {
-                engine.mainMixerNode.installTap(
+                try engine.mainMixerNode.installAudioTap(
                     onBus: 0, bufferSize: 1024, format: nil,
-                    block: makeAnalyzerTap(analyzer))
+                    tapProvider: makeAnalyzerTap(analyzer))
                 tapInstalled = true
             }
             engine.prepare()
@@ -583,7 +439,7 @@ final class FileSource {
             scheduleLoop(file)
             hasQueuedAudio = true
         }
-        player.play()
+        try player.playAudio()
         isPlaying = true
     }
 

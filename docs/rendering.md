@@ -126,9 +126,7 @@ Details worth knowing:
   nobody sees because finished ones are still queued.
 - **The canvas draws as many frames as the display takes.** That can be fewer than
   the screen and MTKView's timer say. In Low Power Mode a ProMotion panel
-  [shows 60 a second and still says 120](https://github.com/anomalyco/rune/blob/dev/scripts/native-pacing/README.md),
-  and one report has macOS 26 betas
-  [holding a fullscreen app to 30](https://developer.apple.com/forums/thread/795447).
+  [shows 60 a second and still says 120](https://github.com/anomalyco/rune/blob/dev/scripts/native-pacing/README.md).
   Drawing on every tick then leaves the main thread waiting for a drawable nearly
   all the time, and the picture three frames behind the music. `DisplayPace` spots
   that by what the draws run into, leaves out the ticks that are too many, and tries

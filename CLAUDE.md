@@ -4,17 +4,15 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project
 
-Synesthia is a macOS-only SwiftUI + Metal music visualizer (`SDKROOT = macosx`, no iOS/Catalyst target). It captures audio (system audio via a Core Audio tap on macOS 27 and ScreenCaptureKit before that, mic/line-in via AVAudioEngine, or a local file), runs an FFT, and renders pluggable Metal visualizers. See README.md for the user-facing feature description and roadmap, and `docs/` for developer documentation (architecture, audio pipeline, rendering, plugin system, macOS integration).
+Synesthia is a macOS-only SwiftUI + Metal music visualizer (`SDKROOT = macosx`, no iOS/Catalyst target). It captures audio (system audio via a Core Audio tap, mic/line-in via AVAudioEngine, or a local file), runs an FFT, and renders pluggable Metal visualizers. See README.md for the user-facing feature description and roadmap, and `docs/` for developer documentation (architecture, audio pipeline, rendering, plugin system, macOS integration).
 
-Built with Xcode 27.3 / Swift 6.4 toolchain against the macOS 27 SDK, but the
-**deployment target is macOS 15.0** (Sequoia). One binary serves 15, 26 and 27: the only
-macOS 26 API in the app is Liquid Glass, and it lives behind a single
-`#available` check in the `chromeGlass` modifier (`ContentView.swift`), which
-degrades to `.ultraThinMaterial` + hairline border + drop shadow on 15. **Never
-call a 26-only API without a guard, and route all new chrome backgrounds through
-`chromeGlass` rather than `glassEffect` directly** — the compiler catches the
-first mistake, nothing catches the second. Raising the floor back to 26 means
-deleting the fallback branch, nothing else.
+Built with the Xcode 27.3 / Swift 6.4 toolchain, for **macOS 27 and Apple silicon
+only** ([decision record 0004](docs/adr/0004-macos-27-and-apple-silicon-only.md)).
+**Don't write a fallback for anything older**: no `#available`, no second code path for
+another GPU, no Intel slice. `scripts/check-build.sh` fails an app that doesn't say 27.0
+and arm64. Route all new chrome backgrounds through the `chromeGlass` modifier
+(`ContentView.swift`) rather than calling `glassEffect`, so that the look of the chrome
+stays in one place. Nothing catches that mistake.
 
 ## Architecture
 
@@ -28,6 +26,8 @@ Synesthia/
 │                                 start reads, what launch starts, how the welcome sheet ends
 ├── TransportPresentation.swift   What the menu and chrome *say* about the current source, plus
 │                                 the one availability rule; pure, so it is assertable
+├── PlayerIntegration.swift       The one place that knows whether this is a local build with
+│                                 `PLAYER_INTEGRATION` (see Build configurations)
 ├── ContentView.swift             Canvas + auto-hiding ControlsBar + NowPlayingBadge/ArtworkTile
 │                                 + OptionsPanel
 ├── SettingsView.swift            App-wide Settings window: Normalize Loudness, and the automatic
@@ -41,12 +41,11 @@ Synesthia/
 │   ├── AudioAnalyzer.swift       nonisolated, lock-guarded vDSP FFT → AudioSnapshot (64 bands,
 │   │                             waveform, bass/mid/treble/level, beat envelope); slow auto-gain
 │   │                             normalizes source loudness (Normalize Loudness toggle)
-│   ├── SystemAudioTap.swift      The Mac's own sound on macOS 27, through a Core Audio tap:
-│   │                             sound only, no screen recording. Read "System audio on
-│   │                             macOS 27" in docs/audio-pipeline.md before changing it
-│   └── AudioSources.swift        AudioSourceKind, SystemAudioCapture (SCK, macOS 15 and 26),
-│                                 SystemAudioAccess (which of the two), InputDeviceCapture,
-│                                 FileSource, the AudioSource interface, CoreAudio input-device
+│   ├── SystemAudioTap.swift      The Mac's own sound, through a Core Audio tap: sound only,
+│   │                             no screen recording. Read "System audio" in
+│   │                             docs/audio-pipeline.md before changing it
+│   └── AudioSources.swift        AudioSourceKind, PrivacyPermission, the AudioSource interface,
+│                                 InputDeviceCapture, FileSource, CoreAudio input-device
 │                                 enumeration
 ├── Music/
 │   ├── NowPlayingObserver.swift  MediaPlayer catalog (Music, Spotify), distributed-notification
@@ -93,30 +92,32 @@ Synesthia/
 
 SynesthiaTests/                   Swift Testing bundle; AudioAnalyzer DSP, VizUniforms layout,
                                   now-playing parsing/arbitration, the audio-source contract,
-                                  PlaybackPolicy, TapFeed, FrameComposer, RenderScaleLadder, FrameBacklog,
-                                  DisplayPace, PanelPixels, Crossfade, AutomaticSwitch,
-                                  CanvasPower, and the CPU half of each visualizer
-                                  (NebulaCloud, TunnelFlight, AuroraStar, Bars, HearthFire
-                                  and HearthLayout)
+                                  PlaybackPolicy, PlayerIntegration, TapFeed, FrameComposer,
+                                  RenderScaleLadder, FrameBacklog, DisplayPace, PanelPixels,
+                                  Crossfade, AutomaticSwitch, CanvasPower, and the CPU half of
+                                  each visualizer (NebulaCloud, TunnelFlight, AuroraStar, Bars,
+                                  HearthFire and HearthLayout)
 Makefile                          Single entry point for every command (see below)
 VERSION                           "<marketing> (<build>)" — a mirror of project.pbxproj,
                                   rewritten and re-asserted by bump-version.sh
 docs/releases/<version>.md        Release notes, one file per version; rendered into the
                                   Sparkle appcast's <description>
 scripts/                          make_demo_loop.py, build-appstore.sh, build-direct.sh,
+                                  check-build.sh (what a built app may contain),
                                   bump-version.sh, release-notes.py, make-appcast.sh,
                                   publish-release.sh, sparkle-keys.sh,
                                   release.env (shared), check-metadata.py,
                                   take-screenshots.sh + shotkit.swift
 Synesthia-Info.plist              NSAudioCaptureUsageDescription (App Store target)
 Synesthia-Direct-Info.plist       The same key and Sparkle's 3 (Direct target)
+Synesthia*.entitlements           One file per configuration (see Entitlements)
 web/                              Astro marketing site (own package.json; see web/AGENTS.md)
 web/functions/                    Pages Functions: /appcast.xml, /download, /downloads/*
                                   — serve the release artifacts out of R2, so shipping a
                                   version is an upload, not a site rebuild
 ```
 
-Data flow: audio threads → `AudioAnalyzer.appendMono` (NSLock; the macOS 27 tap goes through `TapFeed`'s lock-free ring and a queue first) → render loop pulls `analyzer.latest()` each frame. Audio never publishes into SwiftUI; only `NowPlayingObserver`/`PlayerRemote`/`AppState` are observable.
+Data flow: audio threads → `AudioAnalyzer.appendMono` (NSLock; the system-audio tap goes through `TapFeed`'s lock-free ring and a queue first) → render loop pulls `analyzer.latest()` each frame. Audio never publishes into SwiftUI; only `NowPlayingObserver`/`PlayerRemote`/`AppState` are observable.
 
 **Plugin contract**: a visualizer = class conforming to `Visualizer` + static `VisualizerDescriptor` (≤16 options, surfaced automatically in the UI, each delivered to the `p[16]` slot it declares via `VisualizerOption.slot`) + shader functions in `Shaders.metal`. Register in `VisualizerRegistry`. A visualizer may encode compute passes as well as render passes — `GPUParticleSystem` is the reusable scaffolding for GPU-resident simulations (Nebula runs on it), and `RenderPasses.swift` has the plumbing for everything else. Before writing a per-pixel effect, read "Keeping it cheap" in `docs/rendering.md`.
 
@@ -155,14 +156,15 @@ The short version:
 
 ```bash
 make build            # xcodebuild build; CONFIGURATION=Debug (also Direct, Release)
-make build-direct     # …the `Synesthia Direct` target (the one that links Sparkle)
+make build-direct     # …the `Synesthia Direct` target (the one that links Sparkle), in Direct
 make run              # build, then open the built .app
 make test             # xcodebuild test -destination 'platform=macOS'
 make clean            # xcodebuild clean + rm -rf build/
 make app-path         # print the built .app path for CONFIGURATION
 
 make install          # npm install at the root (Prettier only; web/ installs itself)
-make healthcheck      # the PR gate: metal-toolchain + lint + test + build-direct, in that order
+make healthcheck      # the PR gate: metal-toolchain + lint + test, then Release and Direct + check-build
+make check-build      # scripts/check-build.sh: is the built app what CONFIGURATION is meant to be?
 make lint             # prettier --check, then `swift format lint --strict`
 make format           # prettier --write, then `swift format --in-place`
 
@@ -208,6 +210,8 @@ Swift is formatted by **swift-format**, which ships inside the Xcode toolchain (
 
 `.github/workflows/healthcheck.yml` is the PR gate and runs on every pull request push. Besides `risk-gate`, it has two jobs mirroring the two projects in the repo: **`web`** on `ubuntu-latest` runs `npm ci && npm run check && npm run typecheck && npm run build` from inside `web/`, and **`apple`** on `xcode-27` (macOS 27) selects Xcode 27.3 and runs `make install && make healthcheck`. The image defaults to an older Xcode, so the workflow picks one by path and asserts its **build number** (27C47): a release candidate and the release print the same version, and the images ship both. Raise the pin on purpose, when Apple ships a new Xcode and the image has it. Keep `make healthcheck` as the single macOS entry point — new checks belong inside it, not as extra workflow steps, so that what CI runs is what a developer can run locally.
 
+After the tests, `make healthcheck` builds the two apps as they ship: `Synesthia` in `Release`, which nothing else compiles without `MUSIC_APP_SOURCE`, and `Synesthia Direct` in `Direct`. `scripts/check-build.sh` then looks into those and into the `Debug` app that `make test` built. It checks for macOS 27.0, arm64 and the libraries the app brings along, and then goes through a table of strings, linked libraries, entitlements and Info.plist keys that says what each configuration has to have and mustn't. **Whatever only local builds may have gets a row in that table.** The gate ends by giving the script the `Debug` app as a `Direct` one, which has to fail. Both release scripts run it on the archive as well.
+
 Two things the runner needs that a developer's machine already has:
 
 - **No signing identity.** `CODE_SIGN_STYLE=Automatic` + `DEVELOPMENT_TEAM` fails on a runner with no certificate or profile, so the Makefile appends `$(SIGNING)` — ad-hoc signing (`CODE_SIGN_IDENTITY=-`) — to `build`, `build-direct` and `test` whenever `CI` is set, which Actions does. Ad-hoc is enough for the sandbox to launch the test host; it disables the hardened runtime, which is why the real releases still go through `scripts/build-direct.sh` on a machine with the certificates.
@@ -236,8 +240,6 @@ Two things the runner needs that a developer's machine already has:
 
 **Shaders compile at build time.** The Metal Toolchain is a separate download **per Xcode release** — it was installed for 26.6 in 2026-07 and had to be fetched again for 27.1 and for 27.3 (`xcodebuild -downloadComponent MetalToolchain`; `-showComponent MetalToolchain` reports `Status: uninstalled` until then, and the build fails on `Shaders.metal` with nothing else wrong). Once it is present, `.metal` files build normally. All shader source lives in `Synesthia/Visualizers/Shaders.metal`, compiled into the app's default library and loaded via `device.makeDefaultLibrary()`. (Historical: the toolchain used to be missing, so shaders lived in a `ShaderSource.swift` string compiled at launch — don't resurrect that for built-ins; `makeLibrary(source:)` remains the intended path only for future external plugin bundles.)
 
-**ScreenCaptureKit audio extraction.** Use `sampleBuffer.withAudioBufferList` + `AVAudioPCMBuffer(pcmFormat:bufferListNoCopy:)` (the current code). Do NOT use `CMSampleBufferCopyPCMDataIntoAudioBufferList` into a fresh `AVAudioPCMBuffer` — its buffer list advertises `frameLength` (0) bytes, every copy fails with `err=-12731`, and the analyzer silently receives nothing. Also: even when only capturing audio, register a `.screen` stream output too, or SCK logs "stream output NOT found. Dropping frame" continuously.
-
 **AVFAudio callbacks must be built in a `nonisolated` context, or they trap.** `SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor` means a closure written inline inside a main-actor method is _itself_ inferred main-actor. AVAudioEngine calls tap blocks and `scheduleFile` completion handlers on a realtime audio thread, so Swift 6's isolation check fires and the app dies with `EXC_BREAKPOINT` in `swift_task_checkIsolatedSwift` — on the very first buffer, with a stack that blames AVFAudio rather than the closure. Build these blocks from a `nonisolated` factory (`makeAnalyzerTap`, `FileSource.loopCompletion()`), never inline. Wrapping the body in `Task { @MainActor in … }` does **not** help: the trap happens on entry, before the `Task` is ever reached. Spell the return type `@Sendable () -> Void`; the `AVAudioNodeCompletionHandler` typealias isn't marked `@Sendable` and the call site warns.
 
 **Never pipe into `grep -q` in a `set -o pipefail` script.** `grep -q` exits the instant it matches, which closes the pipe, kills the producer with SIGPIPE (exit 141), and — because every release script sets `pipefail` — turns a _successful_ match into a failed pipeline. This has bitten twice, and the second time was worse than the first:
@@ -261,28 +263,31 @@ Capture first, match against the variable: `OUT=$(producer 2>&1 || true)` then `
 
 **Music artwork**: prefer `raw data of artwork 1` (original JPEG/PNG), fall back to `data`; artwork lags track changes so the poll retries up to 3× per track.
 
-**A denied system-audio tap is silent, and there is no safe way to ask.** On macOS 27 `SystemAudioTap` needs System Audio Recording, and without it every Core Audio call succeeds and delivers zeros. The first sample that isn't zero is the only proof of the permission. Writing `kAudioTapPropertyDescription` back to a tap looks like a way to check and can freeze the sound of the whole Mac. A grant counts only for a tap made after it. `NSAudioCaptureUsageDescription` must be in both `Synesthia-Info.plist` and `Synesthia-Direct-Info.plist`, or macOS never asks at all; the release scripts assert it.
+**A denied system-audio tap is silent, and there is no safe way to ask.** `SystemAudioTap` needs System Audio Recording, and without it every Core Audio call succeeds and delivers zeros. The first sample that isn't zero is the only proof of the permission. Writing `kAudioTapPropertyDescription` back to a tap looks like a way to check and can freeze the sound of the whole Mac. A grant counts only for a tap made after it. `NSAudioCaptureUsageDescription` must be in both `Synesthia-Info.plist` and `Synesthia-Direct-Info.plist`, or macOS never asks at all; `scripts/check-build.sh` asserts it.
 
-**TCC flow** on macOS 15 and 26: system-audio capture needs Screen & System Audio Recording; the first `startCapture` after a fresh grant can require a second attempt. `AppState.handlePlay` deliberately avoids toggling Music into pause when the user clicks play merely to re-attach capture.
+**A start can wait a minute for a permission prompt**, so `AppState.handlePlay` sends the toggle to the player before it attaches system audio. The other way round, the toggle arrives late and pauses what the user has started in the meantime.
 
 ## Build configurations
 
 Three configurations, two app targets. **`Synesthia`/`Release` is the Mac App Store build and `Synesthia Direct`/`Direct` is the notarized direct download** — they differ in whether the Music.app integration and the updater exist at all.
 
-|                           | `Release` (App Store)     | `Direct`                        | `Debug`                         |
-| ------------------------- | ------------------------- | ------------------------------- | ------------------------------- |
-| Target                    | `Synesthia`               | `Synesthia Direct`              | either                          |
-| Bundle ID                 | `com.jonjaques.Synesthia` | same                            | **`…Synesthia.debug`**          |
-| App icon                  | `Icon.icon`               | `Icon.icon`                     | **`IconDebug.icon`**            |
-| `MUSIC_APP_SOURCE`        | off                       | on                              | on                              |
-| Now-playing badge         | yes (no permission)       | yes                             | yes                             |
-| Transport + cover art     | no                        | opt-in                          | opt-in                          |
-| Sparkle                   | never                     | linked                          | Direct target only              |
-| Entitlements              | `Synesthia.entitlements`  | `Synesthia-Direct.entitlements` | `Synesthia-Direct.entitlements` |
-| Apple Events entitlements | none                      | automation + Music exception    | same                            |
-| `network.client`          | no                        | yes (Sparkle)                   | yes                             |
+|                           | `Release` (App Store)     | `Direct`                        | `Debug`                        |
+| ------------------------- | ------------------------- | ------------------------------- | ------------------------------ |
+| Target                    | `Synesthia`               | `Synesthia Direct`              | either                         |
+| Bundle ID                 | `com.jonjaques.Synesthia` | same                            | **`…Synesthia.debug`**         |
+| App icon                  | `Icon.icon`               | `Icon.icon`                     | **`IconDebug.icon`**           |
+| `MUSIC_APP_SOURCE`        | off                       | on                              | on                             |
+| `PLAYER_INTEGRATION`      | off                       | off                             | **on**                         |
+| Now-playing badge         | yes (no permission)       | yes                             | yes                            |
+| Transport + cover art     | no                        | opt-in                          | opt-in                         |
+| Sparkle                   | never                     | linked                          | Direct target only             |
+| Entitlements              | `Synesthia.entitlements`  | `Synesthia-Direct.entitlements` | `Synesthia-Debug.entitlements` |
+| Apple Events entitlements | none                      | automation + Music exception    | same                           |
+| `network.client`          | no                        | yes (Sparkle)                   | yes                            |
 
 `#if MUSIC_APP_SOURCE` removes the whole of `PlayerRemote.swift` and every Apple Event with it, so the App Store build needs neither `automation.apple-events` nor any `temporary-exception.apple-events` — the single largest review risk this project had. **What it no longer removes is now-playing:** `NowPlayingObserver` reads distributed notifications, which cost no permission, so the store build shows the badge too. The flag now gates only transport control and cover art. Despite the name, there is no longer a `.musicApp` audio source. Likewise `#if canImport(Sparkle)` empties `Updater.swift` in the target that doesn't link it, so `SynesthiaApp.swift` needs no conditional at the call site. `scripts/build-appstore.sh` asserts against the built archive that neither leaked (no Apple Events entitlement, no `tell application "` string for any player, no Sparkle framework/link/`SUFeedURL`). Full rationale in `docs/distribution.md`.
+
+**`PLAYER_INTEGRATION` is for local builds.** What 2.0 adds around Music and Spotify goes behind it until Jon lifts it: the beat clock on system audio, song memory, Shazam and Spotify's covers ([decision record 0005](docs/adr/0005-player-integration-in-local-builds.md)). Ask `PlayerIntegration.isOn` rather than the condition, and hand the answer to whatever decides something, so that tests can try both. Only code that must not be in a shipped app at all stands in `#if PLAYER_INTEGRATION`, and it gets a row in `scripts/check-build.sh`. The launch argument `-playerIntegration NO` makes a local build behave like a shipped one: `open "$(make -s app-path)" --args -playerIntegration NO`. Nothing turns it on where it isn't built in. `SynesthiaTests` defines both conditions in `Debug`, the only configuration it runs in. Without that a test inside `#if` compiles to nothing and passes. Nothing a user reads mentions the flag or what is behind it: not README.md, not the site, not the release notes.
 
 **`Debug` builds carry their own bundle ID and their own app icon, and both are deliberate.** TCC identifies an app by bundle ID **plus code-signing identity**, and the three configurations sign with three different certificates (Apple Development / Developer ID / Mac App Store). With one shared bundle ID they share one TCC record: grant system audio to a local build, launch a shipping copy, and the grant now points at the wrong binary — the loser is denied silently, with no prompt and no error, which reads as a capture bug in the app. `PRODUCT_BUNDLE_IDENTIFIER = com.jonjaques.Synesthia.debug` in the two `Debug` configurations splits the record, and with it the sandbox container, so dev preferences stop bleeding into an installed release. `Release` and `Direct` intentionally still share `com.jonjaques.Synesthia` — they are one product on two channels and changing `Direct` would break Sparkle updates for existing users. Sparkle's `$(PRODUCT_BUNDLE_IDENTIFIER)-spks`/`-spki` mach-lookup exceptions expand at build time and follow the suffix automatically; never hardcode them. Practical consequence: a `Debug` build must be authorized separately, including for `make screenshots`, which builds `Debug` unless given `--configuration Direct`.
 
@@ -292,7 +297,7 @@ Adding a _new_ configuration means cloning the `XCBuildConfiguration` objects at
 
 **Two app targets.** `Synesthia` is the App Store build; **`Synesthia Direct`** is the direct download and is the only target that links Sparkle — SPM attaches a package to a target, not a configuration, so keeping Sparkle out of `Release` requires a second target. Both reference the same `PBXFileSystemSynchronizedRootGroup`, so a new `.swift` file under `Synesthia/` compiles into both for free; **build settings are not shared** and must be changed in both places (including `MARKETING_VERSION`/`CURRENT_PROJECT_VERSION` on every release). Both produce `Synesthia.app`, so building both in the same configuration means the last one wins in `Build/Products/<config>/` — schemes and archive configurations keep them apart in practice. Full rationale in `docs/distribution.md`.
 
-**"Last one wins" undersells it: alternating the two targets in one configuration produces a bundle that crashes at launch.** `make build`/`make run` build the `Synesthia` scheme and `make build-direct` builds `Synesthia Direct`, but both default to `CONFIGURATION=Debug` and therefore the same output directory. Xcode's incremental build then merges them: you get `Synesthia.debug.dylib` from the Direct target — which links Sparkle — inside a bundle whose `Contents/Frameworks` came from the App Store target and has no `Sparkle.framework`. dyld kills it before `main`:
+**"Last one wins" undersells it: alternating the two targets in one configuration leaves a mix of the two.** Xcode's incremental build merges them in the directory they share, says `BUILD SUCCEEDED`, and doesn't repair it the next time either. In `Debug` you get `Synesthia.debug.dylib` from the Direct target — which links Sparkle — inside a bundle whose `Contents/Frameworks` came from the App Store target and has no `Sparkle.framework`. dyld kills it before `main`:
 
 ```
 Termination Reason: Namespace DYLD, Code 1, Library missing
@@ -301,13 +306,15 @@ Library not loaded: @rpath/Sparkle.framework/Versions/B/Sparkle
 (terminated at launch; ignore backtrace)
 ```
 
-Nothing in the app is wrong and no source change can fix it, which is what makes it expensive — the obvious reading is "my last commit broke launch". `rm -rf` the bundle (or `make clean`) and rebuild a single target. It only bites in Debug, because the release paths use distinct configurations.
+In `Direct` it is an app that launches and has no updater, because its code came from the App Store target.
+
+Nothing in the app is wrong and no source change can fix it, which is what makes it expensive — the obvious reading is "my last commit broke launch". `rm -rf` the bundle and rebuild a single target; `make check-build` recognizes both cases and says so. The Makefile and `take-screenshots.sh` keep the two apart by building `Synesthia Direct` whenever the configuration is `Direct`, and `build-direct` defaults to it. What still mixes them is `make build-direct CONFIGURATION=Debug` next to `make build` or `make test`, and running both schemes in Xcode. The releases are archives and don't use that directory.
 
 ## Project configuration constraints
 
 **Adding files: do not edit `project.pbxproj`.** The project uses `objectVersion = 77` with a `PBXFileSystemSynchronizedRootGroup` for `Synesthia/`. Any `.swift` file created anywhere under `Synesthia/` is compiled automatically. Hand-adding file references will corrupt the sync group. (Editing _build settings_ in project.pbxproj is fine and is how the `INFOPLIST_KEY_*` and `CODE_SIGN_ENTITLEMENTS` values were added.)
 
-**`@MainActor` is the default.** `SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor` and `SWIFT_APPROACHABLE_CONCURRENCY = YES` are set project-wide: every unannotated type, function, and closure is main-actor isolated. Background work must be opted out explicitly — see `nonisolated final class AudioAnalyzer`, `nonisolated struct AudioSnapshot`, and the `nonisolated` SCStreamOutput callbacks. Don't add `@MainActor` annotations; they're redundant. `SWIFT_VERSION = 6.0`, so isolation violations are **errors**, not warnings: anything reachable from the audio thread or the Metal draw callback must be explicitly `nonisolated`. Marking the _type_ `nonisolated` (rather than each member) is the cheap fix — that is why `AudioSnapshot` carries the annotation even though its members look inert.
+**`@MainActor` is the default.** `SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor` and `SWIFT_APPROACHABLE_CONCURRENCY = YES` are set project-wide: every unannotated type, function, and closure is main-actor isolated. Background work must be opted out explicitly — see `nonisolated final class AudioAnalyzer`, `nonisolated struct AudioSnapshot`, and `TapSession` and `TapFeed` in `SystemAudioTap.swift`. Don't add `@MainActor` annotations; they're redundant. `SWIFT_VERSION = 6.0`, so isolation violations are **errors**, not warnings: anything reachable from the audio thread or the Metal draw callback must be explicitly `nonisolated`. Marking the _type_ `nonisolated` (rather than each member) is the cheap fix — that is why `AudioSnapshot` carries the annotation even though its members look inert.
 
 **`INFOPLIST_KEY_*` only accepts Apple's known keys — arbitrary suffixes are silently dropped.** `GENERATE_INFOPLIST_FILE = YES` and most plist keys go in as `INFOPLIST_KEY_*` build settings: `NSAppleEventsUsageDescription`, `NSMicrophoneUsageDescription`, `NSHumanReadableCopyright`, `LSApplicationCategoryType`, `ITSAppUsesNonExemptEncryption = NO` (that last one pre-answers App Store Connect's export-compliance prompt on every upload). But a _third-party_ key like `SUFeedURL` never reaches the built Info.plist — no warning, no build failure, and `INFOPLIST_KEY_SUFeedURL` sat in this project doing nothing until it was caught by inspecting a built bundle. For those, set **both** `INFOPLIST_FILE` and `GENERATE_INFOPLIST_FILE = YES`: the file is the base and the generated keys merge on top. `NSAudioCaptureUsageDescription` isn't on the list either, although it is Apple's own. So each app target has such a file: `Synesthia-Info.plist` holds that one key, and `Synesthia-Direct-Info.plist` holds it and Sparkle's three. Keep the sentence the same in both.
 
@@ -315,7 +322,7 @@ Nothing in the app is wrong and no source change can fix it, which is what makes
 
 **Shared scheme**: `Synesthia.xcodeproj/xcshareddata/xcschemes/Synesthia.xcscheme` is checked in so `xcodebuild -scheme Synesthia` works on a clean clone / in CI without relying on Xcode's implicit scheme autocreation.
 
-**Entitlements**: two files at the repo root (deliberately outside the synced `Synesthia/` folder so they aren't treated as sources/resources), selected per configuration via `CODE_SIGN_ENTITLEMENTS`. Both carry sandbox, audio-input, user-selected read-only files, and app-scope bookmarks (the file source persists across launches via a security-scoped bookmark). `Synesthia-Direct.entitlements` adds `automation.apple-events` and a `temporary-exception.apple-events` for `com.apple.Music` — required because Music defines no scripting-targets group. `Synesthia.entitlements` (App Store) has neither. The unused `assets.music.read-only` was removed: nothing reads the music library. Build-setting entitlements (`ENABLE_APP_SANDBOX` etc.) are merged with the file at signing time. Sandbox is the usual cause of silent failures when reading files outside the container.
+**Entitlements**: three files at the repo root (deliberately outside the synced `Synesthia/` folder so they aren't treated as sources/resources), selected per configuration via `CODE_SIGN_ENTITLEMENTS`. All carry sandbox, audio-input, user-selected read-only files, and app-scope bookmarks (the file source persists across launches via a security-scoped bookmark). `Synesthia-Direct.entitlements` adds `automation.apple-events` and a `temporary-exception.apple-events` for `com.apple.Music` — required because Music defines no scripting-targets group. `Synesthia.entitlements` (App Store) has neither. `Synesthia-Debug.entitlements` is for local builds of both targets. It has what the Direct one has, and is a file of its own so that whatever is tried out in it can't reach a build that ships. The unused `assets.music.read-only` was removed: nothing reads the music library. Build-setting entitlements (`ENABLE_APP_SANDBOX` etc.) are merged with the file at signing time. Sandbox is the usual cause of silent failures when reading files outside the container.
 
 `ENABLE_USER_SCRIPT_SANDBOXING = YES` — build phase scripts cannot freely touch the filesystem; declare inputs/outputs if you add one.
 

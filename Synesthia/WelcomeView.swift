@@ -88,17 +88,9 @@ struct WelcomeView: View {
                 .font(.title3)
                 .foregroundStyle(.tint)
                 .accessibilityHidden(true)
-            Group {
-                if SystemAudioAccess.usesTap {
-                    Text(
-                        "Synesthia draws with the sound as it arrives and keeps nothing — no recordings, no uploads. The permission for system audio covers sound only, never your screen. [Privacy Policy…](https://synesthia.app/privacy)"
-                    )
-                } else {
-                    Text(
-                        "Synesthia draws with the sound as it arrives and keeps nothing — no recordings, no uploads. System audio comes in through macOS's screen recording, which is why that one permission covers it; the picture it captures is thrown away. [Privacy Policy…](https://synesthia.app/privacy)"
-                    )
-                }
-            }
+            Text(
+                "Synesthia draws with the sound as it arrives and keeps nothing — no recordings, no uploads. The permission for system audio covers sound only, never your screen. [Privacy Policy…](https://synesthia.app/privacy)"
+            )
             .font(.caption)
             .foregroundStyle(.secondary)
             .fixedSize(horizontal: false, vertical: true)

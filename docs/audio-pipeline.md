@@ -2,8 +2,8 @@
 
 This document covers the left half of the system: getting audio into the
 app, and turning raw samples into the `AudioSnapshot` that every visualizer
-consumes. Code: `Synesthia/Audio/AudioSources.swift` and
-`Synesthia/Audio/AudioAnalyzer.swift`.
+consumes. Code: `AudioSources.swift`, `SystemAudioTap.swift` and
+`AudioAnalyzer.swift` in `Synesthia/Audio/`.
 
 ## A 60-second audio primer
 
@@ -28,7 +28,7 @@ ways:
 ```mermaid
 flowchart TD
     DEMO["<b>Demo track</b><br>bundled loop, AVAudioEngine + mixer tap"]
-    SYS["<b>System audio</b><br>Core Audio tap, or ScreenCaptureKit"]
+    SYS["<b>System audio</b><br>Core Audio tap"]
     INPUT["<b>Audio input</b><br>AVAudioEngine input-node tap"]
     FILEP["<b>Audio file</b><br>AVAudioEngine player + mixer tap"]
     AN["AudioAnalyzer"]
@@ -49,9 +49,9 @@ microphone.
 That interface is what lets `AppState` keep _one_ published `isLive` flag
 mirroring `activeSource.isRunning`, instead of the three booleans it used to
 sync by hand at eight call sites, and it is where the answer to "the device
-went away" now lives for every source rather than only for ScreenCaptureKit.
+went away" lives for every source.
 
-### System audio on macOS 27 — `SystemAudioTap`
+### System audio — `SystemAudioTap`
 
 A **Core Audio process tap** hands an app the sound that other apps play, and nothing
 else. Its permission is called _System Audio Recording_ and doesn't cover the screen.
@@ -89,47 +89,25 @@ What to know before changing it:
 - **The usage description can't be a build setting.** See
   [Info.plist](distribution.md#why-there-is-an-infoplist-file).
 
-#### Why only on macOS 27
+#### What it changes about the sound
 
-The tap replaces ScreenCaptureKit where it has been measured to sound the same. In
-December 2026, on macOS 27.2.1 with the built-in speakers of an M6 Mac mini at 48 kHz,
-both recorded the same 25 seconds of sweep, noise and music:
+Next to nothing. In December 2026, on macOS 27.2.1 with the built-in speakers of an M6
+Mac mini at 48 kHz, 25 seconds of sweep, noise and music came back like this:
 
-|                         | Core Audio tap  | ScreenCaptureKit |
-| ----------------------- | --------------- | ---------------- |
-| 31.5 Hz to 18 kHz       | within 0.005 dB | within 0.005 dB  |
-| 20 kHz                  | −0.03 dB        | −0.03 dB         |
-| 22 kHz                  | −10.69 dB       | −10.69 dB        |
-| what isn't the original | −52 to −59 dB   | −54 to −57 dB    |
-| dropouts                | none            | none             |
-| samples in a block      | 512             | 960              |
+|                         | Core Audio tap  |
+| ----------------------- | --------------- |
+| 31.5 Hz to 18 kHz       | within 0.005 dB |
+| 20 kHz                  | −0.03 dB        |
+| 22 kHz                  | −10.69 dB       |
+| what isn't the original | −52 to −59 dB   |
+| dropouts                | none            |
+| samples in a block      | 512             |
 
-The two agree in everything but the block size, down to the filter at the top, which
-macOS's own mixer applies to both. The analyzer's highest band ends at 16 kHz.
+The filter at the top belongs to macOS's own mixer. The analyzer's highest band ends at
+16 kHz, so it doesn't notice. A device with more than two channels hasn't been measured.
 
-For macOS 15 and 26 there is no such measurement, and what others report about taps
-on 26 is mixed, so those stay with ScreenCaptureKit. To move one of them over, measure
-it first and then lower the version in `SystemAudioAccess.usesTap`. A device with more
-than two channels hasn't been measured on any version.
-
-### System audio on macOS 15 and 26 — `SystemAudioCapture`
-
-**ScreenCaptureKit** is the _screen-recording_ framework, which can attach an
-audio stream to a display capture. So the app configures a nominal screen
-capture — 2×2 pixels at 5 fps, video frames discarded — purely to receive
-the audio leg. This is why the permission users must grant is _"Screen &
-System Audio Recording"_ even though no pixels are ever read.
-
-Two non-obvious requirements (both learned the hard way; see `CLAUDE.md`):
-
-- The audio must be extracted by _wrapping_ the sample buffer's memory
-  (`withAudioBufferList` + `AVAudioPCMBuffer(bufferListNoCopy:)`). The
-  copy-style API fails silently here.
-- A `.screen` stream output must be registered even though it's discarded,
-  or ScreenCaptureKit logs an error for every video frame.
-
-`excludesCurrentProcessAudio = true` keeps Synesthia's own output (the file
-player) out of the capture, preventing feedback.
+Up to 1.4, macOS 15 and 26 used ScreenCaptureKit instead, which sounds the same but
+records the screen to get at the sound, and needs the permission for that.
 
 There used to be a fifth entry here, a **Music app** source. It was never a
 distinct audio path — Music exposes no stream of its own, so it already read
@@ -160,6 +138,10 @@ Also `AVAudioEngine`, but for playback: `player → mainMixerNode → speakers`,
 with the analyzer's tap on the mixer — i.e. the visuals analyze exactly the
 signal being played. The file loops forever: each scheduled pass's completion
 handler schedules the next.
+
+The mixer's tap hands over 100 ms at a time, 4800 samples at 48 kHz, although 1024 are
+asked for. So the analyzer makes its passes in bursts of four or five here, and a
+frame only ever sees the last of them.
 
 ## Part 2: the analyzer
 

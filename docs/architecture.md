@@ -15,7 +15,7 @@ halves — audio→graphics and UI — touch only at well-defined points.
 ```mermaid
 flowchart LR
     subgraph sources["Audio sources (background threads)"]
-        SCK["SystemAudioTap<br>(Core Audio), or before macOS 27<br>SystemAudioCapture (ScreenCaptureKit)"]
+        TAP["SystemAudioTap<br>(Core Audio)"]
         MIC["InputDeviceCapture<br>(AVAudioEngine tap)"]
         FILE["FileSource<br>(AVAudioEngine + tap)"]
     end
@@ -38,7 +38,7 @@ flowchart LR
         PR["PlayerRemote<br>(Apple Events, opt-in, Direct only)"]
     end
 
-    SCK --> AN
+    TAP --> AN
     MIC --> AN
     FILE --> AN
     AN --> SNAP
@@ -87,8 +87,8 @@ flowchart TD
     DRAW -- "copy newest snapshot" --> LOCK
 ```
 
-- **`AudioAnalyzer`** is where the audio threads and the rest of the app meet. (On
-  macOS 27 system audio takes one more step: the audio thread writes into `TapFeed`'s
+- **`AudioAnalyzer`** is where the audio threads and the rest of the app meet.
+  (System audio takes one more step: the audio thread writes into `TapFeed`'s
   lock-free ring, and a queue empties that into the analyzer.) It is
   `nonisolated` (excluded from the project's main-actor default) and guards
   all its state with one `NSLock`. Both sides hold the lock only briefly;
@@ -135,7 +135,7 @@ sequenceDiagram
     participant CV as ContentView
     participant AS as AppState
     participant NP as NowPlayingObserver
-    participant SC as SystemAudioTap or SystemAudioCapture
+    participant SC as SystemAudioTap
 
     App->>CV: WindowGroup shows ContentView
     CV->>AS: onAppear()

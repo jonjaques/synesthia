@@ -3,25 +3,26 @@
 Synesthia ships two different binaries, from **two targets over three build
 configurations**. Understanding that split is the key to everything else here.
 
-|                                    | App Store                          | Direct download                           | Debug                           |
-| ---------------------------------- | ---------------------------------- | ----------------------------------------- | ------------------------------- |
-| Target                             | `Synesthia`                        | `Synesthia Direct`                        | either                          |
-| Scheme                             | `Synesthia`                        | `Synesthia Direct`                        | both                            |
-| Configuration                      | `Release`                          | `Direct`                                  | `Debug`                         |
-| Goes to                            | Mac App Store                      | synesthia.app                             | your Mac                        |
-| Bundle ID                          | `com.jonjaques.Synesthia`          | `com.jonjaques.Synesthia`                 | **`…Synesthia.debug`**          |
-| App icon                           | `Icon.icon`                        | `Icon.icon`                               | **`IconDebug.icon`** (orange)   |
-| `MUSIC_APP_SOURCE`                 | **off**                            | on                                        | on                              |
-| Now-playing badge                  | yes (no permission)                | yes                                       | yes                             |
-| Transport control + cover art      | absent                             | opt-in                                    | opt-in                          |
-| Apple Events code compiled in      | **none**                           | yes                                       | yes                             |
-| Sparkle linked                     | **never**                          | yes                                       | Direct target only              |
-| Entitlements file                  | `Synesthia.entitlements`           | `Synesthia-Direct.entitlements`           | `Synesthia-Direct.entitlements` |
-| `automation.apple-events`          | **no**                             | yes                                       | yes                             |
-| `temporary-exception.apple-events` | **no**                             | yes                                       | yes                             |
-| `network.client`                   | **no**                             | yes (Sparkle)                             | yes                             |
-| `Info.plist` file                  | `Synesthia-Info.plist` + generated | `Synesthia-Direct-Info.plist` + generated | the target's                    |
-| Build script                       | `scripts/build-appstore.sh`        | `scripts/build-direct.sh`                 | Xcode                           |
+|                                    | App Store                          | Direct download                           | Debug                          |
+| ---------------------------------- | ---------------------------------- | ----------------------------------------- | ------------------------------ |
+| Target                             | `Synesthia`                        | `Synesthia Direct`                        | either                         |
+| Scheme                             | `Synesthia`                        | `Synesthia Direct`                        | both                           |
+| Configuration                      | `Release`                          | `Direct`                                  | `Debug`                        |
+| Goes to                            | Mac App Store                      | synesthia.app                             | your Mac                       |
+| Bundle ID                          | `com.jonjaques.Synesthia`          | `com.jonjaques.Synesthia`                 | **`…Synesthia.debug`**         |
+| App icon                           | `Icon.icon`                        | `Icon.icon`                               | **`IconDebug.icon`** (orange)  |
+| `MUSIC_APP_SOURCE`                 | **off**                            | on                                        | on                             |
+| `PLAYER_INTEGRATION`               | **off**                            | **off**                                   | on                             |
+| Now-playing badge                  | yes (no permission)                | yes                                       | yes                            |
+| Transport control + cover art      | absent                             | opt-in                                    | opt-in                         |
+| Apple Events code compiled in      | **none**                           | yes                                       | yes                            |
+| Sparkle linked                     | **never**                          | yes                                       | Direct target only             |
+| Entitlements file                  | `Synesthia.entitlements`           | `Synesthia-Direct.entitlements`           | `Synesthia-Debug.entitlements` |
+| `automation.apple-events`          | **no**                             | yes                                       | yes                            |
+| `temporary-exception.apple-events` | **no**                             | yes                                       | yes                            |
+| `network.client`                   | **no**                             | yes (Sparkle)                             | yes                            |
+| `Info.plist` file                  | `Synesthia-Info.plist` + generated | `Synesthia-Direct-Info.plist` + generated | the target's                   |
+| Build script                       | `scripts/build-appstore.sh`        | `scripts/build-direct.sh`                 | Xcode                          |
 
 Two separate reasons drive the split, and they cut the same way.
 
@@ -51,8 +52,31 @@ self-updating. They keep the now-playing badge — title, artist, album, play
 state, for Music and Spotify alike — and the ability to visualize anything the
 Mac plays.
 
+`PLAYER_INTEGRATION` is a third thing. It covers what is new about Music and Spotify,
+and only local builds have it, so neither channel does.
+[Decision record 0005](adr/0005-player-integration-in-local-builds.md) says what is behind
+it and why.
+
 Both build scripts assert all of this against the _built archive_ and refuse to
 continue if any of it leaks in either direction.
+
+## What `check-build.sh` looks at
+
+`scripts/check-build.sh <Synesthia.app> <Debug|Release|Direct>` looks into a built app and
+says whether it is what that configuration is meant to be:
+
+- it needs macOS 27.0 and is built for arm64 alone
+- every library it brings along is in the bundle
+- what `EXPECTATIONS`, a table at the top of the script, says about strings in the code,
+  linked libraries, entitlements and Info.plist keys, with a yes, no or any for each
+  configuration
+
+`make healthcheck` builds `Release` and `Direct` and runs it on both, so a pull request that
+lets something slip doesn't get in. Both release scripts run it on the archive again. It
+also runs on the `Debug` app, which has to have everything the other two mustn't. Otherwise
+a row with a typo in it would pass forever.
+
+`make check-build CONFIGURATION=Direct` runs it on what was built last.
 
 ---
 
@@ -66,10 +90,12 @@ supported way out, and it is what the project does.
 The cost is one wart worth knowing about: **both targets produce
 `Synesthia.app`**, so building both in the _same_ configuration means the second
 overwrites the first in `Build/Products/<config>/`. In practice they don't
-collide, because each scheme builds one target and they archive from different
-configurations (`Release` vs `Direct`). If you build `make build` and `make
-build-direct` back to back at `CONFIGURATION=Debug`, though, the app on disk is
-whichever ran last. `make app-path` has the same ambiguity.
+collide, because each scheme builds one target, they archive from different
+configurations (`Release` vs `Direct`), and whatever `make` builds in `Direct` is
+`Synesthia Direct`. Where both do get built in one configuration, as with
+`make build-direct CONFIGURATION=Debug` or both schemes in Xcode, the app on disk is a mix
+of the two that building again doesn't repair. In `Debug` it may not launch, and in `Direct`
+it has no updater. Delete it and build one target (CLAUDE.md has the story).
 
 Anything added to one target's build settings must be added to the other's.
 `Synesthia/` is a `PBXFileSystemSynchronizedRootGroup` referenced by both
@@ -141,8 +167,7 @@ make appstore-upload   # …and upload
 The script archives the `Synesthia` target in `Release` and then asserts,
 against the actual archive:
 
-- the binary is universal (`arm64` + `x86_64` — macOS 26 Tahoe is the last
-  release supporting Intel Macs)
+- everything [`check-build.sh`](#what-check-buildsh-looks-at) looks at
 - `com.apple.security.get-task-allow` did not survive
 - no `apple-events` entitlement is present
 - no `tell application "Music"` string is compiled in
@@ -151,7 +176,6 @@ against the actual archive:
 - `DemoLoop.m4a` is in `Contents/Resources` — without it the zero-permission
   path is dead and a reviewer sees a black canvas
 - `ITSAppUsesNonExemptEncryption` is set, so uploads don't prompt
-- `NSAudioCaptureUsageDescription` is set, without which system audio is silent
 
 Uploading needs an App Store Connect API key:
 
@@ -169,7 +193,7 @@ make direct        # …plus notarize and staple
 ```
 
 Archives the `Synesthia Direct` target in `Direct`, exports with Developer ID,
-verifies the signature, hardened runtime and Sparkle wiring, then:
+verifies the signature, hardened runtime and Sparkle wiring, runs `check-build.sh`, then:
 
 1. notarizes the **app** and staples its ticket
 2. builds a compressed DMG with an `/Applications` symlink, from the now-stapled app

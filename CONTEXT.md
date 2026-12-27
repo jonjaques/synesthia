@@ -142,13 +142,14 @@ placeholder.
 
 **Permission**:
 One of the macOS privacy grants Synesthia may need. A Source Kind names the Permission it
-requires, or none. For system audio it is System Audio Recording on macOS 27, and Screen &
-System Audio Recording before that.
+requires, or none. For system audio it is System Audio Recording.
 _Avoid_: TCC, entitlement, access
 
 **Blocked**:
-The active Source cannot run for want of a Permission. Distinct from a transient failure:
-Blocked earns the explainer card, a transient failure earns a banner that clears itself.
+The active Source can't hear anything for want of a Permission. An audio input doesn't
+start without one. System audio is Live all the same and gets only silence. Distinct from a
+transient failure: Blocked earns the explainer card, a transient failure earns a banner that
+clears itself.
 
 **Welcome**:
 The first-run explainer that describes each Source and what it costs before macOS asks for
@@ -163,3 +164,8 @@ Events at all.
 
 **Direct build**:
 The notarized direct-download channel. Adds Player Control and in-app updates.
+
+**Local build**:
+What `make run` starts, for whoever works on Synesthia. The only one with
+`PLAYER_INTEGRATION`.
+_Avoid_: debug build, dev build (for what the flag covers)

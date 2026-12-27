@@ -13,44 +13,24 @@ prompts and remembers the answer in System Settings › Privacy & Security.
 Denials usually surface as _errors or empty results, not crashes_, which is
 why the app watches for specific error codes and shows hint banners.
 
-Synesthia touches four TCC domains, of which a Mac asks for at most three:
+Synesthia touches three TCC domains:
 
-| Permission                      | Triggered by                                    | Needed for                   | On denial                                                 |
-| ------------------------------- | ----------------------------------------------- | ---------------------------- | --------------------------------------------------------- |
-| System Audio Recording          | `AudioDeviceCreateIOProcID` on the tap's device | System audio on macOS 27     | **nothing**: only zeros arrive → permission card          |
-| Screen & System Audio Recording | first `SCShareableContent`/`startCapture` call  | System audio on 15 and 26    | capture start throws; permission card over the canvas     |
-| Microphone                      | `AVCaptureDevice.requestAccess`                 | Audio input source           | `microphoneDenied` error → permission card                |
-| Automation → a music player     | first Apple Event, sent only on explicit opt-in | transport control, cover art | AppleScript error -1743; `automationDenied` flag → banner |
+| Permission                  | Triggered by                                    | Needed for                   | On denial                                                 |
+| --------------------------- | ----------------------------------------------- | ---------------------------- | --------------------------------------------------------- |
+| System Audio Recording      | `AudioDeviceCreateIOProcID` on the tap's device | System audio source          | **nothing**: only zeros arrive → permission card          |
+| Microphone                  | `AVCaptureDevice.requestAccess`                 | Audio input source           | `microphoneDenied` error → permission card                |
+| Automation → a music player | first Apple Event, sent only on explicit opt-in | transport control, cover art | AppleScript error -1743; `automationDenied` flag → banner |
 
 Note what is **not** in that table: knowing what is playing. That needs no
 permission at all — see [Now playing](#now-playing-three-layers) below. The
 Automation row is the only optional one, is never triggered without a direct
 user command, and does not exist in the Mac App Store build.
 
-The first two are neighbors in System Settings, in one pane with two lists. The tap's is
-the lower one, _System Audio Recording Only_. macOS has no call that says whether the app
-is in it, and [the audio pipeline](audio-pipeline.md#system-audio-on-macos-27--systemaudiotap)
-explains how the app finds out. Somebody who allowed screen recording for an earlier
-version is asked once more after moving to macOS 27, or to 1.4 on it.
-
-On macOS 15 and 26:
-
-```mermaid
-sequenceDiagram
-    actor U as User
-    participant App as Synesthia
-    participant TCC as macOS (TCC)
-    participant SCK as ScreenCaptureKit
-
-    U->>App: picks the System Audio source
-    App->>SCK: start system-audio capture
-    SCK->>TCC: is Screen & System Audio Recording granted?
-    TCC-->>U: permission prompt (first time)
-    U->>TCC: Allow
-    Note over App,SCK: the first startCapture after a fresh grant<br>can still fail — startCapture retries once,<br>quietly, before surfacing anything
-    App->>SCK: start (second attempt) ✓
-    Note over App: handlePlay avoids toggling a detected player<br>into pause on a later click — it only starts<br>playback when the player isn't already playing
-```
+System audio is in the pane _Screen & System Audio Recording_, which has two lists. The
+app is in the lower one, _System Audio Recording Only_. macOS has no call that says
+whether it is turned on there, and [the audio pipeline](audio-pipeline.md#system-audio--systemaudiotap)
+explains how the app finds out. Somebody who only ever allowed screen recording, for a
+version before 1.4 or on an older macOS, is asked once more.
 
 ## Sandbox and entitlements
 
@@ -71,6 +51,8 @@ build has them**:
   and `com.spotify.client` — required because neither declares a
   scripting-targets group
 
+`Synesthia-Debug.entitlements`, for local builds, has the same as that one for now.
+
 Those two buy transport control and cover art, nothing more. The App Store
 build ships neither, compiles out every line of AppleScript, and still shows
 what you are listening to.
@@ -86,7 +68,7 @@ top layer costs nothing below it.
 
 | Layer                 | Mechanism                                 | Permission           | Builds      |
 | --------------------- | ----------------------------------------- | -------------------- | ----------- |
-| 1. Hearing the audio  | Core Audio tap, or ScreenCaptureKit       | System audio (above) | both        |
+| 1. Hearing the audio  | Core Audio tap                            | System audio (above) | both        |
 | 2. Knowing the track  | distributed notifications from the player | **none**             | both        |
 | 3. Driving the player | Apple Events (`NSAppleScript`)            | Automation, opt-in   | Direct only |
 
@@ -227,10 +209,9 @@ and a minimum content size so the control pods can always lay out. The
 window _title_ is still set (`navigationTitle`) so Mission Control and the
 Window menu name the current track.
 
-The floating controls themselves use the macOS 26 "Liquid Glass" material
-(`.glassEffect`, behind the `chromeGlass` modifier in `ContentView.swift`,
-which falls back to `.ultraThinMaterial` plus a hairline border and a drop
-shadow below macOS 26) and auto-hide after 3 s of pointer stillness
+The floating controls themselves use the "Liquid Glass" material
+(`.glassEffect`, behind the `chromeGlass` modifier in `ContentView.swift`)
+and auto-hide after 3 s of pointer stillness
 (`onContinuousHover` only fires on actual movement, so a resting cursor
 lets the timer run out; hovering a pod or having the options popover open
 pins the chrome visible).

@@ -2450,20 +2450,6 @@ fragment NebulaDisplayOut nebulaResolveFragment(FSQuadOut in [[stage_in]],
     return { half4(nebulaDisplay(pixel, light.rgb, behind, u), 1.0h) };
 }
 
-// The whole of it for GPUs that can't read the attachments they draw into: the
-// glows and the light come from textures, and the haze is mixed here.
-fragment half4 nebulaPlainFragment(FSQuadOut in [[stage_in]],
-                                   constant VizUniforms& u [[buffer(0)]],
-                                   texture2d<half> glow [[texture(0)]],
-                                   texture2d<half> sky [[texture(1)]],
-                                   texture2d<half> light [[texture(2)]]) {
-    constexpr sampler s(filter::linear);
-    float2 pixel = in.position.xy;
-    float2 uv = pixel / u.resolution;
-    half3 haze = nebulaHaze(sky.sample(s, uv).rgb, glow.sample(s, uv).rgb, u);
-    return half4(nebulaDisplay(pixel, light.read(uint2(pixel)).rgb, haze, u), 1.0h);
-}
-
 // ---------------------------------------------------------------- Bars
 //
 // A mixing console seen from the producer's chair, drawn with signed-distance

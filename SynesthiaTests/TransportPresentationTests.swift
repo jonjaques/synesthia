@@ -19,15 +19,13 @@ struct TransportPresentationTests {
     private func presentation(
         _ kind: AudioSourceKind,
         live: Bool = false,
-        screen: Bool = true,
-        tap: Bool = false,
+        heard: Bool = true,
         mic: AVAuthorizationStatus = .authorized
     ) -> TransportPresentation {
         TransportPresentation(
             sourceKind: kind,
             isLive: live,
-            systemAudio: SystemAudioAccess(
-                permission: tap ? .systemAudio : .screenAndSystemAudio, isGranted: screen),
+            hasHeardSystemAudio: heard,
             microphoneStatus: mic,
             visualizerID: VisualizerRegistry.all[0].id)
     }
@@ -74,7 +72,7 @@ struct TransportPresentationTests {
 
     @Test func anUnknownVisualizerIDStillNamesSomething() {
         let p = TransportPresentation(
-            sourceKind: .demo, isLive: false, systemAudio: SystemAudioAccess(isGranted: true),
+            sourceKind: .demo, isLive: false, hasHeardSystemAudio: true,
             microphoneStatus: .authorized, visualizerID: "retired-in-a-past-version")
         #expect(p.visualizerName == "Visualizer")
     }
@@ -98,42 +96,41 @@ struct TransportPresentationTests {
     /// Revoking a permission while its source is active must not remove the
     /// row, or the picker would show a checkmark against nothing.
     @Test func theActiveSourceAlwaysHasARowEvenWhenRevoked() {
-        let p = presentation(.systemAudio, screen: false)
-        #expect(p.pickerSources.first == .systemAudio)
-        #expect(!p.lockedSources.contains(.systemAudio))
+        let p = presentation(.inputDevice, mic: .denied)
+        #expect(p.pickerSources.first == .inputDevice)
+        #expect(!p.lockedSources.contains(.inputDevice))
     }
 
     /// `.demo` is deliberately not in `.selectable` (it lives in the welcome
     /// sheet and the Help menu), so the partition is asserted over
     /// `.selectable` and the active source may add one extra row on top.
     @Test func pickerAndLockedPartitionTheSelectableSources() {
-        for screen in [true, false] {
-            for mic in [AVAuthorizationStatus.authorized, .denied, .notDetermined] {
-                let p = presentation(.demo, screen: screen, mic: mic)
-                let all = Set(p.pickerSources).union(p.lockedSources)
-                #expect(all.isSuperset(of: AudioSourceKind.selectable), "screen=\(screen) mic=\(mic)")
-                #expect(
-                    Set(p.pickerSources).isDisjoint(with: p.lockedSources),
-                    "screen=\(screen) mic=\(mic)")
-            }
+        for mic in [AVAuthorizationStatus.authorized, .denied, .notDetermined] {
+            let p = presentation(.demo, mic: mic)
+            let all = Set(p.pickerSources).union(p.lockedSources)
+            #expect(all.isSuperset(of: AudioSourceKind.selectable), "mic=\(mic)")
+            #expect(Set(p.pickerSources).isDisjoint(with: p.lockedSources), "mic=\(mic)")
         }
     }
 
     /// The assertion the three independent derivations could never make: the
-    /// welcome sheet's promise and the picker's availability are the same
-    /// answer. Scoped to system audio, where the permission is binary — see
-    /// `footnote(for:)` on why an undetermined mic is available but not ready.
-    @Test func footnoteAgreesWithAvailability() {
-        for screen in [true, false] {
-            let p = presentation(.demo, screen: screen)
-            #expect(p.footnote(for: .systemAudio)?.ready == p.isAvailable(.systemAudio))
+    /// welcome sheet never promises a source that the picker has greyed out. The
+    /// reverse is fine, see `footnote(for:)` on what is available but not ready.
+    @Test func whatIsReadyIsAlsoAvailable() {
+        for heard in [true, false] {
+            for mic in [AVAuthorizationStatus.authorized, .denied, .notDetermined] {
+                let p = presentation(.demo, heard: heard, mic: mic)
+                for kind in AudioSourceKind.selectable where p.footnote(for: kind)?.ready == true {
+                    #expect(p.isAvailable(kind), "\(kind) heard=\(heard) mic=\(mic)")
+                }
+            }
         }
     }
 
     /// Starting the tap is what asks for its permission, so locking the source
     /// would put the permission out of reach. The row says what it will ask for.
     @Test func aTapThatNeverHeardAnythingStaysSelectable() {
-        let p = presentation(.demo, screen: false, tap: true)
+        let p = presentation(.demo, heard: false)
         #expect(p.isAvailable(.systemAudio))
         #expect(!p.lockedSources.contains(.systemAudio))
         #expect(p.footnote(for: .systemAudio)?.ready == false)

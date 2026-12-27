@@ -194,8 +194,8 @@ nonisolated final class TapSession: @unchecked Sendable {
         try check(AudioHardwareCreateProcessTap(description, &tap))
 
         // The tap goes into the dictionary, because adding it to a finished device
-        // is reported to fail on macOS 26. It is alone in there: with the speakers
-        // for company, a headset's microphone would come along.
+        // is reported to fail. It is alone in there: with the speakers for company, a
+        // headset's microphone would come along.
         let composition: [String: Any] = [
             kAudioAggregateDeviceNameKey: "Synesthia",
             kAudioAggregateDeviceUIDKey: Self.deviceUIDPrefix + UUID().uuidString,
@@ -212,10 +212,9 @@ nonisolated final class TapSession: @unchecked Sendable {
         try check(AudioHardwareCreateAggregateDevice(composition as CFDictionary, &device))
         try check(device.inputIsFloat ? noErr : kAudioDeviceUnsupportedFormatError)
 
-        // What ScreenCaptureKit delivers too, whatever the speakers run at. The
-        // Analyzer works in blocks of samples, and at 96 kHz it would hear only half
-        // of the kicks. Read back from the device, because the tap's own format can be
-        // wrong about it.
+        // Whatever the speakers run at. The Analyzer works in blocks of samples, and at
+        // 96 kHz it would hear only half of the kicks. Read back from the device,
+        // because the tap's own format can be wrong about it.
         device.setNominalRate(48_000)
         var rate = AudioObjectPropertyAddress.nominalRate
         try check(AudioObjectAddPropertyListener(device, &rate, tapRateChanged, context.toOpaque()))
