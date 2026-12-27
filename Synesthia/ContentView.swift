@@ -667,6 +667,12 @@ struct ControlsPod: View {
                     Button("Control \(offer.name)…") { appState.connectPlayerControl() }
                 }
 
+                if state.sourceKind == .systemAudio {
+                    Divider()
+                    Picker("Listen To", selection: $state.systemAudioScope) {
+                        ForEach(SystemAudioScope.allCases) { Text($0.label).tag($0) }
+                    }
+                }
                 if state.sourceKind == .inputDevice {
                     Divider()
                     Picker("Input Device", selection: $state.selectedInputDeviceID) {

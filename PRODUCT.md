@@ -77,7 +77,8 @@ same work:
   fullscreen, often unattended for long stretches. It is frequently not the
   focused app.
 - **Audio sources** (control bar, left menu): System audio (a Core Audio
-  tap, whose System Audio Recording permission covers sound only), Audio input
+  tap, whose System Audio Recording permission covers sound only; everything the
+  Mac plays, or only Music and Spotify), Audio input
   (mic/line-in/interface, device picker), Audio file (local file, looped, reopened next
   launch via a security-scoped bookmark). Plus the bundled demo loop.
 - **Permission flow is part of the experience, not an aside.** First-run welcome
@@ -126,7 +127,8 @@ same work:
 - **What is new about the Players is in local builds only**, behind
   `PLAYER_INTEGRATION`, until Jon lifts it
   (`docs/adr/0005-player-integration-in-local-builds.md`). Nothing a user reads
-  mentions it.
+  mentions it. The choice to hear only Music and Spotify isn't behind it, because
+  it only leaves sound out.
 - **App Sandbox** in both targets. The store build carries no Apple Events
   entitlement and no `network.client`; the release script asserts against the
   built archive that no automation entitlement, no `tell application "…"`

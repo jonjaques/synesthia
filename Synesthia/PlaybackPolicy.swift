@@ -7,7 +7,7 @@ import AVFoundation
 /// performs the answer. That split is the whole point: the retry rule, the
 /// first-run sequence and the permission gating are the parts that break, and
 /// before this they could only be exercised by running the app and revoking a
-/// permission by hand. `AppState` is a `private init` singleton, so no test
+/// permission by hand. `AppState` was a `private init` singleton, so no test
 /// could build a second one to try any of it, and none did.
 ///
 /// The result types are enums rather than closures for one reason: `==` works

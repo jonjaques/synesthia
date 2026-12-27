@@ -2,8 +2,8 @@ import CoreAudio
 import Foundation
 import Synchronization
 
-/// Hears everything the Mac plays except this app, through a Core Audio process
-/// tap: sound and nothing else, with no screen in it.
+/// Hears what the Mac plays, or only the Players, through a Core Audio process tap:
+/// sound and nothing else, with no screen in it. Never this app.
 ///
 /// A tap can't be read by itself. It goes into an aggregate device of our own that
 /// no other app can see, and that is read like a microphone.
@@ -14,30 +14,57 @@ import Synchronization
 /// description back to it, can freeze the sound of the whole Mac while the
 /// permission prompt is up, so it must not be used. What proves the permission is a
 /// sample that isn't zero, so `keepWatch` looks out for one.
+///
+/// For the same reason a tap keeps the apps it was made for. Another `scope` is
+/// another tap.
 final class SystemAudioTap: AudioSource {
     private let analyzer: AudioAnalyzer
+    private let openTap: @Sendable (TapRequest, AudioAnalyzer) throws -> any OpenTap
+    private let appsPlaying: @Sendable () -> [String]
     /// Everything that talks to Core Audio runs here, in order. Reading a tap for
     /// the first time brings up the permission prompt, and the call doesn't return
     /// until it is answered, or for a minute and a half if it isn't.
     private let queue = DispatchQueue(label: "synesthia.system-audio.tap")
-    private var session: TapSession?
+    private var session: (any OpenTap)?
     private var starting: Task<Void, Error>?
+    private var renewal: Task<Void, Never>?
+    /// Which apps to hear. A change replaces the tap if there is one.
+    var scope: SystemAudioScope {
+        didSet { if scope != oldValue { Task { await followScope() } } }
+    }
+    /// What the tap that is open was made to hear, and nil without one. It follows
+    /// `scope` a moment later, or after the permission prompt. In between it is nil too,
+    /// because the next tap delivers before it is put in place.
+    private(set) var hears: TapRequest?
     var isRunning: Bool { session != nil }
     var onStopped: (() -> Void)?
-    /// Called with true when sound comes in, and with false when nothing but
-    /// silence does while another app has the speakers. (It may be playing silence.
-    /// macOS doesn't tell that apart.) Not called again until that changes, or until
-    /// `recheck`.
-    var onHearing: ((Bool) -> Void)?
-    private var isHearing: Bool?
-    /// The tap has been replaced because it heard nothing, and hasn't since.
-    private var isReplacement = false
+    /// Called when sound comes in, and when nothing but silence does although there
+    /// is something to hear. Not called again until that changes, or until `recheck`.
+    var onHearing: ((TapWatch.Finding) -> Void)?
+    /// Whether Music or Spotify says that it is playing.
+    var playerIsPlaying: () -> Bool = { false }
+    private let newWatch: TapWatch
+    private var watch: TapWatch
     /// Nobody can see the canvas, so nobody needs to listen (see `rest`).
     private var isResting = false
-    private var watch: Task<Void, Never>?
+    private var watching: Task<Void, Never>?
 
-    init(analyzer: AudioAnalyzer) {
+    /// `openTap` and `appsPlaying` are there for the tests, which have no permission for
+    /// a real tap and can't have other apps play. The second gives the bundle IDs of the
+    /// apps that have the speakers, without this one.
+    init(
+        analyzer: AudioAnalyzer, scope: SystemAudioScope, watch: TapWatch = TapWatch(),
+        openTap: @escaping @Sendable (TapRequest, AudioAnalyzer) throws -> any OpenTap = {
+            try TapSession(request: $0, analyzer: $1)
+        },
+        appsPlaying: @escaping @Sendable () -> [String] = { AudioObjectID.system.appsPlaying }
+    ) {
         self.analyzer = analyzer
+        self.scope = scope
+        newWatch = watch
+        self.watch = watch
+        self.openTap = openTap
+        self.appsPlaying = appsPlaying
     }
 
     func start() async throws {
@@ -52,18 +79,20 @@ final class SystemAudioTap: AudioSource {
 
     private func open() async throws {
         defer { starting = nil }
-        session = try await queue.run { [analyzer] in try TapSession(analyzer: analyzer) }
-        isHearing = nil
-        isReplacement = false
+        let request = scope.request
+        session = try await queue.run { [analyzer, openTap] in try openTap(request, analyzer) }
+        hears = request
+        watch = newWatch
         applyRest()
-        if watch == nil { watch = Task { [weak self] in await self?.keepWatch() } }
+        if watching == nil { watching = Task { [weak self] in await self?.keepWatch() } }
     }
 
     func stop() async {
-        watch?.cancel()
-        watch = nil
+        watching?.cancel()
+        watching = nil
         guard let session else { return }
         self.session = nil
+        hears = nil
         await queue.run { session.close() }
     }
 
@@ -78,11 +107,7 @@ final class SystemAudioTap: AudioSource {
 
     /// Has a tap that heard nothing looked at once more. For moments when that may
     /// have changed: somebody is back, or a Player has started.
-    func recheck() {
-        guard isHearing == false else { return }
-        isHearing = nil
-        isReplacement = false
-    }
+    func recheck() { watch.lookAgain() }
 
     private func applyRest() {
         guard let session else { return }
@@ -92,11 +117,30 @@ final class SystemAudioTap: AudioSource {
 
     /// A new tap in place of the one there is. A permission granted in System
     /// Settings only counts for a tap made after that.
-    func renew() async {
+    ///
+    /// One after another. Of two at the same time, the first to finish would stay,
+    /// and that can be the one with the old scope.
+    func renew() async { await renew(onlyForScope: false) }
+
+    private func renew(onlyForScope: Bool) async {
+        let earlier = renewal
+        let task = Task {
+            await earlier?.value
+            await replace(onlyForScope: onlyForScope)
+        }
+        renewal = task
+        await task.value
+    }
+
+    private func replace(onlyForScope: Bool) async {
         guard let old = session else { return }
-        let new = try? await queue.run { [analyzer] in
+        let request = scope.request
+        // The renewal before this one may have brought the scope along already.
+        if onlyForScope, old.request == request { return }
+        hears = nil
+        let new = try? await queue.run { [analyzer, openTap] in
             old.close()
-            return try TapSession(analyzer: analyzer)
+            return try openTap(request, analyzer)
         }
         // Stopped in the meantime.
         guard session === old else {
@@ -104,47 +148,62 @@ final class SystemAudioTap: AudioSource {
             return
         }
         session = new
-        isHearing = nil
+        hears = new?.request
+        if request == old.request { watch.startOnNewTap() } else { watch = newWatch }
         applyRest()
         if new == nil {
-            watch?.cancel()
-            watch = nil
+            watching?.cancel()
+            watching = nil
             onStopped?()
         }
     }
 
-    /// Every other second, sees whether the tap still hears anything.
-    ///
-    /// When it doesn't although somebody is playing, it is replaced once: taps have
-    /// been reported to go deaf after sleep and for no reason at all. If the new one
-    /// hears nothing either, that is what `onHearing` is for. It doesn't go on trying,
-    /// because an app can hold the speakers and play silence for days. The next try
-    /// is up to `recheck`.
+    /// Making a tap can take as long as the prompt is up, and the scope may change
+    /// meanwhile. So this waits for whatever is under way, and replaces the tap that
+    /// came of it only if that isn't the right one.
+    private func followScope() async {
+        try? await starting?.value
+        await renew(onlyForScope: true)
+    }
+
+    /// Every other second, sees whether the tap still hears anything. What that means
+    /// is up to `TapWatch`.
     private func keepWatch() async {
         while !Task.isCancelled {
-            try? await Task.sleep(for: .seconds(2), tolerance: .seconds(1))
+            try? await Task.sleep(for: watch.interval, tolerance: watch.interval / 2)
             guard !Task.isCancelled, let session, !isResting else { continue }
-            if session.feed.hasHeard, session.feed.silence < 4 {
-                isReplacement = false
-                report(true)
-            } else if session.feed.silence > 4, isHearing != false,
-                await queue.run({ AudioObjectID.system.isPlayingForOthers }), !Task.isCancelled
-            {
-                if isReplacement {
-                    report(false)
-                } else {
-                    isReplacement = true
-                    await renew()
-                }
+            let plays = playerIsPlaying()
+            watch.note(playerIsPlaying: plays, at: .now)
+            let step: TapWatch.Step
+            if session.feed.hasHeard, session.feed.silence < watch.patience {
+                step = watch.hearsSound()
+            } else if session.feed.silence > watch.patience, watch.isUndecided {
+                let apps = await queue.run { [appsPlaying] in appsPlaying() }
+                // Another tap has just begun or is about to, and this is about the last one.
+                guard !Task.isCancelled, self.session === session, session.request == scope.request
+                else { continue }
+                step = watch.hearsNothing(
+                    amid: .init(request: session.request, appsPlaying: apps, playerIsPlaying: plays),
+                    at: .now)
+            } else {
+                continue
+            }
+            switch step {
+            case .wait: break
+            case .replaceTap: await renew()
+            case .report(let finding): onHearing?(finding)
             }
         }
     }
+}
 
-    private func report(_ hears: Bool) {
-        guard hears != isHearing else { return }
-        isHearing = hears
-        onHearing?(hears)
-    }
+/// A tap that is being read, for one request from the first call to the last.
+/// `TapSession` is the real one.
+nonisolated protocol OpenTap: AnyObject, Sendable {
+    var request: TapRequest { get }
+    var feed: TapFeed { get }
+    func rest(_ rests: Bool)
+    func close()
 }
 
 extension DispatchQueue {
@@ -162,11 +221,12 @@ extension DispatchQueue {
 
 /// One tap with its aggregate device, from the first call to the last. Used on
 /// `SystemAudioTap`'s queue only.
-nonisolated final class TapSession: @unchecked Sendable {
+nonisolated final class TapSession: OpenTap, @unchecked Sendable {
     /// What the aggregate's UID starts with. Private hides it from other apps, but
     /// not from this one's list of input devices.
     static let deviceUIDPrefix = "com.jonjaques.Synesthia.tap."
 
+    let request: TapRequest
     let feed: TapFeed
     /// Core Audio holds on to the feed for as long as it may call back.
     private let context: Unmanaged<TapFeed>
@@ -175,7 +235,8 @@ nonisolated final class TapSession: @unchecked Sendable {
     private var reader: AudioDeviceIOProcID?
     private var isClosed = false
 
-    init(analyzer: AudioAnalyzer) throws {
+    init(request: TapRequest, analyzer: AudioAnalyzer) throws {
+        self.request = request
         feed = TapFeed(analyzer: analyzer)
         context = Unmanaged.passRetained(feed)
         do { try open() } catch {
@@ -185,12 +246,7 @@ nonisolated final class TapSession: @unchecked Sendable {
     }
 
     private func open() throws {
-        let ownProcess = AudioObjectID.system.process(of: getpid())
-        let description = CATapDescription(
-            stereoGlobalTapButExcludeProcesses: ownProcess.map { [$0] } ?? [])
-        description.name = "Synesthia"
-        description.isPrivate = true
-        description.muteBehavior = .unmuted
+        let description = request.description(thisApp: AudioObjectID.system.process(of: getpid()))
         try check(AudioHardwareCreateProcessTap(description, &tap))
 
         // The tap goes into the dictionary, because adding it to a finished device
@@ -312,10 +368,10 @@ nonisolated final class TapFeed: @unchecked Sendable {
         lastSound.store(DispatchTime.now().uptimeNanoseconds, ordering: .relaxed)
     }
 
-    /// Seconds without a sample that wasn't zero.
-    var silence: Double {
+    /// How long there has been no sample that wasn't zero.
+    var silence: Duration {
         let now = DispatchTime.now().uptimeNanoseconds
-        return Double(now - min(now, lastSound.load(ordering: .relaxed))) / 1e9
+        return .nanoseconds(now - min(now, lastSound.load(ordering: .relaxed)))
     }
 
     func updateRate(from device: AudioObjectID) {
@@ -459,24 +515,25 @@ extension AudioObjectID {
         return status == noErr && object != kAudioObjectUnknown ? object : nil
     }
 
-    /// Whether any app but this one has the speakers. Siri's speech service doesn't
-    /// count: on some Macs it has them all day and says nothing.
-    fileprivate nonisolated var isPlayingForOthers: Bool {
+    /// The bundle IDs of the apps that have the speakers, without this one. An app that
+    /// has no ID is "".
+    fileprivate nonisolated var appsPlaying: [String] {
         var address = AudioObjectPropertyAddress(kAudioHardwarePropertyProcessObjectList)
         var size: UInt32 = 0
-        guard AudioObjectGetPropertyDataSize(self, &address, 0, nil, &size) == noErr else { return false }
+        guard AudioObjectGetPropertyDataSize(self, &address, 0, nil, &size) == noErr else { return [] }
         var processes = [AudioObjectID](
             repeating: AudioObjectID(kAudioObjectUnknown), count: Int(size) / MemoryLayout<AudioObjectID>.size
         )
         guard AudioObjectGetPropertyData(self, &address, 0, nil, &size, &processes) == noErr else {
-            return false
+            return []
         }
         let own = process(of: getpid())
-        return processes.contains { other in
-            let running = AudioObjectPropertyAddress(kAudioProcessPropertyIsRunningOutput)
-            return other != own && other != kAudioObjectUnknown
-                && other.value(of: running, startingWith: UInt32(0)) == 1
-                && other.text(kAudioProcessPropertyBundleID) != "com.apple.CoreSpeech"
+        let running = AudioObjectPropertyAddress(kAudioProcessPropertyIsRunningOutput)
+        return processes.compactMap { other in
+            guard other != own, other != kAudioObjectUnknown,
+                other.value(of: running, startingWith: UInt32(0)) == 1
+            else { return nil }
+            return other.text(kAudioProcessPropertyBundleID) ?? ""
         }
     }
 

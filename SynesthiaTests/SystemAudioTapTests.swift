@@ -1,0 +1,374 @@
+import CoreAudio
+import Foundation
+import Synchronization
+import Testing
+
+@testable import Synesthia
+
+/// Which tap system audio asks for, when it gets another, and how the user's choice gets
+/// there. A real tap needs a permission, so these write down what would have been done.
+@MainActor
+struct SystemAudioTapTests {
+
+    // MARK: - What each scope asks for
+
+    /// For telling a silent tap from one that has nothing to hear.
+    @Test func eachScopeKnowsWhoseSoundItMisses() {
+        let (everything, players) = (SystemAudioScope.everything.request, SystemAudioScope.players.request)
+        for player in MediaPlayer.all {
+            #expect(everything.expectsSound(from: player.bundleID))
+            #expect(players.expectsSound(from: player.bundleID))
+        }
+        // Not everything that plays has a bundle ID.
+        for other in ["com.google.Chrome", ""] {
+            #expect(everything.expectsSound(from: other))
+            #expect(!players.expectsSound(from: other))
+        }
+        #expect(!everything.expectsSound(from: "com.apple.CoreSpeech"))
+    }
+
+    @Test func everythingLeavesOutThisAppAlone() {
+        #expect(SystemAudioScope.everything.request == .allButThisApp)
+        let description = SystemAudioScope.everything.request.description(thisApp: 42)
+        #expect(description.isExclusive)
+        #expect(description.processes == [42])
+        #expect(description.bundleIDs.isEmpty)
+    }
+
+    /// Named by bundle ID, so that a Player which isn't running yet is in it as well.
+    @Test func onlyThePlayersNamesBothAndNobodyElse() {
+        let bundleIDs = ["com.apple.Music", "com.spotify.client"]
+        #expect(SystemAudioScope.players.request == .only(bundleIDs: bundleIDs))
+        let description = SystemAudioScope.players.request.description(thisApp: 42)
+        // The other way round it would hear everybody but the two.
+        #expect(!description.isExclusive)
+        #expect(description.processes.isEmpty)
+        #expect(description.bundleIDs == bundleIDs)
+        #expect(description.isProcessRestoreEnabled)
+    }
+
+    @Test(arguments: SystemAudioScope.allCases)
+    func everyTapIsPrivateStereoAndLeavesTheSpeakersAlone(scope: SystemAudioScope) {
+        let description = scope.request.description(thisApp: nil)
+        #expect(description.isPrivate)
+        #expect(description.isMixdown)
+        #expect(!description.isMono)
+        #expect(description.muteBehavior == .unmuted)
+    }
+
+    @Test func itIsEverythingUntilSomebodyChooses() {
+        #expect(SystemAudioScope(stored: nil) == .everything)
+        #expect(SystemAudioScope(stored: "a scope that is gone") == .everything)
+        for scope in SystemAudioScope.allCases {
+            #expect(SystemAudioScope(stored: scope.rawValue) == scope)
+        }
+    }
+
+    @Test func theMenuNamesEveryPlayer() {
+        let label = String(localized: SystemAudioScope.players.label)
+        for player in MediaPlayer.all { #expect(label.contains(player.name)) }
+    }
+
+    // MARK: - Another scope is another tap
+
+    /// Stands in for Core Audio, with taps that hear nothing. `isPrompting` holds up
+    /// whoever wants one, as the permission prompt does.
+    private nonisolated final class FakeAudio: Sendable {
+        enum Event: Equatable {
+            case opened(TapRequest)
+            case closed(TapRequest)
+        }
+        let events = Mutex<[Event]>([])
+        let isPrompting = Atomic(false)
+        /// Whether somebody is being held up.
+        let isAsking = Atomic(false)
+        /// The apps that have the speakers.
+        let playing = Mutex<[String]>([])
+        /// How often that has been asked, and the time that doesn't get its answer.
+        let looks = Atomic(0)
+        let heldLook = Atomic(0)
+
+        final class Tap: OpenTap {
+            let request: TapRequest
+            let feed: TapFeed
+            let audio: FakeAudio
+            let isClosed = Atomic(false)
+
+            init(_ request: TapRequest, _ analyzer: AudioAnalyzer, _ audio: FakeAudio) {
+                self.request = request
+                self.audio = audio
+                feed = TapFeed(analyzer: analyzer)
+                audio.events.withLock { $0.append(.opened(request)) }
+            }
+
+            func rest(_ rests: Bool) {}
+
+            func close() {
+                if isClosed.exchange(true, ordering: .relaxed) { return }
+                audio.events.withLock { $0.append(.closed(request)) }
+            }
+        }
+
+        func open(_ request: TapRequest, _ analyzer: AudioAnalyzer) -> any OpenTap {
+            while isPrompting.load(ordering: .relaxed) {
+                isAsking.store(true, ordering: .relaxed)
+                usleep(1000)
+            }
+            return Tap(request, analyzer, self)
+        }
+
+        func appsPlaying() -> [String] {
+            let look = looks.add(1, ordering: .relaxed).newValue
+            while heldLook.load(ordering: .relaxed) == look { usleep(1000) }
+            return playing.withLock { $0 }
+        }
+
+        func play(_ bundleIDs: String...) { playing.withLock { $0 = bundleIDs } }
+
+        var log: [Event] { events.withLock { $0 } }
+    }
+
+    /// Looks a hundred times a second whether it hears anything, and not every other
+    /// second.
+    private func tap(_ scope: SystemAudioScope, with audio: FakeAudio) -> SystemAudioTap {
+        SystemAudioTap(
+            analyzer: AudioAnalyzer(), scope: scope, watch: TapWatch(interval: .milliseconds(10)),
+            openTap: { audio.open($0, $1) }, appsPlaying: { audio.appsPlaying() })
+    }
+
+    private func settle(until condition: () -> Bool) async {
+        for _ in 0..<2000 where !condition() { try? await Task.sleep(for: .milliseconds(5)) }
+    }
+
+    /// Long enough for a silent tap to be replaced and reported, if that is what comes
+    /// of it.
+    private func waitForLooks(at audio: FakeAudio) async {
+        let enough = audio.looks.load(ordering: .relaxed) + 10
+        await settle { audio.looks.load(ordering: .relaxed) >= enough }
+        #expect(audio.looks.load(ordering: .relaxed) >= enough)
+    }
+
+    private let everything = SystemAudioScope.everything.request
+    private let players = SystemAudioScope.players.request
+
+    @Test func aNewScopeReplacesTheTap() async throws {
+        let audio = FakeAudio()
+        let tap = tap(.everything, with: audio)
+        try await tap.start()
+        tap.scope = .everything
+        tap.scope = .players
+        await settle { audio.log.count == 3 }
+        #expect(audio.log == [.opened(everything), .closed(everything), .opened(players)])
+        #expect(tap.isRunning)
+        // If the new tap has been made but not yet put in place, it is taken down a
+        // moment after `stop` returns.
+        await tap.stop()
+        await settle { audio.log.last == .closed(players) }
+        #expect(audio.log.last == .closed(players))
+    }
+
+    @Test func aScopeChosenWhileNothingRunsWaitsForTheStart() async throws {
+        let audio = FakeAudio()
+        let tap = tap(.everything, with: audio)
+        tap.scope = .players
+        try await Task.sleep(for: .milliseconds(50))
+        #expect(audio.log.isEmpty)
+        try await tap.start()
+        #expect(audio.log == [.opened(players)])
+        await tap.stop()
+    }
+
+    /// The prompt can be up for a minute, and the tap that comes of it is for the scope
+    /// that was chosen before.
+    @Test func aScopeChosenWhileThePromptIsUpStillCounts() async throws {
+        let audio = FakeAudio()
+        let tap = tap(.everything, with: audio)
+        audio.isPrompting.store(true, ordering: .relaxed)
+        let start = Task { try await tap.start() }
+        await settle { audio.isAsking.load(ordering: .relaxed) }
+        tap.scope = .players
+        try await Task.sleep(for: .milliseconds(50))
+        audio.isPrompting.store(false, ordering: .relaxed)
+        try await start.value
+        await settle { audio.log.last == .opened(players) }
+        #expect(audio.log == [.opened(everything), .closed(everything), .opened(players)])
+        await tap.stop()
+    }
+
+    /// The last choice wins, also while the tap is being replaced for another reason.
+    /// There are never two taps, and none is made that nobody asked for any more: each is
+    /// a gap in the sound.
+    @Test func whicheverScopeWasChosenLastIsTheOneThatIsHeard() async throws {
+        let audio = FakeAudio()
+        let tap = tap(.everything, with: audio)
+        try await tap.start()
+        audio.isPrompting.store(true, ordering: .relaxed)
+        let renewal = Task { await tap.renew() }
+        await settle { audio.isAsking.load(ordering: .relaxed) }
+        for scope in [SystemAudioScope.players, .everything, .players] {
+            tap.scope = scope
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        audio.isPrompting.store(false, ordering: .relaxed)
+        await renewal.value
+        await settle { audio.log.last == .opened(players) }
+        // Nothing comes after it.
+        try await Task.sleep(for: .milliseconds(50))
+        #expect(
+            audio.log == [
+                .opened(everything), .closed(everything), .opened(everything), .closed(everything),
+                .opened(players),
+            ])
+        await tap.stop()
+    }
+
+    // MARK: - What silence comes to
+
+    /// Whether another app plays or a Player says that it does, a tap for the Players is
+    /// left alone until both are one and the same.
+    @Test(arguments: [("com.google.Chrome", true), ("com.spotify.client", false)])
+    func aTapForThePlayersIsNotReplacedFor(app: String, playerIsPlaying: Bool) async throws {
+        let audio = FakeAudio()
+        audio.play(app)
+        let tap = tap(.players, with: audio)
+        var findings: [TapWatch.Finding] = []
+        tap.onHearing = { findings.append($0) }
+        tap.playerIsPlaying = { playerIsPlaying }
+        try await tap.start()
+        await waitForLooks(at: audio)
+        #expect(audio.log == [.opened(players)])
+        #expect(findings.isEmpty)
+        await tap.stop()
+    }
+
+    @Test func aPlayerThatIsNotHeardCostsOneNewTapAndIsReported() async throws {
+        let audio = FakeAudio()
+        audio.play("com.google.Chrome", "com.spotify.client")
+        let tap = tap(.players, with: audio)
+        var findings: [TapWatch.Finding] = []
+        tap.onHearing = { findings.append($0) }
+        tap.playerIsPlaying = { true }
+        try await tap.start()
+        await settle { !findings.isEmpty }
+        let surroundings = TapWatch.Surroundings(
+            request: players, appsPlaying: ["com.google.Chrome", "com.spotify.client"], playerIsPlaying: true)
+        #expect(findings == [.silence(surroundings)])
+        #expect(audio.log == [.opened(players), .closed(players), .opened(players)])
+        await tap.stop()
+    }
+
+    /// Otherwise the card would come up for the scope that the user has just left. The
+    /// second look is the one that would report it.
+    @Test func aTapThatIsAboutToGoIsNotReported() async throws {
+        let audio = FakeAudio()
+        audio.play("com.google.Chrome")
+        audio.heldLook.store(2, ordering: .relaxed)
+        let tap = tap(.everything, with: audio)
+        var findings: [TapWatch.Finding] = []
+        tap.onHearing = { findings.append($0) }
+        try await tap.start()
+        await settle { audio.looks.load(ordering: .relaxed) == 2 }
+        tap.scope = .players
+        audio.heldLook.store(0, ordering: .relaxed)
+        await settle { tap.hears == players }
+        #expect(tap.hears == players)
+        #expect(findings.isEmpty)
+        await tap.stop()
+    }
+
+    // MARK: - From the menu to the tap
+
+    /// An app that listens to system audio, with a store and taps of its own.
+    private func app(_ store: UserDefaults, with audio: FakeAudio) async -> AppState {
+        store.set(AudioSourceKind.systemAudio.rawValue, forKey: "sourceKind")
+        let app = AppState(defaults: store) { tap($0, with: audio) }
+        app.toggleSource()
+        await settle { app.isLive }
+        return app
+    }
+
+    private func makeStore(_ name: String = #function) -> UserDefaults {
+        let suite = "SynesthiaTests.\(name)"
+        UserDefaults.standard.removePersistentDomain(forName: suite)
+        return UserDefaults(suiteName: suite)!
+    }
+
+    private func stop(_ app: AppState) async {
+        app.toggleSource()
+        await settle { !app.isLive }
+    }
+
+    @Test func theChoiceIsStoredAndReachesTheTap() async {
+        let (store, audio) = (makeStore(), FakeAudio())
+        let app = await app(store, with: audio)
+        #expect(app.systemAudioScope == .everything)
+        app.systemAudioScope = .players
+        // It has been chosen, and the other tap still delivers.
+        #expect(!app.hearsOnlyPlayers)
+        await settle { app.hearsOnlyPlayers }
+        #expect(app.hearsOnlyPlayers)
+        #expect(audio.log == [.opened(everything), .closed(everything), .opened(players)])
+        await stop(app)
+        #expect(!app.hearsOnlyPlayers)
+
+        let audioAfterLaunch = FakeAudio()
+        let relaunched = await self.app(store, with: audioAfterLaunch)
+        #expect(relaunched.systemAudioScope == .players)
+        #expect(relaunched.hearsOnlyPlayers)
+        #expect(audioAfterLaunch.log == [.opened(players)])
+        await stop(relaunched)
+    }
+
+    /// The whole way of a missing permission. A Player's word and a Player at the speakers
+    /// make the card, and neither does alone, whatever a browser does meanwhile.
+    @Test func onlyAPlayerThatPlaysHereBringsUpTheCard() async {
+        let (store, audio) = (makeStore(), FakeAudio())
+        store.set(SystemAudioScope.players.rawValue, forKey: "systemAudioScope")
+        store.set(true, forKey: "hasHeardSystemAudio")
+        audio.play("com.google.Chrome", "com.spotify.client")
+        let app = await app(store, with: audio)
+        await waitForLooks(at: audio)
+        #expect(app.blockedPermission == nil)
+
+        // Spotify plays on a phone, and says so here.
+        audio.play("com.google.Chrome")
+        let track = NowPlayingTrack(title: "Song", artist: "", album: "", identity: "", isPlaying: true)
+        app.nowPlayingObserver.ingest(.track(track), from: .spotify)
+        await waitForLooks(at: audio)
+        #expect(app.blockedPermission == nil)
+        #expect(audio.log == [.opened(players)])
+
+        audio.play("com.google.Chrome", "com.spotify.client")
+        await settle { app.blockedPermission != nil }
+        #expect(app.blockedPermission == .systemAudio)
+        #expect(audio.log == [.opened(players), .closed(players), .opened(players)])
+
+        // The card was about that tap.
+        audio.play()
+        app.systemAudioScope = .everything
+        #expect(app.blockedPermission == nil)
+        await stop(app)
+    }
+
+    // MARK: - Never written to
+
+    /// Writing a description back to a tap can freeze the sound of the whole Mac, and
+    /// nothing at runtime would show that somebody has begun to. So this reads the
+    /// source, for both of Core Audio's ways to do it.
+    @Test func nothingWritesADescriptionBackToATap() throws {
+        let app = URL(filePath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+            .appending(path: "Synesthia")
+        let files = FileManager.default.enumerator(at: app, includingPropertiesForKeys: nil)
+        let sources = try #require(files).compactMap { $0 as? URL }.filter { $0.pathExtension == "swift" }
+        var makers: [String] = []
+        for source in sources {
+            let text = try String(contentsOf: source, encoding: .utf8)
+            for forbidden in ["kAudioTapPropertyDescription", "setDescription(", "tdsc"] {
+                #expect(!text.contains(forbidden), "\(forbidden) in \(source.lastPathComponent)")
+            }
+            if text.contains("AudioHardwareCreateProcessTap(") { makers.append(source.lastPathComponent) }
+        }
+        // Or it has been reading the wrong folder.
+        #expect(makers == ["SystemAudioTap.swift"])
+    }
+}

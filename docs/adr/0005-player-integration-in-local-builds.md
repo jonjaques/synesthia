@@ -8,7 +8,8 @@ otherwise.
 Behind it are the beat clock on system audio, song memory, asking Shazam what is playing, and
 Spotify's covers. Not behind it is what 1.4 already had: the badge, the buttons for Music and
 Spotify in the Direct build and Music's covers. Neither is the beat clock on files, the Demo
-Track and the microphone.
+Track and the microphone, nor the choice to hear only Music and Spotify, because that only
+leaves sound out.
 
 The reason is what others allow. Spotify forbids "ingesting Spotify Content into a machine
 learning or AI model", and Apple's terms for its services forbid software that would "scrape,

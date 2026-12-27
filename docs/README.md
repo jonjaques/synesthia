@@ -58,7 +58,9 @@ Synesthia/
 ├── Audio/
 │   ├── AudioAnalyzer.swift       FFT analysis; produces AudioSnapshot
 │   ├── AudioSources.swift        The audio capture/playback engines
-│   └── SystemAudioTap.swift      The Mac's own sound, without the screen
+│   ├── SystemAudioTap.swift      The Mac's own sound, without the screen
+│   ├── SystemAudioScope.swift    …all of it, or only Music and Spotify
+│   └── TapWatch.swift            What it means when a tap hears nothing
 ├── Music/
 │   ├── NowPlayingObserver.swift  Reads what Music/Spotify are playing from their
 │   │                             distributed notifications — no permission at all

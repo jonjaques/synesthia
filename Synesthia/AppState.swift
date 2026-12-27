@@ -88,6 +88,25 @@ final class AppState {
         }
     }
 
+    /// Which apps system audio is meant to hear; persisted. This is the user's choice, and
+    /// the tap follows a moment later, or after the permission prompt. Until then the old
+    /// one still delivers, so ask `hearsOnlyPlayers` when it matters whose sound it is.
+    var systemAudioScope: SystemAudioScope {
+        didSet {
+            guard systemAudioScope != oldValue else { return }
+            defaults.set(systemAudioScope.rawValue, forKey: Self.systemAudioScopeKey)
+            systemCapture.scope = systemAudioScope
+            // The card was about the tap that goes now.
+            if blockedPermission == .systemAudio { blockedPermission = nil }
+        }
+    }
+
+    /// Whether system audio is what is being heard, and nothing in it can be from any app
+    /// but the Players. SwiftUI isn't told when it changes.
+    var hearsOnlyPlayers: Bool {
+        sourceKind == .systemAudio && systemCapture.hears == SystemAudioScope.players.request
+    }
+
     var inputDevices: [AudioInputDevice] = []
     /// Changing the device while already listening retargets the capture
     /// engine immediately — the engine itself only reads the ID at start.
@@ -169,12 +188,22 @@ final class AppState {
     private static let loudnessKey = "loudnessNormalization"
     private static let playerControlKey = "playerControlEnabled"
     private static let heardSystemAudioKey = "hasHeardSystemAudio"
+    private static let systemAudioScopeKey = "systemAudioScope"
 
-    private init(defaults: UserDefaults = .standard) {
+    /// For `shared`, and for tests, which bring a store and a tap of their own. The app
+    /// has no second one.
+    init(
+        defaults: UserDefaults = .standard,
+        systemCapture makeSystemCapture: (SystemAudioScope) -> SystemAudioTap = {
+            SystemAudioTap(analyzer: AudioAnalyzer.shared, scope: $0)
+        }
+    ) {
         self.defaults = defaults
         settings = VisualizerSettings(defaults: defaults)
         automaticSwitch = AutomaticSwitchSettings(defaults: defaults)
-        systemCapture = SystemAudioTap(analyzer: AudioAnalyzer.shared)
+        let scope = SystemAudioScope(stored: defaults.string(forKey: Self.systemAudioScopeKey))
+        systemAudioScope = scope
+        systemCapture = makeSystemCapture(scope)
         inputCapture = InputDeviceCapture(analyzer: AudioAnalyzer.shared)
         fileSource = FileSource(analyzer: AudioAnalyzer.shared)
         demoSource = FileSource(analyzer: AudioAnalyzer.shared)
@@ -202,6 +231,7 @@ final class AppState {
             source(for: kind).onStopped = { [weak self] in self?.handleSourceStopped(kind) }
         }
         systemCapture.onHearing = { [weak self] in self?.handleHearing($0) }
+        systemCapture.playerIsPlaying = { [weak self] in self?.detectedTrack?.isPlaying == true }
         refreshPermissions()
         // didSet doesn't fire during init, so push the stored values once.
         analyzer.setAutoGainEnabled(loudnessNormalizationEnabled)
@@ -684,23 +714,22 @@ final class AppState {
         Task { await systemCapture.renew() }
     }
 
-    /// The tap hears something, or doesn't although another app is playing.
-    ///
-    /// The first settles that the permission is there. The second most likely means
-    /// that it isn't, as long as nothing has ever been heard. After that it says
-    /// little by itself, because apps can hold the speakers and play silence, so it
-    /// takes a Player that says it is playing.
-    private func handleHearing(_ hears: Bool) {
-        if hears {
+    /// The tap hears something, or doesn't although there is something to hear. The
+    /// first settles that the permission is there.
+    private func handleHearing(_ finding: TapWatch.Finding) {
+        switch finding {
+        case .sound:
             if !hasHeardSystemAudio {
                 defaults.set(true, forKey: Self.heardSystemAudioKey)
                 refreshPermissions()
             }
             if blockedPermission == .systemAudio { blockedPermission = nil }
-        } else if sourceKind == .systemAudio, isLive,
-            !hasHeardSystemAudio || detectedTrack?.isPlaying == true
-        {
-            blockedPermission = .systemAudio
+        case .silence(let surroundings):
+            if sourceKind == .systemAudio, isLive,
+                surroundings.silenceMeansNoPermission(hasEverHeard: hasHeardSystemAudio)
+            {
+                blockedPermission = .systemAudio
+            }
         }
     }
 

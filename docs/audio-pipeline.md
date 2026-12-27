@@ -2,8 +2,9 @@
 
 This document covers the left half of the system: getting audio into the
 app, and turning raw samples into the `AudioSnapshot` that every visualizer
-consumes. Code: `AudioSources.swift`, `SystemAudioTap.swift` and
-`AudioAnalyzer.swift` in `Synesthia/Audio/`.
+consumes. Code: `AudioSources.swift`, `SystemAudioTap.swift`,
+`SystemAudioScope.swift`, `TapWatch.swift` and `AudioAnalyzer.swift` in
+`Synesthia/Audio/`.
 
 ## A 60-second audio primer
 
@@ -67,15 +68,18 @@ What to know before changing it:
 - **macOS doesn't say whether the permission is there.** Without it every call succeeds
   and the samples are zeros. `SystemAudioTap` therefore watches for the first sample
   that isn't zero, and `AppState` remembers that there was one. The card over the canvas
-  comes up when only zeros arrive while another app has the speakers. Once something has
-  been heard, it also takes Music or Spotify saying that it is playing, because an app can
-  hold the speakers and play silence.
-- **Never write `kAudioTapPropertyDescription` back to a tap** to find out. That can
-  freeze the sound of the whole Mac while the permission prompt is up.
+  comes up when only zeros arrive although there is something to hear, and `TapWatch`
+  decides when that is. An app that the tap hears has to have the speakers. Once something
+  has been heard, it also takes Music or Spotify saying that it is playing, because an app
+  can hold the speakers and play silence.
+- **Never write `kAudioTapPropertyDescription` back to a tap**, neither to find that out
+  nor to change what the tap hears. It can freeze the sound of the whole Mac while the
+  permission prompt is up. `AudioHardwareTap.setDescription` does the same. A test reads
+  the source for both.
 - **A permission only counts for a tap made after it was given**, so `renew()` replaces
   the tap when the app comes back to the front with the card up. `keepWatch` does the same
-  once when a tap goes silent while another app plays, and `recheck` lets it try again when
-  a canvas comes back into view, the app comes to the front, or a Player starts.
+  once when a tap goes silent although there is something to hear, and `recheck` lets it try
+  again when a canvas comes back into view, the app comes to the front, or a Player starts.
 - **The prompt holds up whoever reads the tap first**, for a minute if nobody answers. So
   nothing may wait for `start()` that shouldn't happen a minute late.
 - **The aggregate holds the tap alone**, without the speakers. A headset would bring its
@@ -88,6 +92,31 @@ What to know before changing it:
   and macOS shows its recording indicator for as long as a tap is read.
 - **The usage description can't be a build setting.** See
   [Info.plist](distribution.md#why-there-is-an-infoplist-file).
+
+#### Everything, or only Music and Spotify
+
+With system audio selected, the source menu offers **Listen To**. "Everything" is the
+default and leaves out this app alone. With "Only Music and Spotify" the sound of a
+message is no beat, and a call or a video isn't drawn either. `SystemAudioScope` has the
+two, and `AppState.systemAudioScope` the one that was chosen.
+
+- **The tap names the Players by bundle ID**, the ones in `MediaPlayer.all`, with
+  `isProcessRestoreEnabled`. Core Audio then puts a Player into the tap whenever it starts,
+  also if it wasn't running when the tap was made. Without that switch the tap stays empty.
+  Tried on macOS 27.2.1 with a small app that was started, quit and started again.
+- **The ID has to match exactly.** A helper with an ID of its own isn't heard, and no card
+  comes up for it either.
+- **Another scope is another tap**, because one that exists can't be told. The old one is
+  closed first, so there are never two. If the scope changes while the prompt is up, the
+  tap is made again after the answer. Until then the old one delivers. Whoever has to know
+  whose sound it is asks `AppState.hearsOnlyPlayers`, which goes by the tap that is open and
+  not by what was chosen.
+- **Silence means less.** Whoever has the speakers may be somebody this tap leaves out. So
+  a silent tap is only looked into while Music or Spotify has them and one of the two says
+  that it is playing, whether or not anything has ever been heard. Neither is enough alone:
+  Spotify also says so here when it plays on a phone. A Player only says so when something
+  changes, so with one that was playing before Synesthia started, the card can take until its
+  next Track.
 
 #### What it changes about the sound
 

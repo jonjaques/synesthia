@@ -59,6 +59,11 @@ happens to be, so a quiet microphone and loud mastered music both land in a usef
 range without retuning Sensitivity.
 _Avoid_: AGC, auto-gain, leveling
 
+**Scope**:
+Which apps system audio hears: everything, or only the Players. A choice within that Source,
+not a Source Kind of its own. The user sees it as "Listen To".
+_Avoid_: filter, mode, app list
+
 ### Rendering
 
 **Visualizer**:

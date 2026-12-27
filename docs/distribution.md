@@ -53,7 +53,7 @@ state, for Music and Spotify alike — and the ability to visualize anything the
 Mac plays.
 
 `PLAYER_INTEGRATION` is a third thing. It covers what is new about Music and Spotify,
-and only local builds have it, so neither channel does.
+except the choice to hear only them, and only local builds have it, so neither channel does.
 [Decision record 0005](adr/0005-player-integration-in-local-builds.md) says what is behind
 it and why.
 

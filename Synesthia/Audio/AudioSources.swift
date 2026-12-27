@@ -10,8 +10,9 @@ import Foundation
 ///   The only source that needs **no** permission at all, which is why it is
 ///   the first-launch default — the visuals are provably alive before any TCC
 ///   prompt fires (see docs/app-store-launch-plan.md §B4).
-/// - `systemAudio`: everything the Mac plays, captured with a Core Audio tap
-///   (see `SystemAudioTap`). This is also where now-playing lives:
+/// - `systemAudio`: everything the Mac plays, or only the Players (see
+///   `SystemAudioScope`), captured with a Core Audio tap (see
+///   `SystemAudioTap`). This is also where now-playing lives:
 ///   `NowPlayingObserver` recognizes whatever media player is producing that
 ///   audio and the badge names the track. There is deliberately no separate
 ///   "Music app" source any more — it was never a distinct *audio* path (Music

@@ -5,7 +5,11 @@ import Observation
 
 /// A media player Synesthia can read now-playing metadata from.
 ///
-/// The table below is the whole integration surface: adding a player is one
+/// These are also the apps that "Only Music and Spotify" hears, by their bundle IDs and
+/// whatever the rest of the row says. That label has the names written out
+/// (`SystemAudioScope.label`), and a test fails until a new one is in there.
+///
+/// Apart from that the table is the whole integration surface: adding a player is one
 /// row, because every field here is data. `notificationNames` are the
 /// distributed notifications the player broadcasts; `isScriptable` says
 /// whether `PlayerRemote` also has an AppleScript dialect for it (transport

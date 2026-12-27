@@ -77,9 +77,11 @@ should wait longest — the third-party screen saver story on macOS 26 is in bad
 
   Still open, and deliberately: only Music and Spotify are in the table. Both
   were verified against real payloads. Players in the iTunes tradition (VOX,
-  Swinsian, Doppler) are one row each and need no parsing changes, but shipping
+  Swinsian, Doppler) are one row each, plus their name in
+  `SystemAudioScope.label`, and need no parsing changes, but shipping
   rows nobody has watched a payload from is guesswork — and an unverified row
-  is inert rather than harmful, which makes it tempting.
+  is inert rather than harmful, which makes it tempting. Since 2.0 it isn't quite
+  inert: "Only Music and Spotify" hears every app in the table.
 
 - **GPU-compute particle systems** — shipped, and Nebula was rewritten onto
   it. The assessment below was right that the plumbing was friendly: the kernel

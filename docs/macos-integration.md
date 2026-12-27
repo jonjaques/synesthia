@@ -78,7 +78,9 @@ listening through the same capture as System Audio — the only
 difference was the metadata, which is now layer 2 and applies to every player.
 Making it a source meant a user had to know which of two identical-sounding
 options to pick. Stored settings naming `musicApp` migrate to `systemAudio`
-(`AppState.migrated`).
+(`AppState.migrated`). What does make a difference is whether system audio hears
+[everything or only Music and Spotify](audio-pipeline.md#everything-or-only-music-and-spotify),
+and that is a choice within the source.
 
 ### Layer 2: knowing the track, for free (`NowPlayingObserver`)
 
