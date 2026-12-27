@@ -424,8 +424,8 @@ struct AudioAnalyzerTests {
 
     /// What AVAudioEngine's taps hand over, whichever way its channels lie. The two
     /// sides of a buffer are averaged, so equal ones stay as loud as they are and
-    /// opposite ones cancel out. The pitch says that `stride` was respected. Read
-    /// without it, an interleaved buffer comes out an octave lower.
+    /// opposite ones cancel out. The pitch says that the channels were told apart.
+    /// Read as one, an interleaved buffer comes out an octave lower.
     @Test(arguments: [true, false])
     func buffersAreMixedDownToMono(interleaved: Bool) throws {
         let format = try #require(

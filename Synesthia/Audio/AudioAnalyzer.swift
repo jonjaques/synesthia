@@ -267,17 +267,24 @@ nonisolated final class AudioAnalyzer: @unchecked Sendable {
     ///
     /// Analysis only cares about spectral content, not stereo placement, so
     /// channels are averaged into one signal before the FFT.
+    ///
+    /// It reads the list of buffers, which spells out how the channels lie.
+    /// `channelData(_:)` would be shorter, but on macOS 27.0 it hands out something
+    /// else for interleaved sound than on 27.2.
     func appendMono(from buffer: AVReadOnlyAudioPCMBuffer) {
         let n = buffer.frameLength
         let channelCount = Int(buffer.format.channelCount)
-        guard n > 0, channelCount > 0 else { return }
+        guard n > 0, channelCount > 0, buffer.format.commonFormat == .pcmFormatFloat32 else { return }
         // Sum all channels then scale by 1/channelCount, using vDSP
         // (Accelerate's SIMD vector math) to stay cheap on the audio thread.
         var mono = [Float](repeating: 0, count: n)
-        for c in 0..<channelCount {
-            guard case .float(let samples) = buffer.channelData(c) else { return }
-            samples.withUnsafeBufferPointer {
-                vDSP_vadd(mono, 1, $0.baseAddress!, buffer.stride, &mono, 1, vDSP_Length(n))
+        buffer.withUnsafeAudioBufferList { list in
+            for sound in UnsafeMutableAudioBufferListPointer(UnsafeMutablePointer(mutating: list)) {
+                guard let samples = sound.mData?.assumingMemoryBound(to: Float.self) else { continue }
+                let width = Int(sound.mNumberChannels)
+                for channel in 0..<width {
+                    vDSP_vadd(mono, 1, samples + channel, width, &mono, 1, vDSP_Length(n))
+                }
             }
         }
         var scale = 1.0 / Float(channelCount)
