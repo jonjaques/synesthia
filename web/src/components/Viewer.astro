@@ -1,0 +1,25 @@
+---
+/**
+ * One visualizer, large and moving: what a picture on the wall opens. There is one `<dialog>`
+ * for all of them, and wall.ts puts the one that was clicked into it. The name is read out when it
+ * changes, because the focus stays on the button that was pressed.
+ */
+---
+
+<dialog class="viewer" data-viewer aria-labelledby="viewer-name">
+	<div class="viewer-stage">
+		<img data-viewer-still alt="" />
+	</div>
+	<div class="viewer-bar">
+		<div aria-live="polite">
+			<h2 id="viewer-name" class="h3" data-viewer-name></h2>
+			<p class="text-[0.9375rem] text-dim" data-viewer-line></p>
+		</div>
+		<div class="flex gap-2">
+			<button type="button" class="film-button" data-viewer-play>Pause</button>
+			<button type="button" class="film-button" data-viewer-step="-1">Previous</button>
+			<button type="button" class="film-button" data-viewer-step="1">Next</button>
+			<button type="button" class="film-button" data-viewer-close>Close</button>
+		</div>
+	</div>
+</dialog>

@@ -15,11 +15,11 @@ why the app watches for specific error codes and shows hint banners.
 
 Synesthia touches three TCC domains:
 
-| Permission                  | Triggered by                                    | Needed for                | On denial                                          |
-| --------------------------- | ----------------------------------------------- | ------------------------- | -------------------------------------------------- |
-| System Audio Recording      | `AudioDeviceCreateIOProcID` on the tap's device | System audio source       | **nothing**: only zeros arrive → permission card   |
-| Microphone                  | `AVCaptureDevice.requestAccess`                 | Audio input source        | `microphoneDenied` error → permission card         |
-| Automation → Music, Spotify | a click on "Connect …", for each by itself      | buttons, position, covers | error -1743 → banner, and the badge stops offering |
+| Permission                  | Triggered by                                    | Needed for          | On denial                                          |
+| --------------------------- | ----------------------------------------------- | ------------------- | -------------------------------------------------- |
+| System Audio Recording      | `AudioDeviceCreateIOProcID` on the tap's device | System audio source | **nothing**: only zeros arrive → permission card   |
+| Microphone                  | `AVCaptureDevice.requestAccess`                 | Audio input source  | `microphoneDenied` error → permission card         |
+| Automation → Music, Spotify | a click on "Connect …", for each by itself      | buttons and covers  | error -1743 → banner, and the badge stops offering |
 
 Note what is **not** in that table: knowing what is playing. That needs no
 permission at all — see [Now playing](#now-playing-three-layers) below. The
@@ -157,7 +157,8 @@ regardless of who reported last.
 
 Apple Events, macOS's decades-old inter-app scripting mechanism. This is the only way
 to get at the buttons, the position in the song and the cover, and it is the only part
-that costs a permission. It has five files in `Synesthia/Music/`:
+that costs a permission. What ships uses the buttons and Music's cover, and nothing in it
+asks for the position by itself. It has five files in `Synesthia/Music/`:
 
 | File                      | What it knows                                                                                                                                                               |
 | ------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |

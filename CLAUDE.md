@@ -275,13 +275,14 @@ docs/releases/<version>.md        Release notes, one file per version; rendered 
 scripts/                          make_demo_loop.py, make-app-icon.mjs,
                                   build-appstore.sh, build-direct.sh, check-build.sh (what a built app may contain),
                                   bump-version.sh, release-notes.py, make-appcast.sh,
+                                  check-appcast.py (1.4.0 stays in the feed for macOS 15 and 26),
                                   publish-release.sh, sparkle-keys.sh,
                                   release.env (shared), check-metadata.py,
                                   take-screenshots.sh + shotkit.swift
 scripts/visualizers/              `make visualizers`: draws the app's own visualizers without the app
                                   and measures them. build.sh compiles it; a file in Visualizers/,
                                   Song/ or Audio/ that needs the running app goes on its `app_only`
-                                  list
+                                  list. Draw.swift hands frames to `npm run pictures` in web/
 scripts/songs/                    Writes SynesthiaTests/Songs, and holds the references for the Beat
                                   Clock and the First Play, in Python (see its README).
                                   score-clock and song-map are tools made of the app's own sources.
@@ -290,6 +291,8 @@ Synesthia-Info.plist              NSAudioCaptureUsageDescription (App Store targ
 Synesthia-Direct-Info.plist       The same key and Sparkle's 3 (Direct target)
 Synesthia*.entitlements           One file per configuration (see Entitlements)
 web/                              Astro marketing site (own package.json; see web/AGENTS.md)
+web/scripts/pictures.{json,mjs}   Which moment of which song each picture and film of the site shows, and
+                                  what has the app's visualizers draw them (`npm run pictures`)
 web/functions/                    Pages Functions: /appcast.xml, /download, /downloads/*
                                   — serve the release artifacts out of R2, so shipping a
                                   version is an upload, not a site rebuild
@@ -344,12 +347,13 @@ make clean            # xcodebuild clean + rm -rf build/
 make app-path         # print the built .app path for CONFIGURATION
 
 make install          # npm install at the root (Prettier only; web/ installs itself)
-make healthcheck      # the PR gate: metal-toolchain + lint + check-judge + check-registry +
+make healthcheck      # the PR gate: metal-toolchain + lint + check-judge + check-registry + check-appcast +
                       # build-visualizers + build-score-clock + build-song-map + test, then
                       # Release and Direct + check-build
 make check-build      # scripts/check-build.sh: is the built app what CONFIGURATION is meant to be?
 make check-judge      # does the score of the Beat Clock tell a good clock from a bad one?
 make check-registry   # does `make screenshots` find every visualizer? (take-screenshots.sh --list)
+make check-appcast    # does the check for 1.4.0 in the feed tell a good feed from a bad one?
 make lint             # prettier --check, then `swift format lint --strict`
 make format           # prettier --write, then `swift format --in-place`
 
@@ -383,7 +387,7 @@ make publish-release  # upload DMGs + appcast + latest.json to R2 (publish-dry-r
 
 ```
 
-**`web/` is not driven from the Makefile.** It is a self-contained project with its own `package.json`, lockfile and Prettier config (the root `.prettierignore` ignores it), so run its scripts from inside it: `cd web && npm ci`, then `npm run dev|build|check|typecheck|assets|cf-types`. See `web/AGENTS.md`.
+**`web/` is not driven from the Makefile.** It is a self-contained project with its own `package.json`, lockfile and Prettier config (the root `.prettierignore` ignores it), so run its scripts from inside it: `cd web && npm ci`, then `npm run dev|build|check|typecheck|pictures|assets|cf-types`. See `web/AGENTS.md`. **After a new visualizer, or a change to one that shows, run `npm run pictures <id>` there** and give it a line in `web/scripts/pictures.json`. The site gets names, taglines and order from the registry that way, and nothing checks that it has them all.
 
 `ARGS=` forwards flags to the wrapped script (`make screenshots ARGS="--only nebula --1x"`). `BUILT_PRODUCTS_DIR` is resolved from `xcodebuild -showBuildSettings`, not globbed out of DerivedData, so `run`/`app-path` are correct for any configuration.
 
@@ -426,7 +430,7 @@ Two things the runner needs that a developer's machine already has:
 
 `make screenshots` (`scripts/take-screenshots.sh` + `scripts/shotkit.swift`, a Swift helper compiled on demand) relaunches the app once per registered visualizer, sizes the window, captures it, then repeats fullscreen. Notes for changing it:
 
-- **Every run writes into its own folder** — `web/src/assets/screenshots/<UTC stamp to the second>/<id>-<windowed|fullscreen>.png` — so nothing is overwritten and two takes can be compared side by side, and the names inside stay clean. `--run NAME` overrides the folder; `--run ''` writes bare `<id>-<mode>.png` names into the output directory itself, which is what the site imports and therefore how those committed assets get refreshed. A `manifest.txt` beside the images records the window size, the App Store canvas, and which track is in each shot. Note the stamp can't be generated with `tr -dc … </dev/urandom | head -c 4`: `head` closing the pipe kills `tr`, and `set -o pipefail` turns that into a failed run.
+- **Every run writes into its own folder** — `web/src/assets/screenshots/<UTC stamp to the second>/<id>-<windowed|fullscreen>.png` — so nothing is overwritten and two takes can be compared side by side, and the names inside stay clean. `--run NAME` overrides the folder; `--run ''` writes bare `<id>-<mode>.png` names into the output directory itself. The site shows none of them since 2.0: its pictures come from `npm run pictures`. A `manifest.txt` beside the images records the window size, the App Store canvas, and which track is in each shot. Note the stamp can't be generated with `tr -dc … </dev/urandom | head -c 4`: `head` closing the pipe kills `tr`, and `set -o pipefail` turns that into a failed run.
 - **App Store Connect takes a Mac screenshot only at 1280×800, 1440×900, 2560×1600 or 2880×1800, and rejects any alpha channel** — which a window capture has, because `screencapture -o` leaves the rounded corners transparent. Every shot therefore also gets an `app-store/` copy, redrawn by `shotkit compose` onto an opaque canvas of exactly the target size (scaled to fit, never cropped, so no chrome is lost) with the result asserted alpha-free by `sips -g hasAlpha`; nothing else in the pipeline would notice a stray alpha channel, and the upload is where you'd find out. `compose` keeps the capture's Display P3 profile rather than flattening to sRGB, so the shaders' saturated output isn't clipped. The default window size is the largest 16:10 box that fits the display capped at **1440×900 points — 2880×1800 at 2x**, so the windowed shot lands on the largest accepted size with no rescaling at all (on a scaled display the canvas inside it is drawn at the panel's resolution and stretched a little, see `PanelPixels`); the fullscreen shot comes off a display that isn't exactly 16:10 and picks up a few pixels of letterboxing, which the log reports rather than hides.
 - **Music.app is driven over Apple Events** (`--music next|play|off`, `--playlist`) so a run isn't eight shots of the same song: playback starts before the first capture and advances one track per visualizer. The advance happens _after_ the app is up, so the badge fills from the distributed notification rather than a launch-time poll — the only path the App Store build has, since `#if MUSIC_APP_SOURCE` strips `PlayerRemote` out of it. This adds a third permission the invoking terminal needs (Automation › Music, alongside Accessibility and Screen Recording); all three are preflighted, and a refused Apple Event is detected by matching `-1743` against a captured variable rather than piping into `grep -q`.
 - **Visualizers are discovered from source**, not hardcoded: the order is parsed out of `VisualizerRegistry.swift` and each id out of its own `*Visualizer.swift`. A new visualizer is picked up for free. `--list` prints them without starting anything, and `make healthcheck` runs it, because a line of the registry that the script can't follow is an error.
@@ -502,21 +506,22 @@ Capture first, match against the variable: `OUT=$(producer 2>&1 || true)` then `
 
 Three configurations, two app targets. **`Synesthia`/`Release` is the Mac App Store build and `Synesthia Direct`/`Direct` is the notarized direct download** — they differ in whether the Music.app integration and the updater exist at all.
 
-|                           | `Release` (App Store)     | `Direct`                        | `Debug`                        |
-| ------------------------- | ------------------------- | ------------------------------- | ------------------------------ |
-| Target                    | `Synesthia`               | `Synesthia Direct`              | either                         |
-| Bundle ID                 | `com.jonjaques.Synesthia` | same                            | **`…Synesthia.debug`**         |
-| App icon                  | `Icon.icon`               | `Icon.icon`                     | **`IconDebug.icon`**           |
-| `MUSIC_APP_SOURCE`        | off                       | on                              | on                             |
-| `PLAYER_INTEGRATION`      | off                       | off                             | **on**                         |
-| Now-playing badge         | yes (no permission)       | yes                             | yes                            |
-| Buttons, position, covers | no                        | opt-in, no Spotify covers       | opt-in                         |
-| Names from Shazam         | no                        | no                              | opt-in                         |
-| Remembers songs           | no                        | no                              | opt-in                         |
-| Sparkle                   | never                     | linked                          | Direct target only             |
-| Entitlements              | `Synesthia.entitlements`  | `Synesthia-Direct.entitlements` | `Synesthia-Debug.entitlements` |
-| Apple Events entitlements | none                      | automation + exception          | automation + access groups     |
-| `network.client`          | no                        | yes (Sparkle)                   | yes                            |
+|                           | `Release` (App Store)     | `Direct`                         | `Debug`                        |
+| ------------------------- | ------------------------- | -------------------------------- | ------------------------------ |
+| Target                    | `Synesthia`               | `Synesthia Direct`               | either                         |
+| Bundle ID                 | `com.jonjaques.Synesthia` | same                             | **`…Synesthia.debug`**         |
+| App icon                  | `Icon.icon`               | `Icon.icon`                      | **`IconDebug.icon`**           |
+| `MUSIC_APP_SOURCE`        | off                       | on                               | on                             |
+| `PLAYER_INTEGRATION`      | off                       | off                              | **on**                         |
+| Now-playing badge         | yes (no permission)       | yes                              | yes                            |
+| Buttons, covers           | no                        | opt-in, no Spotify covers        | opt-in                         |
+| Position in a Player      | no                        | only in the log (`-logPosition`) | with song memory               |
+| Names from Shazam         | no                        | no                               | opt-in                         |
+| Remembers songs           | no                        | no                               | opt-in                         |
+| Sparkle                   | never                     | linked                           | Direct target only             |
+| Entitlements              | `Synesthia.entitlements`  | `Synesthia-Direct.entitlements`  | `Synesthia-Debug.entitlements` |
+| Apple Events entitlements | none                      | automation + exception           | automation + access groups     |
+| `network.client`          | no                        | yes (Sparkle)                    | yes                            |
 
 `#if MUSIC_APP_SOURCE` removes the whole of `PlayerRemote.swift` and every Apple Event with it, so the App Store build needs neither `automation.apple-events` nor any `temporary-exception.apple-events` — the single largest review risk this project had. **What it no longer removes is now-playing:** `NowPlayingObserver` reads distributed notifications, which cost no permission, so the store build shows the badge too. The flag now gates only the buttons, the position and the covers. Despite the name, there is no longer a `.musicApp` audio source. Likewise `#if canImport(Sparkle)` empties `Updater.swift` in the target that doesn't link it, so `SynesthiaApp.swift` needs no conditional at the call site. `scripts/build-appstore.sh` asserts against the built archive that neither leaked (no Apple Events entitlement, no call of `AESendMessage`, no Sparkle framework/link/`SUFeedURL`). **Which Players a build may control is `isScriptable` in the `MediaPlayer` table and nothing else:** `check-build.sh` reads the table and compares the entitlements and the sentence in macOS's dialog with it, and a test fails if `PlayerDialect` lacks a command for one of them. Full rationale in `docs/distribution.md`.
 

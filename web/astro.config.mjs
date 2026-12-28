@@ -27,16 +27,13 @@ export default defineConfig({
   },
   fonts: [
     {
-      // Display face. A Swedish grotesque — warmer and less corporate than
-      // the usual Inter/Archivo default, but sober enough at 600 to carry a
-      // product page that is meant to stay out of the app's way.
-      // One weight, because the page only ever sets one: every `.display`,
-      // `.h3` and wordmark is 600. 500 and 700 were downloaded and preloaded on
-      // every visit without a single rule asking for them.
+      // Display face. Bonjour Monde drew it for Synesthésies, an art center
+      // near Paris, and it is as wide and odd as a visualizer's name may be.
+      // One weight, because nothing on the site asks for another.
       provider: fontProviders.google(),
-      name: "Familjen Grotesk",
-      cssVariable: "--font-familjen",
-      weights: [600],
+      name: "Syne",
+      cssVariable: "--font-syne",
+      weights: [700],
       styles: ["normal"],
       subsets: ["latin"],
       fallbacks: ["Helvetica Neue", "Helvetica", "sans-serif"],
@@ -45,19 +42,10 @@ export default defineConfig({
       provider: fontProviders.google(),
       name: "IBM Plex Sans",
       cssVariable: "--font-plex",
-      weights: [400, 500, 600],
+      weights: [400, 600],
       styles: ["normal"],
       subsets: ["latin"],
       fallbacks: ["Helvetica Neue", "sans-serif"],
-    },
-    {
-      provider: fontProviders.google(),
-      name: "IBM Plex Mono",
-      cssVariable: "--font-plex-mono",
-      weights: [400, 500],
-      styles: ["normal"],
-      subsets: ["latin"],
-      fallbacks: ["ui-monospace", "monospace"],
     },
   ],
 });

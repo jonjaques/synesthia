@@ -7,10 +7,9 @@
 export const SITE = {
   name: "Synesthia",
   /** Used in <title> and the Open Graph title. */
-  title: "Synesthia — Music you can see",
-  tagline: "Music visualizer for macOS",
+  title: "Synesthia: Music you can see",
   description:
-    "Synesthia turns whatever your Mac is playing into light. A 64-band FFT spectrum analyzer drives its GPU visualizers in real time, from Apple Music, any app’s audio, a mic, or a file.",
+    "Music visualizer for macOS. Synesthia listens to whatever your Mac is playing, a microphone or a file, and draws it as you hear it. Free, for macOS 27 and Apple silicon.",
   author: "Jon Jaques",
   locale: "en_US",
   /** Twitter/X handle for the summary card. PLACEHOLDER. */
@@ -32,8 +31,8 @@ export const GITHUB_ISSUES_URL = `${GITHUB_URL}/issues`;
 export const APP_STORE_URL = "https://apps.apple.com/app/id0000000000";
 
 /**
- * The notarized direct download — the build that keeps the Music.app source,
- * and the only one that updates itself via Sparkle.
+ * The notarized direct download. It is the only build that can control Music
+ * and Spotify, and the only one that updates itself, with Sparkle.
  *
  * Not a real file path: `/download` is a Pages Function that redirects to the
  * current DMG in R2 (see web/functions/download.ts), so this link keeps working
@@ -69,24 +68,29 @@ export const APP_STORE_AVAILABLE = false;
 
 /** Shown next to the download button. */
 export const RELEASE = {
+  // scripts/bump-version.sh writes this one.
   version: "1.4.0",
-  // The deployment target is 15.0. The only macOS 26 API in the app is
-  // `glassEffect`, and it is behind an `#available` check with a material
-  // fallback, so Sequoia and Tahoe both run the same binary.
-  //
-  // This line must not go live ahead of the build it describes: the site
-  // deploys independently of the app, and 1.0.1 in R2 is still a 26.0 binary
-  // that will not launch on Sequoia. Publish the first 15.0 DMG *before*
-  // deploying the site with this value.
-  requires: "macOS 15 or later",
-  // Release archives are universal (arm64 + x86_64); macOS 26 Tahoe is the
-  // last release supporting Intel Macs, so they are still in scope.
-  chip: "Apple silicon or Intel",
-  // There is deliberately no download size here. The site builds only when main
-  // changes, but a release is published by uploading to R2, so the size could
-  // only ever be typed in by hand and went stale every release (it said 4.4 MB
-  // while 4.6 MB shipped). `/download?json` reports the live size if one is
-  // ever needed.
+  // The site goes out when main changes, and a release when it is uploaded. So
+  // this must not go live long before 2.0.0 does: /download still hands out
+  // 1.4.0 then, which has less to it than the page says.
+  requires: "macOS 27 or later",
+  chip: "Apple silicon",
+  // There is deliberately no download size here. A release is published by
+  // uploading to R2 and not by building the site, so the size could only ever
+  // be typed in by hand, and it went stale with every release.
+  // `/download?json` reports the real one.
+} as const;
+
+/**
+ * For Macs that can't run the current version. make-appcast.sh makes sure that
+ * the feed goes on offering this version to them, and the file stays in the
+ * bucket under this name.
+ */
+export const LAST_FOR_OLDER_MACS = {
+  // Not called `version`: bump-version.sh rewrites every line that begins so.
+  release: "1.4.0",
+  runs: "macOS 15 or 26, or with an Intel processor",
+  url: "/downloads/Synesthia-1.4.0.dmg",
 } as const;
 
 /**
@@ -111,7 +115,7 @@ export const CONTACT = {
  * promises that this date moves when the behaviour does.
  */
 export const LEGAL = {
-  effective: "24 December 2026",
+  effective: "28 December 2026",
 } as const;
 
 /**

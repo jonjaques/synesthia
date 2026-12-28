@@ -1,0 +1,48 @@
+---
+/**
+ * Five moments of the Demo Track from left to right, and a visualizer in each line. Which
+ * ones is up to scripts/pictures.json, and `npm run pictures` draws every line as one picture.
+ * The build stops at one that isn't drawn, or a line would be missing and nobody would know.
+ */
+import { Picture } from 'astro:assets';
+import plan from '../../scripts/pictures.json';
+import visualizers from '../data/visualizers.json';
+
+const lines = import.meta.glob<{ default: ImageMetadata }>('../assets/score/*.avif', {
+	eager: true,
+});
+const rows = plan.score.rows.map((id) => {
+	const visualizer = visualizers.find((it) => it.id === id);
+	if (!visualizer) throw new Error(`pictures.json has ${id} in the score, and the app doesn't.`);
+	const image = lines[`../assets/score/${id}.avif`]?.default;
+	if (!image) {
+		throw new Error(`src/assets/score/${id}.avif is missing. \`npm run pictures -- score\` draws it.`);
+	}
+	return { ...visualizer, image };
+});
+const moments = plan.score.moments.map((it) => it.name);
+---
+
+<div class="score">
+	<ol class="score-names">
+		{moments.map((name) => <li data-drop={name === 'Drop' ? '' : undefined}>{name}</li>)}
+	</ol>
+	{
+		rows.map((row) => (
+			<Fragment>
+				<p class="score-label text-[0.9375rem] font-semibold">{row.name}</p>
+				<div class="score-row">
+					<Picture
+						src={row.image}
+						formats={['avif']}
+						fallbackFormat="webp"
+						widths={[1000, 1500, 2200, 3200]}
+						sizes="(min-width: 48rem) min(80vw, 78rem), 165vw"
+						alt={`${row.name} in a verse, in the build-up, just before the drop, on the drop and in the break after it.`}
+						loading="lazy"
+					/>
+				</div>
+			</Fragment>
+		))
+	}
+</div>

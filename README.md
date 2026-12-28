@@ -1,374 +1,297 @@
 # Synesthia
 
-A Metal-powered music visualizer for macOS, in the spirit of the classic
-iTunes/Music visualizer — but tone-reactive: a 64-band log-spaced FFT drives
-every visual, so bass, mids, and treble each shape the picture differently. It
-names the track you're listening to in Music or Spotify without asking for a
-single permission to do it.
+A music visualizer for the Mac. It listens to whatever your Mac is playing, to a microphone or to a
+file, and draws it as you hear it. In your own files it also knows where the song is going. It reads
+the whole song first, so a drop comes in the picture at the moment it comes in the music.
 
-**[synesthia.app](https://synesthia.app)** — download, screenshots, and support.
+**[synesthia.app](https://synesthia.app)** has the download, a film of it, and support.
 
-[![status](https://img.shields.io/badge/status-working%20v1-brightgreen)](https://synesthia.app)
+[![macOS 27+](https://img.shields.io/badge/macOS-27%2B-lightgrey)](https://synesthia.app)
+[![Apple silicon](https://img.shields.io/badge/Apple-silicon-lightgrey)](https://synesthia.app)
 [![license](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
-[![macOS 15+](https://img.shields.io/badge/macOS-15%2B-lightgrey)](https://synesthia.app)
+
+<img src="Synesthia/Resources/Thumbnails/nebula.jpg" width="32%" alt="Nebula">
+<img src="Synesthia/Resources/Thumbnails/tunnel.jpg" width="32%" alt="Spectrum Tunnel">
+<img src="Synesthia/Resources/Thumbnails/aurora.jpg" width="32%" alt="Aurora">
+<img src="Synesthia/Resources/Thumbnails/bars.jpg" width="32%" alt="Bars">
+<img src="Synesthia/Resources/Thumbnails/holidays.jpg" width="32%" alt="Holidays">
+<img src="Synesthia/Resources/Thumbnails/night-drive.jpg" width="32%" alt="Night Drive">
+<img src="Synesthia/Resources/Thumbnails/event-horizon.jpg" width="32%" alt="Event Horizon">
+<img src="Synesthia/Resources/Thumbnails/silk.jpg" width="32%" alt="Silk">
+<img src="Synesthia/Resources/Thumbnails/cymatics.jpg" width="32%" alt="Cymatics">
+<img src="Synesthia/Resources/Thumbnails/fireworks.jpg" width="32%" alt="Fireworks">
+<img src="Synesthia/Resources/Thumbnails/mycelium.jpg" width="32%" alt="Mycelium">
+<img src="Synesthia/Resources/Thumbnails/ink.jpg" width="32%" alt="Ink">
+<img src="Synesthia/Resources/Thumbnails/pulsar.jpg" width="32%" alt="Pulsar">
+<img src="Synesthia/Resources/Thumbnails/laser-show.jpg" width="32%" alt="Laser Show">
+<img src="Synesthia/Resources/Thumbnails/lissajous.jpg" width="32%" alt="Lissajous">
 
 ## Install
 
-The notarized build is at **[synesthia.app/download](https://synesthia.app/download)**
-— universal (Apple silicon and Intel), macOS 15 or later, and it updates itself
-via Sparkle. Or [build it from source](#contributing).
+**[synesthia.app/download](https://synesthia.app/download)** is the current version, signed and
+notarized. It needs macOS 27 and Apple silicon, and it updates itself with Sparkle. Or
+[build it from source](#contributing).
+
+On macOS 15 or 26, or with an Intel processor, use
+[Synesthia 1.4.0](https://synesthia.app/downloads/Synesthia-1.4.0.dmg). It is the last version that
+runs there, and it doesn't offer you one that wouldn't.
 
 ## Using it
 
-1. First launch opens a welcome sheet explaining each source and what it costs.
-   **Continue** grants nothing and plays a **bundled demo loop**, so you can
-   see it work before deciding. Pause it from the source menu, the play/pause
-   button, or the space bar.
-2. Pick **System audio** to visualize what you're actually listening to.
-   macOS 27 asks for **System Audio Recording**, which covers sound and nothing else.
-   macOS 15 and 26 ask for **Screen & System Audio Recording**, because there
-   the sound comes with a screen capture (its picture is 2×2 px and discarded).
-   If you grant it after the first attempt, the app retries on its own.
-3. Start playing something in **Music** or **Spotify** and the now-playing
-   badge fills in by itself — title, artist, album, and the player's icon.
-   This needs **no permission of any kind**; the players broadcast it.
-4. Optional: **Control Music… / Control Spotify…** in the source menu adds
-   play/pause/skip buttons and real album artwork. That one does ask for
-   Automation, only when you click it, and only in the direct-download build.
-5. Shortcuts: `Space` play/pause · `⌘1`–`⌘5` switch visualizer · `⌘→/←`
-   next/previous track · `⇧⌘A` switch visualizers automatically · `⌘L` start/stop
-   listening · `⌘O` open an audio file · green button / `⌃⌘F` fullscreen.
+The welcome sheet has a button, **Play the Demo Track**, that needs no permission: two minutes, with
+drops at 0:30 and 1:16. After that you choose what Synesthia listens to, in the menu at the bottom
+left of the window.
 
-### Audio sources (control bar, left menu)
+| Source           | What it hears                                                    | Permission             |
+| ---------------- | ---------------------------------------------------------------- | ---------------------- |
+| **System Audio** | Anything your Mac plays, or only Music and Spotify if you prefer | System Audio Recording |
+| **Audio Input**  | A microphone, a line input or an audio interface                 | Microphone             |
+| **Audio File**   | A file of yours, which it plays in a loop                        | None                   |
+| **Demo Track**   | The one that comes with the app                                  | None                   |
 
-| Source           | What it does                                               | Metadata shown                    |
-| ---------------- | ---------------------------------------------------------- | --------------------------------- |
-| **System audio** | Anything the Mac plays — Music, Spotify, a browser, a game | Title, artist, album, player icon |
-| **Audio input**  | Mic, line-in, or any input device (picker in menu)         | Device name                       |
-| **Audio file**   | Plays a local file in-app, loops it                        | Filename                          |
+System Audio Recording covers sound only, never your screen. Synesthia keeps no more than the last 16
+seconds of the sound, in memory, and never saves it or sends it anywhere.
 
-There is no separate "Music app" source any more, and that is an improvement
-rather than a removal: it was never a different way of _hearing_ anything (Music
-has no audio stream to tap, so it always went through the same system-audio
-capture) and the metadata it used to be needed for now works for every
-recognized player. Now-playing is a layer on top of **System audio**, not a
-mode you have to switch into.
+What Synesthia knows about a song depends on where the song comes from.
 
-Recognized players today are **Music** and **Spotify**. Adding another is one
-table row in `NowPlayingObserver.swift` — see
-[docs/macos-integration.md](docs/macos-integration.md#now-playing-three-layers).
+- **A file** is read as a whole when you open it. So Synesthia knows its beats, bars, sections and
+  drops before they come, and shows the sections and drops on a timeline. Click a mark to go there, or
+  press `⌘D` for the next drop. A file longer than 15 minutes has no timeline, and Synesthia follows it
+  as it does a microphone.
+- **A microphone** is heard as it comes. Synesthia finds the beat and the bars after some seconds, and
+  a drop when it is there.
+- **System audio** has none of that. The picture follows the drums and the bass as they come.
+
+What is playing in Music or Spotify is shown with its title, artist and album, without a permission.
+**Connect Music** and **Connect Spotify** add buttons to play, pause and skip, and Music also hands
+over the cover. There are none from Spotify. macOS asks once for each.
+
+### Keys
+
+| Keys         | What they do                                                                             |
+| ------------ | ---------------------------------------------------------------------------------------- |
+| `Space`      | Play or pause a file, the Demo Track, or a connected Music or Spotify                    |
+| `⌘→` `⌘←`    | Next or previous track, once Music or Spotify is connected. `⌘←` also starts a file over |
+| `⇧⌘→` `⇧⌘←`  | 5 seconds on or back, in a file or the Demo Track                                        |
+| `⌥⌘→` `⌥⌘←`  | Next or previous section, in a file or the Demo Track                                    |
+| `⌘D`         | Next drop, in a file or the Demo Track                                                   |
+| `⌘G`         | The gallery: `F` marks a favorite, `H` hides one                                         |
+| `⌘I`         | The palette, the sliders and switches                                                    |
+| `⌘1` to `⌘9` | The first nine visualizers                                                               |
+| `⇧⌘A`        | Change with the Music, on or off                                                         |
+| `⌘L`         | Start or stop listening                                                                  |
+| `⌘O`         | Open an audio file                                                                       |
+| `⌃⌘F`        | Full screen                                                                              |
 
 ### Visualizers
 
-| Name                | Idea                                                                                               | Options                     |
-| ------------------- | -------------------------------------------------------------------------------------------------- | --------------------------- |
-| **Nebula**          | A GPU-simulated particle cloud orbiting a bass core, galaxy disc, and comet halo                   | Density, Trails, Turbulence |
-| **Spectrum Tunnel** | Flight through a tube whose angular slices are the live spectrum                                   | Twist, Glow                 |
-| **Aurora**          | Layered ribbons riding the waveform, each glowing with its slice of the spectrum                   | Ribbons, Wave height        |
-| **Bars**            | A studio console: LED spectrum wall with peak holds, analog VU meters, and a desk of moving faders | Columns, Segments, Desk     |
-| **Holidays**        | A Yule log whose flames, sparks, and string lights burn on the music, in natural or festive colors | Flame color, Flame height   |
+| Name                | What you see                                                                                          |
+| ------------------- | ----------------------------------------------------------------------------------------------------- |
+| **Nebula**          | A particle cloud orbiting a bass core, galaxy disc, and comet halo                                    |
+| **Spectrum Tunnel** | Fly through a winding cave the music carves as you go                                                 |
+| **Aurora**          | One ribbon per instrument, under a sky that twinkles with the drums                                   |
+| **Bars**            | A producer's console: a wall of LED meters, VU needles, and moving faders                             |
+| **Holidays**        | A Yule log that burns on the music, in natural or festive colors. Comes on by itself in December only |
+| **Night Drive**     | An endless road into the sun, through hills the music raises                                          |
+| **Event Horizon**   | A black hole that bends the light of its burning disk                                                 |
+| **Silk**            | A cloth woven out of light, folded and unfolded by the music                                          |
+| **Cymatics**        | Sand that jumps into a new figure on every bar                                                        |
+| **Fireworks**       | Fireworks on the beat over a city by the water                                                        |
+| **Mycelium**        | Living threads that branch, meet and feed on the music                                                |
+| **Ink**             | Watercolor that five brushes paint on wet paper                                                       |
+| **Pulsar**          | Fine lines on black, where the music rises and travels away                                           |
+| **Laser Show**      | Lasers in the fog, seen from the crowd                                                                |
+| **Lissajous**       | An old oscilloscope that draws every interval as a figure                                             |
 
-All visualizers share global **Sensitivity**, **Speed**, and five color
-**palettes** (Prism, Ember, Ocean, Violet, Mono) — see the slider icon in the
-control bar. **Normalize Loudness** (on by default, in Settings — ⌘,) slowly
-adapts the analysis to how loud the source actually is, so a quiet mic and
-loud mastered music read the same without retuning Sensitivity. Settings
-persist across launches.
+Each has a palette and up to ten options of its own, and Synesthia remembers them. There are five
+fixed palettes. **Cover** takes four colors from the cover in your file, or from Music once it is
+connected. Most visualizers also have **Own**, the colors they were designed with.
 
-Switching fades one visualizer into the other. **Switch Automatically** (in the
-visualizer menu and in Settings, off by default) does it for you, on a beat: you set
-how many beats and how much time each visualizer gets at the least, and which ones
-take part. It stays off while Reduce Motion is on.
+**Change with the Music** goes on to another visualizer every half minute or so: when a new section
+begins, or with a cut on a drop. With a microphone or system audio it can't know when that will be, so
+it waits for a bar line or a kick. It goes off when you pick a visualizer yourself, and it rests while
+Reduce Motion is on.
 
-The canvas runs at your display's full rate while the app is in front and music plays.
-Behind another app it draws 30 frames a second, and while you can't see it, none.
+The canvas runs at your display's full rate while the app is in front and music plays. Behind another
+app it draws 30 frames a second, and none while you can't see it.
 
-### Troubleshooting
+### If something is wrong
 
-- **Visuals don't react** — check System Settings › Privacy & Security ›
-  Screen & System Audio Recording. On macOS 15 and 26, click play again after
-  turning Synesthia on. On macOS 27 it belongs in the lower list there, _System
-  Audio Recording Only_, and starts by itself when you come back.
-  If they react but weakly, give **Normalize Loudness** a few seconds to adapt
-  (or check it's on in Settings, ⌘,), or raise **Sensitivity** in the options
-  popover.
-- **No track info** — the source must be **System audio**, and the badge only
-  appears once the player _changes_ something: players broadcast their state on
-  a transition, not on request, so skip a track or hit pause and it will fill
-  in. Only Music and Spotify are recognized.
-- **No album artwork** — cover art isn't in what the players broadcast, so the
-  badge draws a palette-derived tile with the player's icon instead. Real
-  artwork needs **Control Music…** (Automation permission, direct-download
-  build, Music only — Spotify offers no local artwork).
+- **It says "Can't hear your Mac".** Open System Settings › Privacy & Security › Screen & System Audio
+  Recording and turn Synesthia on in the lower list, _System Audio Recording Only_. It starts by
+  itself when you come back.
+- **The picture barely moves.** Give it a few seconds. **Normalize Loudness** raises quiet sound by
+  itself, unless you turned it off in Settings (`⌘,`). If that isn't enough, raise **Sensitivity** in
+  the options (`⌘I`).
+- **The picture is early or late.** Settings has a delay for the speakers or headphones that you are
+  listening to.
+- **There is no title.** Music and Spotify announce a song when it starts or stops. If it was playing
+  before you opened Synesthia, skip a track or press pause, and the title is there. Once you have
+  connected the app, Synesthia asks it by itself. It recognizes no other players.
+
+[synesthia.app/support](https://synesthia.app/support) has more of these.
 
 ## Contributing
 
 ### What you need
 
-Everything below is either bundled with macOS/Xcode or one command away. There
-is no dependency you have to hunt down.
+|                         | Why                                                                              | How                                            |
+| ----------------------- | -------------------------------------------------------------------------------- | ---------------------------------------------- |
+| **macOS 27**            | The deployment target is 27.0                                                    | An Apple silicon Mac                           |
+| **Xcode 27.3**          | The Swift 6.4 toolchain and the macOS 27 SDK, and it is the one that CI uses     | Mac App Store, or `brew install --cask xcodes` |
+| **Metal toolchain**     | It compiles the shaders when the app is built. Every Xcode release needs its own | `xcodebuild -downloadComponent MetalToolchain` |
+| **Node 22.12 or later** | Prettier, the website and `make app-icon`                                        | `brew install node`                            |
+| **uv**                  | Only for `make demo-track`, `make demo-map` and `make test-songs`                | `brew install uv`                              |
+| **ffmpeg**              | Only for the pictures on the website                                             | `brew install ffmpeg`                          |
 
-|                                 | Why                                                      | How                                            |
-| ------------------------------- | -------------------------------------------------------- | ---------------------------------------------- |
-| **macOS 15** (Sequoia) or later | the deployment target is 15.0                            | —                                              |
-| **Xcode 27.1+** (CI uses 27.3)  | Swift 6.4 toolchain, macOS 27 SDK, `SDKROOT = macosx`    | Mac App Store, or `brew install --cask xcodes` |
-| Command line tools              | `xcodebuild`, `codesign`, `hdiutil`, `sips`, `afconvert` | `xcode-select --install`                       |
-| **Metal Toolchain**             | compiles `Shaders.metal` at build time                   | `xcodebuild -downloadComponent MetalToolchain` |
-| **Node ≥ 22.12**                | the website, the Cloudflare tooling, `make app-icon`     | `brew install node`                            |
-| Python 3                        | `make demo-track`, `make check-metadata`                 | ships with macOS; stdlib only, no pip installs |
-
-Sparkle's command line tools (`generate_appcast`, `sign_update`) are **not**
-installed separately — they arrive with the Swift Package Manager artifact the
-moment you build the `Synesthia Direct` target, and the scripts find them there.
-
-Only if you are cutting a release you also need an Apple Developer Program
-membership, the certificates in [docs/distribution.md](docs/distribution.md),
-and `npx wrangler login` for the Cloudflare side.
+Sparkle's command line tools come with its Swift package as soon as you build the `Synesthia Direct`
+target, and the scripts find them there. A release also needs a membership in the Apple Developer
+Program, the certificates in [docs/distribution.md](docs/distribution.md), and access to the bucket on
+Cloudflare.
 
 ### First run
 
 ```bash
 git clone git@github.com:jonjaques/synesthia.git && cd synesthia
-make install     # npm deps for the root: Prettier
-make build       # Debug build of the App Store target
+make install     # Prettier
+make build       # a Debug build of the App Store target
 make test        # the SynesthiaTests suite (Swift Testing)
 ```
 
-The website is a separate project with its own lockfile — `cd web && npm ci`,
-then `npm run dev`. See [web/README.md](web/README.md).
+The website is a project of its own with its own lockfile. `cd web && npm ci`, then `npm run dev`. See
+[web/README.md](web/README.md).
 
-Xcode works normally too — open `Synesthia.xcodeproj` and pick a scheme.
-**Any `.swift` file you add anywhere under `Synesthia/` is compiled
-automatically**; the project uses a synchronized file group, so never add file
+`Synesthia.xcodeproj` opens in Xcode as usual. **Any `.swift` file you add under `Synesthia/` is
+compiled automatically**, because the project uses a synchronized file group. Never add file
 references by hand.
 
-### Everyday workflow
+A local build has its own bundle ID and a blue icon, so it doesn't share permissions or settings with
+an installed Synesthia. macOS asks for them again.
+
+### Everyday work
 
 ```bash
-make run                  # build, then launch the app
-make build-direct         # the Sparkle-enabled build, for updater work
-make lint                 # check formatting
-make format               # fix what lint complains about
-make healthcheck          # run this before pushing: metal-toolchain + lint + test + build-direct
+make run                       # build, then launch the app
+make visualizers ARGS=nebula   # draw and measure a visualizer, without the app
+make lint                      # check the formatting
+make format                    # fix what lint complains about
+make healthcheck               # run this before pushing
 ```
 
-`make lint` is formatting only: Prettier across everything outside `web/`, then
-`swift format lint --strict` over the app, the tests and `scripts/shotkit.swift`
-— under `--strict` any diagnostic, down to indentation, is an error. `make
-format` fixes both in place. swift-format ships inside the Xcode toolchain, so
-there is nothing to install, and Xcode's own **Editor ▸ Structure ▸ Format File
-with swift-format** reads the same `.swift-format` at the repo root. On top of
-formatting, the build is a gate too: every configuration is expected to compile
-with **zero warnings**.
+`make lint` runs Prettier on everything outside `web/` and then `swift format lint --strict`, for which
+any diagnostic is an error. `make format` fixes both. swift-format comes with Xcode, and **Editor ▸
+Structure ▸ Format File with swift-format** reads the same `.swift-format`.
 
-`make healthcheck` is the whole PR gate in one target — lint, the test suite,
-then the Direct build — and is exactly what CI runs.
+`make healthcheck` is the whole gate for a pull request, and CI runs the same. It checks the
+formatting and the tools, runs the tests, builds both apps as they ship, and looks into them for
+anything that mustn't be there. Count on ten minutes.
+
+`make` on its own lists every target with a line about each. Each is a thin wrapper around `xcodebuild`
+or a script in `scripts/`, which also run on their own, most of them with `--help`. `ARGS` hands flags
+to the script, as in `make screenshots ARGS="--only nebula"`.
 
 ### CI
 
-[`.github/workflows/healthcheck.yml`](.github/workflows/healthcheck.yml) runs on
-every pull request push, as two independent jobs matching the two projects in
-the repo:
+[`.github/workflows/healthcheck.yml`](.github/workflows/healthcheck.yml) runs on every push to a pull
+request, with a job for each of the two projects in the repo:
 
 | Job     | Runner          | What it does                                                           |
 | ------- | --------------- | ---------------------------------------------------------------------- |
 | `web`   | `ubuntu-latest` | Everything from inside `web/`: `npm ci`, `check`, `typecheck`, `build` |
 | `apple` | `xcode-27`      | Selects Xcode 27.3, then `make install && make healthcheck`            |
 
-The runner has no signing identity, so the Makefile ad-hoc signs whenever `CI`
-is set — enough for the sandbox, and the real releases are signed by
-`scripts/build-direct.sh` on a machine that has the certificates.
+The runner has no signing identity, so the Makefile signs ad hoc when `CI` is set. That is enough for
+the sandbox. The releases are signed by `scripts/build-direct.sh`, on a Mac with the certificates.
 
-### Every target
+### Pictures
 
-`make` on its own lists them. Each is a thin wrapper around `xcodebuild` or a
-script in `scripts/`, and every script stays runnable directly with `--help`.
+| What                                         | Where it comes from                                                                                      |
+| -------------------------------------------- | -------------------------------------------------------------------------------------------------------- |
+| The pictures in the gallery, and those above | `make visualizers ARGS=--thumbnails`                                                                     |
+| The pictures and films on the site           | `cd web && npm run pictures`, see [web/README.md](web/README.md)                                         |
+| Pictures of the window, with its controls    | `make screenshots`, which drives the real app and makes copies in the sizes that App Store Connect takes |
 
-| Target                                | What it does                                                              |
-| ------------------------------------- | ------------------------------------------------------------------------- |
-| `build`                               | Build the App Store target. `CONFIGURATION=Debug` by default              |
-| `build-direct`                        | Build `Synesthia Direct` — the only target that links Sparkle             |
-| `run`                                 | Build, then open the resulting `.app`                                     |
-| `test`                                | The `SynesthiaTests` Swift Testing suite                                  |
-| `clean`                               | `xcodebuild clean` plus `rm -rf build/`                                   |
-| `app-path`                            | Print where the built `.app` actually landed for this `CONFIGURATION`     |
-| `install`                             | `npm install` at the root — Prettier, nothing else                        |
-| `healthcheck`                         | The PR gate: `lint`, `test`, `build-direct`                               |
-| `lint` · `format`                     | Check / fix formatting: Prettier, then swift-format                       |
-| `demo-track`                          | Regenerate the bundled 32 s demo loop, deterministically                  |
-| `screenshots`                         | Drive the real UI and capture every visualizer (see below)                |
-| `check-metadata`                      | Check the App Store listing drafts against Apple's field limits           |
-| `bump`                                | Raise the version everywhere it is recorded — see [Releasing](#releasing) |
-| `direct` · `direct-fast`              | Notarized direct-download build; `-fast` skips the notary round trip      |
-| `appstore` · `appstore-upload`        | Archive and validate the store build, optionally upload it                |
-| `sparkle-keys`                        | One-time: create the EdDSA update-signing key                             |
-| `appcast`                             | Regenerate the signed Sparkle feed into `build/releases`                  |
-| `publish-release` · `publish-dry-run` | Upload the release to R2, or show what would go                           |
-
-Variables: **`CONFIGURATION`** (`Debug` default, then `Direct` and `Release` —
-[docs/distribution.md](docs/distribution.md) explains why the store and direct
-builds differ), **`BUMP`** for `make bump`, **`DESTINATION`** for `make test`,
-and **`ARGS`** to forward flags to the wrapped script, e.g.
-`make screenshots ARGS="--only nebula"`.
-
-### Screenshots
-
-`make screenshots` relaunches the app once per registered visualizer with
-`-visualizerID` in its argument domain, sizes the window, captures it, then
-repeats in fullscreen. Each run writes under its own prefix
-(`20260725-174312Z-nebula-windowed.png`) so takes accumulate rather than
-overwrite; `ARGS="--prefix hero"` names one yourself, `--prefix ''` drops it.
-It assumes **Music or Spotify is already playing** so the
-now-playing badge and artwork are populated (it passes
-`-playerControlEnabled YES` to seed the state at launch, since players only
-broadcast on a transition). Because it drives another app's
-window, the terminal you run it from needs two grants in System Settings ›
-Privacy & Security: **Accessibility** (resize the window, move the pointer so
-the auto-hiding chrome reappears) and **Screen & System Audio Recording**
-(`screencapture` itself). The script checks both up front and tells you what's
-missing. `./scripts/take-screenshots.sh --help` lists the options.
+The first two need no app and no permission. `make screenshots` needs Accessibility, Screen & System
+Audio Recording, and Automation of Music for the terminal it runs in. It checks them before it starts.
 
 ## Releasing
 
-Synesthia ships through two independent channels, built from **two targets over
-three configurations**. The short version: `Synesthia Direct` / `Direct` is the
-notarized download from synesthia.app and is the only one with Sparkle and the
-Apple Events layer (transport control and cover art); `Synesthia` / `Release`
-is the Mac App Store build and contains neither. Both show the now-playing
-badge, which needs no permission at all. [docs/distribution.md](docs/distribution.md) has the full
-rationale; [docs/app-store-launch-plan.md](docs/app-store-launch-plan.md) tracks
-what is still outstanding.
-
-### 1. Cut a version
+There are two apps out of one source. `Synesthia Direct` is the notarized download from synesthia.app,
+and the only one with Sparkle and the buttons for Music and Spotify. `Synesthia` is for the Mac App
+Store and has neither. [docs/distribution.md](docs/distribution.md) has the reasons and every step, and
+[docs/app-store-launch-plan.md](docs/app-store-launch-plan.md) says what the store version still needs.
 
 ```bash
-make bump                 # patch: 1.0 -> 1.0.1
-make bump BUMP=minor      #        1.0.1 -> 1.1
-make bump BUMP=major      #        1.1 -> 2.0
-make bump BUMP=2.5        # or set it explicitly
+make bump BUMP=minor      # 1.4.0 -> 1.5.0, everywhere it is recorded, with notes and a tag
+make direct               # archive, sign, notarize, staple, check
+make appcast              # add it to the signed feed for Sparkle
+make publish-dry-run      # what would be uploaded
+make publish-release      # the DMG first, then latest.json, then the feed
 ```
 
-The version lives in `project.pbxproj` as build settings, duplicated across
-every target and configuration — **nine copies of each**. `make bump` writes
-them all, always increments the build number, refuses to run if they have
-drifted apart, and updates the website's `RELEASE.version` too.
-
-> **Always let the marketing version move, not just the build number.** The DMG
-> is named `Synesthia-<version>.dmg`, so two releases sharing a version collide
-> on one filename in R2. `publish-release` hard-fails on that rather than
-> silently serving old bytes under a new signature.
-
-### 2. Release the direct download
-
-```bash
-make test                 # nothing ships that hasn't passed
-make direct               # archive, sign, notarize app + DMG, staple, verify
-make appcast              # add it to the signed Sparkle feed
-make publish-dry-run      # confirm what is about to be uploaded
-make publish-release      # DMGs first, then latest.json, then the appcast
-```
-
-Order is not cosmetic. `make direct` notarizes twice — the app before the disk
-image is built, so the copy users drag out of the DMG carries its own ticket,
-then the signed DMG itself. `publish-release` uploads artifacts **before** the
-appcast, because the appcast is the announcement: the moment it lists a
-version, installed copies start fetching that URL.
-
-Nothing on the site needs editing afterwards: Cloudflare Pages deploys it from
-git, while the release artifacts themselves live in R2 and need no rebuild.
-
-### 3. Release to the Mac App Store
-
-```bash
-make check-metadata       # listing copy against Apple's field limits
-make appstore             # archive, assert, export
-make appstore-upload      # …and send it to App Store Connect
-```
-
-`make appstore` refuses to continue unless the archive is universal, carries no
-`get-task-allow`, no Apple Events entitlement, no `tell application "…"`
-string for any player, and **no Sparkle** — the store build must not ship an updater. Flip
-`APP_STORE_AVAILABLE` in `web/src/consts.ts` once review actually passes.
+`publish-release` uploads the feed last, because installed copies start to fetch a version as soon as
+the feed has it. The DMGs are in an R2 bucket and not in the repo, so a release doesn't rebuild the
+site.
 
 ## How it works
 
-> Developer documentation lives in [`docs/`](docs/README.md) — architecture,
-> the audio pipeline, rendering, the visualizer plugin system, and macOS
-> integration, written for developers new to audio/graphics/macOS.
+[`docs/`](docs/README.md) explains the app to developers who are new to audio, graphics or macOS. The
+short version:
 
 ```
-SystemAudioTap (Core Audio), or
-SystemAudioCapture (ScreenCaptureKit)  ─┐
-InputDeviceCapture (AVAudioEngine tap) ─┼─▶ AudioAnalyzer ──▶ AudioSnapshot ──▶ MetalVisualizerView ──▶ active Visualizer
-FileSource (AVAudioEngine + tap)       ─┘    (vDSP FFT)       (lock-guarded)      (MTKView)              (Metal pipelines)
+SystemAudioTap (a Core Audio tap)      ─┐
+InputDeviceCapture (AVAudioEngine)     ─┼─▶ SoundIntake ─┬─▶ AudioAnalyzer (FFT) ──────────────┐
+FileSource (AVAudioEngine)             ─┘                └─▶ SongListener (files, microphones) ─┤
+                                                                                                ▼
+                         the visualizer that is on (Metal) ◀── VizUniforms ◀── CanvasTime, FrameComposer
 
-NowPlayingObserver (distributed notifications, no permission) ──▶ title/artist/album/state
-PlayerRemote (Apple Events, opt-in, direct build)            ──▶ transport + cover art
+NowPlayingObserver (distributed notifications, no permission) ──▶ title, artist, album
+PlayerRemote (Apple Events, opt-in, not in the App Store build) ──▶ buttons, covers from Music
 ```
 
-- `AudioAnalyzer` ingests mono samples from any audio thread, runs a
-  Hann-windowed 2048-point FFT (Accelerate/vDSP), and publishes a snapshot: 64
-  log-spaced bands (30 Hz–16 kHz), a 256-sample waveform, bass/mid/treble/level
-  scalars, and a beat envelope from bass-transient detection. Visuals decay
-  gracefully when the source goes silent.
-- The render loop pulls the latest snapshot each frame — no audio→UI
-  publishing, no allocation churn on the audio thread.
+- `AudioAnalyzer` runs a 2,048-point FFT with vDSP and gives 64 bands from 30 Hz to 16 kHz, the
+  waveform, the levels, and two kinds of hits, those in the bass and those in the treble.
+- `SongListener` has Apple's Music Understanding framework read the last 16 seconds again and again,
+  and the Beat Clock makes one steady grid of its answers. A file gets a Song Map, which has its
+  sections and drops.
+- The render loop asks what the music was like at the moment at which the frame will be seen, after the
+  delay of the speakers and the display. Nothing on an audio thread waits for the picture.
 
-## Plugin architecture
+## Adding a visualizer
 
-Visualizers are plugins (`Synesthia/Visualizers/VisualizerCore.swift`):
+A visualizer is a class that conforms to `Visualizer`, a static `VisualizerDescriptor` with its name and
+its options, a `.metal` file of its own, and a line in `VisualizerRegistry.swift`. Its options show up
+in the app by themselves and reach the shader as `p[16]`. If one fragment function is enough,
+`FullscreenShaderVisualizer` is the host for it.
+[docs/visualizers.md](docs/visualizers.md) goes through it step by step, and has the rules for showing
+the beat without flashing.
 
-1. Conform a class to `Visualizer` and give it a static `VisualizerDescriptor`
-   (id, display name, tagline, up to 16 `VisualizerOption` controls).
-2. Add shader functions to `Shaders.metal` (compiled at build time into the
-   app's default library). A future external bundle would instead ship MSL
-   source and compile it at load time with `MTLDevice.makeLibrary(source:)`.
-3. Add the descriptor to `VisualizerRegistry.all`'s initial list, or call
-   `VisualizerRegistry.register(_:)` at startup (the hook external bundles
-   would use).
+## What may come next
 
-Declared options automatically appear in the Options popover and arrive in the
-shader as the `p` array in `VizUniforms`. Audio data arrives as a 64-float band array, a
-256-float waveform, plus derived scalars — see `AudioAnalyzer.swift`.
+Each links to what it would take.
 
-## Roadmap / ideas
-
-Each of these is assessed in [docs/roadmap.md](docs/roadmap.md) —
-feasibility in the current code, rough cost, and the platform research
-behind the ones that depend on Apple's rules. Roughly in order of promise:
-
-- **More visualizers**: flocking and fluid-like sims on the compute path
-  Nebula opened up, raymarched geometry.
-- **User-defined color palettes** (palettes are already per-visualizer).
-- **True external plugins**: load visualizers from
-  `~/Library/Application Support/Synesthia/Plugins` via `register(_:)`.
-- **Screen saver target** reusing the same render stack — deprioritized; the
-  macOS 26 screen saver host is broken for third parties (see the assessment).
-- **String Catalog localization** — UI strings are currently literals; the
-  project has `STRING_CATALOG_GENERATE_SYMBOLS` enabled and should migrate.
-- **Visualizer test coverage** — `SynesthiaTests` covers `AudioAnalyzer`, the
-  `VizUniforms` layout and the frame composer; Bars' fader-desk simulation is the
-  remaining CPU-side visualizer state with no tests.
+- [Palettes of your own](docs/roadmap.md#user-defined-color-palettes).
+- [Visualizers that come from outside of the app](docs/roadmap.md#true-external-plugins).
+- [Text in other languages](docs/roadmap.md#housekeeping-worthwhile-not-exciting).
+- [A screen saver](docs/roadmap.md#screen-saver-target), though macOS 26 made that hard for everybody
+  but Apple.
 
 ## License
 
 [MIT](LICENSE) © 2026 Jon Jaques.
 
-The MIT grant covers the source. Two things in this repository are not code and
-are not licensed with it: the app icon (`Synesthia/Icon.icon`,
-`Synesthia/IconDebug.icon`, `assets/Icon Exports/` and `scripts/make-app-icon.mjs`,
-which draws them) and the **Synesthia** name and wordmark, which identify the shipped
-app. Fork the code freely — just ship it under your own name and mark so nobody
-mistakes your build for this one.
+The MIT license covers the source. It does not cover the app icon (`Synesthia/Icon.icon`,
+`Synesthia/IconDebug.icon`, `assets/Icon Exports/` and `scripts/make-app-icon.mjs`, which draws them)
+or the name **Synesthia** and its wordmark, because they stand for the app as it ships. Fork the code
+as you like, and give your build a name and an icon of its own so that nobody takes it for this one.
 
-Sparkle, the only third-party dependency, is separately MIT licensed and linked
-into the direct-download target only.
+Sparkle is the only dependency. It has an MIT license too, and only the direct download links it.
 
 ## Links
 
-- **Website** — [synesthia.app](https://synesthia.app)
-- **Source** — [github.com/jonjaques/synesthia](https://github.com/jonjaques/synesthia)
-- **Bugs and feature requests** — [GitHub Issues](https://github.com/jonjaques/synesthia/issues)
-- **Support** — [synesthia.app/support](https://synesthia.app/support)
-- **Privacy** — [synesthia.app/privacy](https://synesthia.app/privacy). The app
-  collects nothing; see [`PrivacyInfo.xcprivacy`](Synesthia/PrivacyInfo.xcprivacy).
+- **Website**: [synesthia.app](https://synesthia.app)
+- **Source**: [github.com/jonjaques/synesthia](https://github.com/jonjaques/synesthia)
+- **Bugs and feature requests**: [GitHub Issues](https://github.com/jonjaques/synesthia/issues)
+- **Support**: [synesthia.app/support](https://synesthia.app/support)
+- **Privacy**: [synesthia.app/privacy](https://synesthia.app/privacy). The app
+  collects nothing, as its [`PrivacyInfo.xcprivacy`](Synesthia/PrivacyInfo.xcprivacy) says.

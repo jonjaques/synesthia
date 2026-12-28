@@ -63,8 +63,8 @@ same work:
   come from the distributed notifications Music and Spotify already broadcast
   system-wide — public API, no entitlement, no prompt, no library access, no
   MediaRemote. Both distribution channels have it.
-- **Nothing gated behind a grant to evaluate it.** A bundled demo track plays on
-  first launch; permissions are opt-in, per source, explained before they're
+- **Nothing gated behind a grant to evaluate it.** A bundled demo track is one
+  click away on first launch; permissions are opt-in, per source, explained before they're
   requested. This is for review/testing purposes.
 - **Real GPU residency.** Compute kernels and device-private ping-pong buffers,
   a particle cloud in Nebula simulated entirely on the GPU, occlusion pausing,
@@ -89,7 +89,7 @@ same work:
   notarized direct download with Sparkle (`Direct`). Controlling the Player and
   the covers Music hands over exist only in the direct build, opt-in for each
   Player, and only after a click on "Connect Music" or "Connect Spotify".
-- **The site's job** is download, screenshots, and support — plus `/appcast.xml`,
+- **The site's job** is to show what the app does with music, the download, and support — plus `/appcast.xml`,
   `/download`, `/downloads/*` as live release infrastructure.
 
 ## Capabilities and Constraints
@@ -133,7 +133,8 @@ same work:
   · `⌘I` options · `⌘D` next Drop · `⌥⌘→/←` Section · `⇧⌘→/←` 5 seconds · `⌘→/←` track · `⌘L`
   listen · `⌘O` open file · `⌃⌘F` fullscreen. In the gallery the arrows, `Return`, `F`, `H` and `Esc`,
   which it lists itself.
-- No accounts, no analytics, no networking, no third-party SDKs in the app.
+- No accounts and no analytics in the app. The direct download uses the network for updates
+  only, with Sparkle, which is its one dependency. The App Store build has neither.
   Audio is analyzed in memory and never saved or transmitted. The app holds the last
   16 seconds at most, to find the beat. A file that is opened is analyzed as a whole,
   on the Mac, to know its Drops and Sections before they come. Stored data is local
@@ -148,8 +149,8 @@ same work:
 **Durable constraints**
 
 - **macOS 27 and Apple silicon, without fallbacks.** Older Macs stay on 1.4.0.
-  The version people can download today still runs on macOS 15 and on Intel, and
-  the site and the README describe that one until 2.0 is out.
+  That was the last version for macOS 15 and 26 and for Intel. The site and the README
+  link to it, and it stays in the update feed (`scripts/check-appcast.py`).
 - **What is new about the Players is in local builds only**, behind
   `PLAYER_INTEGRATION`, until Jon lifts it
   (`docs/adr/0005-player-integration-in-local-builds.md`). Nothing a user reads
@@ -177,8 +178,8 @@ same work:
   `Text("…")` keys, never computed strings.
 - **App Store listing does not exist yet.** `APP_STORE_AVAILABLE = false`,
   `APP_STORE_URL` is a placeholder ID. The direct download is live.
-- Site placeholders: the `@synesthia_app` social handle and the
-  `support@`/`privacy@synesthia.app` addresses need real routing.
+- Site placeholder: the `@synesthia_app` social handle doesn't exist. Mail goes to
+  me@jonjaques.com (`CONTACT` in `web/src/consts.ts`), because synesthia.app has none.
 
 **Commercial model (confirmed)**
 
@@ -186,13 +187,10 @@ Free as the direct download from synesthia.app; **paid, as a one-time purchase,
 on the Mac App Store**. The source is MIT and public, so the store price buys
 convenience, updates through Apple, and support of the project — not access.
 It has a live consequence: the site currently advertises a single free price for
-the product — `offers.price: '0'` in the `softwareApplication` JSON-LD in
-`web/src/pages/index.astro`, the `ctaHeading` that reads "Free on the Mac App
-Store." when `APP_STORE_AVAILABLE` flips true, and the hero's `Free · macOS 15
-or later · …` spec line. All three become false the moment the paid listing
-exists, and the middle one is wired to the flag that turns the listing on, so it
-will publish the wrong claim by itself. Price must be stated per channel before
-`APP_STORE_AVAILABLE` is flipped.
+the product: `offers.price: '0'` in the `softwareApplication` JSON-LD and "Free."
+in the hero, both in `web/src/pages/index.astro`, and `SITE.description` in
+`web/src/consts.ts`. All three are wrong the moment the paid listing exists. Price
+must be stated per channel before `APP_STORE_AVAILABLE` is flipped.
 
 ## Brand Commitments
 
@@ -211,19 +209,20 @@ will publish the wrong claim by itself. Price must be stated per channel before
   what a feature costs the user, and states absences plainly ("it is the honest
   state before either exists"). Superlatives and vague benefit language are off
   voice.
-- **Prior binding direction for the site:** restrained, near-business-card
-  composure — the real screenshots and the Icon Composer mark carry it; no
-  simulated effects standing in for the app's output. Recorded as given, not
-  expanded.
-- The site is dark-only today (`color-scheme: dark`, theme color `#0A0912`).
+- **Direction for the site:** few words and large pictures, all of them made by the app's
+  own code. No simulated effects standing in for the app's output. Up to 1.4 Jon's
+  direction was "restrained, near-business-card composure". The page of 2.0 is larger and
+  louder than that (`DESIGN.md`), and he hasn't seen it yet.
+- The site is dark-only (`color-scheme: dark`, theme color `#000000`).
 
 ## Evidence on Hand
 
 Real, usable:
 
-- **Screenshots of the actual shipping UI**, captured by driving it:
-  `web/src/assets/screenshots/{nebula,tunnel,aurora}-{windowed,fullscreen}.png`,
-  regenerated by `make screenshots`. **No Bars screenshots exist yet.**
+- **Pictures and films of every visualizer**, drawn by the app's own code from
+  the moments in `web/scripts/pictures.json` with `npm run pictures`, and smaller ones for
+  the gallery in `Synesthia/Resources/Thumbnails/`. Pictures of the window come from
+  `make screenshots`, which drives the real app. **None of those has been taken of 2.0 yet.**
 - **The bundled demo track** (`Synesthia/Resources/DemoLoop.m4a`, two minutes
   with two Drops, generated deterministically by `make demo-track`, and its
   Song Map, so the first Drop is known before it comes) — a demonstrable,
@@ -231,9 +230,8 @@ Real, usable:
 - **Public source** at github.com/jonjaques/synesthia (MIT), issues as the
   support channel, and developer docs in `docs/` (architecture, audio pipeline,
   rendering, visualizers, macOS integration, distribution).
-- **Verifiable release facts** in `web/src/consts.ts`: version, `macOS 15 or
-later`, `Apple silicon or Intel`, DMG size. Read them from there; they are
-  maintained with the release.
+- **Verifiable release facts** in `web/src/consts.ts`: version, macOS and chip, and the last
+  version for older Macs. Read them from there; they are maintained with the release.
 - `PrivacyInfo.xcprivacy` and the App Privacy answers back every privacy claim.
 
 **Absent — must not be fabricated:** no testimonials, no press, no reviews, no

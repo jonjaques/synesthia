@@ -71,7 +71,7 @@ body:
         cheaper to write than to review.
       placeholder: |
         Don't touch the welcome sheet ordering; that's #12.
-        No new visualizer options — the 16-slot cap is nearly full.
+        No new visualizer options — each has at most 8, and Nebula 10.
 
   - type: input
     id: depends-on

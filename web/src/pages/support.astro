@@ -1,56 +1,93 @@
 ---
 /**
- * Mandatory App Store external dependency — this is the URL that goes in the
- * "Support URL" field, and the one the app's Help menu opens. Apple checks
- * that it resolves and is relevant, so it must stay a real support page.
+ * The app's Help menu opens this page, and the App Store wants its URL. Apple
+ * checks that it resolves and is about the app, so it must stay a real support
+ * page.
  */
 import Legal from '../layouts/Legal.astro';
-import { CONTACT, GA_ENABLED, GITHUB_ISSUES_URL, GITHUB_URL, RELEASE, SITE } from '../consts';
+import {
+	APP_STORE_AVAILABLE,
+	CONTACT,
+	GA_ENABLED,
+	GITHUB_ISSUES_URL,
+	GITHUB_URL,
+	LAST_FOR_OLDER_MACS,
+	RELEASE,
+	SITE,
+} from '../consts';
+
+const older = LAST_FOR_OLDER_MACS.release;
 
 const faqs = [
 	{
 		q: 'The window is black and nothing is moving.',
-		a: 'The canvas only reacts to sound that is actually playing. Check that the source in the control bar matches where your audio is coming from, that the listen button is lit, and that something is playing. If you just granted a permission, see the next item.',
+		a: 'Look at the bottom left of the window. It says what Synesthia is listening to and what is missing, for example "Play something on your Mac" or "Not listening". Click the symbol there to choose another source, or press ⌘L to listen. If the controls have faded, move the pointer.',
 	},
 	{
-		q: 'I allowed Screen & System Audio Recording but it still does not work.',
-		a: 'macOS often does not hand a freshly granted capture permission to an app that is already running. On macOS 15 and 26, and in versions before 1.4, press the listen button once more. On macOS 27 and later, Synesthia 1.4 belongs in the lower of the two lists there, “System Audio Recording Only”, and starts by itself once you come back and something is playing. If it still does not work, quit Synesthia and open it again.',
+		q: 'It says "Can\'t hear your Mac".',
+		a: 'Synesthia has no permission for the sound of other apps. Open System Settings › Privacy & Security › Screen & System Audio Recording and turn Synesthia on in the lower of the two lists, "System Audio Recording Only". It starts by itself when you come back and something is playing. If it is already on, turn it off and on again.',
 	},
 	{
-		q: 'Why does a music visualizer need screen recording permission?',
-		a: 'On macOS 27 and later it does not, from version 1.4 on: it asks for System Audio Recording, which covers sound only. On macOS 15 and 26 Synesthia hears other apps through screen recording, which carries the sound alongside the picture, so that is the permission macOS asks for. Synesthia takes the picture at 2×2 pixels and throws every frame away. It never captures what is on your screen.',
+		q: 'Does it record my screen?',
+		a: `No. Synesthia asks for System Audio Recording, which covers the sound of other apps and nothing else. macOS keeps that permission on the same page of System Settings as screen recording, but in a list of its own. Version ${older} on macOS 15 and 26, and every version before it, gets the sound by way of macOS's screen recording. So it asks for that permission, takes a picture of 2×2 pixels and throws it away.`,
 	},
 	{
 		q: 'Can I use it without granting anything?',
-		a: 'Yes. Synesthia ships with a demo track that plays with no permissions at all, and the “Audio file” source plays any file you pick yourself — choosing a file in the open panel is itself the permission.',
+		a: 'Yes. The Demo Track comes with the app and needs no permission. Neither does an audio file, because you choose it yourself. The Demo Track is in the menu with the sources. "Welcome to Synesthia" in the Help menu shows the other three again, and which permission each of them needs.',
 	},
 	{
-		q: 'The fans spin up / my battery drains.',
-		a: 'Synesthia stops rendering entirely when its window is hidden, minimised, or behind another window, and drops to a low frame rate when nothing is playing. If you are seeing heavy load with the window visible and audio playing, that is the GPU doing the work it is meant to — try a smaller window or a different visualizer.',
+		q: 'The picture barely moves.',
+		a: "Give it a few seconds. Normalize Loudness raises quiet sound by itself, unless you turned it off in Settings (⌘,). If that isn't enough, raise Sensitivity in the options (⌘I).",
 	},
 	{
-		q: 'My display keeps going to sleep. / My display never sleeps.',
-		a: 'From version 1.4 on, Synesthia keeps the display awake only while it hears something and you can see the canvas. Once the window is hidden, or two minutes have passed without a sound, normal sleep behaviour returns. Turning off the listen button brings it back immediately.',
+		q: 'The picture is a little before or after the music.',
+		a: 'Synesthia asks your speakers or headphones how long they take and waits for them. Not all of them tell the truth, and Bluetooth is the usual suspect. In Settings (⌘,) you can move the picture for the device you are listening to, and Synesthia remembers it for that one.',
 	},
 	{
-		q: 'I have photosensitivity concerns.',
-		a: 'Turn on System Settings › Accessibility › Display › Reduce Motion. Synesthia honours it: the animation clock slows, beat-driven flashing is heavily damped, and brightness changes are smoothed so they drift rather than strobe.',
+		q: 'Why does it follow a file better than Music or Spotify?',
+		a: 'It reads the whole file when you open it. So it knows every beat, section and drop before they come, and shows the sections and drops on a timeline. With Music, Spotify or a browser there are no bar lines, no sections, no drops and no timeline. There the picture follows the drums and the bass. A microphone is in between: Synesthia works out the beat and the bar lines from the last 16 seconds, and hears a drop when it happens.',
 	},
 	{
-		q: 'Where did the Music app source go?',
-		a: 'It is gone from both versions, and nothing was lost with it. Music has no audio stream of its own to tap, so that source always went through the same system-audio capture — choose “System audio” and it hears Music exactly as before. The track name still appears on its own in both versions. The one thing only the version from this site can do is drive playback: play, pause and skip buttons, plus real album artwork.',
+		q: 'My file has no timeline.',
+		a: 'It gets one a few seconds after you open it. A file longer than 15 minutes gets none, and neither does one in which Synesthia finds no beat. It follows those as it does a microphone.',
 	},
 	{
-		q: 'It says Metal is unavailable.',
-		a: 'Synesthia renders on the GPU and needs Metal. This message almost always means it is running in a virtual machine without graphics acceleration. It cannot be worked around in software.',
+		q: 'It keeps changing the visualizer. / It never does.',
+		a: 'That is Change with the Music. Press ⇧⌘A to turn it on or off. It also goes off when you pick a visualizer yourself, so that yours stays, and it rests while Reduce Motion is on. In the gallery (⌘G) you can mark favorites, which come on twice as often, and hide the ones you never want to see. Holidays comes on by itself in December only.',
+	},
+	{
+		q: 'How do I control Music or Spotify from Synesthia?',
+		a: `${APP_STORE_AVAILABLE ? 'In the version from this site, press' : 'Press'} "Connect Music" or "Connect Spotify" while something is playing there, or use the switches in Settings. macOS asks once for each. Then you can play, pause and skip, and from Music you also get the cover. There are no covers from Spotify. The name of the song is there without any of this.`,
+	},
+	{
+		q: 'It doesn\'t show what is playing.',
+		a: 'Music and Spotify announce a song when it starts or stops. If it was playing before you opened Synesthia, skip a track or press pause, and the title is there. Once you have connected the app, Synesthia asks it, and you don\'t have to do anything. It recognizes no other players.',
+	},
+	{
+		q: 'The fans spin up, or the battery drains.',
+		a: "Synesthia draws as many frames as your display can show while you are in the app, 30 a second when you work in another one, and none when its window is hidden. If it can't keep up it draws fewer pixels. A smaller window helps, and so does another visualizer.",
+	},
+	{
+		q: 'My display goes to sleep. / My display never sleeps.',
+		a: 'Synesthia keeps it awake while you can see the canvas and there is something to hear. After two minutes of silence, or once the window is hidden, your Mac goes by its own settings again. A microphone may always hear something, so stop listening (⌘L) when you are done.',
+	},
+	{
+		q: 'I am sensitive to flashing light.',
+		a: "Then please be careful with any music visualizer, this one included. Synesthia follows two settings of macOS in System Settings › Accessibility: with Reduce Motion the pictures hold still far more and the beat shows at a quarter of its strength, and Dim Flashing Lights does the same for the beat. That makes it calmer. I can't promise that it makes it safe for you.",
+	},
+	{
+		q: 'I have macOS 15 or 26, or a Mac with an Intel processor.',
+		a: `Version ${older} is the last one for you. It has five visualizers, and it goes on working. If you have it, it stays as it is and won't offer you a version that can't run on your Mac. If you don't, the link is above, under Requirements.`,
+	},
+	{
+		q: 'It says that Metal is unavailable.',
+		a: "Synesthia draws with the graphics chip and can't do without. This message nearly always means that it runs in a virtual machine.",
 	},
 ];
 
-// The same questions, in the form a machine can read them. Google restricted FAQ
-// *rich results* to health and government sites in 2023, so this buys no stars
-// in the SERP — but it is still what search engines and assistants parse to
-// answer "why does Synesthia need screen recording", which is the single
-// question this page exists to answer.
+// The same questions in a form that machines read. Google shows them as rich results
+// for health and government sites only, but search engines and assistants still take
+// their answers from here.
 const faqSchema = {
 	'@type': 'FAQPage',
 	'@id': `${new URL('/support', Astro.site).href}#faq`,
@@ -64,38 +101,44 @@ const faqSchema = {
 
 <Legal
 	title="Support"
-	description="Help with Synesthia for macOS — permissions, troubleshooting, requirements, and how to get in touch."
+	description="Help with Synesthia for the Mac: sound and permissions, macOS versions, and how to get in touch."
 	heading="Support"
-	standfirst="Most questions are about permissions, and most of those have the same answer. Start here; if none of it helps, write to me directly."
+	standfirst="Most questions are about sound and permissions. If yours isn't here, write to me."
 	schema={[faqSchema]}
 >
 	<h2>Get in touch</h2>
 	<p>
-		Email <a href={`mailto:${CONTACT.support}`}>{CONTACT.support}</a>. That is my own address, not a
-		queue — Synesthia is free and a side project rather than a business, so I cannot promise a
-		response time, but I read every message and I will do my best to fix what is broken.
+		Email <a href={`mailto:${CONTACT.support}`}>{CONTACT.support}</a>. That is my own address and not
+		a queue. Synesthia is free, and a side project rather than a business, so I can't promise when I
+		will answer. I do read every message, and I try to fix what is broken.
 	</p>
 	<p>
-		Synesthia is open source under the MIT license. If you would rather file a bug in public — or
-		read the code that is doing the thing you are asking about — the repository is at <a
-			href={GITHUB_URL}
-			rel="noopener">github.com/jonjaques/synesthia</a
-		>, and issues go <a href={GITHUB_ISSUES_URL} rel="noopener">here</a>.
+		Synesthia is open source under the MIT license. The code is at{' '}
+		<a href={GITHUB_URL} rel="noopener">github.com/jonjaques/synesthia</a>, and that is also where you
+		can <a href={GITHUB_ISSUES_URL} rel="noopener">report a bug in public</a>.
 	</p>
-	<p>When something is broken, these details make it far quicker to fix:</p>
+	<p>If something is broken, it helps to know:</p>
 	<ul>
-		<li>Your macOS version and Mac model.</li>
-		<li>Which audio source you had selected.</li>
-		<li>Whether you downloaded from the Mac App Store or from this site.</li>
+		<li>Your macOS version and your Mac model.</li>
+		<li>What Synesthia was listening to, and which visualizer was on.</li>
+		{APP_STORE_AVAILABLE && <li>Whether you got it from the Mac App Store or from this site.</li>}
 		<li>What you expected to happen, and what happened instead.</li>
 	</ul>
 
 	<h2>Requirements</h2>
 	<ul>
 		<li>{RELEASE.requires}</li>
-		<li>{RELEASE.chip}</li>
-		<li>A Mac with Metal support (any physical Mac that runs macOS 15)</li>
+		<li>A Mac with {RELEASE.chip}</li>
 	</ul>
+	<p>
+		On a Mac with {LAST_FOR_OLDER_MACS.runs}, use{' '}
+		<a
+			href={LAST_FOR_OLDER_MACS.url}
+			data-download-link="direct"
+			data-release={LAST_FOR_OLDER_MACS.release}
+			data-placement="support">Synesthia {LAST_FOR_OLDER_MACS.release}</a
+		>. It is the last version that runs there.
+	</p>
 
 	<h2>Common questions</h2>
 	{
@@ -107,23 +150,20 @@ const faqSchema = {
 		))
 	}
 
-	<h2>Resetting permissions</h2>
+	<h2>Starting over with a permission</h2>
 	<p>
-		If a permission is in a confused state, the reliable fix is to remove Synesthia from the
-		relevant list in <strong>System Settings › Privacy &amp; Security</strong> (Screen &amp; System
-		Audio Recording, Microphone, or Automation), then quit and reopen the app so it asks again.
+		If a permission is on and Synesthia still doesn't hear anything, remove Synesthia from its list in{' '}
+		<strong>System Settings › Privacy &amp; Security</strong> (Screen &amp; System Audio Recording,
+		Microphone, or Automation). Then quit the app and open it again, and macOS asks once more.
 	</p>
 
 	<h2>Privacy</h2>
 	<p>
-		The app collects nothing and contains no analytics. Its only network traffic is the update
-		check in the version downloaded from this site, which asks this server whether a newer build
-		exists and sends nothing about you or your music; the Mac App Store version does not even do
-		that.{' '}
-		{
-			GA_ENABLED &&
-				'This website is separate, and does use analytics. '
-		}The full statement is on the <a href="/privacy">privacy page</a>.
+		The app collects nothing and has no analytics in it.{' '}
+		{APP_STORE_AVAILABLE ? 'The version from this site' : 'It'} asks this server whether there is a newer
+		version and downloads that from here. It says nothing about you or your music when it does.{' '}
+		{GA_ENABLED && 'This website is another matter and does use analytics. '}The{' '}
+		<a href="/privacy">privacy page</a> has all of it.
 	</p>
 
 	<p>{SITE.name} is made by {SITE.author}.</p>

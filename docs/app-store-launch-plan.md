@@ -2,8 +2,8 @@
 
 Working plan, not a record. Check items off; delete sections as they stop being
 true. Last reconciled against the repo and against Apple/Cloudflare on
-**2026-07-25**, after the direct download went live; the status table below was
-re-checked on **2026-10-29**.
+**2026-07-25**, after the direct download went live. The status table below was
+re-checked on **2026-10-29**, and what 2.0 changed on **2026-12-28**.
 
 This absorbed the former `docs/prerelease-report.md` — its decisions, findings
 and verification evidence are §2, §6 and §8 below, brought up to date. That file
@@ -68,20 +68,20 @@ by construction — the store build does not contain the feature at all.
 
 - [x] `MACOSX_DEPLOYMENT_TARGET` 26.5 → **26.0** (`glassEffect` is a 26.0 API)
 - [x] …then 26.0 → **15.0**, once `glassEffect` moved behind `chromeGlass`'s `#available` guard.
-- [x] …then 15.0 → **27.0**, and Apple silicon alone, for 2.0 ([decision record 0004](adr/0004-macos-27-and-apple-silicon-only.md)). The App Store listing's minimum OS and the site's `RELEASE.requires` have to follow when it comes out
+- [x] …then 15.0 → **27.0**, and Apple silicon alone, for 2.0 ([decision record 0004](adr/0004-macos-27-and-apple-silicon-only.md)). The site says so already. The minimum OS of the App Store listing comes from the binary
 - [x] `SWIFT_VERSION` 5.0 → **6.0**; `nonisolated struct AudioSnapshot`
 - [x] **Power** — MTKView pauses on occlusion/miniaturize; 30 fps when inactive or idle and 15 when both; full display rate (incl. 120 Hz ProMotion) only in front and while music plays (`CanvasPower`)
 - [x] **Sleep** — `beginActivity(.idleDisplaySleepDisabled)` held only while the canvas is in view and something has been heard in the last two minutes
-- [x] **Photosensitivity** — Reduce Motion honored; done CPU-side to preserve the 96-byte `VizUniforms` contract
+- [x] **Photosensitivity** — Reduce Motion honored; done CPU-side, so that no shader can forget it
 - [x] **VoiceOver** — labels on all 14 icon-only buttons; chrome stops auto-hiding while VoiceOver runs
 - [x] Help menu, security-scoped file bookmarks, `PrivacyInfo.xcprivacy`, `ITSAppUsesNonExemptEncryption`, `NSHumanReadableCopyright`, shared schemes
 - [x] **Zero build warnings** in every configuration
 
 ### Tests
 
-- [x] `SynesthiaTests` — Swift Testing, **19 tests over `AudioAnalyzer`, all passing**
+- [x] `SynesthiaTests`, Swift Testing. It began with 19 tests over `AudioAnalyzer`, and CLAUDE.md lists what it covers now
 
-Coverage: band mapping against an independently derived formula, sample-rate
+What those first tests taught. Coverage: band mapping against an independently derived formula, sample-rate
 dependence, bass/mid/treble separation, level normalization, spectral centroid,
 beat and treble-transient detection, flux decay, `reset()`, and buffer sizes from
 1 to 4096 samples. Three tests failed on first run and were corrected rather than
@@ -95,7 +95,7 @@ rather than a sine, because a sine is not a cymbal. One test was found vacuous
 ### Website
 
 - [x] `/privacy` and `/support` — the two pages the App Store requires
-- [x] Landing page rebuilt around real screenshots
+- [x] Landing page made anew for 2.0, with pictures and films that the app's own code draws (`npm run pictures`)
 - [x] Download channels independently switchable (`DIRECT_DOWNLOAD_AVAILABLE`, `APP_STORE_AVAILABLE`)
 - [x] Deployed on Cloudflare Pages with git integration
 
@@ -182,7 +182,6 @@ certificate is in place.
 
 - [x] Icon — correct in the binary
 - [x] Screenshot tooling — `make screenshots`, driving the real shipping UI
-- [x] Screenshots captured for the website (the five visualizers of 1.4 × windowed/fullscreen)
 - [x] **Screenshots at an App Store size.** `make screenshots` now writes an `app-store/` copy of every shot beside the raw one: exactly 2880×1800 (`--appstore-size` picks any of Apple's four), no alpha channel — the window capture has one, from the rounded corners, and it is a rejection — and asserted as such per file. The window defaults to 1440×900 points so the windowed shot is 2880×1800 natively, with no rescaling. Music.app is advanced a track per visualizer so the set isn't one song eight times.
 - [ ] **Choose and upload the set.** The store takes at most 10 files, and every visualizer has two, windowed and fullscreen. Since the sixth not all of them fit, so pick some with `make screenshots ARGS="--only …"`, and prefer a run taken from the `Release` build so the badge shown is the one store users get.
 - [ ] **App preview video — the high-leverage asset.** A static frame of a visualizer sells nothing. Up to 3, 15–30 s, 16:9 at 1080p or 4K.
@@ -192,7 +191,7 @@ certificate is in place.
 - [x] Subtitle, promotional text, description, keywords — all within limits
 - [x] Category: Music; copyright, age rating, App Privacy answers
 - [x] Review notes — lead with the zero-permission repro path, then explain what a music visualizer needs the sound of other apps for
-- [ ] **Price: paid, one-time purchase** (see PRODUCT.md); the amount is undecided. The site advertises free, which is right for the direct download only: update `offers`, `ctaHeading` and the hero's spec line in `web/src/pages/index.astro` before `APP_STORE_AVAILABLE` flips
+- [ ] **Price: paid, one-time purchase** (see PRODUCT.md); the amount is undecided. The site advertises free, which is right for the direct download only: update `offers` and "Free." in the hero in `web/src/pages/index.astro`, and `SITE.description` in `web/src/consts.ts`, before `APP_STORE_AVAILABLE` flips
 
 All in `docs/app-store-metadata.md`; re-check with `make check-metadata`.
 
@@ -212,8 +211,9 @@ Ordered by what blocks the most.
    - whether the demo track _sounds_ good, as opposed to measuring well
    - whether Reduce Motion actually looks calmer
    - whether VoiceOver actually reads the new labels
-4. **Regression-test the Music path by hand** — Music.app running, `Direct`
-   configuration. B6's outstanding follow-up.
+4. **Try Player Control by hand** — Music and Spotify running, `Direct`
+   configuration. Since 2.0 each is connected by itself, and no real Player has
+   had an event from the new code yet.
 5. **Install the shipped DMG on a second Mac** and take one update end to end,
    to watch Sparkle do it for real rather than by assertion.
 6. **Flip `APP_STORE_AVAILABLE` to `true`** once, and only once, review passes.
@@ -259,7 +259,8 @@ LEAK` form fails _open_ — the `MUSIC_APP_SOURCE` leak assertion was silently
 
 ## 8. Verification evidence
 
-Everything below was re-checked on 2026-07-25 against the shipped 1.0.
+Everything below was re-checked on 2026-07-25 against the shipped 1.0. Since 2.0 an
+archive is arm64 alone, and `make healthcheck` checks most of the rest on every pull request.
 
 | Check                                             | Result                                                                                           |
 | ------------------------------------------------- | ------------------------------------------------------------------------------------------------ |

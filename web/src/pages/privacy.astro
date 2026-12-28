@@ -1,218 +1,186 @@
 ---
 /**
- * Mandatory App Store external dependency. The claims here must stay in sync
- * with `Synesthia/PrivacyInfo.xcprivacy` and the App Store Connect privacy
- * answers ("Data Not Collected"); if one changes, change all three.
+ * The App Store wants this URL, and the app's Help menu opens it. What it says has
+ * to agree with `Synesthia/PrivacyInfo.xcprivacy` and with the privacy answers in
+ * App Store Connect ("Data Not Collected"). If one changes, change all three.
  */
 import Legal from '../layouts/Legal.astro';
-import { CONTACT, GA_ENABLED, LEGAL, SITE } from '../consts';
+import { APP_STORE_AVAILABLE, CONTACT, GA_ENABLED, LAST_FOR_OLDER_MACS, LEGAL, SITE } from '../consts';
+
+// Without a version in the App Store there is only one, and nobody has to be told which one is meant.
+const direct = APP_STORE_AVAILABLE ? 'The version from this site' : 'Synesthia';
 ---
 
 <Legal
-	title="Privacy Policy"
-	description="Synesthia collects nothing. Audio is analysed on your Mac, in memory, and never recorded, stored, or transmitted."
-	heading="Privacy Policy"
-	standfirst="Synesthia collects no personal data. Audio is analysed on your Mac, in memory, and is never recorded, stored, or transmitted anywhere."
+	title="Privacy policy"
+	description="Synesthia collects nothing. It works with the sound in your Mac's memory, and never saves it or sends it anywhere."
+	heading="Privacy policy"
+	standfirst="Synesthia collects nothing about you. It works with the sound in your Mac's memory, and never saves it or sends it anywhere."
 	updated={LEGAL.effective}
 >
 	<h2>The short version</h2>
 	<p>
-		The Synesthia app has <strong>no analytics, no accounts, and no tracking SDKs</strong>. Sound
-		reaching the app is turned into numbers — loudness per frequency band — used to draw the next
-		frame, and then discarded. Nothing is written to disk, and no audio, and nothing derived from
-		it, ever leaves your Mac.
-	</p>
-	<p>
-		There is exactly one exception to “no networking”, and it is described in full below: the
-		version downloaded directly from this site checks this site for a newer version. The Mac App
-		Store version makes no network requests at all.
+		There are no analytics in the app, no accounts and no tracking. Sound goes into a picture and is
+		gone. {direct} uses the network for updates and nothing else. It asks this site whether there is a
+		newer version, and downloads that from here.
+		{APP_STORE_AVAILABLE && ' The one from the Mac App Store never uses the network.'}
 	</p>
 
-	<h2>What the app does with audio</h2>
+	<h2>What the app does with sound</h2>
 	<p>
-		Synesthia reads short slices of audio a few dozen times a second and runs a Fourier transform
-		over them to get the levels of 64 frequency bands. Those numbers drive the visuals. The audio
-		buffer is overwritten by the next slice.
+		Synesthia measures how loud each pitch is and draws the next frame with that. To find the beat it
+		also needs to remember a little, so it keeps up to the last 16 seconds in memory, where new sound
+		replaces the old. A file that you open is read as a whole, to find its beats, its sections and its
+		drops before they come. That happens on your Mac, too, and what comes of it is gone when you quit.
 	</p>
 	<ul>
-		<li>Audio is <strong>never written to a file</strong>.</li>
-		<li>Audio is <strong>never sent over a network</strong>.</li>
-		<li>There is no recording feature, and no way to export what was heard.</li>
+		<li>Synesthia never writes sound to a file.</li>
+		<li>It never sends sound over a network, or anything it has made of it.</li>
+		<li>It can't record, and it has no way to export what it has heard.</li>
 	</ul>
 
-	<h2>Permissions, and why each one is asked for</h2>
+	<h2>The permissions it asks for</h2>
 	<p>
-		Synesthia asks for a permission only when it starts listening to an audio source that needs it:
-		when you choose that source, or when the app opens with it still selected.
-		You can use the app without granting anything — it ships with a demo track, and can open an
-		audio file you pick yourself.
+		Synesthia asks when it starts to listen to something that needs a permission. That is when you
+		choose it. For the sound of your Mac it can also be when the app opens, if you listened to that
+		the last time. Synesthia never opens a microphone by itself. You can use the app without granting
+		anything: the Demo Track and your own files need no permission.
 	</p>
 
 	<dl>
 		<dt>System Audio Recording</dt>
 		<dd>
-			Required to visualize what your Mac is playing on macOS 27 and later, from Synesthia 1.4
-			on. It covers
-			the sound of other apps and nothing on your screen.
-		</dd>
-
-		<dt>Screen &amp; System Audio Recording</dt>
-		<dd>
-			Required to visualize what your Mac is playing on macOS 15 and 26, and on any macOS before
-			Synesthia 1.4. There Synesthia gets the sound from ScreenCaptureKit, the screen-recording
-			framework, which is why the permission is worded around screen recording. Synesthia attaches
-			the video leg of that capture at <strong>2×2 pixels</strong> and discards every frame — it
-			uses the audio only. It never captures, stores, or transmits your screen contents.
+			For what your Mac is playing. It covers the sound of other apps and nothing on your screen. If
+			you like, Synesthia listens to Music and Spotify only and leaves out all other apps.
 		</dd>
 
 		<dt>Microphone</dt>
 		<dd>
-			Required only for the “Audio input” source, so a microphone, line-in, or audio interface can
-			drive the visuals. The input is analysed and never played back or saved.
+			For a microphone, a line input or an audio interface. Synesthia never plays the sound back and
+			never saves it.
 		</dd>
 
-		<dt>Automation (Music)</dt>
+		<dt>Automation (Music and Spotify)</dt>
 		<dd>
-			Optional, and only in the version of Synesthia downloaded directly from this site. Granting it
-			adds play, pause, and skip buttons for your music player and pulls in real album artwork;
-			nothing is written to your library. The track title, artist, and album are shown without this
-			permission in both versions, because the players broadcast them system-wide already.
-			<strong>The Mac App Store version does not include this feature and never sends Apple Events
-			at all.</strong>
+			Optional{APP_STORE_AVAILABLE && ', and only in the version from this site'}. If you connect
+			Music or Spotify, macOS asks once for each. Synesthia can then press play, pause and skip
+			there, and ask what is playing. From Music it also gets the cover. It doesn't touch your library or your
+			playlists. The title, the artist and the album need no permission, because both apps announce
+			them to every app on your Mac. A switch in Settings disconnects each of them again.
+		</dd>
+
+		<dt>Screen &amp; System Audio Recording, up to version {LAST_FOR_OLDER_MACS.release}</dt>
+		<dd>
+			Version {LAST_FOR_OLDER_MACS.release} still needs this one on macOS 15 and 26, and older
+			versions need it everywhere. They get the sound by way of macOS's screen recording, which
+			carries a picture along with it. So they ask for one of 2×2 pixels and throw every frame away.
+			They never look at your screen, save it or send it.
 		</dd>
 	</dl>
 
 	<h2>What is stored on your Mac</h2>
-	<p>
-		Synesthia keeps a small amount of local preference data, readable only by the app, in the
-		standard macOS preferences store. None of it is transmitted.
-	</p>
+	<p>Synesthia keeps your settings in the preferences of macOS and sends none of them anywhere.</p>
 	<ul>
-		<li>Your chosen visualizer, palette, slider and switching settings, and your other choices in Settings.</li>
-		<li>Your chosen audio source.</li>
+		<li>The visualizer you chose, the palette and sliders of each, your favorites and the ones you hid.</li>
+		<li>What Synesthia listens to, and whether Music and Spotify are connected.</li>
+		<li>How far you have moved the picture for each pair of speakers or headphones.</li>
 		<li>
-			A <strong>security-scoped bookmark</strong> to the audio file you last opened, so it can be
-			reopened next launch. This is a macOS-issued reference to that one file — it grants no
-			broader access to your disk.
+			A bookmark for the audio file you opened last, so that it is there again the next time. macOS
+			issues it for that one file, and it opens no other.
 		</li>
 	</ul>
-	<p>Deleting the app removes your access to this data; it is never held anywhere else.</p>
 
-	<h2>Software updates</h2>
+	<h2>Updates</h2>
 	<p>
-		The version of Synesthia downloaded <strong>directly from this site</strong> keeps itself up to
-		date using <a href="https://sparkle-project.org" rel="nofollow noopener">Sparkle</a>, the
-		standard open-source updater for Mac apps. Periodically, and whenever you choose <em
-			>Check for Updates…</em
-		>, it fetches one file from this site — <a href="/appcast.xml">the appcast</a> — and compares
-		the version in it to the one you are running.
+		{direct} updates itself with{' '}
+		<a href="https://sparkle-project.org" rel="nofollow noopener">Sparkle</a>, the usual open-source
+		updater for Mac apps. When it looks for a new version it fetches one file from here,{' '}
+		<a href="/appcast.xml">the appcast</a>, and compares the version in it with its own. If you
+		install a new one, Sparkle downloads that from here as well, all of it or only what has changed.
 	</p>
 	<ul>
 		<li>
-			The request carries nothing but what any HTTP request carries: your IP address and a user
-			agent naming the app and macOS version. It contains no identifier, no usage data, and
-			nothing about your audio, your music, or your Mac's hardware.
+			Sparkle asks you once whether it may look by itself. If you say no, the app makes no network
+			requests until you choose Check for Updates… in its menu.
 		</li>
 		<li>
-			Sparkle's optional system-profiling feature, which would append anonymous hardware details
-			to that request, is <strong>switched off</strong>.
+			Both requests have in them what every web request has, your IP address and a user agent with
+			the version of the app. There is no identifier in them, and nothing about your music or your
+			Mac's hardware.
 		</li>
 		<li>
-			Every update is verified against a signature made with a key that never leaves the
-			developer's machine, so a compromised server still cannot ship you code.
-		</li>
-		<li>
-			You can turn automatic checking off in the update dialog, after which the app makes no
-			network requests unless you ask it to check.
+			Every update carries a signature, and its key is not on this server. Somebody who broke into the
+			server still couldn't send you other code.
 		</li>
 	</ul>
-	<p>
-		<strong>The Mac App Store version contains no updater</strong> — Apple's rules forbid it — and
-		therefore performs no network requests whatsoever. Updates arrive through the App Store like
-		any other app's.
-	</p>
+	{
+		APP_STORE_AVAILABLE && (
+			<p>
+				The version from the Mac App Store has no updater in it. It makes no network requests, and
+				its updates come from the App Store.
+			</p>
+		)
+	}
 
 	<h2>This website</h2>
 	{
 		GA_ENABLED ? (
 			<Fragment>
 				<p>
-					The app and the website are separate. This site uses <strong>Google Analytics 4</strong>{' '}
-					to count visits and to see which parts of the page people read and which download
-					button they press. It sets cookies in your browser. Google Analytics 4 truncates
-					visitors’ IP addresses before storing them, and does not make the full address
-					available to us.
+					The website is not the app. It uses Google Analytics 4 to count visits and to see which
+					parts of the page people look at. That sets cookies in your browser. Google says that it
+					uses your IP address only to find out roughly where you are, and doesn't store it. I never
+					see it.
 				</p>
-				<p>What is recorded is the page, and these interactions with it:</p>
+				<p>This is what it records, beside the page itself:</p>
 				<ul>
-					<li>Which download button was pressed, and where on the page it was.</li>
-					<li>Clicks on links leaving the site, and on the support email address.</li>
-					<li>How far down the page you scrolled, and which sections came into view.</li>
-					<li>Which of the screenshots in the header you chose to look at.</li>
+					<li>Which download button you press, and where on the page it is.</li>
+					<li>Clicks on links to other sites, to other parts of the page and to my address.</li>
+					<li>How far down you scroll, and which parts of the page you get to.</li>
+					<li>Which visualizer you open, and whether you play the film, stop it or turn on its sound.</li>
+					<li>How fast the page appears and answers.</li>
 					<li>
-						Anonymous page-speed measurements — how quickly the page drew and responded — so a
-						performance regression is visible without asking anyone.
+						What Google Analytics always records: your browser, your system and the kind of device,
+						its language and screen size, the site you came from, roughly where you are, and how long
+						you stay. A random number in its cookie tells it when the same browser comes back.
 					</li>
 				</ul>
 				<p>
-					None of it identifies you, none of it is combined with anything from the app, and no
-					text you type anywhere is collected — there is nothing on this site to type into.
+					I can't tell from it who you are, and nothing connects it with the app. There is nothing on
+					this site to type into.
 				</p>
 				<p>
-					<strong>To opt out:</strong> enable <em>Do Not Track</em> or Global Privacy Control in
-					your browser and this site loads no analytics at all — the check runs before the script
-					is requested, so nothing is fetched and no cookie is written. A content blocker or
-					Google’s{' '}
-					<a href="https://tools.google.com/dlpage/gaoptout" rel="nofollow noopener">
-						opt-out add-on
-					</a>{' '}
-					works too. Analytics data is processed by Google; see{' '}
-					<a href="https://policies.google.com/privacy" rel="nofollow noopener">
-						Google’s privacy policy
-					</a>
-					.
+					To opt out, turn on Do Not Track or Global Privacy Control in your browser. The page checks
+					them first and then never loads the script, so nothing is fetched and no cookie is set. A
+					content blocker works too, and so does Google's{' '}
+					<a href="https://tools.google.com/dlpage/gaoptout" rel="nofollow noopener">opt-out add-on</a>.
+					Google processes the data, and{' '}
+					<a href="https://policies.google.com/privacy" rel="nofollow noopener">its privacy policy</a>{' '}
+					says how.
 				</p>
 			</Fragment>
 		) : (
 			<p>
-				This site uses no analytics and sets no cookies. Web fonts are self-hosted, so no request
-				is made to a third-party server when you load a page.
+				This site has no analytics and sets no cookies. The fonts come from this server, too, so no
+				other server hears of your visit.
 			</p>
 		)
 	}
 
 	<h2>Children</h2>
-	<p>
-		Synesthia is not directed at children and collects no personal information from anyone,
-		including children under 13.
-	</p>
+	<p>Synesthia isn't made for children in particular, and it collects nothing from anyone, children under 13 included.</p>
 
-	<h2>Changes to this policy</h2>
+	<h2>Changes</h2>
 	<p>
-		If this policy changes in a way that affects what the app does with your data, the date at the
-		top of this page will change and the app’s new behaviour will be described here before, or at
-		the same time as, the release that introduces it.
-	</p>
-
-	<h2>No purchases, no accounts, nothing to bill</h2>
-	<p>
-		Synesthia is <strong>free</strong>. There is no price, no subscription, no in-app purchase, and
-		no trial — so there is no account to create, no payment details to hand over, and no billing
-		data for anyone to hold. Nothing on this page is a paid tier: what the app does with your audio
-		is the same for everyone who runs it.
-	</p>
-	<p>
-		It is a side project rather than a business, which is the honest framing for the support that
-		comes with it: <strong>I read every message and I will do my best</strong> to fix what is broken
-		or explain what is happening, but I cannot promise a response time.
+		If the app starts to do something else with your data, this page says so before that version comes
+		out or together with it, and the date at the top changes.
 	</p>
 
 	<h2>Contact</h2>
 	<p>
-		Questions about privacy — or anything else at all — go straight to me at <a
-			href={`mailto:${CONTACT.privacy}`}>{CONTACT.privacy}</a
-		>. It is my own address, not a queue. The <a href="/support">support page</a> answers the common
-		questions first, and the code is public if you would rather read it than ask.
+		Write to me at <a href={`mailto:${CONTACT.privacy}`}>{CONTACT.privacy}</a>. That is my own address
+		and not a queue. The <a href="/support">support page</a> answers the common questions, and the
+		code is public if you would rather read that.
 	</p>
 	<p>{SITE.name} is made by {SITE.author}.</p>
 </Legal>

@@ -37,6 +37,7 @@ scripts/build-appstore.sh
 scripts/build-direct.sh
 scripts/check-build.sh
 scripts/make-appcast.sh
+scripts/check-appcast.py
 scripts/publish-release.sh
 scripts/release-notes.py
 scripts/release.env

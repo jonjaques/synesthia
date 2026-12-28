@@ -33,7 +33,10 @@ final class TestSong {
     init(_ name: String) throws {
         self.name = name
         let folder = Repository.root.appending(path: "SynesthiaTests/Songs")
-        (channels, sound, rate) = try Self.decode(folder.appending(path: "\(name).m4a"))
+        // The Demo Track is a song of the app's. It has a map and no Readings, so ask for no other `Timeline`.
+        let isDemo = name == "demo"
+        let demo = Repository.root.appending(path: "Synesthia/Resources/DemoLoop.m4a")
+        (channels, sound, rate) = try Self.decode(isDemo ? demo : folder.appending(path: "\(name).m4a"))
         fingerprint = sound.withUnsafeBytes { SHA256.hash(data: $0) }.prefix(4)
             .map { String(format: "%02x", $0) }.joined()
 
@@ -48,7 +51,7 @@ final class TestSong {
         let truth: Truth = try known("truth")
         (beats, drops) = (truth.beats, truth.drops)
         period = (truth.beats[20] - truth.beats[4]) / 16
-        readings = try known("readings")
+        readings = isDemo ? [] : try known("readings")
         analysis = try known("analysis")
     }
 

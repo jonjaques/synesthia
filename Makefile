@@ -61,7 +61,8 @@ export TEST_RUNNER_CI := $(CI)
 endif
 
 .PHONY: help build bump build-direct run test clean app-path \
-        install healthcheck check-build check-judge check-registry metal-toolchain lint format \
+        install healthcheck check-build check-judge check-registry check-appcast metal-toolchain \
+        lint format \
         visualizers build-visualizers probes \
         demo-track demo-map test-songs app-icon screenshots check-metadata \
         appstore appstore-upload direct direct-fast bump version \
@@ -121,7 +122,7 @@ install: ## Install npm dependencies: root formatting tools
 # The last step gives it that Debug app as a Direct one. It has to object, to the flag
 # and to the way the app gets at the Players, or it is looking in the wrong place and
 # would pass anything.
-healthcheck: metal-toolchain lint check-judge check-registry build-visualizers build-score-clock build-song-map test ## Everything a PR has to pass: toolchain, lint, tests, both apps as they ship
+healthcheck: metal-toolchain lint check-judge check-registry check-appcast build-visualizers build-score-clock build-song-map test ## Everything a PR has to pass: toolchain, lint, tests, both apps as they ship
 	$(MAKE) build check-build CONFIGURATION=Release
 	$(MAKE) build-direct check-build CONFIGURATION=Direct
 	$(MAKE) check-build CONFIGURATION=Debug
@@ -147,6 +148,10 @@ check-judge: ## Check the judge of the Beat Clock with clocks whose score is kno
 # The script reads the registry's source, and nothing else notices when it no longer can.
 check-registry: ## Check that `make screenshots` finds every visualizer, without starting anything
 	./scripts/take-screenshots.sh --list
+
+# The check itself only runs when a feed is made or published, which is months apart.
+check-appcast: ## Try the check that keeps 1.4.0 in the feed for macOS 15 and 26 on made-up feeds
+	./scripts/check-appcast.py --self-test
 
 # The shaders compile at build time, and without the Metal Toolchain the
 # build fails on them with nothing to say the toolchain is the cause; it reads as

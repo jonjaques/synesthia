@@ -122,7 +122,7 @@ struct WelcomeView: View {
             Text(
                 appState.firstRunDemoPending
                     ? "Two minutes of music that come with the app. You can choose another source at any time."
-                    : "You find this again in the Help menu."
+                    : "You'll find this again in the Help menu."
             )
             .font(.caption)
             .foregroundStyle(.secondary)

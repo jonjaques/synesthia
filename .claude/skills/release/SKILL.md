@@ -91,7 +91,9 @@ Read the dry run before approving the real one. Things worth actually looking at
 - Is the new DMG in "would upload"? Is anything unexpected there?
 - Are deltas listed? A delta is a `Synesthia<new>-<old>.delta` and is fetched by everyone one
   version behind. They are served now, but they weren't for the whole of 1.2.1's life.
-- Does "would leave in place" cover every older version still in the feed?
+- Does "would leave in place" cover every older version still in the feed? 1.4.0 has to be
+  among them, because it is the last one for macOS 15 and 26. Both scripts refuse a feed
+  without it.
 
 `publish-release.sh` uploads DMGs first, then `latest.json`, then the appcast — the appcast is
 the announcement and must go last. It hard-fails if a filename is already published with

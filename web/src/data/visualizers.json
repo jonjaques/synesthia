@@ -1,0 +1,92 @@
+[
+  {
+    "id": "nebula",
+    "name": "Nebula",
+    "tagline": "A particle cloud orbiting a bass core, galaxy disc, and comet halo",
+    "alt": "Blue, green and violet points of light in orbit around a dark blue core, inside a thin ring."
+  },
+  {
+    "id": "tunnel",
+    "name": "Spectrum Tunnel",
+    "tagline": "Fly through a winding cave the music carves as you go",
+    "alt": "The inside of a winding cave of glowing rock, green, gold and magenta, with rays of light coming from its end."
+  },
+  {
+    "id": "aurora",
+    "name": "Aurora",
+    "tagline": "One ribbon per instrument, under a sky that twinkles with the drums",
+    "alt": "Eight glowing ribbons, from blue at the top to green at the bottom, across a starry sky."
+  },
+  {
+    "id": "bars",
+    "name": "Bars",
+    "tagline": "A producer's console: a wall of LED meters, VU needles, and moving faders",
+    "alt": "A mixing console with a wall of LED meters from green to red, two lamp-lit VU needles, a scope and a row of faders."
+  },
+  {
+    "id": "holidays",
+    "name": "Holidays",
+    "tagline": "A Yule log that burns on the music, in natural or festive colors",
+    "alt": "A log fire in a brick fireplace, under a mantel with a garland, string lights, candles and two stockings."
+  },
+  {
+    "id": "night-drive",
+    "name": "Night Drive",
+    "tagline": "An endless road into the sun, through hills the music raises",
+    "alt": "A road of light lines that runs into a low sun, between purple hills drawn in wireframe."
+  },
+  {
+    "id": "event-horizon",
+    "name": "Event Horizon",
+    "tagline": "A black hole that bends the light of its burning disk",
+    "alt": "A black hole with a burning orange disk around it, whose far side is bent up over the top by gravity."
+  },
+  {
+    "id": "silk",
+    "name": "Silk",
+    "tagline": "A cloth woven out of light, folded and unfolded by the music",
+    "alt": "A transparent cloth of thin magenta and violet threads of light, folded over itself on black."
+  },
+  {
+    "id": "cymatics",
+    "name": "Cymatics",
+    "tagline": "Sand that jumps into a new figure on every bar",
+    "alt": "Golden sand on a dark plate, gathered into a figure of rings and petals."
+  },
+  {
+    "id": "fireworks",
+    "name": "Fireworks",
+    "tagline": "Fireworks on the beat over a city by the water",
+    "alt": "Violet, gold and blue fireworks over a city at night, mirrored in the water in front of it."
+  },
+  {
+    "id": "mycelium",
+    "name": "Mycelium",
+    "tagline": "Living threads that branch, meet and feed on the music",
+    "alt": "Glowing threads, orange, blue and violet, that branch out from a knot in the middle and meet each other."
+  },
+  {
+    "id": "ink",
+    "name": "Ink",
+    "tagline": "Watercolor that five brushes paint on wet paper",
+    "alt": "Watercolor on paper: five strokes in blue, pink, orange, yellow and green that burst from the middle."
+  },
+  {
+    "id": "pulsar",
+    "name": "Pulsar",
+    "tagline": "Fine lines on black, where the music rises and travels away",
+    "alt": "Fine white and orange lines on black, one behind the other, that rise into peaks in the middle."
+  },
+  {
+    "id": "laser-show",
+    "name": "Laser Show",
+    "tagline": "Lasers in the fog, seen from the crowd",
+    "alt": "Lasers and jets of fog over a stage in magenta and gold, seen from a crowd with raised hands."
+  },
+  {
+    "id": "lissajous",
+    "name": "Lissajous",
+    "tagline": "An old oscilloscope that draws every interval as a figure",
+    "alt": "Green and yellow loops on the round-cornered screen of an old oscilloscope."
+  }
+]

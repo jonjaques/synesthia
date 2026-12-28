@@ -1925,6 +1925,10 @@ gets darker and deeper. The only one that hears left and right.
    never seen it chooses it in the gallery by that picture, which can be as small as 96 points
    across, and reads the tagline once the pointer is on it.
 
+5. **Put it on the site.** Give it a line in `web/scripts/pictures.json`, with a moment of a test
+   song and what is to be seen then, and run `npm run pictures ripple` in `web/`. The page takes its
+   name and tagline from the descriptor and makes room for it.
+
 That's the whole job. The Xcode project includes every file under `Synesthia/` by itself
 (don't edit `project.pbxproj`), and the gallery, the Visualizer menu, options UI, and settings
 persistence all follow from the descriptor. So does a shortcut, for the first nine in the registry:

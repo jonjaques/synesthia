@@ -8,6 +8,10 @@ let isChild = arguments.first == "--child"
 do {
     if isChild {
         try Child(arguments).run()
+    } else if arguments == ["--list"] {
+        try Draw.list()
+    } else if arguments.count == 2, arguments[0] == "--draw" {
+        try Draw.frames(arguments[1])
     } else {
         let command = try Command(arguments)
         if command.wantsHelp {

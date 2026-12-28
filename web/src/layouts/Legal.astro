@@ -1,8 +1,8 @@
 ---
 /**
- * Long-form text pages (privacy, support). Deliberately plainer than the
- * landing page: no canvas, no reveal-on-scroll, no audio — these are pages
- * people arrive at with a question, including App Review.
+ * Text pages: privacy, support, and the one for an address that doesn't exist.
+ * They have no pictures and no JavaScript of their own, because people come here
+ * with a question. App Review does too.
  */
 import Base from '../layouts/Base.astro';
 import Mark from '../components/Mark.astro';
@@ -17,9 +17,10 @@ interface Props {
 	updated?: string;
 	/** Page-specific JSON-LD, forwarded to the base layout. */
 	schema?: Record<string, unknown>[];
+	noindex?: boolean;
 }
 
-const { title, description, heading, standfirst, updated, schema } = Astro.props;
+const { title, description, heading, standfirst, updated, schema, noindex } = Astro.props;
 
 const here = Astro.url.pathname.replace(/\/$/, '') || '/';
 const pages = [
@@ -29,19 +30,20 @@ const pages = [
 ---
 
 <Base
-	title={`${title} — ${SITE.name}`}
+	title={`${title}: ${SITE.name}`}
 	pageName={title}
 	description={description}
 	ogType="article"
 	schema={schema}
+	noindex={noindex}
 >
-	<header class="border-b border-line">
-		<div class="rail flex items-center justify-between gap-4 py-6">
+	<header class="border-b border-line-soft">
+		<div class="rail flex h-14 items-center justify-between gap-4">
 			<a href="/" class="flex items-center gap-2.5" aria-label={`${SITE.name} home`}>
-				<Mark size={24} class="h-6 w-6" />
-				<span class="font-display font-semibold tracking-tight">Synesthia</span>
+				<Mark size={28} class="h-7 w-7" />
+				<span class="display text-[1.0625rem]">Synesthia</span>
 			</a>
-			<nav aria-label="Pages" class="flex items-center gap-6 text-sm text-dim">
+			<nav aria-label="Pages" class="flex items-center gap-6 text-[0.9375rem] text-dim">
 				{
 					pages.map(([href, label]) => (
 						<a
@@ -60,16 +62,10 @@ const pages = [
 		</div>
 	</header>
 
-	<main id="main" class="rail max-w-3xl py-16 sm:py-24">
+	<main id="main" class="rail py-16 sm:py-24">
 		<h1 class="display h1">{heading}</h1>
-		<p class="mt-5 max-w-[46ch] text-lg text-dim">{standfirst}</p>
-		{
-			updated && (
-				<p class="eyebrow mt-6">
-					Last updated {updated}
-				</p>
-			)
-		}
+		<p class="mt-7 max-w-[46ch] text-lg">{standfirst}</p>
+		{updated && <p class="mt-4 text-[0.9375rem] text-mute">Last updated {updated}</p>}
 
 		<div class="legal mt-12">
 			<slot />
@@ -81,21 +77,25 @@ const pages = [
 
 <style is:global>
 	/* Scoped to the prose block so the landing page is untouched. */
+	.legal {
+		max-width: 42rem;
+	}
+
 	.legal h2 {
 		font-family: var(--font-display);
-		font-weight: 600;
-		letter-spacing: -0.02em;
-		font-size: 1.5rem;
-		margin-top: 3rem;
-		margin-bottom: 0.75rem;
+		font-weight: 700;
+		letter-spacing: -0.03em;
+		line-height: 1.1;
+		font-size: 1.75rem;
+		margin-top: 4rem;
+		margin-bottom: 1rem;
 	}
 
 	.legal h3 {
-		font-family: var(--font-display);
 		font-weight: 600;
-		font-size: 1.125rem;
+		font-size: 1.0625rem;
 		margin-top: 2rem;
-		margin-bottom: 0.5rem;
+		margin-bottom: 0.35rem;
 	}
 
 	.legal h2:first-child,
@@ -134,12 +134,12 @@ const pages = [
 	.legal a {
 		color: var(--color-paper);
 		text-decoration: underline;
-		text-decoration-color: var(--color-line);
+		text-decoration-color: var(--color-mute);
 		text-underline-offset: 3px;
 	}
 
 	.legal a:hover {
-		text-decoration-color: var(--color-mute);
+		text-decoration-color: currentColor;
 	}
 
 	.legal dl {

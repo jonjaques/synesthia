@@ -1,8 +1,8 @@
 # Synesthia developer documentation
 
 Synesthia is a macOS music visualizer: it listens to audio (anything your Mac plays,
-anything the Mac is playing, a microphone, or a local file), analyzes it in
-real time, and renders GPU visuals that react to what it hears.
+a microphone, or a local file), analyzes it in real time, and renders GPU visuals that
+react to what it hears.
 
 These documents explain how the app works for a developer who is comfortable
 with object-oriented programming but not necessarily with audio processing,
@@ -209,7 +209,7 @@ scripts/                          Demo-track generator, screenshot capture, rele
 scripts/visualizers/              The tool that draws and measures visualizers without the app
 scripts/songs/                    Writes the test songs, and the references for the Beat Clock
 docs/releases/                    Release notes, one file per version — what Sparkle shows
-web/                              Astro marketing site
+web/                              Astro marketing site, and what draws its pictures and films
 ```
 
 Run `make` for the list of tasks; `CLAUDE.md` at the repo root documents each

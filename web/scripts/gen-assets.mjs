@@ -1,11 +1,10 @@
 /**
  * Derives every image the site serves from the two sources of truth:
  *
- *   assets/Icon Exports/…   the Icon Composer export (the real app icon)
- *   src/assets/screenshots/ the real app, captured by `make screenshots`
+ *   assets/Icon Exports/…    the app icon, from `make app-icon`
+ *   src/assets/visualizers/  the app's own visualizers, from `npm run pictures`
  *
- * Nothing here is hand-drawn. Run with `npm run assets` after either source
- * changes.
+ * Nothing here is hand-drawn. Run with `npm run assets` after either changes.
  */
 
 import sharp from "sharp";
@@ -13,7 +12,7 @@ import { mkdir } from "node:fs/promises";
 
 const SRC = "../assets";
 const ICON = `${SRC}/Icon Exports/Icon-iOS-Default-1024x1024@1x.png`;
-const SHOT = "./src/assets/screenshots/aurora-fullscreen.png";
+const PICTURE = "./src/assets/film.avif";
 const OUT = "./public";
 
 await mkdir(`${OUT}/img`, { recursive: true });
@@ -40,45 +39,46 @@ for (const [size, dest] of sizes) {
 }
 
 // --- Open Graph card --------------------------------------------------------
-// A real frame of the app with the mark set into the bottom-left corner, rather
-// than a synthetic composition. The scrim only has to carry two lines of type,
-// so it stays shallow and lets the art through.
+// The first frame of the film, with the icon and the name under it. The film is
+// wider than the card, so it loses a little on both sides. Its glow goes down to its
+// edge, where it would end in a line, so the frame turns black before that.
 const W = 1200;
 const H = 630;
+const FRAME = 470;
+const FADE = 80;
 
-const frame = await sharp(SHOT)
-  .resize(W, H, { fit: "cover", position: "centre" })
+const fade =
+  Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${FADE}">
+  <linearGradient id="fade" x2="0" y2="1">
+    <stop offset="0" stop-opacity="0"/>
+    <stop offset="1"/>
+  </linearGradient>
+  <rect width="${W}" height="${FADE}" fill="url(#fade)"/>
+</svg>`);
+const frame = await sharp(PICTURE)
+  .resize(W, FRAME, { fit: "cover", position: "centre" })
+  .composite([{ input: fade, top: FRAME - FADE, left: 0 }])
   .toBuffer();
 
-const scrim =
-  Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}">
-  <defs>
-    <linearGradient id="s" x1="0" y1="1" x2="0.55" y2="0">
-      <stop offset="0%" stop-color="#08080C" stop-opacity="0.95"/>
-      <stop offset="55%" stop-color="#08080C" stop-opacity="0.35"/>
-      <stop offset="100%" stop-color="#08080C" stop-opacity="0"/>
-    </linearGradient>
-  </defs>
-  <rect width="${W}" height="${H}" fill="url(#s)"/>
-</svg>`);
-
-const mark = await sharp(ICON).resize(104, 104).toBuffer();
+const mark = await sharp(ICON).resize(132, 132).toBuffer();
 
 const type =
   Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}">
-  <g font-family="Helvetica Neue, Helvetica, Arial">
-    <text x="212" y="472" font-size="58" font-weight="600" letter-spacing="-1.5" fill="#F3F2F7">Synesthia</text>
-    <text x="214" y="516" font-size="25" font-weight="400" fill="#A3A1AF">Music visualizer for macOS</text>
+  <g font-family="Helvetica Neue, Helvetica, Arial" fill="#FFFFFF">
+    <text x="216" y="536" font-size="60" font-weight="700" letter-spacing="-2">Synesthia</text>
+    <text x="218" y="580" font-size="29" font-weight="400" fill="#C2B9BF">Music you can see. A visualizer for the Mac.</text>
   </g>
 </svg>`);
 
-await sharp(frame)
+await sharp({
+  create: { width: W, height: H, channels: 3, background: "#000000" },
+})
   .composite([
-    { input: scrim, top: 0, left: 0 },
-    { input: mark, top: 412, left: 84 },
+    { input: frame, top: 0, left: 0 },
+    { input: mark, top: 466, left: 60 },
     { input: type, top: 0, left: 0 },
   ])
-  .png({ compressionLevel: 9 })
-  .toFile(`${OUT}/img/og.png`);
+  .jpeg({ quality: 86, chromaSubsampling: "4:4:4", mozjpeg: true })
+  .toFile(`${OUT}/img/og.jpg`);
 
 console.log("assets written");

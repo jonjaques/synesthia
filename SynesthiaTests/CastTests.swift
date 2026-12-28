@@ -3,7 +3,7 @@ import Testing
 
 @testable import Synesthia
 
-/// Whom the Director picks. There are five visualizers today and there will be 22, so these are made up.
+/// Whom the Director picks. The app gets more visualizers over time, so these are made up.
 @MainActor
 struct CastTests {
     private func visualizer(

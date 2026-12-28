@@ -1,0 +1,98 @@
+{
+  "about": "What scripts/pictures.mjs draws. Times are seconds into a song: demo is the app's Demo Track, and house, drum-and-bass and waltz are in SynesthiaTests/Songs. Bars count from 0 in the Demo Track.",
+
+  "film": {
+    "size": [1280, 576],
+    "crf": 47,
+    "small": { "size": [800, 360], "crf": 54 },
+    "scenes": [
+      { "id": "silk", "bars": [14, 18] },
+      { "id": "mycelium", "bars": [18, 20] },
+      { "id": "ink", "bars": [20, 22] },
+      { "id": "laser-show", "bars": [22, 24] },
+      { "id": "event-horizon", "bars": [24, 28], "fade": 1 }
+    ]
+  },
+
+  "score": {
+    "size": [640, 320],
+    "moments": [
+      { "name": "Verse", "at": 21.9 },
+      { "name": "Build", "at": 27.4 },
+      { "name": "Just before", "at": 30.2 },
+      { "name": "Drop", "at": 31.6 },
+      { "name": "Break", "at": 52.5 }
+    ],
+    "rows": ["mycelium", "night-drive", "ink", "lissajous", "laser-show"]
+  },
+
+  "palettes": {
+    "id": "silk",
+    "at": 33,
+    "size": [2520, 1008],
+    "names": ["Own", "Prism", "Ember", "Ocean", "Violet", "Mono", "Cover"]
+  },
+
+  "usual": { "song": "house", "at": 38.4 },
+  "loop": { "size": [960, 600], "seconds": 3.75, "crf": 45 },
+  "still": [2400, 1500],
+  "visualizers": {
+    "nebula": {
+      "at": 22.05,
+      "alt": "Blue, green and violet points of light in orbit around a dark blue core, inside a thin ring."
+    },
+    "tunnel": {
+      "alt": "The inside of a winding cave of glowing rock, green, gold and magenta, with rays of light coming from its end."
+    },
+    "aurora": {
+      "alt": "Eight glowing ribbons, from blue at the top to green at the bottom, across a starry sky."
+    },
+    "bars": {
+      "alt": "A mixing console with a wall of LED meters from green to red, two lamp-lit VU needles, a scope and a row of faders."
+    },
+    "holidays": {
+      "alt": "A log fire in a brick fireplace, under a mantel with a garland, string lights, candles and two stockings."
+    },
+    "night-drive": {
+      "alt": "A road of light lines that runs into a low sun, between purple hills drawn in wireframe."
+    },
+    "event-horizon": {
+      "at": 15.05,
+      "alt": "A black hole with a burning orange disk around it, whose far side is bent up over the top by gravity."
+    },
+    "silk": {
+      "at": 42,
+      "alt": "A transparent cloth of thin magenta and violet threads of light, folded over itself on black."
+    },
+    "cymatics": {
+      "at": 20.05,
+      "crf": 55,
+      "alt": "Golden sand on a dark plate, gathered into a figure of rings and petals."
+    },
+    "fireworks": {
+      "at": 40.2,
+      "crf": 50,
+      "alt": "Violet, gold and blue fireworks over a city at night, mirrored in the water in front of it."
+    },
+    "mycelium": {
+      "at": 16.4,
+      "crf": 48,
+      "alt": "Glowing threads, orange, blue and violet, that branch out from a knot in the middle and meet each other."
+    },
+    "ink": {
+      "alt": "Watercolor on paper: five strokes in blue, pink, orange, yellow and green that burst from the middle."
+    },
+    "pulsar": {
+      "at": 15.5,
+      "crf": 50,
+      "alt": "Fine white and orange lines on black, one behind the other, that rise into peaks in the middle."
+    },
+    "laser-show": {
+      "alt": "Lasers and jets of fog over a stage in magenta and gold, seen from a crowd with raised hands."
+    },
+    "lissajous": {
+      "at": 14.6,
+      "alt": "Green and yellow loops on the round-cornered screen of an old oscilloscope."
+    }
+  }
+}

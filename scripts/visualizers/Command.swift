@@ -110,6 +110,7 @@ struct Command {
         make visualizers ARGS="[<visualizer> …] [--only <kind>,…] [--compare <run>]
                                [--thumbnails] [--strict] [--draft]"
         make visualizers ARGS=--self-test
+        make visualizers ARGS=--list
 
         Draws visualizers from the app's own sources and measures them, one after another. Without a
         name it takes all of them: \(VisualizerRegistry.shared.all.map(\.id).joined(separator: ", ")).
@@ -124,6 +125,8 @@ struct Command {
         --draft       leaves out GPU time and macOS's detector, which are off while the Mac is busy. So it
                       doesn't wait for other runs, and is the one to work with. The last run is a whole one.
         --self-test   checks the checks, with strobes that have to fail and pulses that have to pass
+        --list        prints what the app says about each of them, as JSON. Draw.swift, which does that, also
+                      hands out frames, for the pictures of the site
 
         The kinds, with their points in "When one is done" (docs/plans/09-synesthia-2/visualizers.md):
 

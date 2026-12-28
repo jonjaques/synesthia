@@ -48,10 +48,8 @@ visualizer,spectrum,equalizer,fft,audio,waveform,metal,gpu,ambient,vj,analyzer,d
 ```
 Synesthia turns whatever your Mac is playing into light.
 
-A 64-band FFT runs over the live audio a few dozen times a second, and its
-output drives visualizers rendered on the GPU with Metal. Bass moves differently
-from treble. Transients hit. It responds to the music rather than just wobbling
-along near it.
+It takes the sound apart into 64 bands and draws with them on the GPU, with
+Metal. Bass moves differently from treble, and the drums hit when you hear them.
 
 THE VISUALIZERS
 
@@ -103,27 +101,32 @@ fog, and on the drop all of them open at once.
 Each one has its own palette, sensitivity, speed, and shape controls, and
 remembers them separately.
 
+YOUR OWN SONGS
+
+Open a file, and Synesthia reads the whole song first. It knows the beats, the
+sections and the drops before they come. A timeline shows the sections and drops.
+
 FOUR WAYS TO FEED IT
 
 • Demo track — two minutes of music bundled with the app. Works immediately,
   needs no permission of any kind.
 • System audio — anything your Mac plays: a browser tab, a streaming app,
-  Apple Music, a game.
+  Apple Music, a game. Or only your music apps, without the sound of messages.
 • Audio input — a microphone, line-in, or audio interface.
 • Audio file — open any audio file from your Mac.
 
 BUILT FOR MACOS
 
 • For Apple silicon, on macOS 27 or later
-• Full screen, edge to edge, with controls that fade away when you stop moving
-  the pointer
-• Renders at your display's full refresh rate while it's in front, including
-  120 Hz ProMotion, slows down behind other apps, and stops when it's hidden
+• Full screen, with controls that fade away
+• Draws at your display's full rate, 120 Hz ProMotion included, slows down behind
+  other apps, and stops when it's hidden
 • Keeps the display awake while music is playing and you can see the canvas
-• Goes from one visualizer to the next in time with the music, or stays on the
-  one you pick
+• A gallery to pick from, with favorites
+• Goes on to the next visualizer in time with the music, or stays on your pick
 • Honors Reduce Motion — damps beat-driven flashing and smooths brightness
-• Five palettes, keyboard shortcuts, VoiceOver labels throughout
+• Seven palettes, one of them made of the colors of your file's cover
+• Keyboard shortcuts and VoiceOver labels throughout
 
 PRIVATE BY DESIGN
 
@@ -167,8 +170,9 @@ changes, change both plus the privacy page in the same commit.
 
 Paid, as a one-time purchase; the amount is undecided (PRODUCT.md has the
 commercial model). The site advertises price `0`, which is right for the direct
-download only: update `offers`, `ctaHeading` and the hero's spec line in
-`web/src/pages/index.astro` before `APP_STORE_AVAILABLE` flips.
+download only: update `offers` and "Free." in the hero in
+`web/src/pages/index.astro`, and `SITE.description` in `web/src/consts.ts`, before
+`APP_STORE_AVAILABLE` flips.
 
 ---
 
@@ -237,7 +241,7 @@ PRIVACY
 
 No data collection, no analytics, no networking, no third-party SDKs. Audio is
 never written to disk or transmitted. The only stored data is local
-preferences (chosen visualizer, palette, slider values) and a security-scoped
+preferences (such as the visualizer, the palette and the sliders) and a security-scoped
 bookmark to a file the user picked themselves, so it reopens next launch.
 
 Happy to answer anything else.

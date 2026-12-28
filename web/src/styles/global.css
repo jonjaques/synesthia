@@ -3,49 +3,39 @@
 /* ---------------------------------------------------------------------------
    Design tokens.
 
-   The app's own output is the most saturated thing on any page it appears on:
-   real screenshots of rainbow spectra on black. So the chrome around them stays
-   nearly achromatic — but not neutral: every surface is pulled a few degrees
-   toward the indigo of the app icon, and the hero sits in a soft wash of it.
-   That tint is what the screenshots read against. Their own backgrounds are
-   pure black, so a page that is *not* pure black makes each plate a distinct
-   object rather than a hole in the page.
+   The page is black because the canvas is. Most visualizers draw on black, so
+   their pictures have no edge here, and nothing needs a frame to sit in.
 
-   That indigo is the one of the icon up to 1.4. The icon is magenta since 2.0,
-   and the page keeps its colours until it is overhauled.
-
-   Nothing here is saturated enough to compete: the strongest value below is a
-   14% indigo at the top of the page. Colour on this site belongs to the
-   product.
+   There are two colors besides: the magenta of the app icon, on the button that
+   downloads the app and on whatever has the focus, and the icon's plum, once,
+   behind the last section. All other color on the page comes out of the app.
    --------------------------------------------------------------------------- */
 @theme {
-  /* Surfaces, darkest to lightest. Indigo-tinted, never neutral grey. */
-  --color-ink: #0a0912;
-  --color-raised: #161421;
-  --color-line: #272338;
-  --color-line-soft: #1a1727;
+  --color-ink: #000000;
+  --color-raised: #1c0a18;
+  --color-line: #3b3038;
+  --color-line-soft: #241d22;
 
-  /* Ink */
-  --color-paper: #f4f2f9;
-  --color-dim: #a5a2b4;
-  --color-mute: #878396;
+  --color-paper: #ffffff;
+  --color-dim: #c2b9bf;
+  --color-mute: #978d94;
 
-  /* The icon's field colour. Focus rings and the hero wash — it fails
-	   contrast as text, so it is never used for type. */
-  --color-accent: #6e4bff;
+  /* The icon's outer ring, and what is behind the rings. */
+  --color-accent: #ff52b4;
+  --color-plum: #2e0024;
 
-  /* Type */
-  --font-display: var(--font-familjen);
+  --font-display: var(--font-syne);
   --font-body: var(--font-plex);
-  --font-mono: var(--font-plex-mono);
 
   --ease-out-quart: cubic-bezier(0.25, 1, 0.5, 1);
 }
 
 @layer base {
   :root {
-    --rail: clamp(1.25rem, 5vw, 4.5rem);
+    --gutter: clamp(1.25rem, 4vw, 4rem);
     color-scheme: dark;
+    accent-color: var(--color-accent);
+    scrollbar-color: var(--color-line) var(--color-ink);
   }
 
   html {
@@ -54,44 +44,17 @@
   }
 
   body {
-    position: relative;
     background-color: var(--color-ink);
     color: var(--color-paper);
     font-family: var(--font-body);
-    font-size: 1rem;
+    font-size: 1.0625rem;
     line-height: 1.6;
-    overflow-x: hidden;
+    overflow-x: clip;
     -webkit-font-smoothing: antialiased;
-    text-rendering: optimizeLegibility;
-  }
-
-  /* The wash behind the hero. Absolute, not fixed: it belongs to the top of
-	   the document and fades out by the time the first section ends, so the
-	   rest of the page is flat. Two lobes — indigo from the icon, a colder blue
-	   under the copy — kept under 15% so the screenshots stay the brightest
-	   thing in view. */
-  body::before {
-    content: "";
-    position: absolute;
-    inset: 0 0 auto;
-    height: min(96rem, 190vh);
-    pointer-events: none;
-    z-index: -1;
-    background:
-      radial-gradient(
-        60rem 38rem at 82% -6%,
-        color-mix(in oklab, var(--color-accent) 14%, transparent),
-        transparent 62%
-      ),
-      radial-gradient(
-        46rem 30rem at 4% 14%,
-        color-mix(in oklab, #2e9bff 7%, transparent),
-        transparent 66%
-      );
   }
 
   ::selection {
-    background: var(--color-paper);
+    background: var(--color-accent);
     color: var(--color-ink);
   }
 
@@ -101,484 +64,515 @@
     border-radius: 3px;
   }
 
-  img {
+  img,
+  video {
     display: block;
     max-width: 100%;
   }
 }
 
 @layer components {
-  /* Section gutter, used by every band of the page so nothing drifts. */
+  /* The gutter of every band of the page, so nothing drifts. */
   .rail {
-    padding-inline: var(--rail);
+    padding-inline: var(--gutter);
     margin-inline: auto;
-    max-width: 76rem;
-  }
-
-  /* Small mono label. The app's own vernacular is spec-like — 64 bands,
-	   30 Hz – 16 kHz — so the utility face carries the machine-readable bits. */
-  .eyebrow {
-    font-family: var(--font-mono);
-    font-size: 0.6875rem;
-    font-weight: 500;
-    letter-spacing: 0.12em;
-    text-transform: uppercase;
-    color: var(--color-mute);
-  }
-
-  .spec {
-    font-family: var(--font-mono);
-    font-size: 0.75rem;
-    font-weight: 400;
-    color: var(--color-mute);
-    font-variant-numeric: tabular-nums;
+    max-width: 90rem;
   }
 
   .display {
     font-family: var(--font-display);
-    font-weight: 600;
-    letter-spacing: -0.022em;
-    line-height: 1.04;
+    font-weight: 700;
+    letter-spacing: -0.035em;
+    line-height: 1;
     text-wrap: balance;
   }
 
   .h1 {
-    font-size: clamp(2.5rem, 5.2vw, 3.75rem);
+    font-size: clamp(2.75rem, 6.4vw, 6rem);
   }
 
   .h2 {
-    font-size: clamp(1.75rem, 3.4vw, 2.375rem);
+    font-size: clamp(2rem, 4.2vw, 3.75rem);
   }
 
   .h3 {
-    font-family: var(--font-display);
     font-weight: 600;
     font-size: 1.0625rem;
-    letter-spacing: -0.012em;
-    line-height: 1.3;
+    line-height: 1.35;
   }
 
-  /* Flat card. No blur, no gradient — the screenshots supply the depth. */
-  .surface {
-    border: 1px solid var(--color-line);
-    background: var(--color-raised);
-    border-radius: 0.875rem;
-  }
-
-  /* Screenshot frame. The windowed captures carry their own rounded corners
-	   and traffic lights in the alpha channel, so those get shadow only; the
-	   full-screen ones are opaque and get clipped to a radius here. */
-  .plate {
-    display: block;
-    border-radius: 0.875rem;
-    overflow: hidden;
-    border: 1px solid var(--color-line);
-    background: #000;
-    box-shadow:
-      0 18px 44px rgba(0, 0, 0, 0.5),
-      0 4px 30px color-mix(in oklab, var(--color-accent) 12%, transparent);
-  }
-
-  .plate img {
-    width: 100%;
-    height: auto;
-  }
-
-  /* Windowed captures carry their own alpha corners, so they get shadow
-	   rather than a frame. The second, indigo pass is what lifts a black
-	   screenshot off a nearly-black page. */
-  .shot-shadow {
-    filter: drop-shadow(0 24px 60px rgba(0, 0, 0, 0.7))
-      drop-shadow(
-        0 6px 44px color-mix(in oklab, var(--color-accent) 20%, transparent)
-      );
-  }
-
-  /* -------------------------------------------------------------- full size
-
-	   Every screenshot links to its own full-resolution transform, and the
-	   affordance for that is a corner badge rather than anything drawn over the
-	   image — these plates are the loudest thing on the page and an overlay on
-	   hover would fight them.
-
-	   `cursor: zoom-in` is the honest cursor for what the click does. The badge
-	   only appears on hover or keyboard focus, except where there is no hover to
-	   wait for: on a touch screen it sits at half strength permanently, because
-	   otherwise nothing on the page says the image is tappable at all. */
-  .shot-zoom {
-    display: block;
-    position: relative;
-    cursor: zoom-in;
-  }
-
-  .zoom-badge {
-    position: absolute;
-    top: 0.625rem;
-    right: 0.625rem;
-    display: grid;
-    place-items: center;
-    width: 1.75rem;
-    height: 1.75rem;
-    border-radius: 0.5rem;
-    border: 1px solid var(--color-line);
-    background: color-mix(in oklab, var(--color-ink) 78%, transparent);
-    backdrop-filter: blur(6px);
-    color: var(--color-dim);
-    opacity: 0;
-    transition:
-      opacity 0.18s var(--ease-out-quart),
-      color 0.18s var(--ease-out-quart);
-  }
-
-  .zoom-badge svg {
-    width: 0.875rem;
-    height: 0.875rem;
-  }
-
-  .shot-zoom:hover .zoom-badge,
-  .shot-zoom:focus-visible .zoom-badge {
-    opacity: 1;
+  .prose-link {
     color: var(--color-paper);
-  }
-
-  @media (hover: none) {
-    .zoom-badge {
-      opacity: 0.55;
-    }
-  }
-
-  /* The viewer itself. `<dialog>` supplies the focus trap, the Escape key and
-	   the focus restore; all that is left is to make it look like the page.
-
-	   No entry animation: the image is the content, and fading in several
-	   megapixels reads as a slow load rather than as polish. */
-  .lightbox {
-    width: 100%;
-    max-width: none;
-    height: 100%;
-    max-height: none;
-    margin: 0;
-    padding: clamp(0.75rem, 3vw, 2.5rem);
-    border: 0;
-    background: transparent;
-    color: var(--color-paper);
-    overflow: hidden;
-  }
-
-  .lightbox::backdrop {
-    background: color-mix(in oklab, #05040a 88%, transparent);
-    backdrop-filter: blur(4px);
-  }
-
-  .lightbox-figure {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    justify-content: center;
-    gap: 0.875rem;
-    width: 100%;
-    height: 100%;
-    margin: 0;
-  }
-
-  /* `min-height: 0` so the flex item is allowed to shrink below the image's
-	   intrinsic height — without it a 2146 px capture overflows the dialog and
-	   the caption is pushed off-screen. */
-  .lightbox-figure img {
-    min-height: 0;
-    max-width: 100%;
-    max-height: 100%;
-    width: auto;
-    height: auto;
-    object-fit: contain;
-    border-radius: 0.5rem;
-  }
-
-  /* The wait, while the full-resolution file comes down behind the copy the
-	   page had already painted. Two pixels of accent under the image: enough to
-	   say "still working", not enough to become the subject. */
-  .lightbox-progress {
-    width: min(14rem, 60%);
-    height: 2px;
-    border-radius: 999px;
-    background: var(--color-line);
-    overflow: hidden;
-  }
-
-  .lightbox-progress[hidden] {
-    display: none;
-  }
-
-  .lightbox-progress-fill {
-    display: block;
-    width: 0;
-    height: 100%;
-    border-radius: inherit;
-    background: var(--color-accent);
-    transition: width 0.2s var(--ease-out-quart);
-  }
-
-  /* No Content-Length to divide by, so the bar paces instead of reporting. */
-  .lightbox-progress[data-indeterminate] .lightbox-progress-fill {
-    width: 40%;
-    animation: lightbox-pace 1.1s ease-in-out infinite;
-  }
-
-  @keyframes lightbox-pace {
-    from {
-      transform: translateX(-105%);
-    }
-    to {
-      transform: translateX(255%);
-    }
-  }
-
-  /* A bar that slides forever is exactly the kind of motion the preference is
-	   asking about, so it becomes a plain filled track instead. */
-  @media (prefers-reduced-motion: reduce) {
-    .lightbox-progress-fill {
-      transition: none;
-    }
-
-    .lightbox-progress[data-indeterminate] .lightbox-progress-fill {
-      width: 100%;
-      opacity: 0.45;
-      animation: none;
-    }
-  }
-
-  .lightbox-caption {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: baseline;
-    justify-content: center;
-    gap: 0.25rem 1rem;
-    font-family: var(--font-mono);
-    font-size: 0.6875rem;
-    letter-spacing: 0.12em;
-    text-transform: uppercase;
-    color: var(--color-mute);
-    text-align: center;
-  }
-
-  .lightbox-caption a {
-    color: var(--color-dim);
     text-decoration: underline;
-    text-decoration-color: var(--color-line);
-    text-underline-offset: 3px;
-    transition: color 0.18s var(--ease-out-quart);
+    text-decoration-color: var(--color-mute);
+    text-underline-offset: 0.2em;
+    transition: text-decoration-color 0.18s;
   }
 
-  .lightbox-caption a:hover {
-    color: var(--color-paper);
+  .prose-link:hover {
+    text-decoration-color: currentColor;
   }
 
-  .lightbox-close {
-    position: absolute;
-    top: clamp(0.75rem, 3vw, 2.5rem);
-    right: clamp(0.75rem, 3vw, 2.5rem);
-    z-index: 1;
-    display: grid;
-    place-items: center;
-    width: 2.25rem;
-    height: 2.25rem;
-    border-radius: 0.625rem;
-    border: 1px solid var(--color-line);
-    background: color-mix(in oklab, var(--color-raised) 82%, transparent);
-    backdrop-filter: blur(6px);
-    color: var(--color-dim);
-    cursor: pointer;
-    transition:
-      color 0.18s var(--ease-out-quart),
-      border-color 0.18s var(--ease-out-quart);
-  }
-
-  .lightbox-close svg {
-    width: 1rem;
-    height: 1rem;
-  }
-
-  .lightbox-close:hover {
-    color: var(--color-paper);
-    border-color: var(--color-mute);
-  }
-
-  /* The page must not scroll behind an open viewer. `:has` is doing the work
-	   of a class that JavaScript would otherwise have to add and remove. */
-  html:has(dialog.lightbox[open]) {
-    overflow: hidden;
-  }
-
-  /* ---------------------------------------------------------------- carousel
-
-	   Captures of the same window, crossfading in a fixed 16:10 box. Every
-	   source frame is 2880 × 1800, so the aspect ratio holds the layout still
-	   and nothing jumps between slides. */
-  .carousel-stage {
-    position: relative;
-    aspect-ratio: 16 / 10;
-  }
-
-  .carousel-slide {
-    position: absolute;
-    inset: 0;
-    opacity: 0;
-    transition: opacity 0.7s var(--ease-out-quart);
-  }
-
-  .carousel-slide[data-active] {
-    opacity: 1;
-  }
-
-  .carousel-slide[inert] {
-    pointer-events: none;
-  }
-
-  /* The controls do nothing without JS, so they only exist with it. */
-  .carousel-controls {
-    display: none;
-    align-items: center;
-    justify-content: space-between;
-    gap: 1rem;
-    margin-top: 1.25rem;
-  }
-
-  .js .carousel-controls {
-    display: flex;
-  }
-
-  .carousel-tabs {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0.25rem;
-  }
-
-  /* Tighter than a lone .tab, so five names and the toggle still share one line
-     beside the hero copy. Narrower than that they wrap. */
-  .carousel-controls .tab {
-    padding-inline: 0.5rem;
-  }
-
-  /* Stop/play. Quieter than the tabs — it is a control, not a choice — but it
-     still has to be findable, which is why it carries a word. */
-  .carousel-toggle {
-    display: inline-flex;
-    align-items: center;
-    gap: 0.4rem;
-    flex-shrink: 0;
-  }
-
-  .carousel-toggle svg {
-    width: 0.625rem;
-    height: 0.625rem;
-    fill: currentColor;
-  }
-
-  .carousel-toggle .icon-play,
-  .carousel[data-paused] .carousel-toggle .icon-pause {
-    display: none;
-  }
-
-  .carousel[data-paused] .carousel-toggle .icon-play {
-    display: block;
-  }
-
-  .tab {
-    font-family: var(--font-mono);
-    font-size: 0.6875rem;
-    font-weight: 500;
-    letter-spacing: 0.1em;
-    text-transform: uppercase;
-    color: var(--color-mute);
-    padding: 0.4rem 0.7rem;
-    border-radius: 0.4rem;
-    border: 1px solid transparent;
-    cursor: pointer;
-    transition:
-      color 0.18s ease,
-      border-color 0.18s ease,
-      background-color 0.18s ease;
-  }
-
-  .tab:hover {
-    color: var(--color-dim);
-  }
-
-  .tab[aria-selected="true"] {
-    color: var(--color-paper);
-    border-color: var(--color-line);
-    background: var(--color-raised);
-  }
-
-  /* Buttons are rounded rects, not pills — this is a Mac app, and the page
-	   should feel like it came from the same place as the app's own controls. */
+  /* Rounded rects, not pills. This is a Mac app, and the page should feel like
+     it came from the same place as the app's own controls. */
   .btn {
     display: inline-flex;
     align-items: center;
     justify-content: center;
     gap: 0.5rem;
+    padding: 0.95rem 1.35rem;
     border-radius: 0.625rem;
-    font-weight: 500;
+    font-weight: 600;
     line-height: 1;
     white-space: nowrap;
-    transition:
-      background-color 0.18s ease,
-      border-color 0.18s ease,
-      color 0.18s ease;
+    transition: background-color 0.18s;
   }
 
   .btn-primary {
-    padding: 0.9rem 1.25rem;
     color: var(--color-ink);
-    background: var(--color-paper);
+    background: var(--color-accent);
   }
 
   .btn-primary:hover {
-    background: #ffffff;
+    background: #ff82c8;
   }
 
   .btn-secondary {
-    padding: 0.9rem 1.25rem;
     color: var(--color-paper);
-    border: 1px solid var(--color-line);
-    background: transparent;
+    background: rgb(255 255 255 / 0.14);
   }
 
   .btn-secondary:hover {
-    border-color: #34333f;
-    background: var(--color-raised);
+    background: rgb(255 255 255 / 0.24);
+  }
+
+  .btn-compact {
+    padding: 0.6rem 0.95rem;
+    font-size: 0.875rem;
   }
 
   kbd {
-    font-family: var(--font-mono);
-    font-size: 0.6875rem;
-    min-width: 1.55rem;
+    font-family: -apple-system, system-ui, sans-serif;
+    font-size: 0.8125rem;
+    min-width: 1.7rem;
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    padding: 0.25rem 0.4rem;
-    border-radius: 0.3rem;
-    border: 1px solid var(--color-line);
-    background: var(--color-raised);
-    color: var(--color-dim);
+    padding: 0.2rem 0.45rem;
+    border-radius: 0.375rem;
+    background: rgb(255 255 255 / 0.14);
+    color: var(--color-paper);
     white-space: nowrap;
   }
-}
 
-@layer utilities {
-  /* One reveal, short and quiet. Elements only start hidden when JS is
-	   present, so the page stays fully readable without it. */
-  .js [data-reveal] {
-    opacity: 0;
-    transform: translateY(10px);
+  /* --------------------------------------------------------------- the film
+
+     The app's own player, more or less: a picture, and a timeline under it
+     with a tick where a Section begins and a dot on the Drop.
+
+     The picture gives way before the words do. On a laptop the name, the
+     sentence and the button are on the first screen together with it. */
+  .film-stage {
+    position: relative;
+    height: clamp(13rem, 100svh - 23.5rem, 45vw);
+    background: #000;
+    overflow: hidden;
   }
 
-  .js [data-reveal].is-in {
+  .film-stage img,
+  .film-stage video {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+  }
+
+  /* Until one plays, its first frame is there as a picture, in the right size. */
+  video {
+    opacity: 0;
+  }
+
+  video[data-shown] {
     opacity: 1;
-    transform: none;
-    transition:
-      opacity 0.5s var(--ease-out-quart),
-      transform 0.5s var(--ease-out-quart);
+  }
+
+  .film-bar {
+    display: none;
+    align-items: center;
+    gap: 0.75rem 1.25rem;
+    padding-block: 0.75rem;
+  }
+
+  .js .film-bar {
+    display: flex;
+  }
+
+  .film-button {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5rem;
+    height: 2.25rem;
+    padding-inline: 0.8rem;
+    border-radius: 0.5rem;
+    font-size: 0.875rem;
+    font-weight: 600;
+    white-space: nowrap;
+    background: rgb(255 255 255 / 0.14);
+    cursor: pointer;
+    transition: background-color 0.18s;
+  }
+
+  .film-button:hover {
+    background: rgb(255 255 255 / 0.24);
+  }
+
+  .film-button svg {
+    width: 1rem;
+    height: 1rem;
+    fill: currentColor;
+  }
+
+  .film-toggle {
+    width: 2.25rem;
+    padding: 0;
+    justify-content: center;
+  }
+
+  /* As wide as the longest name on the film, so that the line stays where it is. */
+  .film-name {
+    width: 7.5rem;
+    font-weight: 600;
+    white-space: nowrap;
+  }
+
+  .film-toggle:not([data-playing]) [data-when="playing"],
+  .film-toggle[data-playing] [data-when="paused"] {
+    display: none;
+  }
+
+  .film-line {
+    --at: 0;
+    position: relative;
+    flex: 1;
+    min-width: 6rem;
+    height: 2.25rem;
+  }
+
+  .film-line::before,
+  .film-line::after {
+    content: "";
+    position: absolute;
+    top: calc(50% - 1px);
+    left: 0;
+    height: 2px;
+    width: 100%;
+    background: rgb(255 255 255 / 0.28);
+  }
+
+  .film-line::after {
+    background: #fff;
+    transform: scaleX(var(--at));
+    transform-origin: left;
+  }
+
+  .film-mark {
+    position: absolute;
+    top: 50%;
+    left: calc(var(--mark) * 100%);
+    width: 2px;
+    height: 0.75rem;
+    margin: -0.375rem 0 0 -1px;
+    background: rgb(255 255 255 / 0.6);
+  }
+
+  .film-mark[data-drop] {
+    width: 0.625rem;
+    height: 0.625rem;
+    margin: -0.3125rem 0 0 -0.3125rem;
+    border-radius: 50%;
+    background: #fff;
+  }
+
+  /* Above the head of the line, which is taller than the dot. */
+  .film-mark[data-drop] span {
+    position: absolute;
+    bottom: calc(100% + 5px);
+    left: 50%;
+    transform: translateX(-50%);
+    font-size: 0.75rem;
+    font-weight: 600;
+    line-height: 1.1;
+  }
+
+  /* The real control is the slider. It lies on the line, and only its thumb is
+     to be seen. */
+  .film-line input {
+    position: absolute;
+    inset: 0;
+    z-index: 1;
+    width: 100%;
+    height: 100%;
+    margin: 0;
+    appearance: none;
+    background: none;
+    cursor: pointer;
+  }
+
+  .film-line input::-webkit-slider-thumb {
+    appearance: none;
+    width: 4px;
+    height: 1.125rem;
+    border-radius: 2px;
+    background: #fff;
+  }
+
+  .film-line input::-moz-range-thumb {
+    width: 4px;
+    height: 1.125rem;
+    border: 0;
+    border-radius: 2px;
+    background: #fff;
+  }
+
+  @media (max-width: 47.99rem) {
+    .film-bar {
+      flex-wrap: wrap;
+    }
+
+    .film-name {
+      flex: 1;
+    }
+
+    .film-line {
+      order: 1;
+      flex-basis: 100%;
+    }
+  }
+
+  /* -------------------------------------------------------------- the score
+
+     Five moments of a song from left to right, and a visualizer in each line.
+     Every line is one picture of five, so they can't come apart. On a phone it
+     shows the three in the middle, which are the ones around the Drop. */
+  .score {
+    --columns: 5;
+    --label: 9.5rem;
+    display: grid;
+    gap: 0.25rem 1rem;
+    grid-template-columns: var(--label) minmax(0, 1fr);
+    align-items: center;
+  }
+
+  .score-names {
+    grid-column: 2;
+    display: grid;
+    grid-template-columns: repeat(var(--columns), minmax(0, 1fr));
+    font-size: 0.9375rem;
+    font-weight: 600;
+  }
+
+  .score-names li {
+    padding-left: 0.6rem;
+    border-left: 2px solid var(--color-line);
+    line-height: 1.7;
+  }
+
+  .score-names li[data-drop] {
+    border-color: var(--color-accent);
+  }
+
+  .score-row {
+    overflow: hidden;
+    aspect-ratio: calc(var(--columns) * 2) / 1;
+  }
+
+  .score-row img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+  }
+
+  @media (max-width: 47.99rem) {
+    .score {
+      --columns: 3;
+      grid-template-columns: minmax(0, 1fr);
+      gap: 0.25rem;
+    }
+
+    .score-names {
+      grid-column: 1;
+    }
+
+    .score-names li:first-child,
+    .score-names li:last-child {
+      display: none;
+    }
+
+    .score-label {
+      margin-top: 0.75rem;
+    }
+  }
+
+  /* --------------------------------------------------------------- the wall
+
+     Every visualizer, in the order of the app. Three go into a row and take
+     turns at being the large one, and the pattern begins again after four rows.
+     Whatever is left over gets a row of its own, so any number of them fits. */
+  .wall {
+    display: grid;
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+    grid-auto-flow: dense;
+    gap: 2rem 1rem;
+  }
+
+  .wall > li {
+    grid-column: span 2;
+  }
+
+  /* Rows 1 and 3 of the pattern: one large picture with two beside it. */
+  .wall > li:nth-child(12n + 1) {
+    grid-column: 1 / span 4;
+    grid-row: span 2;
+  }
+
+  .wall > li:nth-child(12n + 2),
+  .wall > li:nth-child(12n + 3) {
+    grid-column: 5 / span 2;
+  }
+
+  .wall > li:nth-child(12n + 7),
+  .wall > li:nth-child(12n + 8) {
+    grid-column: 1 / span 2;
+  }
+
+  .wall > li:nth-child(12n + 9) {
+    grid-column: 3 / span 4;
+    grid-row: span 2;
+  }
+
+  /* One or two left over. */
+  .wall > li:last-child:nth-child(3n + 1) {
+    grid-column: 1 / -1;
+    grid-row: auto;
+  }
+
+  .wall > li:nth-last-child(2):nth-child(3n + 1),
+  .wall > li:last-child:nth-child(3n + 2) {
+    grid-column: span 3;
+    grid-row: auto;
+  }
+
+  .wall-picture {
+    position: relative;
+    display: block;
+    aspect-ratio: 16 / 10;
+    overflow: hidden;
+    border-radius: 0.5rem;
+    background: #000;
+    cursor: zoom-in;
+  }
+
+  .wall > li:last-child:nth-child(3n + 1) .wall-picture {
+    aspect-ratio: 2.4;
+  }
+
+  .wall-picture img,
+  .wall-picture video {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+  }
+
+  .wall-picture:focus-visible {
+    border-radius: 0.5rem;
+  }
+
+  /* What only a pointer can do, and only while things may move by themselves. */
+  .if-pointing {
+    display: none;
+  }
+
+  @media (hover: hover) and (prefers-reduced-motion: no-preference) {
+    .js .if-pointing {
+      display: inline;
+    }
+  }
+
+  @media (max-width: 47.99rem) {
+    .wall {
+      gap: 1.25rem 0.75rem;
+    }
+
+    /* The first of every three takes a row, and the others share one. */
+    .wall > li:nth-child(n) {
+      grid-column: span 3;
+      grid-row: auto;
+    }
+
+    .wall > li:nth-child(3n + 1) {
+      grid-column: 1 / -1;
+    }
+
+    .wall > li:nth-child(3n + 2) .wall-line,
+    .wall > li:nth-child(3n) .wall-line {
+      display: none;
+    }
+  }
+
+  /* ------------------------------------------------------------- the viewer
+
+     One visualizer, large and moving. `<dialog>` brings the focus trap, the
+     Escape key and the way back to where one was. */
+  .viewer {
+    width: 100%;
+    max-width: none;
+    height: 100%;
+    max-height: none;
+    margin: 0;
+    padding: clamp(0.75rem, 2.5vw, 2rem);
+    border: 0;
+    background: #000;
+    color: var(--color-paper);
+    overflow: auto;
+  }
+
+  .viewer[open] {
+    display: grid;
+    align-content: center;
+    justify-items: center;
+    gap: 1rem;
+  }
+
+  .viewer-stage {
+    position: relative;
+    width: min(100%, (100svh - 11rem) * 1.6);
+    aspect-ratio: 16 / 10;
+  }
+
+  .viewer-stage img,
+  .viewer-stage video {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+  }
+
+  .viewer-bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem 1.5rem;
+    width: min(100%, (100svh - 11rem) * 1.6);
+  }
+
+  /* The page doesn't scroll behind an open viewer. */
+  html:has(dialog.viewer[open]) {
+    overflow: hidden;
   }
 }
 
@@ -593,10 +587,5 @@
     animation-duration: 0.001ms !important;
     animation-iteration-count: 1 !important;
     transition-duration: 0.001ms !important;
-  }
-
-  .js [data-reveal] {
-    opacity: 1;
-    transform: none;
   }
 }

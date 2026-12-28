@@ -5,8 +5,9 @@
 # plain `<visualizer>-<windowed|fullscreen>.png` names inside it, plus an
 # `app-store/` subfolder holding the same shots conformed to App Store Connect's
 # requirements. `--run ''` writes the bare names straight into the output
-# directory instead, which is how the site's committed assets get refreshed;
-# they live under src/ so Astro runs them through its image pipeline.
+# directory instead. The site shows none of these at the moment, because its
+# pictures come from `npm run pictures` in web/. One that it is to show belongs
+# under src/, so that Astro runs it through its image pipeline.
 #
 # App Store Connect accepts a Mac screenshot only at 1280x800, 1440x900,
 # 2560x1600 or 2880x1800 (16:10), as PNG or JPEG, and **with no alpha channel**.
@@ -83,7 +84,7 @@ Usage: scripts/take-screenshots.sh [options]
   --run NAME           Folder for this run's images, created under --out
                        (default: a UTC timestamp, e.g. 20260729-174312Z).
                        Pass an empty string to write bare names into --out
-                       itself, which is what the website's assets are.
+                       itself.
   --size WxH           Windowed size in points (default: the largest 16:10 box
                        that fits this display, capped at 1440x900)
   --configuration NAME Debug | Direct | Release (default: Debug)

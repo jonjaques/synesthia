@@ -12,8 +12,8 @@ body:
       value: |
         The build configuration matters more here than in most projects: Debug,
         Release (App Store) and Direct differ in bundle ID, entitlements, the
-        Music integration and whether Sparkle exists at all. A bug that only
-        reproduces in one of them is a strong clue, not a footnote.
+        connection to Music and Spotify, and whether Sparkle exists at all. A bug
+        that only reproduces in one of them is a strong clue, not a footnote.
 
   - type: textarea
     id: what-happens
@@ -41,7 +41,7 @@ body:
       label: Build configuration
       options:
         - "Debug (com.jonjaques.Synesthia.debug)"
-        - "Direct — notarized download"
+        - "Direct — download from synesthia.app"
         - "Release — Mac App Store"
         - "Unknown / more than one"
       default: 3
@@ -53,7 +53,22 @@ body:
     attributes:
       label: Version
       description: From the About window, or `make version` for a local build.
-      placeholder: "1.2.1 (6)"
+      placeholder: "2.0.0 (10)"
+
+  - type: input
+    id: mac
+    attributes:
+      label: Mac and macOS
+      description: >
+        2.0 and later need macOS 27 and Apple silicon. On macOS 15 and 26 and on
+        Intel, 1.4.0 is the last version.
+      placeholder: "MacBook Air (M2), macOS 27.2"
+
+  - type: input
+    id: source
+    attributes:
+      label: What it was listening to, and which visualizer was on
+      placeholder: "System Audio, with Spotify playing. Nebula."
 
   - type: textarea
     id: logs
