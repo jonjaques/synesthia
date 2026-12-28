@@ -76,4 +76,12 @@ nonisolated struct SongMoment: Sendable, Equatable {
     var pulse: Double { pulseStrength * exp(-7 * sincePulse) }
     /// 1 on a Drop, and a third 1.2 seconds later.
     var drop: Double { exp(-0.9 * sinceDrop * period) }
+
+    /// Whether there was a Drop between two frames, by the `sinceDrop` of this one and of the one before.
+    ///
+    /// It is heard a moment late, or a map tells of it. After a jump in the song it can be long ago. And it can seem
+    /// a little less long ago without a new one, when a map finds out better where in the song the music is.
+    static func isDrop<Beats: BinaryFloatingPoint>(_ sinceDrop: Beats, after before: Beats) -> Bool {
+        sinceDrop < 2 && sinceDrop < before - 0.5
+    }
 }

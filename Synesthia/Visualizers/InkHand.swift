@@ -255,7 +255,7 @@ nonisolated struct InkHand {
         let quieter = loud
         listen(bands, u, dt)
         let louder = loud
-        let isDrop = u.sinceDrop < 2 && u.sinceDrop < sinceDrop
+        let isDrop = SongMoment.isDrop(u.sinceDrop, after: sinceDrop)
         sinceDrop = u.sinceDrop
         if u.trebleHit > 0.5 { spatter(u) }
 

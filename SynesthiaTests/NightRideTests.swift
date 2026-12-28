@@ -393,16 +393,26 @@ struct NightRideTests {
     // MARK: - Build and Drop
 
     /// Ten seconds with a Build of eight up to a Drop, and what follows.
-    private func drop(rate: Double, top: Float = 0.5) -> [(time: Double, frame: NightRide.Frame)] {
+    /// With `correction` a map finds out a second later that it was so many beats later.
+    private func drop(
+        rate: Double, top: Float = 0.5, correction: Float = 0
+    ) -> [(time: Double, frame: NightRide.Frame)] {
         var ride = NightRide()
         return (0..<Int(14 * rate)).map { step in
             let time = Double(step) / rate
             let u = Self.uniforms(beats: time * 2, dt: Float(1 / rate)) {
                 $0.build = time < 10 ? top * Float(max(time - 2, 0) / 8) : 0
-                $0.sinceDrop = time < 10 ? VizUniforms.farAway : Float((time - 10) * 2)
+                $0.sinceDrop =
+                    time < 10 ? VizUniforms.farAway : Float((time - 10) * 2) - (time < 10.9 ? 0 : correction)
             }
             return (time, ride.advance(u))
         }
+    }
+
+    /// The camera jumps once.
+    @Test func aCorrectionIsNoDrop() {
+        let heights = [Float(0), 0.2].map { drop(rate: 60, correction: $0).map(\.frame.height) }
+        #expect(heights[0] == heights[1])
     }
 
     /// Without a Song Map a Drop comes when `build` is at about a half. By then the sun is gone too, and the light

@@ -628,3 +628,5 @@ Position` in seconds, and that nothing is posted after a seek. Not checked here.
   `Levels` or `DropEar` means a higher `SongMap.version` and `make demo-map`; `DemoMapTests` fails until then.
 - `NobodyAsks` in `FileSourceTests` stands in for Music Understanding where a test must not ask it.
 - In the Demo Track the bass goes away at the Builds (bars 13 and 33) and not at the break.
+- With a Song Map `sinceDrop` can go back a little without a Drop. The Director, Night Drive and Ink took that
+  for another one, and the Director then let whoever had just come on go early. `SongMoment.isDrop` knows the difference.

@@ -13,6 +13,8 @@ nonisolated struct MadeUpMusic {
     /// and begins then for whoever is told.
     var drops: [Int] = []
     static let heardLate = 0.07
+    /// A beat after a Drop it turns out to have been a fifth of a beat later.
+    var isCorrected = false
     var energy: @Sendable (_ bar: Int) -> Double = { _ in 0.7 }
     /// Seconds from Hit to Hit, over and over again, where nobody knows the beat.
     var gaps: [Double]?
@@ -45,6 +47,7 @@ nonisolated struct MadeUpMusic {
         let heard = drops.filter { Double($0) * secondsPerBar + late <= time + 1e-6 }
         if let last = heard.last {
             moment.sinceDrop = (time - Double(last) * secondsPerBar - late) / period + 1e-6
+            if isCorrected, moment.sinceDrop > 1 { moment.sinceDrop -= 0.2 }
         }
         if let sections {
             moment.section = sections.count { $0 <= bar }

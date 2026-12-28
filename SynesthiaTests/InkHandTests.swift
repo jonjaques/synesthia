@@ -556,6 +556,21 @@ struct InkHandTests {
         #expect(painter.turns.last!.step.fades < 1.01 * fades)
     }
 
+    /// A map finds out better where in the song the music is.
+    @Test(arguments: [(Double(1), true), (0.2, false)])
+    func aCorrectionIsNoDrop(by correction: Double, isDrop: Bool) {
+        var painter = Painter()
+        painter.moment.sinceDrop = 1.2
+        painter.go(2)
+        painter.forget()
+        painter.go(0.5)
+        let strokes = Set(painter.strokes.map(\.seed)).count
+        painter.moment.sinceDrop -= correction
+        painter.forget()
+        painter.go(0.5)
+        #expect((Set(painter.strokes.map(\.seed)).count >= strokes + 10) == isDrop)
+    }
+
     /// By the second Drop of a song it would be a stamp.
     @Test func noFlowerIsLikeTheOneBefore() {
         var painter = Painter()

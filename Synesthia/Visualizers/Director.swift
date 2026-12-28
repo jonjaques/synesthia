@@ -113,8 +113,7 @@ struct Director {
         defer { last = moment }
         if canvas.current != current { begin(canvas.current) }
         let isBarLine = moment.beatInBar == 0 && moment.beats.rounded(.down) > last.beats.rounded(.down)
-        // Heard a moment late, or told of by a map. After a jump to somewhere else it can be long ago.
-        let isDrop = moment.hasGrid && moment.sinceDrop < min(last.sinceDrop, 2)
+        let isDrop = moment.hasGrid && SongMoment.isDrop(moment.sinceDrop, after: last.sinceDrop)
         hear(moment, for: dt, isBarLine: isBarLine, isSilent: canvas.isSilent)
         if canvas.isSettled { on += dt }
 

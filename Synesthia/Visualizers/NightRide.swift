@@ -171,7 +171,7 @@ nonisolated struct NightRide {
         frame.now = now
         frame.calm = isCalm ? 1 : 0
 
-        let isDrop = u.sinceDrop < 2 && u.sinceDrop < sinceDrop
+        let isDrop = SongMoment.isDrop(u.sinceDrop, after: sinceDrop)
         sinceDrop = u.sinceDrop
 
         let (perBeat, length) = Self.rows(speed: Double(u.speed))

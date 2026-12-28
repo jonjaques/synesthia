@@ -218,6 +218,10 @@ doesn't listen, `energy` is how loud it is, and there are no Builds, Drops or pl
 A Drop that nobody knows of is a thousand beats away, so `exp(-u.toDrop)` is right in any case and
 a shader needs no second case for it.
 
+**To do something once on a Drop, keep the last `sinceDrop` and ask `SongMoment.isDrop`.** That it is smaller than
+before isn't enough. A map can find out a moment after a Drop where in the song the music really is, and
+every visualizer took that for another one.
+
 `section` counts the Sections so far, and it always counts something. With a map they are the song's
 own. Without one a new one begins with a song, with a Drop and after 16 bars, and where the kicks
 lead, every half minute. So

@@ -102,6 +102,13 @@ struct DirectorTests {
         #expect(stage.switches.allSatisfy { $0.start.now.sinceDrop < 0.1 })
     }
 
+    /// A map finds out better where in the song the music is. That is no other Drop, or whoever has just come on
+    /// would play it and go after its 20 seconds.
+    @Test func aCorrectionIsNoDrop() async throws {
+        let music = MadeUpMusic(sections: [0, 16], drops: [16], isCorrected: true)
+        #expect(try await changes(in: music, bars: 30) == [Change(16, isCut: true)])
+    }
+
     // MARK: - Drops that are a surprise
 
     /// The first change is on bar 16. From there on the time of the next one runs, and it is over after another ten bars.
