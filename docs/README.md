@@ -203,6 +203,11 @@ Synesthia/
     ├── MedusaSmack.swift         Where Medusa's jellyfish are, when each takes a stroke, and where their edges were in the last 17 seconds
     ├── MarblingVisualizer.swift  Paint on water that drops and combs turn into marbled paper
     ├── MarblingBath.swift        What falls on Marbling's water and which combs go through it, as a list that the shaders undo
+    ├── RainVisualizer.swift      A street at night behind a wet window
+    ├── RainNight.swift           What happens in the street of Rain: the beat that runs down it, the gust of a Drop, the hours and the cars
+    ├── RainPane.swift            …the water on the glass
+    ├── RainStreet.swift          …where every light, house and shop of it is
+    ├── RainEvening.swift         …and which of five streets it is tonight
     ├── InkVisualizer.swift       Watercolor on wet paper
     └── InkHand.swift             What its brushes do, and what pushes the water
 

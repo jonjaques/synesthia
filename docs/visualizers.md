@@ -82,6 +82,7 @@ classDiagram
     FerrofluidVisualizer --> FerroPool : rises over
     MedusaVisualizer --> MedusaSmack : swims by
     MarblingVisualizer --> MarblingBath : is made in
+    RainVisualizer --> RainNight : asks
     Visualizer <|.. NebulaVisualizer
     Visualizer <|.. TunnelVisualizer
     Visualizer <|.. AuroraVisualizer
@@ -100,6 +101,7 @@ classDiagram
     Visualizer <|.. FerrofluidVisualizer
     Visualizer <|.. MedusaVisualizer
     Visualizer <|.. MarblingVisualizer
+    Visualizer <|.. RainVisualizer
     Visualizer <|.. FullscreenShaderVisualizer
     VisualizerSettings ..> VisualizerDescriptor : persists per id
 ```
@@ -2202,6 +2204,115 @@ gets darker and deeper. The only one that hears left and right.
 - **It costs** on the GPU about what Night Drive does, 0.6 to 1.0 times as much in nine measurements in turns, and that
   takes 1.3 ms at 2880 × 1800 when nobody else is drawing. Its textures are 63 MB. A twin doubles the beams, and with
   Reduce Motion the old figures are drawn beside the new ones for 0.9 s.
+
+### Rain (`RainVisualizer` + `RainEvening`, `RainStreet`, `RainNight` and `RainPane` + the `rain…` shaders)
+
+A street at night behind a wet window. The eye is on the glass, so everything out there is a disk of light, and the
+drops on the pane each show the whole street upside down. On a Drop a gust blows the water off, and for a bar or two
+the street is in focus: houses, shops with people at their tables, neon signs, cars at a crossing, people under
+umbrellas and the towers behind them.
+
+1. **The street** is drawn once, when the visualizer is made: walls, road and sky into a picture of 3,000 × 1,500 that
+   has the light of the lamps, of the shops and of the sky in three of its channels, and in the fourth how well each
+   place mirrors. In a frame it only gets its colors, and out of focus is one of its mipmaps.
+2. **The lights** are strips of two triangles, some 450 of them. What the eye sees of a light is its shape spread by
+   a circle of confusion, so it is a rectangle with round corners. With a large circle that is a disk with a slightly
+   brighter rim, and with none it is a window or a sign with something painted on it. The rim gets wider and weaker
+   the larger the light itself is, or a sign has a line inside of its disk. So the street comes into focus without a
+   blur over the picture, and in between everything is as sharp as it should be. What is nearer than 20 m keeps a
+   small circle even then, which is what makes it look like a photograph. The road has the same lights once more,
+   drawn out downward.
+3. **The same street, 320 pixels high and always sharp**, is what the drops show.
+4. **The water** is a sum of bumps in a texture of half the size, once a frame, with the size of each drop beside it.
+   Where the sum is above an edge there is water, so two drops that touch have a neck. What has wiped the mist is in
+   another texture, and beside it where a drop lies, because a small bead under a large one made a crease in it.
+5. **The glass** goes over the street: mist, which is the street from small mipmaps and gets a texture of a quarter of
+   the size, and the drops as lenses. The mist is as soft as something 38 pixels high, whatever the size of the
+   canvas. By the number of a mipmap the lights in it got sharper with every pixel more, and kept their edges on a
+   display with 5K.
+6. **`HDRFinish`** makes it glow and brings it to the canvas.
+
+- **The street is the spectrum.** Bass is in the large windows and lamps next to the window, the middle in the signs
+  and shops further down, and treble in the windows of the towers. Each light listens to a few bands around its own
+  place. Whatever is large does that slowly (`Afterglow`). The towers and the bulbs on their wires are small enough to
+  follow the bands of the moment, and they get only a third of the beat, or nobody could tell the hats in them from
+  the kick. Music has less and less the higher up one listens, so what is quiet up there counts for more
+  (`rainHeard`). The drops sparkle with the treble as well, each part of the window with bands of its own.
+- **A beat runs down the street.** On every Pulse the lights on one side flare, the near ones first and the last ones
+  0.2 s later, and on the next one those on the other side. On the first beat of a bar it is both. Drops land on the
+  glass at that moment, always at least one and usually three or four, and what slides goes a stretch and stops. In a
+  roll without a clock, where Hits come as fast as Pulses can, each one lights less.
+- **It doesn't wait for a beat to rain.** By the Hits there can be half a minute between two Pulses, in the loudest
+  part of a song and right after the gust. The glass stayed empty and stood still. After 1.25 s without a beat single
+  drops land and run at times of their own, more of them the louder it is. Until then a large drop lands on a beat or
+  not at all, because nobody could tap along to others.
+- **In focus the beat is on the walls and on the road**, because a sharp lamp is too small to carry it. A sharp lamp
+  rests at a seventh of its light so that its flare can be seen at all, its light on the walls and the sidewalk swells
+  with it, and a bright place runs along every reflection toward the eye. The bulbs on the wires hardly have a beat,
+  so they rest at 0.7, or they look switched off.
+- **Mist is for the quiet.** It belongs to a quiet song and to a Build. Through a loud verse there is half as much and
+  fewer beads, and the dark sky always has fewer of both, so that the picture has a place where nothing happens.
+- **A Build holds the water back.** More rain comes down and nothing runs any more, so the drops swell. The glass
+  mists up, the lights get dimmer and the cars wait at a red light. How far it gets depends on what is known: on a
+  first play the Drop comes when `build` is at about a half, and with a Song Map at 1.
+- **The Drop is a gust.** It crosses the pane in 0.4 s and takes nearly all of the water with it. Four of them in a
+  row come from four sides. The street is in focus behind it for six beats, the traffic light turns green in the same
+  frame, and then the mist comes back. Where only the Hits lead, nobody knows of a Drop, and it is the bass that comes
+  back (`Rise`, as in Event Horizon). Then it stays in focus for four of their beats, which with most songs is the
+  least there is, 2.2 s.
+- **Another Section is another hour and another chair**: sodium lamps under a blue sky, cold white ones, or a violet
+  night that belongs to the signs. In the Palette Own the signs trade their colors with it. There are three hours and
+  five chairs, so it takes fifteen Sections until a picture comes back. On a Drop the chair is a cut, which the mist
+  hides, and the colors take as long as the gust. When all of them changed in one frame, macOS's detector gave the
+  waltz 17 to 20 of 100 in the Palette Violet. Between Drops all of it drifts.
+- **Every evening is another one** (`RainEvening`). Its number deals the street, which is one of five, the first of
+  the fifteen pictures, where the drops land, and which cars and people are out. Tests and `make visualizers` always
+  get evening 0 (`Dealing`). Not every seed makes a good street, so look at a new one from every chair, sharp and out
+  of focus, before it goes on the list.
+- **Nothing that is sharp may move or flare much.** With the street in focus the camera only sways by half a percent
+  of the height, because the signs near the end of the street crossed from cell to cell of the flash check while it
+  drifted. A sharp sign gets half of the light that a beat gives a disk, and a window a quarter. While the gust is on
+  its way the lights hold back as well.
+- **What hangs on a wall is a trapezoid.** Its far edge is shorter than the near one by as much as it is further away.
+  With the same height on both sides every shop leaned out of its house.
+- **Whatever stands in the street is sorted by how far away it is**, in every frame: the cars, the people, and the
+  lamps with their posts, which people walk behind. The light that cars throw on the road comes before all of them.
+  People walk from 92 m, where they come out of the haze, to 2.9 m, which is outside of the picture in every window.
+- **Of a car that drives away one sees the back.** What its headlights throw on the road is ahead of it, around its
+  dark outline, and behind it there is only the red of its tail lamps. Such a car begins 14 m behind the window, so
+  that its light comes up into the picture from below. It began 4 m in front of it, and its light was there from one
+  frame to the next. There are three outlines, a low one, a high one and a van, each with tail lamps of its own, and
+  some of them are taxis.
+- **`RainPane` has the water**, and everything in it is exact for the seconds that it is told: a push from a beat is
+  used up at 6 a second, whatever the frame rate. A usual window has 370 to 590 drops on it and 900 at the end of a
+  Build, and only a Build at 32:9 with Rain at 2 comes near the 2,400 that there can be. A drop that lands on a beat
+  takes in the ones that are in its way, and at the limit it takes the place of the smallest one. With a limit of 620
+  a wide window was full, and the beats were gone from the glass.
+- **The small beads are on nobody's list.** Each has a place and a time of its own out of its number, and the vertex
+  shader leaves out those that something has wiped away. They are counted from the middle of the window, so they stay
+  where they are while it gets wider. How far apart they are goes by the height of the canvas (`grain`), and that only
+  changes behind a gust, when none are left. When it followed the Render Scale all of them slid outward. Each new life
+  of a bead, every gust and every evening has other numbers, or the same drops come back at the same places. They come
+  in patches, or the window looks like a glass of soda.
+- **A lamp in a dark Palette gets some white** (`rainPaint`). Deep blue and violet are dark however strong they are,
+  so in Violet the lamps were darker than what they light up.
+- **A copy of the street that is used between two mipmaps shows its texels as a grid**, and as rays around every light
+  where the mist changes how soft it is. So the mist only mixes whole levels, each with a cubic filter.
+- **With Reduce Motion** there is no gust and no cut. The street comes into focus over a second, seen from the same
+  chair, and the next one waits until it is out of focus again. The view doesn't sway, and everything goes at half of
+  its pace. `FrameComposer` halves the Speed for that, and it leaves a quarter of a Pulse, which is meant for light.
+  The water takes three times that, and slows down no further by itself, or it stands. And `Rise` gets the bass from
+  the Analyzer, because the one in the uniforms is too slow then for anybody to hear it come back.
+- **It can run all night.** The clock goes in a circle of 1,024 seconds. The beads, the people and the falling rain go
+  through theirs a whole number of times in it.
+
+Options: **Rain** is how much falls and runs. At 0 there are still a hundred drops or two, and one lands on every
+beat. **Mist** is how much of the glass is foggy, and at 0 every light keeps its rim. **Lights** is how large the disks
+are. **Wind** is which way the water leans.
+
+At 2880 × 1800 on an M6 it takes about 2.3 ms in a verse, 2.5 ms in a Build and 2.0 ms with the street in focus. Those
+are the fastest frames of a Mac that others were drawing on, not a run that had the GPU to itself. It takes 106 MB, and
+239 MB on a display with 5K.
 
 ## Adding a visualizer, step by step
 

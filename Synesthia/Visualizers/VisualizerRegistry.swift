@@ -26,6 +26,7 @@ struct VisualizerRegistry {
         MedusaVisualizer.descriptor,
         MarblingVisualizer.descriptor,
         LissajousVisualizer.descriptor,
+        RainVisualizer.descriptor,
     ])
 
     private(set) var all: [VisualizerDescriptor]

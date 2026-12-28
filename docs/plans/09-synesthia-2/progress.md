@@ -4,8 +4,8 @@ The state of [the run](../09-synesthia-2.md#the-run) that builds 2.0. Whoever wo
 true with every commit, so that the next session can go on from here.
 
 **Now:** packages 0 to 7, 9, 10, 12 to 15 and 17 are done, and of the visualizers Night Drive, Event Horizon,
-Silk, Cymatics, Fireworks, Mycelium, Ink, Pulsar, Lissajous, Laser Show, Ferrofluid, Medusa and Marbling. Kaleido,
-Murmuration, Cathedral and Rain are being built or reviewed, each on a local branch `2.0/<id>` on the mini, and so are the
+Silk, Cymatics, Fireworks, Mycelium, Ink, Pulsar, Lissajous, Laser Show, Ferrofluid, Medusa, Marbling and Rain. Kaleido,
+Murmuration and Cathedral are being built or reviewed, each on a local branch `2.0/<id>` on the mini, and so are the
 five of 1.4, anew. The first half of package 18, which needs no finished visualizers, is in draft PR #93 on
 `synesthia-2-release`. A review of the whole app across the packages has found some thirty things in the seams, which are
 being settled on `2.0/seams`.
@@ -35,7 +35,7 @@ plan, the lines under "Done when" and people's stored settings stay.
 |      13 | Song memory                                          | done    | see below              |
 |      14 | The Director                                         | done    | see below              |
 |      15 | Choosing                                             | done    | see below              |
-|      16 | Marbling, Murmuration, Cathedral, Lissajous, Rain    | in work | 2 are in, see below    |
+|      16 | Marbling, Murmuration, Cathedral, Lissajous, Rain    | in work | 3 are in, see below    |
 |      17 | Demo Track                                           | done    | see below              |
 |       0 | Probes                                               | done    | see below              |
 |      18 | Get ready, on `synesthia-2-release`                  | in work | texts and site first   |
@@ -226,6 +226,7 @@ All of them are measured once more at the end, with nothing else running.
 | Ferrofluid    | about 2.4 ms, estimated            | 73 MB  | 0.77, 0 ms          | 10.9, 10.0, 12.5 and 15.6%                | 6.6, 12.4 and 8.9%   |
 | Medusa        | about 2.1 ms, estimated            | 71 MB  | 0.53, 28 ms         | 7.8, 4.7, 4.7 and 6.2%                    | 17.3, 7.4 and 4.7%   |
 | Marbling      | about 2 ms, estimated              | 134 MB | 0.73, 20 ms         | 10.9, 7.8, 9.4 and 14.1%                  | 17.2, 20.6 and 20.9% |
+| Rain          | about 2.4 ms, estimated            | 106 MB | 0.69, 14 ms         | 6.2, 4.7, 9.4 and 15.6%                   | 9.2, 13.9 and 8.2%   |
 
 **Ink** is watercolor on wet paper, on simulated water, and the first bright picture in the app. On a
 Drop it throws a flower of paint. In drum and bass a beat still moves less than half as much of the page as in
@@ -291,6 +292,12 @@ flash here is edges and not light. The tightest passage has the camera below the
 and every pixel goes back through it, so an edge is as sharp after ten combs as before the first. In a Build paint piles up
 in fine rings, and on the Drop one stroke goes through the whole page. Which paint falls where decides how much it flashes,
 so the app deals one of twelve beginnings, and each of those was looked at and measured: 3.9% on average and 23.4% at worst.
+
+**Rain** is a street at night behind a wet window. The eye is on the glass, so everything out there is a disk of light, and
+every drop on the pane shows the whole street upside down. A beat runs down the street from lamp to lamp. In a Build the
+glass mists up, and on the Drop a gust blows the water off and the street is in focus for six beats: shops with people at
+their tables, neon signs, cars at a crossing. Another Section is another hour and another chair, and every evening another
+one of five streets.
 
 ### 9. Player Control
 
@@ -528,6 +535,9 @@ What was decided along the way, and where it is in the code.
 - **16, Marbling.** About a quarter of a page of paint falls in a second, because more flashes (`strike` in `MarblingBath.swift`). A
   comb comes when enough paint has fallen and not with every bar, as the plan has it, or the page ends as threads (`Tool.needs`).
   Another cover or Palette changes the page once its colors hold still (`MarblingTable`).
+- **16, Rain.** There are fifteen pictures of a street, three hours and five chairs. On a Drop the next one comes behind the
+  gust. Where only the Hits lead, half a minute can pass without a beat, and after 1.25 s it rains at times of its own. Violet
+  gets some white, or its lamps are darker than what they light up (`rainPaint`).
 - **12.** The line about the silent tap is about "Only Music and Spotify". With "Everything" the rule of
   1.4 stays, or somebody who only plays a browser would never see the permission card. For the Players
   their word isn't enough. One of them also has to have the speakers of this Mac, because Spotify may
