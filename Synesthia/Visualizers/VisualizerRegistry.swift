@@ -15,6 +15,7 @@ struct VisualizerRegistry {
         HolidaysVisualizer.descriptor,
         NightDriveVisualizer.descriptor,
         EventHorizonVisualizer.descriptor,
+        SilkVisualizer.descriptor,
         CymaticsVisualizer.descriptor,
         FireworksVisualizer.descriptor,
         MyceliumVisualizer.descriptor,

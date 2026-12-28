@@ -94,6 +94,9 @@ The music rises in front and travels away.
 Lissajous — an old oscilloscope with three beams, for bass, middle and treble.
 Each draws the two strongest notes against each other, and the phosphor glows on.
 
+Silk — a cloth made of light that folds over itself and turns in the dark. The
+beat runs along its threads, and a build wrings it into a rope.
+
 Each one has its own palette, sensitivity, speed, and shape controls, and
 remembers them separately.
 

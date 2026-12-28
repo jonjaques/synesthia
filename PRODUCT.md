@@ -96,8 +96,8 @@ same work:
 
 **Confirmed app capabilities**
 
-- Thirteen visualizers: **Nebula**, **Spectrum Tunnel**, **Aurora**, **Bars**,
-  **Holidays**, **Night Drive**, **Event Horizon**, **Cymatics**, **Fireworks**,
+- Fourteen visualizers: **Nebula**, **Spectrum Tunnel**, **Aurora**, **Bars**,
+  **Holidays**, **Night Drive**, **Event Horizon**, **Silk**, **Cymatics**, **Fireworks**,
   **Mycelium**, **Ink**, **Pulsar**, **Lissajous**.
 - Five palettes (Prism, Ember, Ocean, Violet, Mono), one of its own colors for a visualizer
   that was designed with some, and one made of the colors of the cover that

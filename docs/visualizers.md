@@ -77,6 +77,7 @@ classDiagram
     CymaticsVisualizer --> SandPlate : strikes
     PulsarVisualizer --> PulsarChart : pulls its paper by
     LissajousVisualizer --> Oscilloscope : draws the figures of
+    SilkVisualizer --> SilkCloth : folds and turns by
     Visualizer <|.. NebulaVisualizer
     Visualizer <|.. TunnelVisualizer
     Visualizer <|.. AuroraVisualizer
@@ -90,6 +91,7 @@ classDiagram
     Visualizer <|.. CymaticsVisualizer
     Visualizer <|.. PulsarVisualizer
     Visualizer <|.. LissajousVisualizer
+    Visualizer <|.. SilkVisualizer
     Visualizer <|.. FullscreenShaderVisualizer
     VisualizerSettings ..> VisualizerDescriptor : persists per id
 ```
@@ -895,6 +897,120 @@ the GPU so little time that they are made again in each frame.
   fills the picture. Those are the quickest frames of hundreds on a Mac that had other work to do, so they say what it
   can't be less than. 112 MB with the canvas at 2880 × 1800, most of it in `HDRFinish`, and 17 MB of it for the sky.
   It keeps no picture from one frame to the next.
+
+### Silk (`SilkVisualizer` + `SilkCloth` + the `silk…` shaders)
+
+A cloth made of light in front of the dark, folded over itself, that turns slowly and becomes another one about
+every four bars. The folds are those of a [Clifford attractor](https://paulbourke.net/fractals/clifford/), which is
+usually drawn as a cloud of points. There are never enough points, and what is missing is seen as noise.
+Here a sheet of threads goes through the attractor's map two to four times, and every point of it carries how
+far the sheet is stretched there. Where it is stretched the threads lie apart and it is dim, and where it is
+folded they lie close and it is bright. The light is worked out and not collected, so there is no noise in it.
+
+1. **Two kernels** run before anything is drawn. `silkWeave` folds the sheet, once for every corner of the mesh.
+   `silkDye` looks up what many pixels would ask for again and again: the Palette, and what the middle and the
+   treble do in each thread.
+2. **The cloth in the distance** is the same one, larger, turned and coarse, at an eighth of the width and height,
+   and then far out of focus.
+3. **The cloth** is 64 patches of 64 × 64 squares, over what is in the distance and what is left of the last
+   frames. Each layer takes away a third of what is behind it. Without that it is glass. There is one sample per
+   pixel, in a canvas of any size.
+4. **What it leaves behind** is a quarter of the width and height, fades and spreads like smoke. It
+   used to only fade, and a cloth that opens fast left a row of edges behind.
+5. **`HDRFinish`** makes it glow and brings it to the canvas.
+
+- **A beat runs along the threads as light and pulls the cloth out of shape**, as hard as the drums play and
+  each time in another direction. It swings back within a beat.
+- **Each third of the spectrum has something of its own.** The bass goes through the cloth as a swell, along the
+  threads, which widens the sheet and lifts it. The middle lights the threads in 16 bundles, each with a band of its
+  own, and stops at a Sensitivity of 1.75, because above that it flashed. The treble has 64 single threads, never
+  wider than a line, and lights that shoot along them. The treble itself used to run along the sheet, and with fast
+  hi-hats that flashed.
+- **Most of the Palette is in the picture at any moment**, from one side of the sheet to the other, and in a rope
+  from one end to the other. A new Section begins at another place in it, up to a sixth of the way to either side,
+  and louder music a little further toward the warm end.
+- **Quiet and loud are two pictures.** Quiet music has two folds, eight figures with much air in them, a camera that
+  keeps its distance and half the light. Loud music has four folds, seven figures that fill the picture and
+  a camera so close that the cloth reaches the edge. The last fold can be half done. All of it goes by `u.energy`.
+  At first it went by `u.level`, and after the automatic gain that is nearly the same in both.
+- **Before a Drop the cloth is wrung into a rope**, and the Drop lets go of it. The cloth bursts out of the picture
+  within half a second, with many times the light. By then it is another figure already, because the change
+  happens in the rope, where nobody sees it. The Section that begins with the Drop therefore changes nothing more.
+  In the open a change takes seven beats, at any Speed.
+- **Every Build has a rope of its own.** `SilkCloth.wringings` says how it leans, how far it is twisted and in what
+  curve it lies, and each Build takes the next one. When they were all the same, nobody could tell the Builds of a song
+  apart. Every beat makes the rope a little tighter and runs along it from one end to the other, as light and
+  as a small hump. The last four beats before a Drop that a Song Map knows of pull at it. Without all that, the last
+  seconds of a Build stood still.
+- **By the Hits there is a Drop as well.** A shipped app doesn't hear of one in system audio, and has no Build. So
+  `Rise` listens for the bass that comes back after a quieter stretch. That opens the cloth, throws it toward the
+  camera and brings another figure, a tenth of a second after the first kick. It takes a second and a half, and a
+  Drop out of a rope half of one. When both were as fast, the edges of the open cloth flashed on up to 41% of a 10°
+  field, in Mono at 480 × 480.
+- **Figures change with a bar**, every four of them and not before seven seconds, and with a new Section. If one of
+  those is close, the cloth waits for it, since it can tell from `sectionPhase` how many beats are left. If it comes
+  in the middle of a change, it takes that for its own. Otherwise there would be two within a few bars. There
+  are three exceptions. A Build begins its change at once. Without a beat there is another figure every 24
+  seconds. By the Hits nobody knows where a bar begins, so any Hit will do, or the same one would be there for
+  24 seconds.
+- **A figure is four numbers, and one becomes another by gliding from these to those.** a and c are positive and b is
+  negative in all of them, because where a or b goes through 0 the cloth collapses into a line. Figures
+  whose a and b have the same sign are therefore out. All others are one of these in a mirror: (a, b, -c, -d),
+  (-a, -b, -c, d) and (-a, -b, c, -d) look like (a, b, c, d). To turn around only one of them, c or a or b, gives
+  another figure.
+- **A new figure has to get on with the others.** Halfway between two of them the cloth can be one flat sheet, which
+  looks like a barrel, and nothing in the eight numbers says so. The 15 were picked out of 60 for the ways between
+  them. `theClothIsNeverFlatOnItsWay` goes all of the ways and measures the largest piece of cloth without a
+  fold. The new one also needs a `light`, or it is brighter or darker than the rest.
+- **`SilkCloth` has the camera as well.** It folds 121 points of the sheet on the CPU, turns the picture until the
+  long side of the cloth lies where the window has room for it, and goes after it. That is nearly level in a wide
+  window and nearly upright in a tall one. In a window much wider than 16 to 9 the cloth itself is longer, at 32 to 9
+  by a factor of 2.1, and may run off at the top and the bottom. Only to bring it closer wasn't enough: while it
+  turns its long side often points up, and the camera can't roll that fast. A test asks the GPU for the same points.
+- **How bright the picture is goes by how much cloth there is to see.** Many layers are twice as bright as one.
+  `SilkCloth.exposure` adds up the surface between its 121 points, and follows within a quarter of a second, so a beat
+  doesn't flicker.
+- **Every other Palette is about as bright as the visualizer's own colors**, place by place. In Prism, whose hot end
+  is a cyan, a beat flashed on 45% of a 10° field before that. Where a Palette is nearly black it stays darker,
+  because there is a limit to how much it is lifted. Some go below 0 in places, so there is a floor under them.
+- **The light at a fold has no end**, since the threads lie on top of each other there. It stops at what a pixel has on
+  average, and it fades over the last three pixels before the fold. How far that is can't be asked with `fwidth`, which
+  looks at the neighbors in the same triangle and is wrong at every other one. That made rows of dots along the
+  folds. The vertex shader works out for each corner how fast the stretching changes there, also where two folds
+  meet.
+- **Two more things made dots, and more samples only hid them.** What a triangle hands on from corner to corner has to go
+  in a straight line. The area that a piece of the sheet covers doesn't toward a fold, but its square does. And where
+  threads are closer to each other than a curve is to the edges of the mesh, some triangles lie the wrong way
+  around on top of their neighbors. That made three layers out of one at every other pixel. The shader knows which
+  way around the sheet is without them, and a triangle that disagrees takes a layer away.
+- **One sample per pixel is on purpose.** There used to be four in a canvas of less than 3.5 million pixels and one
+  above. Then a smaller canvas took longer than a larger one, and the adaptive resolution went down without
+  getting any faster. The picture has fewer dots now than it had with four.
+- **What travels goes ahead on a beat and slows down after it.** Between two Hits it keeps on at a third of the
+  tempo, and after a second and a half without one at all of it. Its numbers start over where nobody sees it, so it
+  can run all night.
+- **What flashes here is edges that cross the same places again and again**, and not light. Before anything turns,
+  swings or changes its figure faster, measure Speed 2.5 and 3, Spin 2 and Threads 2 in Mono, **at 480 × 480 and at
+  1920 × 1200**. A small window is the worst for Threads and a large one for Speed, and for a long time only the
+  small one was measured. For that reason `SilkCloth.pace` makes twice the tempo of Speed 3, and a beat moves a
+  rope less at 174 beats a minute than at 125. In a Drop it was the beats: they pulled at a cloth that was still
+  opening. Now they leave it alone for the first half second and pull with all they have after two.
+- **The Drop itself is what macOS's detector looks at**, at a low Sensitivity and with a Song Map. A thin rope in the
+  dark comes before it then, and little light in the threads. With 60% more light and a camera that got half as close
+  again within 0.2 s, it said 19 of 100, and 10 is the limit. It took 20% and 35% within half a second to make that 3.
+  To let the light come more slowly made it worse.
+- **With Reduce Motion** it changes its figure once per Section. Nothing pulls at it, a Build wrings it
+  half as far, no beat runs along the rope as a hump or tightens it, and a Drop is only another Section.
+- **It costs** a little less than twice as much as Night Drive, the most right after a Drop, and 75 MB. Half of the time goes
+  into the pixels of the cloth: where it lies in ten layers, all ten are drawn. No single lookup in them stands out.
+  What helped was `silkDye`, halves instead of floats, and one sample, because with several every value has to be
+  brought to a place inside the triangle first.
+
+**Threads** goes from a smooth sheet to one of single threads. In the middle it is mostly sheet. With twice the
+contrast, as it was at first, it looked like wire. Above 1 only the finest threads get more of it, and the bundles stay
+as they are, because brighter ones flash where they sweep over each other. For the same reason a beat pulls half as
+hard at 2. **Afterglow** is how much light it leaves behind and for how long. **Spin** is how fast it turns, down to
+not at all.
 
 ### Cymatics (`CymaticsVisualizer` + `SandPlate` + `SandFigure` + the `cymatics…` shaders)
 

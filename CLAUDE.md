@@ -195,6 +195,7 @@ Synesthia/
     │                             4,096 of both channels, for shaders. One for each canvas, whatever
     │                             draws on it
     ├── Spring.swift              A value on a spring, exact at any frame rate
+    ├── Rise.swift                Hears the bass come back, which is a Drop where nobody knows of one
     ├── RenderScaleLadder.swift   The adaptive-resolution decision, from lost refreshes and
     │                             late frames, never GPU time; and what happens to it while two
     │                             visualizers draw
@@ -215,13 +216,14 @@ Synesthia/
     ├── NightRide.swift           Where Night Drive's car, sun, camera and gate are
     ├── MyceliumGrowth.swift      What Mycelium's threads do in each step, and its rings
     ├── FireworkShow.swift        Which shells go up in Fireworks, when they open, and what lights the smoke
-    ├── HorizonFlight.swift       Where the camera of Event Horizon is, its rings, and a Drop that nobody announced
+    ├── HorizonFlight.swift       Where the camera of Event Horizon is, and its rings
     ├── SandPlate.swift           When the plate of Cymatics is struck, and by what
     ├── SandFigure.swift          …and the figures that it rings in
     ├── PulsarChart.swift         How far Pulsar's paper has moved, and what is written on each line of it
     ├── PulsarColors.swift        …and the colors of its lines and accents, in every Palette
     ├── Oscilloscope.swift        Which figures stand on the tube of Lissajous, and when they change
     ├── Intervals.swift           …and which two notes are the strongest in each third of both channels
+    ├── SilkCloth.swift           Which figure the cloth of Silk is, how far it is wrung, and where its camera is
     ├── InkHand.swift             What Ink's five brushes do, and what pushes its water
     └── <Name>Visualizer.swift    …and the class of each: NebulaVisualizer, InkVisualizer, …
 

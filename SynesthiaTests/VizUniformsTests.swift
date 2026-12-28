@@ -229,6 +229,7 @@ struct VizUniformsTests {
             ],
             "night-drive": ["hills": 0, "sun": 1, "haze": 2, "grid": 3],
             "event-horizon": ["tilt": 0, "disk": 1, "stars": 2, "rings": 3],
+            "silk": ["threads": 0, "afterglow": 1, "spin": 2],
             "cymatics": ["grains": 0, "shake": 1, "plate": 2, "symmetry": 3],
             "fireworks": ["shells": 0, "smoke": 1, "city": 2, "wind": 3],
             "mycelium": ["colonies": 0, "reach": 1, "wander": 2, "relief": 3],

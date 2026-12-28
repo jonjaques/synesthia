@@ -4,9 +4,9 @@ The state of [the run](../09-synesthia-2.md#the-run) that builds 2.0. Whoever wo
 true with every commit, so that the next session can go on from here.
 
 **Now:** packages 0 to 7, 9, 10, 12 to 15 and 17 are done, and of the visualizers Night Drive, Event Horizon,
-Cymatics, Fireworks, Mycelium, Ink, Pulsar and Lissajous. Silk, Ferrofluid, Kaleido, Laser Show, Medusa, Marbling,
-Murmuration, Cathedral and Rain are being built or reviewed, each on a local branch `2.0/<id>` on the mini, and so is a
-new Nebula. The other four of 1.4 follow anew, then package 18.
+Silk, Cymatics, Fireworks, Mycelium, Ink, Pulsar and Lissajous. Ferrofluid, Kaleido, Laser Show, Medusa, Marbling,
+Murmuration, Cathedral and Rain are being built or reviewed, each on a local branch `2.0/<id>` on the mini, and so are a
+new Nebula and a new Spectrum Tunnel. The other three of 1.4 follow anew, then package 18.
 
 On December 27, 2026, Jon wrote: "Keep in mind that you are smarter and better than those who
 implemented 1.4 and its priors. Pay no mind to them, evolve the product as you see fit." So the five
@@ -24,7 +24,7 @@ plan, the lines under "Done when" and people's stored settings stay.
 |       6 | In time with the ear                                 | done        | see below              |
 |       7 | The song                                             | done        | see below              |
 |      8a | Night Drive                                          | done        | see below              |
-|      8b | Event Horizon, Silk, Cymatics, Fireworks, Mycelium   | in work     | 4 are in, see below    |
+|      8b | Event Horizon, Silk, Cymatics, Fireworks, Mycelium   | done        | see below              |
 |      8c | Nebula, Spectrum Tunnel, Aurora, Bars, Holidays anew | in work     |                        |
 |       9 | Player Control                                       | done        | see below              |
 |      10 | Naming songs                                         | done        | see below              |
@@ -219,6 +219,7 @@ All of them are measured once more at the end, with nothing else running.
 | Cymatics      | about 2.1 ms, estimated            | 127 MB | 0.68, 0 ms          | 15.6, 10.9, 10.9 and 17.2%                | 4.6, 6.0 and 4.3%    |
 | Pulsar        | about 1 ms, estimated              | 95 MB  | 0.83, 14 ms         | 4.0, 10.9, 10.9 and 15.6%                 | 3.9, 5.5 and 4.8%    |
 | Lissajous     | about 1.1 ms, estimated            | 105 MB | 0.78, 0 ms          | 4.7, 7.8, 10.9 and 10.9%                  | 7.7, 10.5 and 7.6%   |
+| Silk          | about 2.3 ms, estimated            | 75 MB  | 0.46, 14 ms         | 7.8, 9.4, 10.9 and 15.6%                  | 7.5, 4.5 and 4.3%    |
 
 **Ink** is watercolor on wet paper, on simulated water, and the first bright picture in the app. On a
 Drop it throws a flower of paint. In drum and bass a beat still moves less than half as much of the page as in
@@ -255,6 +256,12 @@ to `AudioSnapshot.stereo` and `frame.music.stereo`, and a fourth test song has a
 left and right. Left against right by themselves are a scribble in nearly all music, so a beam draws the two
 strongest notes of its third against each other, as the closest of ten simple intervals. In `make visualizers` it
 is measured with the three other songs, whose channels are nearly the same.
+
+**Silk** is a sheet of threads that goes through the map of an attractor two to four times. Its light is worked out from how
+far the sheet is stretched at every point and not collected from points, so there is no noise in it. A Build
+wrings it into a rope, another one each time, and the Drop lets go of it. Its GPU time is the closest to the limit after
+Mycelium, and after ten minutes it is at 0.91 of its brightness, where 0.90 is the limit. That is no drift: every round
+shows other figures.
 
 ### 9. Player Control
 
@@ -443,12 +450,15 @@ What was decided along the way, and where it is in the code.
 - **8b, Fireworks.** Where only the Hits lead, the loud parts have the fewest Hits and had the emptiest sky, so shells
   also open by themselves there, softly. Palms and willows are golden with every Palette, because charcoal is.
 - **8b, Event Horizon.** Without a Beat Clock a bass that comes back counts as a Drop, at most once in ten seconds, with
-  a weaker wave (`Rise` in `HorizonFlight.swift`). The camera goes through the plane of the disk between two
+  a weaker wave (`Rise`). The camera goes through the plane of the disk between two
   Sections. What is dim is never white or blue, and the coldest gas is sienna. In a wide window the camera is lower,
   closer and more level.
 - **8b, Cymatics.** On a first play a stretch without bass counts as a Build for at most 16 bars, and then as a quiet part
   (`SandPlate.isRising`). The figure changes with the bar and not with every beat. In another Palette the lamps look for
   colors of their own (`SandColors`). In a small window fewer grains jump, or they flash.
+- **8b, Silk.** Figures change with a bar, but for the beginning of a Build, music without a beat, and the Hits, where any
+  Hit will do (`SilkCloth.change`). The upper half of Speed does half of what it says (`SilkCloth.pace`), and the middle
+  ignores a Sensitivity above 1.75, because both flashed.
 - **9.** After a no, the badge stops offering that Player. The menus and Settings still do. Settings has
   a new section for it, because there was no place to disconnect one.
 - **9.** Whoever comes from 1.4 with Spotify connected gets its covers in a local build only after turning

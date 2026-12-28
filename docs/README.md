@@ -160,6 +160,7 @@ Synesthia/
     ├── MusicTextures.swift       The last 32 beats, for pictures that show more than this moment
     ├── HDRFinish.swift, .metal   Glow, film curve and sRGB, for pictures that are made of light
     ├── Spring.swift              A value on a spring, the same at any frame rate
+    ├── Rise.swift                Hears the bass come back, which is a Drop where nobody knows of one
     ├── FullscreenShaderVisualizer.swift
     │                             One fragment shader, nothing else — where a
     │                             new visualizer starts
@@ -179,7 +180,7 @@ Synesthia/
     ├── FireworkShow.swift        Which shells go up in Fireworks, when they open, and what lights the smoke
     ├── EventHorizonVisualizer.swift
     │                             A black hole with a disk of burning gas, and light bent as it is
-    ├── HorizonFlight.swift       Where the camera of Event Horizon is, its rings, and a Drop that nobody announced
+    ├── HorizonFlight.swift       Where the camera of Event Horizon is, and its rings
     ├── CymaticsVisualizer.swift  Sand on a metal plate that the music makes ring
     ├── SandPlate.swift           When the plate of Cymatics is struck, and by what
     ├── SandFigure.swift          …and the figures that it rings in
@@ -190,6 +191,8 @@ Synesthia/
     │                             An old oscilloscope that draws the notes against each other
     ├── Oscilloscope.swift        Which figures stand on the tube of Lissajous, and when they change
     ├── Intervals.swift           …and which two notes are the strongest in each third of both channels
+    ├── SilkVisualizer.swift      A cloth of light, folded over itself, that turns in the dark
+    ├── SilkCloth.swift           Which figure the cloth of Silk is, how far it is wrung, and where its camera is
     ├── InkVisualizer.swift       Watercolor on wet paper
     └── InkHand.swift             What its brushes do, and what pushes the water
 
