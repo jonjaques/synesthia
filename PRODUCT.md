@@ -96,10 +96,10 @@ same work:
 
 **Confirmed app capabilities**
 
-- Nineteen visualizers: **Nebula**, **Spectrum Tunnel**, **Aurora**, **Bars**,
-  **Holidays**, **Night Drive**, **Event Horizon**, **Silk**, **Cymatics**, **Fireworks**,
-  **Mycelium**, **Ink**, **Ferrofluid**, **Pulsar**, **Laser Show**, **Medusa**,
-  **Marbling**, **Lissajous**, **Rain**.
+- Twenty visualizers: **Nebula**, **Spectrum Tunnel**, **Aurora**, **Bars**, **Holidays**,
+  **Night Drive**, **Event Horizon**, **Silk**, **Cymatics**, **Fireworks**, **Mycelium**,
+  **Ink**, **Ferrofluid**, **Pulsar**, **Laser Show**, **Medusa**, **Marbling**,
+  **Murmuration**, **Lissajous**, **Rain**.
 - Five palettes (Prism, Ember, Ocean, Violet, Mono), one of its own colors for a visualizer
   that was designed with some, and one made of the colors of the cover that
   is showing, which in the App Store build only a file can have; global Sensitivity and

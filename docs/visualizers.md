@@ -83,6 +83,7 @@ classDiagram
     MedusaVisualizer --> MedusaSmack : swims by
     MarblingVisualizer --> MarblingBath : is made in
     RainVisualizer --> RainNight : asks
+    MurmurationVisualizer --> StarlingFlight : follows
     Visualizer <|.. NebulaVisualizer
     Visualizer <|.. TunnelVisualizer
     Visualizer <|.. AuroraVisualizer
@@ -102,6 +103,7 @@ classDiagram
     Visualizer <|.. MedusaVisualizer
     Visualizer <|.. MarblingVisualizer
     Visualizer <|.. RainVisualizer
+    Visualizer <|.. MurmurationVisualizer
     Visualizer <|.. FullscreenShaderVisualizer
     VisualizerSettings ..> VisualizerDescriptor : persists per id
 ```
@@ -2100,6 +2102,102 @@ How it is drawn:
   color to color. Now they are picked once, at the end, and the page turns into them within half a second.
 - **What it costs:** 92 MB at 2880 × 1800. An M6 took about 2 ms for a frame there and less than 4 at 5120 × 2880, while
   other runs were using the GPU as well.
+
+### Murmuration (`MurmurationVisualizer` + `StarlingFlight` + `WinterDusk` + `WinterShore` + the `starling…` shaders)
+
+An evening in winter over a pond, and 130,000 starlings in front of it. They are one body that folds, stretches and pours, nearly
+black where it is dense and like smoke where it is thin. On a large display every one of them has wings. The sky is the other half
+of the picture: the sun has just gone down, high clouds still catch its light from below, and the pond mirrors all of it.
+
+1. **The birds** take steps of 1/60 s on the GPU, 0 to 6 of them a frame. In each step they are counted into a grid of 80 × 44 ×
+   40 cells, and a kernel makes a texture of it: how many birds there are around each cell and which way they fly. Every bird
+   samples that seven times and goes with its neighbors, toward them where there are few and away from them where there are many.
+   Nobody has to look for neighbors. **The grid has no end**: a bird that leaves it on one side is counted on the other, so every
+   bird has neighbors wherever it is. When the grid moved along with the flock, whatever the flock left behind in a wide window
+   lost them and turned to dust.
+2. **The flock in the pond** is drawn on its own, at a fifth of the width, one bird out of eight, as soft spots that add up.
+3. **The sky and its clouds** are drawn at half the width and height, because there is nothing sharp in them and the pond needs
+   them a second time. That saves a quarter of the GPU time. The clouds come from one tile of 512 × 512 that is made once, before
+   the first frame. Where the flock mostly flies they are thin and have no edges, or one sees them through it as bands. A pass
+   over the whole picture then adds the stars, the hills and the pond.
+4. **What stands against the light** goes on top, in the same pass: bare trees and their mirror image, the birds, the falcon, and
+   the reeds in front. Everything there is made of strokes or wings with an edge that is worked out rather than sampled, and that
+   is thinner than a pixel by being fainter.
+5. **`HDRFinish`** makes it glow and brings it to the canvas.
+
+- **A beat is a surge.** Between two beats the flock nearly hangs in the air, and on a Pulse it flies almost seven times as fast.
+  `StarlingFlight` adds up how much of each Pulse has gone by and hands it to the steps, so the flock gets as far at 30 frames a
+  second as at 120.
+- **Every beat also sends a wave through it.** It sets out from the end that is nearer to the falcon. Where the flock is thin, the
+  birds that it reaches bank and show their whole wings, and the wave is dark. Where so many birds are behind one another that it
+  is black already, nobody would see that. There they turn edge-on, and the wave is a band in which the sky shines through. How
+  crowded it is around a bird is known from the grid. The band is one as it is seen from here, so all birds behind one another
+  turn at the same time. Birds are small, so these waves can follow every Pulse without flashing. They are most of what one sees
+  of the beat from far away. All of them bank a little at once as well, and the light over the sun swells.
+- **Bass opens the flock.** It makes the ribbon that the birds are drawn to up to three and a half times as wide, has them fly
+  farther apart, and has all of the flock swell. The birds are a little larger then as well, or a wide flock would only be a paler
+  one. Without bass they are a narrow, dense band. **The middle stretches it**: the ribbon gets more than twice as long. **Treble
+  ruffles it**: where the flock is thin, single birds are thrown about, all of them beat their wings harder and rock from side to
+  side. A flock with ragged edges is hard to see from the sofa, so treble is on the pond as well. The more there is, the more
+  slivers of light lie under the sun, and the more the water breaks up what is mirrored in it. The middle and the treble are at
+  0.1 to 0.3 in most music, and `StarlingFlight.lifted` makes as much of that as of a loud bass.
+- **What holds it together is a ribbon** of sixteen places. It follows its head through the sky, turns over on the way, is wide
+  here and narrow there, and comes to a point at both ends. The birds are drawn to their places on it, but only softly, so the
+  forms are their own. They come from the neighbors, from the ribbon, and from five long waves of air. In each of those the air
+  moves along the crests, so none of them can press the flock together or tear it apart. With noise instead it fell to dust or
+  into boxes.
+- **Every bird wants another amount of room.** Those in the heart of the flock fly close together, and the farther out one belongs
+  the more room it takes. With the same room for all, they gathered at the surface, and the flock was a bag with a dark seam and
+  nothing in it.
+- **The ribbon never goes faster than a bird can.** A wide window has more sky, not a faster flock. A Build calls the ribbon to
+  another place, a Drop throws it apart, and in a wide window it can turn back so far that it has to be moved into the picture.
+  Whatever moves it, its middle covers no more in a step than the fastest bird, and if it is late for that reason it is drawn
+  together until it fits in where it is. Whoever is far behind hurries. In the widest window the ribbon used to be a picture's
+  height and a half ahead of the birds, and the falcon hunted there, where nobody was.
+- **It stays in the picture**, in any shape of window, by two means. The ribbon as a whole is moved and, if there is no room,
+  drawn together, and so no place on it is pressed against an edge. The birds turn back from where they are about to be, and the
+  nearer to the edge one is, the slower it flies toward it. That edge is as round as the window lets it be, has waves in it and is
+  a little different for each of them, because a flock that comes to a straight one gets a straight side. In the three test songs,
+  in windows from 1:1 to 32:9, no bird was outside in any tenth of a second.
+- **A Build winds the flock up into a coil.** Its head goes round, reels in the rest, and one looks up into a ring that turns, with
+  the sky in its eye and in every wave that runs through it. It was a ball once, and that was a black spot with nothing to see in
+  it. This takes the first half of a Build. The second half is for songs with a Song Map, because without one a Build never gets
+  above 0.6. In it the coil gets half as wide, turns faster and comes to hang over the last light, the falcon closes in on it, and
+  night comes down from the top of the sky. In the last beat before the Drop the flock holds its breath.
+- **The Drop splits it in two**, and the falcon dives through the gap with its wings drawn in and is gone. Each bird goes with the
+  side that it is on, the halves fly mirrored for a bar, and from the fourth beat to the twelfth they find each other again. After
+  that the falcon comes back from the side. Light runs up the clouds from the sun. There are four ways to part, which lie at four
+  angles in the room that the window has, and no Drop is like the one before it.
+- **Without a clock** it lives on what there is. `riseHit` stands for a Drop, and then the flock parts a little less far and the clouds get
+  six tenths of the light. `WinterDusk` asks `StarlingFlight` whether that was one, so both have the same answer. In a dense mix
+  there can be no Hit for half a minute, and that is the loudest part of it. After a second or two without one the energy moves the
+  flock on instead, and where the bass rises the flock surges and a wave sets out, no more often than Pulses come. Without that it
+  nearly stood still there and was at its fastest in the quiet parts.
+- **Each Section is another moment of the evening**, from the last rim of the sun to the first stars, with the sun in another
+  place. All of those are about equally bright, and so are the Palettes: each color of the sky has the luminance of its own one.
+  `WinterDusk` also takes a pure red a little toward blue, or `mildRed` makes an orange of it, and Ember is orange all over. And
+  it takes most of the green out of the horizon, where Prism has a lime that no evening has.
+- **The falcon** goes through the middle of the flock on the first beat of every second bar, and the birds make room for it, also
+  where it is about to be. It goes round in loops, and no faster than 2.4 heights of the picture a second, or it would seem to
+  jump. Not every frame has a step, so the falcon, the birds and their picture in the pond are all drawn as far between the last
+  two steps as the time is. Without that the falcon stood still in every second frame at 120 a second.
+- **With Reduce Motion** there are no waves and no banking, the flock surges far less, and little is left of the light on a Drop.
+- **A new flock flies 150 steps before anybody sees it**, on a queue of its own, off the main thread. It would need two seconds to
+  stop looking like a ribbon. Somebody who wants more birds gets them out of the flock: each new one comes from behind one that is
+  there already. Those that aren't drawn stay where they were left, and would come back as a second flock.
+- **No two visits begin alike.** The 150 steps are always the same ones, and then the time and the beat of the first frame say
+  where the flock goes from there within its first second, which pass of the falcon comes next and which clouds are up. The same
+  moment of a song is still the same picture, so `make visualizers --compare` works.
+- **There are always clouds.** They go over in patches that are smaller than the sky. With patches of its own size the sky was
+  empty for minutes and then full, and after ten minutes the picture was 14% brighter than before.
+- **Speed has less to give at its end.** At three times the speed the flock got so far on every beat that a small window flickered:
+  in 30% of it instead of 12%. So it gets half of what the slider has above 1.
+- **It can run all night.** The way of the flock, the air, the gusts, the clouds and the waves are added up on the CPU, and each
+  starts over where everything that moves with it has come round.
+
+Options: _Birds_ is how many there are, up to 208,000. Where there are few they are a little larger. _Hour_ makes it earlier or
+later than the Section has it: at its left end the sun is still on the horizon, and at its right end it is the blue hour. _Falcon_
+is how much they fear it, and at 0 there is none.
 
 ### Lissajous (`LissajousVisualizer` + `Oscilloscope` + `Intervals` + the `scope…` shaders)
 

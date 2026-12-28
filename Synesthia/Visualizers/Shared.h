@@ -346,6 +346,33 @@ static inline uint scramble(uint v) {
 static inline float scatter(uint v) { return float(scramble(v)) / 4294967295.0; }
 static inline float scatter(int2 p) { return scatter(uint(p.x) * 1597334677u ^ uint(p.y) * 3812015801u); }
 
+// Gradient noise that repeats after `period` cells (K. Perlin, 2002), about -0.7 to 0.7. For a texture that is drawn
+// once and has no edge where it begins again.
+static inline float tileNoise(float2 p, int period, int seed) {
+    int2 i = int2(floor(p));
+    float2 f = p - floor(p);
+    float corner[4];
+    for (int k = 0; k < 4; k++) {
+        int2 o = int2(k & 1, k >> 1);
+        int2 c = (i + o) % period;
+        float a = 6.2831853 * scatter(c + int2(seed * 131, seed * 57));
+        corner[k] = dot(float2(cos(a), sin(a)), f - float2(o));
+    }
+    float2 s = f * f * f * (f * (f * 6.0 - 15.0) + 10.0);
+    return mix(mix(corner[0], corner[1], s.x), mix(corner[2], corner[3], s.x), s.y);
+}
+
+// Clouds in such a tile, `uv` 0 to 1: six layers of it, each twice as fine as the last and `keeps` times as strong.
+static inline float tileClouds(float2 uv, int cells, int seed, float keeps) {
+    float sum = 0.0, share = 0.5;
+    for (int i = 0; i < 6; i++) {
+        sum += share * tileNoise(uv * float(cells), cells, seed + i);
+        cells *= 2;
+        share *= keeps;
+    }
+    return sum;
+}
+
 // 2D rotation by angle a.
 static inline float2 rot2(float2 p, float a) {
     float c = cos(a), s = sin(a);

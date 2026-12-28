@@ -208,6 +208,11 @@ Synesthia/
     ├── RainPane.swift            …the water on the glass
     ├── RainStreet.swift          …where every light, house and shop of it is
     ├── RainEvening.swift         …and which of five streets it is tonight
+    ├── MurmurationVisualizer.swift
+    │                             A hundred thousand starlings over a winter pond at dusk
+    ├── StarlingFlight.swift      Where the flock of Murmuration flies, and what each beat, Build and Drop does to it
+    ├── WinterDusk.swift          …the light of its evening
+    ├── WinterShore.swift         …its trees, reeds and pond, and how each visit begins
     ├── InkVisualizer.swift       Watercolor on wet paper
     └── InkHand.swift             What its brushes do, and what pushes the water
 

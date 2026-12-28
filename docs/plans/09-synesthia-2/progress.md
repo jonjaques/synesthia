@@ -4,8 +4,8 @@ The state of [the run](../09-synesthia-2.md#the-run) that builds 2.0. Whoever wo
 true with every commit, so that the next session can go on from here.
 
 **Now:** packages 0 to 7, 9, 10, 12 to 15 and 17 are done, and of the visualizers Night Drive, Event Horizon,
-Silk, Cymatics, Fireworks, Mycelium, Ink, Pulsar, Lissajous, Laser Show, Ferrofluid, Medusa, Marbling and Rain. Kaleido,
-Murmuration and Cathedral are being built or reviewed, each on a local branch `2.0/<id>` on the mini, and so are the
+Silk, Cymatics, Fireworks, Mycelium, Ink, Pulsar, Lissajous, Laser Show, Ferrofluid, Medusa, Marbling, Murmuration and
+Rain. Kaleido and Cathedral are being built or reviewed, each on a local branch `2.0/<id>` on the mini, and so are the
 five of 1.4, anew. The first half of package 18, which needs no finished visualizers, is in draft PR #93 on
 `synesthia-2-release`. A review of the whole app across the packages has found some thirty things in the seams, which are
 being settled on `2.0/seams`.
@@ -35,7 +35,7 @@ plan, the lines under "Done when" and people's stored settings stay.
 |      13 | Song memory                                          | done    | see below              |
 |      14 | The Director                                         | done    | see below              |
 |      15 | Choosing                                             | done    | see below              |
-|      16 | Marbling, Murmuration, Cathedral, Lissajous, Rain    | in work | 3 are in, see below    |
+|      16 | Marbling, Murmuration, Cathedral, Lissajous, Rain    | in work | 4 are in, see below    |
 |      17 | Demo Track                                           | done    | see below              |
 |       0 | Probes                                               | done    | see below              |
 |      18 | Get ready, on `synesthia-2-release`                  | in work | texts and site first   |
@@ -227,6 +227,7 @@ All of them are measured once more at the end, with nothing else running.
 | Medusa        | about 2.1 ms, estimated            | 71 MB  | 0.53, 28 ms         | 7.8, 4.7, 4.7 and 6.2%                    | 17.3, 7.4 and 4.7%   |
 | Marbling      | about 2 ms, estimated              | 134 MB | 0.73, 20 ms         | 10.9, 7.8, 9.4 and 14.1%                  | 17.2, 20.6 and 20.9% |
 | Rain          | about 2.4 ms, estimated            | 106 MB | 0.69, 14 ms         | 6.2, 4.7, 9.4 and 15.6%                   | 9.2, 13.9 and 8.2%   |
+| Murmuration   | about 2.3 ms, estimated            | 79 MB  | 0.69, 0 ms          | 3.1, 3.1, 6.2 and 12.5%                   | 4.8, 6.7 and 5.0%    |
 
 **Ink** is watercolor on wet paper, on simulated water, and the first bright picture in the app. On a
 Drop it throws a flower of paint. In drum and bass a beat still moves less than half as much of the page as in
@@ -299,6 +300,11 @@ every drop on the pane shows the whole street upside down. A beat runs down the 
 glass mists up, and on the Drop a gust blows the water off and the street is in focus for six beats: shops with people at
 their tables, neon signs, cars at a crossing. Another Section is another hour and another chair, and every evening another
 one of five streets.
+
+**Murmuration** is an evening in winter over a pond, and 130,000 starlings in front of it. Every one of them flies by itself, with
+whoever is around it, and what a grid of the air says about that is all it knows. A beat is a surge and a wave that runs
+through them. A Build winds them up into a turning coil with the sky in its eye, and the Drop splits it in two, with a falcon
+in the gap. No visit begins like the one before it.
 
 ### 9. Player Control
 
@@ -539,6 +545,9 @@ What was decided along the way, and where it is in the code.
 - **16, Rain.** There are fifteen pictures of a street, three hours and five chairs. On a Drop the next one comes behind the
   gust. Where only the Hits lead, half a minute can pass without a beat, and after 1.25 s it rains at times of its own. Violet
   gets some white, or its lamps are darker than what they light up (`rainPaint`).
+- **16, Murmuration.** In a Build the flock is a coil and not the dark ball that the plan has, which was a black spot with nothing
+  to see in it (`mood.wound` in `StarlingFlight.swift`). Where no Hit comes for a second or two, the energy moves it on and
+  the bass sends the waves. Speed gets half of what its slider has above 1, or a small window flickers.
 - **12.** The line about the silent tap is about "Only Music and Spotify". With "Everything" the rule of
   1.4 stays, or somebody who only plays a browser would never see the permission card. For the Players
   their word isn't enough. One of them also has to have the speakers of this Mac, because Spotify may

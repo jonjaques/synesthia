@@ -25,6 +25,7 @@ struct VisualizerRegistry {
         LaserShowVisualizer.descriptor,
         MedusaVisualizer.descriptor,
         MarblingVisualizer.descriptor,
+        MurmurationVisualizer.descriptor,
         LissajousVisualizer.descriptor,
         RainVisualizer.descriptor,
     ])
