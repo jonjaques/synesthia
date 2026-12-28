@@ -21,6 +21,13 @@ struct Passage {
         Passage(song: "drum-and-bass", start: 32.8, after: 1000),
         Passage(song: "waltz", start: 20, after: 3000),
     ]
+    /// The last six seconds of a Build and the Drop after it, for whoever knows that it is coming, and for whoever goes
+    /// by the Hits, because a roll of the snare has as many of those as there can be.
+    static let builds = [
+        Passage(song: "house", start: 32, after: 100),
+        Passage(song: "drum-and-bass", start: 26.8, after: 1000),
+        Passage(song: "waltz", start: 51, after: 3000),
+    ]
 }
 
 /// The meters look at the same frame side by side, or a passage would take twice as long.
@@ -106,12 +113,14 @@ final class Examiner {
     nonisolated static let flashing = 0.25
     nonisolated static let detected = 10.0
 
+    private typealias Change = (name: String, tune: (inout VisualizerTuning) -> Void)
+
     private let studio: Studio
     private let descriptor: VisualizerDescriptor
     private let detects: Bool
     private let found: (Check) -> Void
     private var songs: [String: TestSong] = [:]
-    /// The worst second of what was watched, for `flashes.jpg`: of every passage, or of all five together where
+    /// The worst second of what was watched, for `flashes.jpg`: of every passage, or of all of them together where
     /// something is set differently.
     private(set) var flashes: [(name: String, worst: FlashMeter.Worst)] = []
 
@@ -139,9 +148,11 @@ final class Examiner {
     // MARK: - 1 and 2: on the beat, without flashing
 
     func watchPassages() throws {
-        let seen = try watchAll(1920, 1200, .clock)
-        let strongest = try watchAll(1920, 1200, .strongest)
-        let byHits = try watchAll(1920, 1200, .hits)
+        func look(_ kind: Timeline.Kind) throws -> [(String, Impression)] {
+            try watch(passages(kind), 1920, 1200, kind)
+        }
+        let (seen, strongest) = (try look(.clock), try look(.strongest))
+        let (byHits, withMap) = (try look(.hits), try look(.strongestWithMap))
         found(Check(1, "Beat share", worstOf: seen.map { ($0, $1.share) }, .share, .atLeast(Self.beatShare)))
         // Close to the share itself, it says that the picture flickers and doesn't follow anything.
         let wrong = seen.map { ($0, $1.wrongShare) }
@@ -153,31 +164,47 @@ final class Examiner {
         found(Check(1, "Beat share by Hits", lowestOf: byHits.map { ($0, $1.share) }, .share))
         report(strongest, at: "1920 × 1200")
         report(byHits, at: "1920 × 1200, by Hits")
-        picture(strongest + byHits, at: "1920 × 1200")
-        let brightness = (seen + strongest + byHits).map { ($0, $1.brightness) }
+        report(withMap, at: "1920 × 1200, with a map")
+        picture(strongest + byHits + withMap, at: "1920 × 1200")
+        let brightness = (seen + strongest + byHits + withMap).map { ($0, $1.brightness) }
         found(Check(6, "Brightness in the passages", worstOf: brightness, .percent, .between(0.01, 0.95)))
     }
 
     func watchSmallWindow() throws {
-        let strongest = try watchAll(480, 480, .strongest)
-        let byHits = try watchAll(480, 480, .hits)
+        func look(_ kind: Timeline.Kind) throws -> [(String, Impression)] {
+            try watch(passages(kind), 480, 480, kind)
+        }
+        let (strongest, byHits, withMap) = (
+            try look(.strongest), try look(.hits), try look(.strongestWithMap)
+        )
         report(strongest, at: "480 × 480")
         report(byHits, at: "480 × 480, by Hits")
-        picture(strongest + byHits, at: "480 × 480")
+        report(withMap, at: "480 × 480, with a map")
+        picture(strongest + byHits + withMap, at: "480 × 480")
+    }
+
+    /// Where flashing is looked for. With a map only in the Builds, because that is where it makes a difference.
+    private func passages(_ kind: Timeline.Kind) -> [Passage] {
+        switch kind {
+        case .clock: Passage.all
+        case .strongest, .hits: Passage.all + Passage.builds
+        case .map, .strongestWithMap: Passage.builds
+        }
     }
 
     /// `change` is what a user has set, if anything: its name for the report, and what it does.
-    private func watchAll(
-        _ width: Int, _ height: Int, _ kind: Timeline.Kind,
-        with change: (name: String, tune: (inout VisualizerTuning) -> Void)? = nil
+    private func watch(
+        _ passages: [Passage], _ width: Int, _ height: Int, _ kind: Timeline.Kind, with change: Change? = nil
     ) throws -> [(String, Impression)] {
         let how =
             switch kind {
             case .clock: ""
             case .strongest: ", strongest"
             case .hits: ", by Hits"
+            case .map: ", with a map"
+            case .strongestWithMap: ", strongest with a map"
             }
-        return try Passage.all.map { passage in
+        return try passages.map { passage in
             (
                 passage.name + (change.map { ", \($0.name)" } ?? "") + how,
                 try watch(passage, width, height, kind, change?.tune ?? { _ in })
@@ -200,29 +227,62 @@ final class Examiner {
             Check(2, "macOS's detector at \(size)", worstOf: detected, .ofHundred, .atMost(Self.detected)))
     }
 
-    /// One with more light in it than the visualizer's own can flash where that doesn't, and by Hits a picture can
-    /// flash that doesn't with the clock.
+    /// One with more light in it than the visualizer's own can flash where that doesn't, by Hits a picture can flash
+    /// that doesn't with the clock, and a Drop can be the brightest moment of all.
     func watchPalettes() throws {
         let others = descriptor.palettes(hasCovers: true).filter { $0 != descriptor.palette }
         try watchSmallWindow(
             others.map { palette in ("in \(Palettes.names[palette])", { $0.paletteIndex = palette }) },
-            "other Palettes")
+            "other Palettes",
+            [
+                ("", .strongest, passages(.strongest)), (", by Hits", .hits, passages(.hits)),
+                (", with a map", .strongestWithMap, passages(.strongestWithMap)),
+            ])
     }
 
-    /// A slider that makes the lights larger or brighter can make them flash.
+    /// A slider that makes the lights larger or brighter can make them flash. There are so many ends that they take
+    /// longer than everything else. In the first six visualizers, four failures showed only with a map and three only by
+    /// the Hits in a Build.
+    ///
+    /// In the lightest Palette the same light makes a larger difference. Nine ends that had passed didn't there, and
+    /// their numbers were no higher than those of others that did. So every end is looked at again, in the Builds, where
+    /// they had failed.
     func watchSliders() throws {
-        try watchSmallWindow(Shot.ends(of: descriptor), "every slider")
+        try watchSmallWindow(
+            Shot.ends(of: descriptor), "every slider",
+            [
+                ("", .strongest, Passage.all), (", by Hits", .hits, passages(.hits)),
+                (", with a map", .strongestWithMap, passages(.strongestWithMap)),
+            ])
+        let lightest = Palettes.names[Shot.lightest]
+        try watchSmallWindow(
+            Shot.ends(of: descriptor).map { end in
+                (
+                    "\(end.name) in \(lightest)",
+                    { tuning in
+                        tuning.paletteIndex = Shot.lightest
+                        end.tune(&tuning)
+                    }
+                )
+            }, "sliders in \(lightest)",
+            [
+                (", by Hits", .hits, Passage.builds), (", with a map", .strongestWithMap, Passage.builds),
+            ])
     }
 
+    /// Looks for flashing with each of these changes.
     private func watchSmallWindow(
-        _ changes: [(name: String, tune: (inout VisualizerTuning) -> Void)], _ what: String
+        _ changes: [Change], _ what: String,
+        _ kinds: [(name: String, kind: Timeline.Kind, passages: [Passage])]
     ) throws {
-        let strongest = try changes.map { try watchAll(480, 480, .strongest, with: $0) }
-        let byHits = try changes.map { try watchAll(480, 480, .hits, with: $0) }
-        report(strongest.flatMap(\.self), at: "480 × 480, \(what)")
-        report(byHits.flatMap(\.self), at: "480 × 480, \(what), by Hits")
-        for seen in zip(strongest, byHits).map(+) {
-            picture([seen.max { $0.1.worst.share < $1.1.worst.share }!], at: "480 × 480")
+        let seen = try kinds.map { name, kind, passages in
+            let impressions = try changes.map { try watch(passages, 480, 480, kind, with: $0) }
+            report(impressions.flatMap(\.self), at: "480 × 480, \(what)\(name)")
+            return impressions
+        }
+        for change in changes.indices {
+            let worst = seen.flatMap { $0[change] }.max { $0.1.worst.share < $1.1.worst.share }!
+            picture([worst], at: "480 × 480")
         }
     }
 
@@ -279,7 +339,7 @@ final class Examiner {
             func frames(without third: Third?) throws -> [[Float]] {
                 let stage = try stage(640, 400)
                 let (start, end) = (passage.start, passage.start + Passage.length)
-                let timeline = song.timeline(.clock)
+                let timeline = try song.timeline(.clock)
                 try stage.play(
                     song.hearing(normalized: false), timeline, from: start - Passage.warmUp, to: start)
                 var frames: [[Float]] = []

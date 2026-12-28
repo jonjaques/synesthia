@@ -373,7 +373,7 @@ before the last change to the count, which moved the beat share of some sketches
 
 ## Flashing
 
-[`Flash.swift`](../../../scripts/visualizers/Flash.swift) has four limits. Three come from WCAG 2.2,
+[`Flash.swift`](../../../scripts/visualizers/Flash.swift) has four limits. Three come from WCAG,
 and the fourth is macOS's. To pass them is a good sign and no proof of conforming to WCAG.
 
 **WCAG.**
@@ -393,7 +393,7 @@ thin line that passes a cell makes it flash. So there are three counts, and none
 - **In patches.** Patches of 1.25° that flash too often, together or not. Fine lines average out in
   them.
 - **Red.** Cells or patches that go to or from a saturated red too often, counted in both of these
-  ways. What a red close to black counts as [has changed](#red-close-to-black).
+  ways. WCAG 2.2 and WCAG 2.0 define that differently, and [either is enough](#red-close-to-black).
 
 **macOS.** `MAFlashingLightsProcessor` in MediaAccessibility is what macOS dims flashing video with.
 It gives each frame a number from 0 to 100, and a picture may not get more than 10. One it can't
@@ -409,7 +409,7 @@ allowed there and gets 53 here.
   corner, or change between two grays, between two reds or as stripes that trade places, and the
   last two come at 5 and at 15 Hz. Three soft pulses get 0%. macOS's detector misses the grays, the
   reds and the stripes, which is why there are four limits. `make visualizers ARGS=--self-test` has
-  three more: patches that flash out of step, which only the count in patches finds, and the two dark
+  four more: patches that flash out of step, which only the count in patches finds, and the three dark
   reds below. It asks for each count by itself, so that none can break unnoticed.
 - **More strobes, made up in code.** Six forms from 4 to 30 Hz all fail, as long as 60 frames a
   second can show enough of their swing. At 2 Hz all six pass, as they should.
@@ -417,12 +417,28 @@ allowed there and gets 53 here.
   failed after a Drop, with 30% in step. While the picture grows on a beat, lines that are drawn
   once per frame leave a comb behind, and the comb flickered. Now each line is drawn along the whole
   way it moves in a frame, and that made it 0%.
-- **A Pulse is measured at its strongest.** The stored first plays have it follow the energy, from 0.3
-  to 1. Flashing is looked for with all of them at 1, because the next song may have that much energy
-  all the way through. That matters most in light Palettes: at 480 × 480 the Tunnel had 36% in Mono and
-  Nebula 30% with a light cover, and by Hits macOS's detector gave them 17 in Violet and 15 in Ember.
-  Now the five built-ins get at most 24% and 3 of 100 in any Palette, with the clock and by Hits. That
-  is with the sliders where they start.
+- **A Pulse is measured at its strongest.** The app has it follow the energy, from 0.3 to 1. Flashing is
+  looked for with all of them at 1, because the next song may have that much energy all the way through.
+  That matters most in light Palettes: at 480 × 480 the Tunnel had 36% in Mono and Nebula 30% with a light
+  cover, and by Hits macOS's detector gave them 17 in Violet and 15 in Ember. All of that is repaired.
+- **The songs are played by the app's own code.** The first measurements read stored first plays from a
+  Python script. Now the Beat Clock and `SongFollower` play them, with stored Readings, and what they say
+  is close: the same Sections, and Drops within 0.02 of a beat. Only the drum and bass is counted from
+  another beat. The built-ins look the same to that. The Tunnel flashes a little more in the waltz, with
+  13% where it had 9%, and the others as much as before.
+- **A Song Map brings a Build to 1.** On a first play it stays below, and `toDrop` says nothing. So the
+  last six seconds of three Builds and the Drops after them are looked at as well, with a map, also in every
+  Palette and with every slider. It found what nothing else did: 36% for Nebula in Ember, 38% for Holidays
+  with Flicker at 2 and 36% with its fire in red and green, and 29 of 100 from macOS's detector for Aurora
+  with two ribbons. All four are changed.
+- **By the Hits a Build is the hardest part.** A roll of the snare makes two to three Pulses a second there, where
+  the clock counts one or two in the drum and bass. After that song's Drop, the Hits set off none for ten
+  seconds. So the three Builds are looked at by the Hits as well. That found 30% in Aurora with Sensitivity at 3,
+  and in Holidays 28% with Speed at 3 and 27% with Flicker at 2. All of that is changed.
+- **A Build on a first play needs a look too**, with the clock and no map. There Night Drive gets its highest
+  number in another Palette, 20% in Ocean. The other way round, a map outside of the Builds isn't looked at. It
+  was once, for the first six, and none was over 25%, but Holidays was at exactly that with its fire in blue and
+  silver, after the Drop of the house. No single setting gets more anywhere.
 - **The first minute isn't enough.** Every check used to begin when the app had just been launched. After
   100 seconds Nebula had 28% with nothing changed, because its turbulence went by the time since launch
   multiplied by the treble. Now that is added up from frame to frame, and the five passages come 0, 100,
@@ -434,71 +450,125 @@ allowed there and gets 53 here.
 ### Sliders at their ends
 
 Nobody had looked at the sliders until all else was done, and four of the five built-ins failed with some
-of them, in numbers that are far beyond the limit. This is what each of those gets at 480 × 480, with the
-clock and by Hits, whichever is worse. No other slider or option had more than 25%. The column "before"
-is from the first minute after launch.
+of them, in numbers that are far beyond the limit. This is what each of those gets at 480 × 480. The column
+"before" is from the first minute after launch, with the clock or by Hits, whichever was worse, and no other
+slider or option had more than 25% then. "Now" is the worst with all that is looked at today: later after
+launch, with red by both definitions, with a map, and in the Builds by the Hits.
 
 |          | the slider      |           before |        now |
 | -------- | --------------- | ---------------: | ---------: |
-| Nebula   | Glow 2.5        |              83% |        14% |
-|          | Speed 3         |              83% |         4% |
-|          | Density 0.1     | 56%, detector 11 |        16% |
-|          | Sensitivity 3   |              53% |        13% |
-| Tunnel   | Speed 3         |             100% |         8% |
-|          | Sensitivity 3   |              63% |        11% |
-|          | Glow 2.5        |              52% |        11% |
-|          | Ripple 2        |              47% |        14% |
-|          | Bend 0          |              30% |         8% |
-|          | Bend 2          |              27% |         8% |
+| Nebula   | Glow 2.5        |              83% |        17% |
+|          | Speed 3         |              83% |        11% |
+|          | Density 0.1     | 56%, detector 11 |        17% |
+|          | Sensitivity 3   |              53% |        19% |
+| Tunnel   | Speed 3         |             100% |         9% |
+|          | Sensitivity 3   |              63% |        19% |
+|          | Glow 2.5        |              52% |        17% |
+|          | Ripple 2        |              47% |        11% |
+|          | Bend 0          |              30% |        11% |
+|          | Bend 2          |              27% |        16% |
 |          | Sensitivity 0.2 |      detector 41 | detector 0 |
-| Aurora   | Sensitivity 3   |              61% |        23% |
-| Holidays | Speed 3         |              89% |        23% |
+| Aurora   | Sensitivity 3   |              61% |        14% |
+| Holidays | Speed 3         |              89% |        20% |
 
 The sliders were factors, and three times as fast or two and a half times as bright is a different
 picture. [Showing the beat](../../visualizers.md#showing-the-beat) has what was done about each of them.
-Now `make visualizers` looks at every slider at both ends, and the worst of all five is 23%.
+Now `make visualizers` looks at every slider at both ends, in the visualizer's own Palette and in Mono. The
+worst of all are 23% in Holidays, 22% in Nebula and Bars, 20% in the Tunnel, 19% in Aurora and 18% in Night
+Drive.
 
-- **It takes one at a time.** Two at once can still flash: with Speed and Sensitivity both at 3, Holidays
-  gets 36% and the Tunnel 27%. Speed at 1.2, 1.5 and 2 and Sensitivity at 1.5 and 2 were tried by hand,
-  and got 19% at most.
-- **It takes longer than all the other checks together.** A full run of the five needs 20 minutes on a
-  quiet Mac, and 30 while others are at work on it.
+- **Night Drive** came later and passed, until songs had a map. Then it got 33% with Speed at 3 and 27% at 1.5,
+  right after a Drop. A beat, the ripple of the Drop and the next row of the road all lit the same ground one
+  after the other. The beat has less light now while the ripple is on its way, and less with more Speed.
+- **In Mono, nine ends failed that pass in the visualizer's own Palette**, in the Builds, by the Hits or with a
+  map. In Mono every light is a bright one. In their own Palettes these nine had 16 to 22%, but so did others that
+  pass in Mono, so every end is tried there now. And the light of a beat goes by how light the Palette is
+  ([Showing the beat](../../visualizers.md#showing-the-beat)):
+
+  |        | the slider      | before | now |
+  | ------ | --------------- | -----: | --: |
+  | Nebula | Impact 2        |    42% | 20% |
+  |        | Glow 2.5        |    39% | 19% |
+  |        | Sensitivity 3   |    36% | 16% |
+  |        | Form 0          |    31% | 16% |
+  |        | Form 2          |    30% | 19% |
+  | Tunnel | Sensitivity 3   |    36% | 20% |
+  |        | Glow 2.5        |    28% |  9% |
+  |        | Pulse 2         |    28% | 13% |
+  | Aurora | Wave height 0.6 |    28% | 19% |
+
+- **It takes one at a time.** Two at once can still flash: with Speed and Sensitivity both at 3, Holidays gets
+  30%, the Tunnel 23% and Night Drive 22%.
+- **In between the ends** it was tried by hand: Night Drive at seven Speeds from 1 to 3, with 19% at most, and
+  Holidays and Aurora at the values around 1.5 and 2 of the sliders that had failed in them, with 17%. For the
+  others that was done before anything had a map.
+- **It takes longer than all the other checks together.** When five visualizers were run with thirteen passages for
+  each end, that needed 25 minutes on a quiet Mac. The Builds by the Hits made it sixteen and Mono twenty-two.
 
 ### Red close to black
 
-This rule was changed after the 17 sketches had been measured, and **the change makes it milder**. Three of
-the five built-ins pass only because of it, so here is all of it.
+Black has no place in the CIE 1976 diagram, and by that WCAG 2.2 says when red flashes. This took three
+attempts, and four of the five built-ins had to be changed for the last.
 
-Red counts by its place in the CIE 1976 diagram, and black has none. The check used to put everything
-darker than 0.5% of white where white is, and everything else where its color is. So a wall in a steady
-dark red, a trace brighter in one frame and a trace darker in the next, went from white to full red and
-back, and counted as a strobe. Nobody can see that.
+**The first rule jumped.** It put everything darker than 0.5% of white where white is, and everything else
+where its color is. So a wall in a steady dark red, a trace brighter in one frame and a trace darker in the
+next, went from white to full red and back, and counted as a strobe. Nobody can see that.
 
-Now every color gets 0.13% of white added before it is looked up, as if the display reflected a little of
-the room. A color goes from white to its place as it gets brighter, without a jump. The 0.13% was chosen
-so that **a red strobe out of black counts from the same red on**: at 2.32% of the full red now, and at
-2.35% before.
+**The second lost something.** Every color gets 0.13% of white added before it is looked up, as if the
+display reflected a little of the room. That takes the jump away and still finds a red strobe out of black,
+from 2.32% of the full red on, where it was 2.35%. But it asks for a dark end that is practically black,
+below 0.2% of the full red. A strobe between 1% and 40% of it didn't count as red, because both have
+the same place in the diagram, and it didn't count as light either, because that is 8% of white.
 
-Two pictures hold it there. `strobe-dark-red` goes between black and 3% of the full red, and has to fail.
-`embers` goes between 1.8% and 4.2% of it and must not. By the old rule it had 100%.
+**So there are two definitions now, and either is enough.** The other one is from
+[WCAG 2.0](https://www.w3.org/TR/WCAG20/#general-thresholddef): one end is a red with at least 80% of its light in
+the red, as in the first, and R − G − B changes by more than a sixteenth of the full red. It has no trouble
+with black, and none with two reds in the same place. But it doesn't see a red below that sixteenth, so
+neither could go.
 
-The worst share of any 10°, by the old rule and by the new one, over the five passages, with the clock and by
-Hits. In the Palettes that aren't here, both rules say the same.
+Three pictures hold them there:
 
-|                                        | old | new |
-| -------------------------------------- | --: | --: |
-| Tunnel, 1920 × 1200, its own Palette   | 34% |  5% |
-| Tunnel, 480 × 480, its own Palette     | 53% |  9% |
-| Tunnel, 480 × 480, Ember               | 67% |  6% |
-| Nebula, 480 × 480, Ember               | 52% | 13% |
-| Aurora, 480 × 480, Ember               | 27% |  5% |
-| Bars and Holidays, anywhere            | 14% | 14% |
-| all 17 sketches, 1920 × 1200, red only |  3% |  0% |
+- `strobe-dark-red` goes between black and 3% of the full red. Only the diagram finds it.
+- `strobe-deep-red` goes between 1.8% and 25% of it. Only R − G − B does.
+- `embers` goes between 1.8% and 4.2% of it and must not count. By the first rule it had 100%.
 
-All that is above 25% on the left is red in patches, where the picture is a dark red. With half as much
-light added, which counts a red strobe from half as bright a red on, the three get the same numbers as in
-the right column. So they don't depend on the exact amount, and what the old rule found in them was its
-own jump.
+This is what the five got at 480 × 480 before they were changed for it, in red alone and without a map. Both
+definitions together give the same as R − G − B alone in every row, because the diagram finds nothing more
+here. The last column doesn't compare with the others: it is what flashes most in them now, in red or in
+light, also with a map and in the Builds by the Hits, and with a slider in Mono too.
+
+|          |               | the first rule | the diagram alone | R − G − B alone | now, red or light |
+| -------- | ------------- | -------------: | ----------------: | --------------: | ----------------: |
+| Nebula   | its own       |             2% |                0% |              2% |               13% |
+|          | in Ember      |            52% |                5% |         **30%** |               13% |
+|          | with a slider |             6% |                2% |              8% |               22% |
+| Tunnel   | its own       |            61% |                0% |         **38%** |               13% |
+|          | in Ember      |            67% |                0% |         **55%** |               14% |
+|          | with a slider |            72% |                3% |         **67%** |               20% |
+| Aurora   | its own       |             0% |                0% |             20% |               13% |
+|          | in Ember      |            27% |                0% |             22% |               11% |
+|          | with a slider |             5% |                0% |         **31%** |               19% |
+| Bars     | its own       |             0% |                0% |              3% |               11% |
+|          | in Ember      |             0% |                0% |              0% |                9% |
+|          | with a slider |             3% |                2% |             20% |               22% |
+| Holidays | its own       |             0% |                0% |         **28%** |               17% |
+|          | in Ember      |             0% |                0% |         **28%** |               17% |
+|          | with a slider |             3% |                3% |         **39%** |               23% |
+
+- **Nobody would call all of that a flash.** With its own Palette and nothing changed, Holidays had 28% in
+  the house, 16 seconds in. Those are the tips of orange flames, which lick over the bricks behind them.
+  The flames have 74 to 78% of their light in the red, so they don't count. The dark bricks have 81 to
+  87%, and so every tip that comes and goes is a change to or from a pure red. The definition was made for
+  a whole screen, and it stays as it is.
+- **Turning the light down is no way out.** The Tunnel passes with an eighth of its light, and then there
+  is nothing to look at. What helps is a red that isn't pure, and
+  [Showing the beat](../../visualizers.md#showing-the-beat) says how that is done.
+- **What it cost.** In the Tunnel, reds turned orange or pink, and in Nebula orange or maroon. In Aurora
+  only the bright ones did, and its dark ones still get 11% in Ember. The bricks around the fire in Holidays
+  are grayer. Its fire in red and green stays red, or it would be pink. It burns more calmly instead,
+  and with 23% it is as close to the limit as anything gets.
+- **The 17 sketches haven't been measured with this**, and their table is from the first rule, by which
+  they had 3% in red at most. In whichever of them a red comes and goes, it will be found when it is built.
 
 ## Not measured
 

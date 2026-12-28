@@ -18,9 +18,13 @@ using namespace metal;
 // unchanged if it isn't. `light` is the same color before the tone curve, where a channel
 // may still be below zero: it says which way this red leans. One that leans toward yellow
 // gets green and turns orange, and one that leans toward blue turns pink.
-static inline half3 mildRed(half3 color, half3 light) {
+//
+// With a `strictness` below 1 more of the purity stays, and then none of the above is
+// certain any more and has to be measured. At any strictness a color that has been through
+// this stays as it is the next time.
+static inline half3 mildRed(half3 color, half3 light, half strictness = 1.0h) {
     // The square is close enough to what a display makes of a number.
-    half missing = 0.31h * color.r * color.r - dot(color.gb, color.gb);
+    half missing = 0.31h * strictness * color.r * color.r - dot(color.gb, color.gb);
     if (missing <= 0.0h) { return color; }
     half lean = (light.g - light.b) / max(light.r, 1e-3h);
     half2 way = normalize(mix(half2(0.15h, 1.0h), half2(1.0h, 0.15h), smoothstep(-0.35h, 0.15h, lean)));

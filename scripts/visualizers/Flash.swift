@@ -3,13 +3,18 @@ import Foundation
 import IOSurface
 import MediaAccessibility
 
-/// Counts flashes after WCAG 2.2, success criterion 2.3.1: more than three a second must not cover more
-/// than a quarter of any 10° of the view.
+/// Counts flashes after WCAG, success criterion 2.3.1: more than three a second must not cover more than a quarter
+/// of any 10° of the view.
 ///
 /// The picture is averaged over a grid of cells. A cell turns when its luminance rises or falls by a tenth
-/// of the brightest possible, with the darker side below 0.80. For red it turns when the color moves by more
-/// than 0.2 in the CIE 1976 diagram, to or from a red with R / (R + G + B) of at least 0.8. A flash is a
-/// turn and its opposite, so a cell flashes too often when it turns seven times within a second.
+/// of the brightest possible, with the darker side below 0.80. A flash is a turn and its opposite, so a cell
+/// flashes too often when it turns seven times within a second.
+///
+/// Red has two definitions, and it counts if either of them says so. Both are about a change to or from a red with
+/// R / (R + G + B) of at least 0.8. In WCAG 2.2 the color has to move by 0.2 in the CIE 1976 diagram, whatever the
+/// brightness. In WCAG 2.0 and 2.1 it is R - G - B that has to change, by a sixteenth of what it can be. Only
+/// the first sees black turn into a very dark red, and only the second a dark red into a bright one: both have
+/// the same place in the diagram.
 ///
 /// WCAG speaks of flashes that occur concurrently. Taken literally with cells of 0.3°, that would forbid
 /// everything that moves, because a line that passes a cell makes it turn twice. So there are two counts.
@@ -17,7 +22,8 @@ import MediaAccessibility
 /// flash too often, but averages over 1.25°, where fine lines don't show.
 nonisolated struct FlashMeter {
     typealias Turn = (frame: Int, up: Bool)
-    typealias Turns = (light: [[Turn]], red: [[Turn]])
+    /// Of every cell. Red has them once for each definition.
+    typealias Turns = (light: [[Turn]], red: [[[Turn]]])
 
     private static let columns = 160
     private static let rows = 100
@@ -69,7 +75,7 @@ nonisolated struct FlashMeter {
         func largest(_ turns: [[Turn]]) -> Float {
             max(together(turns, isFast: false), together(turns, isFast: true))
         }
-        return (largest(turns.light), largest(turns.red))
+        return (largest(turns.light), turns.red.map(largest).max()!)
     }
 
     /// The second in which it flashes most: how often every patch turned, and what was to be seen.
@@ -95,7 +101,7 @@ nonisolated struct FlashMeter {
                     } / Float(side * side)
                 }
             })
-        let light = often(turns.light, columns: columns, side: Self.window / side)
+        let light = often([turns.light], columns: columns, side: Self.window / side)
         let red = often(turns.red, columns: columns, side: Self.window / side)
         let worst = red.share > light.share ? red : light
         return (
@@ -108,11 +114,15 @@ nonisolated struct FlashMeter {
 
     /// The largest share of any 10° whose patches turn more than six times within the same second, the first
     /// frame of that second, and how often every patch turned in it. Where none turns too often, it is the
-    /// second with the most turns.
-    private func often(_ turns: [[Turn]], columns: Int, side: Int) -> (share: Float, start: Int, turns: [Int])
-    {
+    /// second with the most turns. `turns` has those of every patch for each definition, and the one that sees more
+    /// of them counts.
+    private func often(
+        _ turns: [[[Turn]]], columns: Int, side: Int
+    ) -> (share: Float, start: Int, turns: [Int]) {
         let seconds = stride(from: 0, through: max(0, frames.count - 60), by: 6).map { start in
-            let counts = turns.map { $0.count { $0.frame >= start && $0.frame < start + 60 } }
+            let counts = turns[0].indices.map { patch in
+                turns.map { $0[patch].count { $0.frame >= start && $0.frame < start + 60 } }.max()!
+            }
             let tooMany: [Float] = counts.map { $0 > 6 ? 1 : 0 }
             let share =
                 tooMany.contains(1) ? Windows(tooMany, columns: columns, side: side).largest() : 0
@@ -128,8 +138,11 @@ nonisolated struct FlashMeter {
             let light = frames.map { ($0[cell] * SIMD3(0.2126, 0.7152, 0.0722)).sum() }
             return turns(of: light, by: 0.1) { min(light[$0], light[$1]) < 0.8 }
         }
-        let red = cells.map { cell in
-            let isRed = frames.map { $0[cell].x > 0.02 && $0[cell].x / $0[cell].sum() >= 0.8 }
+        func isRed(_ color: SIMD3<Float>, from least: Float) -> Bool {
+            color.x > least && color.x / color.sum() >= 0.8
+        }
+        let moved = cells.map { cell in
+            let isRed = frames.map { isRed($0[cell], from: 0.02) }
             guard isRed.contains(true) else { return [Turn]() }
             let color = frames.map { chromaticity($0[cell]) }
             // A distance in the diagram is the longest of its shadows. Eight directions find it to 2%.
@@ -139,7 +152,14 @@ nonisolated struct FlashMeter {
                 return turns(of: color.map { ($0 * along).sum() }, by: 0.2) { isRed[$0] || isRed[$1] }
             }.max { $0.count < $1.count }!
         }
-        return (light, red)
+        let grown = cells.map { cell in
+            let isRed = frames.map { isRed($0[cell], from: 0) }
+            guard isRed.contains(true) else { return [Turn]() }
+            // 20 of 320, as WCAG has it.
+            let red = frames.map { max($0[cell].x - $0[cell].y - $0[cell].z, 0) }
+            return turns(of: red, by: 0.0625) { isRed[$0] || isRed[$1] }
+        }
+        return (light, [moved, grown])
     }
 
     /// When something turned around by at least `step`, if the frame it turned at and the one where it got

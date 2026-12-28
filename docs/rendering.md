@@ -297,6 +297,8 @@ Metal Shading Language (MSL — a C++ dialect). What they have in common is in t
 - **`Shared.h`** has the uniforms, the palettes, the noise and what reads the spectrum and the
   waveform, for any of them to use, and whatever else more than one of them needs. Every file
   includes it and gets its own copy of what is in it, so its functions are `static inline`.
+- **`MildRed.h`** takes the purity out of a red, because
+  [a pure one flashes sooner than anything else](visualizers.md#showing-the-beat). All but Bars use it.
 - **`Shared.metal`** has the functions that every pass can use, which are `fullscreenVertex` and the
   crossfade. The name of a vertex, fragment or kernel function has to be the only one of its
   kind in the app, so these can't be in a header.

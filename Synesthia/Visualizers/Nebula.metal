@@ -36,7 +36,10 @@
 // Most of the light is in 64 motes, so when they jumped with every onset, a
 // large part of the picture flashed. Between the beats, only dust jumps. And
 // nebulaSpot holds the options back where they would make it flash after all.
+// Red flashes sooner than that, so the last step takes the purity out of it, see
+// MildRed.h.
 
+#include "MildRed.h"
 #include "Shared.h"
 
 // Nebula's option slots, in the order NebulaVisualizer.descriptor declares
@@ -59,7 +62,9 @@ constant uint kNebulaHeavyMotes = 64;
 // much brighter (see nebulaCrowd).
 constant float kNebulaCrowdLimit = 1800.0;
 // How much light a heavy mote, and a mote of dust, brings to the spot it is over
-// before more of it stops adding much. See nebulaSpot.
+// before more of it stops adding much. See nebulaSpot. The heavy ones follow one
+// another along the disc, and in a light palette all of them are bright, so there
+// it is less.
 constant float kNebulaHeavyLight = 1.25;
 constant float kNebulaDustLight = 0.4;
 
@@ -619,7 +624,8 @@ kernel void nebulaStep(const device NebulaParticle* inState [[buffer(0)]],
     alpha *= mix(0.90, 0.30, density);
     alpha *= nebulaCrowd(gid, vel, size, inState, weights, u);
     motes[gid] = nebulaSeen(
-        pos, vel, size, col * alpha, dust > 0.5 ? kNebulaDustLight : kNebulaHeavyLight, u);
+        pos, vel, size, col * alpha,
+        dust > 0.5 ? kNebulaDustLight : kNebulaHeavyLight * paletteRoom(u), u);
 
     p.position = float4(pos, 0.0);
     p.velHeat = float4(vel, heat);
@@ -755,8 +761,14 @@ kernel void nebulaSky(texture2d<half, access::write> target [[texture(0)]],
     float shockway = nebulaShockway(u);
     float shock = exp(-pow((rb - shockway * 1.5) * 14.0, 2.0))
                 * (1.0 - shockway) * (1.0 - shockway) * u.beatStrength;
-    // the Impact slider scales the ring along with the particle wave
-    col += cosPalette(0.12 + u.centroid * 0.25, u) * shock * 0.45 * u.p[kNebulaImpact];
+    // the Impact slider scales the ring along with the particle wave, but a light
+    // palette takes less of what is above 1
+    float impact = u.p[kNebulaImpact];
+    shock *= min(impact, 1.0) + max(impact - 1.0, 0.0) * paletteRoom(u);
+    // nebulaHaze blooms the sky, and this keeps the ring from growing brighter with Glow
+    float bloom = 0.85 * float(kNebulaGlowGain);
+    shock *= (1.0 + bloom) / (1.0 + bloom * max(u.p[kNebulaGlow], 1.0));
+    col += cosPalette(0.12 + u.centroid * 0.25, u) * shock * 0.45;
 
     col *= smoothstep(2.0, 0.5, r);
     target.write(half4(half3(col), 1.0h), gid);
@@ -947,18 +959,21 @@ static half3 nebulaHaze(half3 sky, half3 glow, constant VizUniforms& u) {
 // (see VizUniforms.intro; after that, crossfadeFragment does this job). The
 // fade is a factor on every term, in steps of 1/512, because then a half holds
 // its multiples exactly and black comes out black all the way up.
-//
-// The sky is mostly gradients of a few levels a thumb's width apart, so the 1
-// carries a dither one level wide, which is what keeps them from showing as
-// contours. It reaches 0.63 of a level down and only 0.37 up: halves just above
-// 1 are a quarter of a level apart, and with any more black would round to a
-// lit pixel here and there.
-static half3 nebulaDisplay(float2 pixel, half3 light, half3 haze, constant VizUniforms& u) {
+static half3 nebulaDisplay(half3 light, half3 haze, constant VizUniforms& u) {
     float fade = round(512.0 * smoothstep(0.0, 1.0, u.intro)) / 512.0;
-    float dither = fract(dot(pixel, float2(0.7548777, 0.5698403)));
-    half white = half(dither / 255.0 + (fade - 0.63 / 255.0));
     half3 y = 1.0h / max(light + haze, 1.0h);
-    return white - y * y * (half(3.0 * fade) - half(2.0 * fade) * y);
+    return half(fade) - y * y * (half(3.0 * fade) - half(2.0 * fade) * y);
+}
+
+// The sky is mostly gradients of a few levels a thumb's width apart, and a noise
+// one level wide keeps them from showing as contours. It goes on last. mildRed
+// would take most of it away again where it decides what green and blue are.
+//
+// It reaches 0.63 of a level down and only 0.37 up. nebulaDisplay takes halves
+// close to 1 from one another, which are up to a quarter of a level apart, and
+// what should be black must not round to a lit pixel here and there.
+static half nebulaDither(float2 pixel) {
+    return half((fract(dot(pixel, float2(0.7548777, 0.5698403))) - 0.63) / 255.0);
 }
 
 // Ends the haze pass by putting the sky under the glows already in the tile.
@@ -981,5 +996,11 @@ fragment NebulaDisplayOut nebulaResolveFragment(FSQuadOut in [[stage_in]],
     constexpr sampler s(filter::linear);
     float2 pixel = in.position.xy;
     half3 behind = haze.sample(s, pixel / u.resolution).rgb;
-    return { half4(nebulaDisplay(pixel, light.rgb, behind, u), 1.0h) };
+    half3 color = nebulaDisplay(light.rgb, behind, u);
+
+    // In Ember, motes fly over a haze as red as they are. They turn orange, and the haze
+    // would be khaki with that, so it gets gray.
+    half3 own = light.rgb + behind - 1.0h;
+    half3 lean = mix(kMildGray, own / max(own.r, 1e-3h), smoothstep(0.2h, 0.6h, color.r));
+    return { half4(mildRed(color, lean) + nebulaDither(pixel), 1.0h) };
 }

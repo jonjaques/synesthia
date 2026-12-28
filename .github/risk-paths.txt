@@ -59,9 +59,11 @@ Synesthia/Visualizers/VisualizerCore.swift
 
 # ---- What people look at
 # No test can say whether a picture is any good. Which visualizers there are and
-# in which order, and every shader.
+# in which order, every shader, and the headers they share. One of those,
+# MildRed.h, is what keeps most of the pictures from flashing in red.
 Synesthia/Visualizers/VisualizerRegistry.swift
 Synesthia/*.metal
+Synesthia/*.h
 
 # ---- The rules themselves
 # An agent that can widen its own permissions has none.

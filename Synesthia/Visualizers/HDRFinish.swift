@@ -38,8 +38,8 @@ final class HDRFinish {
         /// How much darker the corners are.
         var vignette: Float = 0.28
         /// 1 takes the purity out of a red, so that nothing here can flash in red, whatever the Palette and the sliders
-        /// are. See MildRed.h. 0 leaves it as it is. That is for red lights that are small or stay on, and has to be
-        /// measured.
+        /// are. This is the strictness of `mildRed` in MildRed.h, and at 0 a red stays as it is. Anything below 1 is for
+        /// red lights that are small or stay on, and has to be measured.
         var mildness: Float = 1
     }
 

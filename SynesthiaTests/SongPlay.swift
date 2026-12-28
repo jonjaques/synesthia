@@ -5,6 +5,10 @@ import Synchronization
 @testable import Synesthia
 #endif
 
+// `scripts/visualizers/build.sh` and `scripts/songs/score-clock.sh` compile this file too, so it does without the
+// Testing framework. Every picture with the Beat Clock that `make visualizers` draws goes by `SongRehearsal`. By the
+// Hits it asks `SongClock` instead.
+
 /// What Music Understanding said about a piece of a song, written down by `scripts/songs/analyze.swift`. Its times are
 /// seconds from the start of the song.
 nonisolated struct StoredReading: Decodable {
@@ -90,8 +94,6 @@ nonisolated struct SongRehearsal {
 /// Hands a listener its sound and its Readings as if a song were playing, only as fast as they are taken. Nothing
 /// in the listener knows what time it is, so nothing tells it apart from the real thing. The sound comes in blocks as
 /// large as the tap's.
-///
-/// `scripts/songs/score-clock.sh` compiles this file too, so it does without the Testing framework.
 nonisolated final class SongPlay {
     let listener: SongListener
     let reader: TimedReader

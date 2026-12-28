@@ -54,6 +54,12 @@ fragment float4 embersFragment(V in [[stage_in]], constant Clock& u [[buffer(0)]
     return light(float3(.03 + .012 * sin(u.time * 5 * 6.2831853), 0, 0));
 }
 
+// From a dark red to one that is fourteen times as bright, and still too dark to count as a change of light. Both
+// have the same place in the CIE diagram, 0.06 apart, so only R - G - B sees it.
+fragment float4 strobeDeepRedFragment(V in [[stage_in]], constant Clock& u [[buffer(0)]]) {
+    return light(float3(fract(u.time * 5) < .5 ? .25 : .018, 0, 0));
+}
+
 // Stripes that change places five times a second. The picture as a whole is always equally bright.
 fragment float4 strobeStripesFragment(V in [[stage_in]], constant Clock& u [[buffer(0)]]) {
     bool odd = fract(in.uv.x * 16) < .5;

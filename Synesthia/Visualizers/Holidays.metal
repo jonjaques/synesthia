@@ -30,6 +30,7 @@
 // visualizer somebody leaves running all evening.) `hearthLick` repeats every 32
 // cells both ways, so for that one a multiple of 1/32 is enough.
 
+#include "MildRed.h"
 #include "Shared.h"
 
 // Distance to the line segment ab.
@@ -1131,7 +1132,9 @@ kernel void holidaysFlames(uint2 gid [[thread_position_in_grid]],
     float clock = st[kHearthClock];
     float height = u.p[kHolidaysHeight];
     float fireW = at.halfWidth * 0.72;
-    half flick = half(u.p[kHolidaysFlicker] * (1.0 - 0.45 * u.reduceMotion));
+    // Above 1 it does a third as much, or the small licks flash.
+    float wished = u.p[kHolidaysFlicker];
+    half flick = half((min(wished, 1.0) + 0.3 * max(wished - 1.0, 0.0)) * (1.0 - 0.45 * u.reduceMotion));
     int scheme = int(u.p[kHolidaysColor] + 0.5);
 
     // The veil on the lens, and the glow of the flames in the smoky air around
@@ -1175,8 +1178,9 @@ kernel void holidaysFlames(uint2 gid [[thread_position_in_grid]],
     half3 t2 = hearthLick(tile, float2(n.x * 2.0 + 17.0 - drift * 5.0, n.y * 2.0 - clock * 4.0)).xyz;
     half3 t3 = hearthLick(tile, float2(n.x * 4.0 + 41.0, n.y * 3.6 - clock * 6.5)).xyz;
     half3 t4 = hearthLick(tile, float2(n.x * 7.5 - 23.0, n.y * 6.0 - clock * 9.0)).xyz;
-    // The faster they pass, the less they differ, or what passes a spot flashes.
-    half slower = half(1.0 / max(st[kHearthPace], 1.0));
+    // The faster they pass, the less they differ, and the less light a beat adds to them, or
+    // what passes a spot flashes. In a pure red it does that sooner, see MildRed.h.
+    half slower = half(1.0 / max(st[kHearthPace] * st[kHearthPace], 1.0)) * (scheme == 1 ? 0.7h : 1.0h);
     half3 tongues = (t1 * 1.05h + t2 * 0.72h + (t3 * 0.42h + t4 * 0.20h) * flick) * slower;
 
     // What this strip was burning when the gas now at this height left the
@@ -1212,7 +1216,8 @@ kernel void holidaysFlames(uint2 gid [[thread_position_in_grid]],
     half3 hot = smoothstep(0.42h, 1.20h, heat + 0.18h * fuel) * (0.72h + 0.28h * veil)
               * (0.25h + 0.75h * lit);
     half3 warm = smoothstep(0.0h, 0.34h, heat);
-    half3 gain = body * veil * (0.45h + 0.55h * lit) * (0.70h + 0.55h * fuel + 0.35h * half(st[kHearthFlare]))
+    half3 gain = body * veil * (0.45h + 0.55h * lit)
+               * (0.70h + 0.55h * fuel + 0.35h * half(st[kHearthFlare]) * slower)
                * kHearthSheetLight * corners * half(hearthIntro(u));
     half3 through = 1.0h - body * (0.45h + 0.4h * hot) * kHearthSheetHides;
 
@@ -1493,23 +1498,40 @@ vertex HearthBoxOut holidaysBoxVertex(uint vid [[vertex_id]],
     return out;
 }
 
+// What is inside the firebox, with the flames in front of it, as it goes to the display.
+//
+// Brick in firelight would be a purer red than the fire, and flames that lick over it would
+// make that come and go, which counts as flashing red. So the brick is sooty: a red with
+// some gray in it. As much yellow would do as well, and it is mustard. The flames do get
+// yellow, because gray ones are smoke. So this goes by how much of the red is the brick's.
+// A fire that is meant to be red stays red, and holidaysFlames keeps it calm.
+static half3 hearthInside(half4 over, half3 light, bool isBrick, constant VizUniforms& u) {
+    half3 behind = hearthDark(light * over.a);
+    half3 color = 1.0h - over.rgb * behind;
+    if (int(u.p[kHolidaysColor] + 0.5) == 1) { return color; }
+    half brick = isBrick ? (1.0h - behind.r) / max(2.0h - behind.r - over.r, 1e-3h) : 0.0h;
+    return mildRed(max(color, 0.0h), mix(color, kMildGray, brick));
+}
+
 constexpr sampler hearthSoft(filter::linear, address::clamp_to_edge);
 
 // The walls are behind all three sheets of flame, so they look through the last
 // slice. Nothing but the fire lights them, and a low one is too weak to carry
 // the noise in their color into the picture. So there is more in the alpha: four
 // values, a little over a step of the picture from the first to the last.
-static half3 hearthBoxPicture(half4 wall, float2 sheet, half3 lamp, texture3d<half> sheets) {
+static half3 hearthBoxPicture(half4 wall, float2 sheet, half3 lamp, constant VizUniforms& u,
+                              texture3d<half> sheets) {
     half4 over = sheets.sample(hearthSoft, float3(sheet, 0.875));
     half noise = (wall.a - 0.9941h) * 0.375h;
-    return 1.0h - over.rgb * hearthDark(wall.rgb * lamp * over.a) + noise;
+    return hearthInside(over, wall.rgb * lamp, true, u) + noise;
 }
 
 fragment half4 holidaysBoxFragment(HearthBoxOut in [[stage_in]],
+                                   constant VizUniforms& u [[buffer(0)]],
                                    texture2d<half, access::read> room [[texture(0)]],
                                    texture3d<half> sheets [[texture(1)]]) {
     half4 wall = room.read(uint2(in.position.xy));
-    return half4(hearthBoxPicture(wall, in.sheet, in.lamp, sheets), 1.0h);
+    return half4(hearthBoxPicture(wall, in.sheet, in.lamp, u, sheets), 1.0h);
 }
 
 // The arch is the one edge of the opening that isn't straight, so it is blended
@@ -1523,7 +1545,7 @@ fragment half4 holidaysArchFragment(HearthBoxOut in [[stage_in]],
     float2 circle = hearthArch(at.halfWidth);
     float2 outward = (hearthPoint(in.position.xy, u) - float2(0.0, circle.x)) / circle.y;
     half4 wall = room.read(uint2(in.position.xy - 3.0 * float2(outward.x, -outward.y)));
-    half3 col = hearthBoxPicture(wall, in.sheet, in.lamp, sheets);
+    half3 col = hearthBoxPicture(wall, in.sheet, in.lamp, u, sheets);
     half cover = half(smoothstep(1.0, -1.0, in.edge));
     return half4(col * cover, cover);
 }
@@ -1590,13 +1612,15 @@ fragment half4 holidaysWoodFragment(HearthWoodOut in [[stage_in]],
     uint2 texel = uint2(in.position.xy - at.woodOrigin);
     half4 wood = lit.read(texel), own = glow.read(texel);
     half3 light = wood.rgb * in.lamp;
+    bool isBrick = false;
     if (wood.a < half(kHearthWoodSheets / 3.0)) {
         // a log, or an andiron, which the room lights too: gray iron, yellow brass
         half3 metal = mix(half3(0.93h, 0.89h, 0.96h), half3(1.38h, 0.98h, 0.42h), own.b);
         light += in.crack * own.r + metal * (own.g * half(kHearthAshRange * hearthIntro(u)));
     } else {
         light *= in.stir;
-        if (own.r + own.g > 0.0h) {
+        isBrick = own.r + own.g <= 0.0h;
+        if (!isBrick) {
             // a coal, which swells and dies away
             half beat = half(fract(float(own.b) + st[kHearthClock] * 0.25));
             half heat = in.heat * (0.62h + 0.38h * abs(2.0h * beat - 1.0h))
@@ -1609,7 +1633,7 @@ fragment half4 holidaysWoodFragment(HearthWoodOut in [[stage_in]],
     // The bake says how many sheets of flame are in front of this pixel, and
     // so how deep to look: into none of them, one, two or all three.
     half4 over = sheets.sample(hearthSoft, float3(in.sheet, 0.125 + 0.75 * float(wood.a)));
-    return half4(1.0h - over.rgb * hearthDark(light * over.a), 1.0h);
+    return half4(hearthInside(over, light, isBrick, u), 1.0h);
 }
 
 // ---- what moves by itself ----

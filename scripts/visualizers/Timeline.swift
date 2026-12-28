@@ -1,20 +1,26 @@
+import Dispatch
 import Foundation
 
 /// Where the music is at every moment of a test song, as `FrameComposer` gets it from the app.
-struct Timeline {
+nonisolated struct Timeline {
     enum Kind {
-        /// What `scripts/songs/first_play.py` made of the stored Readings, which includes the energy, the Builds and
-        /// the Drops. A Pulse is as strong as the energy lets it be.
+        /// The song is heard for the first time. The app's own listener and `SongFollower` say where the music is, and
+        /// the stored Readings are what they go by. A Pulse is as strong as the energy lets it be.
         case clock
         /// The same with every Pulse as strong as any can get. Another song may have that much energy all the way
         /// through, so flashing is looked for here.
         case strongest
+        /// The song has a Song Map. The next Drop is known, and a Build gets to 1, which without a map it never does.
+        case map
+        /// The same with every Pulse as strong as any can get.
+        case strongestWithMap
         /// The app's own `SongClock` as a shipped build has it for system audio, where only the Hits lead.
         case hits
     }
 
     /// 120 a second, which has the moments of every frame rate that is looked at.
     private static let rate = 120.0
+    /// The first of them is at 0.
     private let steps: [SongMoment]
 
     /// Nobody listens, so only the Hits count.
@@ -26,35 +32,37 @@ struct Timeline {
         }
     }
 
-    /// `play` is a song's `-first.json`, 60 values a second.
-    init(firstPlay play: StoredFirstPlay, isStrongest: Bool, hearing: Hearing) {
-        var pulse = Pulse()
-        var (beat, kick) = (0.0, Float(0))
-        steps = (0..<(play.beats.count * 2 - 2)).map { step in
-            // The values between two of the file's are needed for the Count alone. The others change on a beat
-            // or slowly.
-            let (row, passed) = (step / 2, 1 / Self.rate)
-            var moment = play.moment(row)
-            if isStrongest, moment.strength > 0 { moment.strength = 1 }
-            if !step.isMultiple(of: 2) { moment.beats = (moment.beats + play.beats[row + 1]) / 2 }
-            let snapshot = hearing.snapshot(at: Double(step) / Self.rate)
-            let isHit = snapshot.hasHit(since: kick)
-            kick = snapshot.beat
-            let isBeat = moment.beats.rounded(.down) > beat
-            beat = moment.beats.rounded(.down)
-            // As in `SongClock.follow`: the Hits set off the Pulses until the first beat that is known.
-            if moment.strength > 0 {
-                pulse.step(
-                    passed: passed, start: isBeat ? moment.beatPhase * moment.period : nil,
-                    strength: moment.strength)
-            } else {
-                pulse.step(passed: passed, start: isHit ? 0 : nil, strength: 1)
-            }
-            (moment.pulses, moment.sincePulse, moment.pulseStrength) = (
-                pulse.count, pulse.age, pulse.strength
-            )
-            return moment
+    /// Plays the whole song through the app's own code, without a wait. Two of them come out the same to the last bit,
+    /// because every Reading is one that was stored, and is there at the same moment of the song each time.
+    init(
+        _ sound: [Float], rate: Double, readings: [StoredReading], map: SongMap? = nil, hearing: Hearing
+    ) {
+        nonisolated(unsafe) var moments: [SongMoment] = []
+        let done = DispatchSemaphore(value: 0)
+        // The song has to wait for its Readings and this tool for nobody, so it goes to another thread.
+        Task.detached {
+            moments = await SongRehearsal(
+                sound, rate: rate, readings: readings, map: map, fps: Self.rate,
+                snapshot: hearing.snapshot
+            ).moments
+            done.signal()
         }
+        done.wait()
+        // The first of those comes one step after the start.
+        steps = [moments[0]] + moments
+    }
+
+    private init(steps: [SongMoment]) { self.steps = steps }
+
+    /// The same song with all the energy that there can be in its Pulses.
+    var strongest: Timeline {
+        Timeline(
+            steps: steps.map { step in
+                var step = step
+                if step.strength > 0 { step.strength = 1 }
+                if step.pulseStrength > 0 { step.pulseStrength = 1 }
+                return step
+            })
     }
 
     /// `lap` is how often the song has been over already. The Count goes on then, as it does in the app.
@@ -69,42 +77,4 @@ struct Timeline {
     }
 
     static let silence = Timeline(hits: .silence, seconds: 20)
-}
-
-/// The columns of a song's `-first.json`.
-struct StoredFirstPlay: Decodable {
-    let beats: [Double]
-    private let period, bar, beatInBar, beatsPerBar, confidence, strength, sinceDrop, section,
-        sectionPhase: [Double]
-    private let energy, build, vocal, drum, bass, other: [Double]
-
-    private enum CodingKeys: String, CodingKey {
-        case beats, period, bar, confidence, strength, section, energy, build, vocal, drum, bass, other
-        case beatInBar = "beat_in_bar"
-        case beatsPerBar = "beats_per_bar"
-        case sinceDrop = "since_drop"
-        case sectionPhase = "section_phase"
-    }
-
-    /// Everything but the Pulse.
-    func moment(_ row: Int) -> SongMoment {
-        var moment = SongMoment()
-        moment.beats = beats[row]
-        moment.beatInBar = Int(beatInBar[row])
-        moment.beatsPerBar = Int(beatsPerBar[row])
-        moment.bar = Int(bar[row])
-        moment.section = Int(section[row])
-        moment.period = period[row]
-        moment.confidence = confidence[row]
-        // The clock runs without any confidence at first, and a beat has some strength from the first one on.
-        moment.hasGrid = strength[row] > 0
-        moment.strength = strength[row]
-        (moment.energy, moment.build, moment.sectionPhase) = (energy[row], build[row], sectionPhase[row])
-        // Seconds there, and 99 of them are the same as never.
-        if sinceDrop[row] < 99 { moment.sinceDrop = sinceDrop[row] / period[row] }
-        (moment.vocal, moment.drum, moment.bassLine, moment.other) = (
-            vocal[row], drum[row], bass[row], other[row]
-        )
-        return moment
-    }
 }

@@ -10,10 +10,13 @@ enum Kind: String, CaseIterable {
         case .sheet: "   the contact sheet, and each of its pictures without loss"
         case .options: "   a second sheet, with every Option at both ends and every Palette"
         case .beat:
-            "1, 2, 6  beat, flashing and brightness in the five passages, at 1920 × 1200, and without a clock"
-        case .small: "2  flashing in the same passages, at 480 × 480, and without a clock"
-        case .palettes: "2  flashing at that size in every other Palette, and without a clock"
-        case .sliders: "2  flashing at that size with every slider at either end, one at a time"
+            "1, 2, 6  beat, flashing and brightness at 1920 × 1200, in five passages and three Builds, "
+                + "with a clock and without, and in the Builds with a map"
+        case .small: "2  flashing in all of those, at 480 × 480"
+        case .palettes: "2  flashing in all of those at that size, in every other Palette"
+        case .sliders:
+            "2  flashing in nearly all of those at that size, with every slider at either end, and in the "
+                + "Builds in Mono as well"
         case .bands: "3  what changes without the bass, the middle or the treble"
         case .rates: "5  the same at 30 and at 120 frames a second"
         case .silence: "6  whether it moves when there is nothing to hear"
@@ -27,8 +30,21 @@ enum Kind: String, CaseIterable {
     /// promise too much.
     var gaps: [String] {
         switch self {
-        case .palettes: ["flashing in the other Palettes in a large window"]
-        case .sliders: ["flashing in between the ends of a slider, or with several of them moved"]
+        case .beat:
+            ["whether it follows the beat in a song with a map", "flashing with a map outside of the Builds"]
+        case .small: ["flashing with a map outside of the Builds"]
+        case .palettes:
+            [
+                "flashing with a map outside of the Builds",
+                "flashing in the other Palettes in a large window",
+            ]
+        case .sliders:
+            [
+                "flashing with a map outside of the Builds",
+                "flashing in between the ends of a slider, or with several of them moved",
+                "flashing with a slider moved in other Palettes than its own and Mono",
+                "flashing with a slider moved in the Builds, with a clock and no map",
+            ]
         case .entry: ["whether the CPU half has tests, if there is one"]
         default: []
         }

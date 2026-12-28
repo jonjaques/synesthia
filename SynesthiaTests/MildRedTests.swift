@@ -50,6 +50,29 @@ struct MildRedTests {
         #expect(sides[1].z > 0.5 && sides[1].y < 0.15, "pink, but is \(sides[1])")
     }
 
+    /// A picture can be made in two steps, with the second one starting from what is there. If the first color changed
+    /// again, the part with nothing to add would show.
+    @Test(arguments: [0.1, 0.4, 1] as [Float])
+    func theSecondTimeNothingChanges(strictness: Float) throws {
+        let once = try mildReds(of: Self.colors, strictness)
+        let changed = zip(once, try mildReds(of: once, strictness)).filter {
+            simd_reduce_max(abs($0 - $1)) > 2e-3
+        }
+        #expect(changed.isEmpty, "\(changed.count) of them, such as \(String(describing: changed.first))")
+    }
+
+    /// Light on Aurora's finished sky, which is how its crests and stars get there. One that has none of it at its edge
+    /// left the sky as it was only where that wasn't red, so ribbons had a band along them and stars a square around.
+    @Test func inAuroraNoLightChangesNothing() throws {
+        // As the field has them, mild already, and never quite white.
+        let skies = Self.colors.map { min($0, SIMD4(repeating: 0.98)) }
+        let answers = try SharedShader.answers(
+            "float4(auroraOver(half3(0.0h), auroraMild(half3(f.rgb), half3(f.rgb))))",
+            skies.map { _ in (VizUniforms(), 0) },
+            in: SharedShader.File("Aurora.metal", "float4", skies))
+        #expect(answers.allSatisfy { $0 == .zero })
+    }
+
     /// Of light, as the display makes it of an encoded color.
     private static func light(_ color: SIMD4<Float>) -> SIMD3<Float> {
         func light(_ value: Float) -> Float {
@@ -59,7 +82,7 @@ struct MildRedTests {
     }
 
     /// Each question is a color and how much more green than blue there was in it before the tone curve.
-    private func mildReds(of questions: [SIMD4<Float>]) throws -> [SIMD4<Float>] {
+    private func mildReds(of questions: [SIMD4<Float>], _ strictness: Float = 1) throws -> [SIMD4<Float>] {
         let device = try #require(MetalRenderContext.shared).device
         let header = URL(filePath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
             .appending(path: "Synesthia/Visualizers/MildRed.h")
@@ -70,8 +93,8 @@ struct MildRedTests {
                 kernel void ask(constant float4* questions [[buffer(0)]], device float4* answers [[buffer(1)]],
                                 uint index [[thread_position_in_grid]]) {
                     float4 q = questions[index];
-                    half3 color = half3(q.rgb);
-                    answers[index] = float4(float3(mildRed(color, color + half3(0.0h, half(q.w), 0.0h))), 0);
+                    half3 color = half3(q.rgb), light = color + half3(0.0h, half(q.w), 0.0h);
+                    answers[index] = float4(float3(mildRed(color, light, \(strictness))), 0);
                 }
                 """
         let library = try device.makeLibrary(source: source, options: nil)

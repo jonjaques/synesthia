@@ -25,7 +25,8 @@
 // that jumped with every onset made most of it flash. What still jumps is the
 // ring, which is narrow and on its way, and the glitter. And whatever brings more
 // crags past a spot, or brighter ones, takes some of their contrast away, see
-// tunnelLook.
+// tunnelLook. Crags in pure red would flash all the same, so there is none, see
+// MildRed.h.
 //
 // The wall is one radius per angle and depth, so it unrolls into a texture,
 // and all the work is done there, per texel of the wall rather than per
@@ -45,6 +46,7 @@
 // with them; what does depend on the distance flown arrives as a phase that
 // TunnelFlight has already wrapped, or for the rock as a whole number of rows.
 
+#include "MildRed.h"
 #include "Shared.h"
 
 // The tunnel's option slots, in the order TunnelVisualizer.descriptor
@@ -333,12 +335,19 @@ kernel void tunnelLook(constant VizUniforms& u [[buffer(0)]],
     l.twice = half3(w.twice * (2.0 * c * c - 1.0));
     l.crosswise = half3(w.twice * (2.0 * s * c));
 
+    // the whole scene breathes with the track's loudness (the demoscene
+    // audio-exposure trick, driven by our smoothed RMS level). A light palette would
+    // flash where a dark one doesn't, so it gets less light.
+    float gain = (0.50 + 0.85 * u.level * u.sensitivity) * 1.6 * 0.75 / max(paletteLightness(u), 0.75);
+    l.gain = half(gain);
+
     // every beat sends a ring of light down the tunnel, which the Pulse slider
     // scales: some of it in a color of its own, and most of it brightens the
     // rock that is there. Where Sensitivity or Glow leaves that dark, the ring gets
-    // darker with it, because next to nothing else on the canvas it would flash.
+    // darker with it, because next to nothing else on the canvas it would flash. In a
+    // light palette it gets less of it, and still less the louder the music is.
     l.flare = half(underway(u) * min(u.sensitivity, 1.0) * min(u.p[kTunnelGlow], 1.0)
-                   * u.p[kTunnelPulse] * (1.6 + 0.8 * u.bass));
+                   * u.p[kTunnelPulse] * (1.6 + 0.8 * u.bass) * pow(paletteRoom(u), max(gain, 1.0)));
     l.pulse = half3(cosPalette(0.1 + u.centroid * 0.3, u)) * l.flare * 0.2h;
     // distance dissolves into palette haze that glows with the low end (Fog
     // slider) — the far end of the cave is never a picture, just glow
@@ -349,13 +358,6 @@ kernel void tunnelLook(constant VizUniforms& u [[buffer(0)]],
     l.steam = half3(cosPalette(0.55 + u.centroid * 0.3 + f.steamHue, u)
                     * (0.35 + 1.6 * clamp(u.mid * u.sensitivity, 0.0, 1.0)
                        + 1.0 * clamp(u.presence * u.sensitivity, 0.0, 1.2)));
-    // the whole scene breathes with the track's loudness (the demoscene
-    // audio-exposure trick, driven by our smoothed RMS level)
-    // A light palette would flash where a dark one doesn't, so it gets less light.
-    const float3 weights = float3(0.2126, 0.7152, 0.0722);
-    float brightest = dot(w.middle, weights) + length(float2(dot(w.cosine, weights), dot(w.sine, weights)))
-                    + fabs(dot(w.twice, weights));
-    l.gain = half((0.50 + 0.85 * u.level * u.sensitivity) * 1.6 * min(1.0, 0.75 / brightest));
     l.height = max(u.resolution.y, 1.0);
     // The rock flies by faster than the eye can follow long before Speed is at its
     // end. Every crag that passes a spot lights it up once, so what is close to the
@@ -740,7 +742,8 @@ kernel void tunnelLight(constant TunnelFrame& f [[buffer(3)]],
     // A lane so bright that the tone map has no more room for it gets less
     // contrast instead, or its crags would go from black to white.
     half relief = look.relief * min(1.0h, 1.2h / (c.shine * look.gain));
-    half3 col = tunnelTone(lit * tunnelCrevice(count, relief) + own);
+    half3 light = lit * tunnelCrevice(count, relief) + own;
+    half3 col = tunnelTone(light);
     half3 brighter = tunnelTone(lit * tunnelCrevice(count + 1.0, relief) + own);
     half3 steamier = tunnelTone(lit * tunnelCrevice(count, relief) + own + puff);
     const half3 weights = half3(0.299, 0.587, 0.114);
@@ -752,7 +755,7 @@ kernel void tunnelLight(constant TunnelFrame& f [[buffer(3)]],
     // wall that runs straight ahead. Close to the camera it is too low, but the
     // steam there is too thin to see.
     float sharp = kTunnelZoom * radius * look.height / (8.0 * far * max(r.z, 0.1));
-    color.write(half4(col, half(clamp(sharp, 1.0, 1000.0))), id);
+    color.write(half4(mildRed(col, light), half(clamp(sharp, 1.0, 1000.0))), id);
     counts.write(float4(count - 18.0, samples - 8.0, float2(more / max(dot(col, weights), 1e-3h))), id);
 }
 

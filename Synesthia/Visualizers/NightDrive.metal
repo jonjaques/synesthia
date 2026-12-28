@@ -82,15 +82,10 @@ static float3 nightNeon(constant VizUniforms& u, float t, float3 own, float most
     return isOwn(u) ? c : c * min(1.0, most / dot(c, float3(0.2126, 0.7152, 0.0722)));
 }
 
-// Never quite red: a large area of nothing else counts as a flash at the least change, and Ember has
-// enough of it.
-static float3 nightNotRed(float3 c) { return max(c, c.r * float3(0.0, 0.32, 0.15)); }
-
 // And for the sky, which has to be dark enough for all that to shine in front of it.
 static float3 nightShade(constant VizUniforms& u, float t, float3 own) {
     float3 c = max(tint(u, t, own), 0.0);
-    if (isOwn(u)) return c;
-    return nightNotRed(c * c);
+    return isOwn(u) ? c : c * c;
 }
 
 // Another Section is another hour: dusk, night, dawn.
@@ -463,7 +458,7 @@ fragment float4 nightLandFragment(NightLandIn in [[stage_in]],
     normal *= sign(normal.y + 1e-5);
     float facing = saturate(dot(normal, normalize(float3(-0.75 * sign(p.x), 0.62, -0.35))));
     NightHour h = nightHour(u, f);
-    float3 stone = nightNotRed(tint(u, 0.28, float3(0.30, 0.10, 0.62)));
+    float3 stone = tint(u, 0.28, float3(0.30, 0.10, 0.62));
     float3 c = stone * (0.014 + 0.13 * facing * facing * (0.35 + in.tall));
     c += h.sunFoot * 0.030 * saturate(normal.z * 0.8 + 0.2 * normal.y) * smoothstep(-0.3, 0.1, f.sun);
 
@@ -475,17 +470,21 @@ fragment float4 nightLandFragment(NightLandIn in [[stage_in]],
     c += (color * line.x * mix(0.62 + 0.7 * in.tall, 0.42, onRoad) + rows * line.y * mix(0.62 + 0.5 * in.tall, 0.80, onRoad))
         * bright;
 
-    // What a beat adds. A brighter Grid has less of it to add, or it would flash.
+    // What a beat and a Drop add. A brighter Grid has less of it to add, or it would flash.
     float adds = min(u.p[kNightGrid], 1.0 / max(u.p[kNightGrid], 1.0));
+    // The beat's own light is a flash on the road, and the next row that goes by is another one. At a high Speed
+    // both come within the same beat. After a Drop they do as well, because its ripple runs over the same
+    // ground a little behind the beat, and any row in it is bright. So the beat has less light in both cases.
+    float beats = adds / max(sqrt(u.speed), 1.0) * (1.0 - 0.6 * f.rippleStrength);
 
     // The rows that beats have lit, from one end of the land to the other, and what they throw onto
     // the ground around them.
     float4 throws = f.litLight * exp(-1.5 * abs(grid.y - f.litRows) * f.rowLength) * mix(0.05, 0.16, onRoad);
     float4 light = isLit * f.litLight * line.y * mix(1.6, 3.2, onRoad) + throws;
-    c += (nightBar(u) * dot(light, f.litFirst) + nightBeat(u) * dot(light, 1.0 - f.litFirst)) * adds;
+    c += (nightBar(u) * dot(light, f.litFirst) + nightBeat(u) * dot(light, 1.0 - f.litFirst)) * beats;
     // A beat also runs ahead, along the lines alone.
     float ran = 5.0 + u.beatPhase * 52.0;
-    c += color * (line.x + 0.6 * line.y) * underway(u) * exp(-pow((p.z - ran) * 0.13, 2.0)) * 0.9 * adds;
+    c += color * (line.x + 0.6 * line.y) * underway(u) * exp(-pow((p.z - ran) * 0.13, 2.0)) * 0.9 * beats;
     // A Drop does it with everything there is.
     c += mix(color, float3(1.0), 0.25) * in.ripple * (1.1 * adds * (line.x + line.y) + 0.05);
 

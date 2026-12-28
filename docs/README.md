@@ -137,6 +137,7 @@ Synesthia/
     ├── Afterglow.swift           The music, slowly enough for something large to follow
     ├── ParticleSystem.swift      GPU-resident particle simulation scaffolding
     ├── Shared.h                  What all shaders have in common (build-time compiled)
+    ├── MildRed.h                 A red that doesn't flash as soon as a pure one
     ├── Shared.metal              The functions every pass can use
     ├── <Name>.metal              Each visualizer's own shaders: Nebula, Ink, …
     ├── MetalVisualizerView.swift The render loop host

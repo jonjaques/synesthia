@@ -291,12 +291,49 @@ whatever makes it brighter has to stop somewhere:
 - The faster the tunnel flies, the further ahead its lamp points and the smoother the rock is lit.
 - A mote of Nebula gets less of its light the more of it there is and the faster it goes
   (`nebulaSpot`).
-- Holidays lets its flames burn at 1.4 times the pace at most, whatever Speed says, and its sparks go by
-  the slider.
+- Holidays lets its flames burn at 1.4 times the pace at most, whatever Speed says, and the faster they are, the
+  less they differ. Its sparks go by the slider. Above 1, Flicker does a third as much.
+- The light that runs along Aurora's ribbons gets weaker with fewer of them, because each is more of the
+  picture then, and in a loud one, which is bright without it.
+- The rows of Night Drive's road are bright lines that go by, and above Speed 1 a beat adds less light to them.
 
-**A light Palette flashes where a dark one doesn't**, because the same beat makes a larger
-difference in it. A narrower ring helps, or less light: the tunnel takes some off where the
-Palette is a light one.
+**Two lights over the same ground on one beat are two flashes.** On a Drop, Night Drive had the light of the
+beat run ahead along the road and the ripple of the Drop behind it, and then the next row went by. That was up to
+33% with Speed at 3 and 27% at 1.5. Now the beat holds back while the ripple is on its way.
+
+**By the Hits a Build has two to three beats a second**, because any stroke of a roll on the snare can be one. More
+than that there never are, so what comes with them leaves no room for anything else that comes and goes. And it is
+what a shipped build shows of system audio.
+
+**A light Palette flashes where a dark one doesn't.** The same beat makes a larger difference in it, and in Mono
+every light is a bright one, where Prism has blue ones between the yellow ones. A narrower ring helps, or less
+light. `paletteRoom(u)` in `Shared.h` is the share of a beat's light that the Palette leaves: 1 up to Prism, half
+in Mono, and in between for a light cover. The Tunnel's ring, the light on Aurora's ribbons and the heavy motes
+of Nebula are multiplied by it. Without it they passed in Mono and passed with every slider, but not with both.
+
+**Red flashes sooner than anything else.** A sixteenth of full red is enough, where white takes a
+tenth, and red is a fifth as bright. What passes in green can have 60% in red. Taking the light
+away until it passes leaves nothing to look at. But only a pure red counts, one with 80% of its
+light in the red, so [`MildRed.h`](../Synesthia/Visualizers/MildRed.h) takes the purity out of it:
+
+```metal
+return half4(mildRed(color, light), 1.0h);   // last, on the color that goes to the display
+```
+
+A red that leans toward yellow comes out orange and one that leans toward blue comes out pink, and
+every other color stays as it is. Use it where much of the picture comes and goes in any color. A
+small red light, or a red that stays, doesn't need it.
+
+- **After it no pixel is a pure red**, so no Palette, no cover and no slider can make it flash in red.
+  Nothing may add light after it or tone it once more, but for the dither, which always comes last. And it
+  counts on colors as the display takes them, not on linear light.
+- **What orange is wrong for can get gray.** `kMildGray` in place of `light` keeps it a red. The haze in
+  Nebula gets that, and so do the bricks around the fire in Holidays: flames that lick over a dark, pure
+  red count, although they are orange themselves.
+- **Aurora leaves the dark reds alone** (`auroraMild`), because in Ember they are what glows. `mildRed` takes a
+  `strictness` for that. Below 1 it promises nothing, so it has to be measured.
+- **A second time changes nothing**, so a picture can be made in two steps with `mildRed` in both. Mixing its
+  result with the old color doesn't have that, and drew an edge around Aurora's stars.
 
 `make visualizers` counts how much of the picture flashes, also with every slider at either end, and
 `flashes.jpg` shows where.
@@ -429,7 +466,8 @@ and the work is done there: per texel of the wall, not per pixel of the canvas.
   light follows an `Afterglow`. The ring sets out three units ahead, because from the camera
   on it would first sweep over all there is to see, and what is about to go past the camera is
   dimmed, because bright crags flicker there. With more Speed that goes for more of the rock, and
-  with more Speed, Ripple or Glow the crags get less contrast (`tunnelCrevice`).
+  with more Speed, Ripple or Glow the crags get less contrast (`tunnelCrevice`). In red none of that is
+  enough, so [no red there is a pure one](#showing-the-beat).
 - **The mesh slides along the rock in whole steps.** Moving smoothly, its vertices
   would slip over the crags and make them boil.
 - **Three fences let the frame overlap.** The vertices need only the wall, and the
@@ -646,6 +684,9 @@ stages:
   red-and-green and friends); the shared Palette is the string lights, unless
   Flame color is Match Palette. The room's light is taken from the flame's
   color, so a two-tone fire lights each side of the firebox differently.
+- **The firebox is sooty.** Its bricks are a grayer red than the ones outside, because flames that come
+  and go over a pure red [count as flashing red](#showing-the-beat) (`hearthInside`). The fire in red and
+  green may be a pure red, so it burns more calmly.
 - **It never reads `u.time`.** Somebody will leave this one running all evening,
   and `hash21` runs out of float precision after a few hours of scrolling. The
   fire has its own clock, integrated from `dt` and `HearthFire.pace` and wrapped at 1024, over
@@ -688,7 +729,8 @@ that has [several passes, a finish and the past](#several-passes-light-and-the-p
 - **What is close to the car is dimmer.** The rows of the grid and the posts are at their largest there, and
   they go by at the pace of the beat and of the hi-hats. At full strength they flashed on more than half of a
   10° field, on top of what the beat lights up. For the same reason the lines have no more light in a pale
-  Palette than in the visualizer's own, and Grid above 1 takes away from what a beat adds.
+  Palette than in the visualizer's own. Grid and Speed above 1 both take away from what a beat adds, and so
+  does the ripple of a Drop while it is under way.
 - **Every beat lights a row**, from one end of the land to the other, and the row then comes toward you as it
   goes out. The first beat of a bar is pink and the others blue. It lights up five units ahead, because a row
   under the car would be below the picture.
@@ -1169,8 +1211,7 @@ textures, then the picture into `scene`, then the finish.
 - **Look at every Palette.** Mono, Ocean and a pale cover are lighter than what you design with. At first Night
   Drive had a milky sky and lines without a color in them. Its lights are now brought up to what their
   strongest channel can do, with a limit on how much light that may be (`nightNeon`), and its sky is the Palette
-  squared (`nightShade`). A large area that is almost nothing but red, as in Ember, counts as a flash at the
-  least change, so it gets a little green and blue (`nightNotRed`).
+  squared (`nightShade`).
 - **Two opposite colors meet in gray.** A blue sun that turns golden within a second is a gray one for half
   of that. Make such a change in a tenth of a second or send it through a third color.
 - **Whatever passes the camera counts as flashing**, even if nothing lights up: a bright line that sweeps
@@ -1187,7 +1228,7 @@ textures, then the picture into `scene`, then the finish.
 ### Checking a visualizer
 
 `make visualizers` compiles the app's shaders and visualizers into a small tool and draws from
-that, so what it shows is what the app will show. All of it takes four or five minutes for one
+that, so what it shows is what the app will show. All of it takes six to ten minutes for one
 visualizer, most of that for the sliders, and just the pictures take a few seconds.
 
 ```bash
@@ -1203,22 +1244,33 @@ make visualizers ARGS=--help
 
 - **Look at `sheet.jpg` first.** It has the same visualizer in silence, a verse, a Build, a Drop
   and a break, with Reduce Motion, without the Beat Clock, in a small and in a wide window, and
-  without the bass, the middle and the treble. `options.jpg` has Sensitivity, Speed and every option
+  without the bass, the middle and the treble. The last row has a Build, the moment before its Drop, the Drop
+  and the break in a song that has a Song Map. `options.jpg` has Sensitivity, Speed and every option
   at both ends and every Palette, with a made-up cover for Cover.
 - **Then read `report.md`.** Each number stands next to its limit: whether the picture follows the
   beat, whether it flashes, what it does with each third of the spectrum, what it costs, and
   whether it holds up at 30 and 120 frames a second, in silence and after ten minutes.
   [When one is done](plans/09-synesthia-2/visualizers.md#when-one-is-done) explains the limits.
-  The first five built-ins are older than those. They pass everything about flashing and the beat, in every
-  Palette and with any one slider at its end, but most change too little without the treble. "Not
+  The first five built-ins are older than those. They pass everything about flashing and the beat, but most
+  change too little without the treble. For flashing that means every Palette with the sliders where they
+  start, and every end of a slider in the visualizer's own Palette and in Mono. "Not
   checked", above the table, is what you have to see to yourself.
+- **What it draws to is what the app would know.** The test songs are played through the app's own Beat
+  Clock and `SongFollower`, a buffer of sound at a time, with Readings that were stored once. Nothing
+  in it goes by the time of day, so the same code always gets the same song.
 - **Beat and flashing are measured twice**, with the Beat Clock and by the Hits alone ("by Hits"). For
   flashing every Pulse is as strong as it can get ("strongest"), because the next song may have that
   much energy all the way through.
+- **Flashing is also looked for in the last six seconds of three Builds and the Drops after them**, and there once
+  more "with a map". Only with a Song Map does `build` get to 1, and only then does `toDrop` say anything.
+- **Red counts by two definitions**, whichever finds more. WCAG 2.2 goes by how far a color moves in
+  the CIE diagram, and WCAG 2.0 by how much red comes and goes. Each finds a strobe that the other one
+  misses ([Red close to black](plans/09-synesthia-2/measurements.md#red-close-to-black)).
 - **Flashing is also measured in every other Palette**, at 480 × 480. In a large window those were looked
   at once, for the first five built-ins, and none of them did worse there.
-- **And with each slider and each option at its ends**, one at a time and at that size. With two of them
-  at once it can still flash.
+- **And with each slider and each option at its ends**, one at a time and at that size, in the visualizer's
+  own Palette and in Mono, the lightest, there only in the Builds. With two sliders at once, or with one in some
+  other Palette, it can still flash.
 - **The passages come at different times after launch**, from none to fifty minutes, because what
   drifts looks different then.
 - **`flashes.jpg` shows where it flashes**, for the second of each passage in which it flashes most, and

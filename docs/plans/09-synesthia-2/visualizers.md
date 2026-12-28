@@ -79,7 +79,9 @@ that begin at 37.9 and 32.8 begin with a Drop.
    at 480 × 480, because a small window is harder, and there in every Palette and with each slider at
    either end. The passages come at different times after launch, up to fifty minutes. When macOS's detector says no, the tool asks it
    twice more, and two out of three count. The passages also pass without the clock, as
-   [a shipped build](../09-synesthia-2.md#without-the-clock) draws system audio.
+   [a shipped build](../09-synesthia-2.md#without-the-clock) draws system audio. So do the last six
+   seconds of three Builds with the Drops after them, with the clock, without it and in a song that has a
+   map. In those Builds every end of a slider passes in Mono as well.
 3. **All three thirds of the spectrum.** With the bass, the middle or the treble filtered out of the
    sound, the busiest twentieth of the picture changes by at least 3% in every passage. The filters
    cut at 240 Hz and at 2 kHz, the clock and the song stay as they are, and the automatic gain is
@@ -126,6 +128,8 @@ sketches, and these are the lessons.
   [whatever travels must not](../../visualizers.md#several-passes-light-and-the-past).
 - **Light has to travel or stay small.** A picture that gets brighter as a whole on every beat trips
   macOS's flash detector. A ring, a shot along a beam or a wave through a flock doesn't.
+- **Large areas are never a pure red.** It flashes sooner than any other color, and also where something
+  orange moves over it. [`MildRed.h`](../../../Synesthia/Visualizers/MildRed.h) takes the purity out of it.
 - **Let areas grow and not radii.** Most of a ring that opens evenly appears at the end, about 70 ms
   after the beat. Work out the area first and take the square root.
 - **Do the same on every beat.** Fireworks opened three shells on some beats and one on others, and

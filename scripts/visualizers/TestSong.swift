@@ -22,7 +22,9 @@ final class TestSong {
 
     private let sound: [Float]
     private let rate: Double
-    private let firstPlay: StoredFirstPlay
+    /// What Music Understanding has said about it, second by second and as a whole.
+    private let readings: [StoredReading]
+    private let analysis: SongAnalysis
     private var heard: [String: Hearing] = [:]
     private var timelines: [Timeline.Kind: Timeline] = [:]
 
@@ -37,14 +39,15 @@ final class TestSong {
             let beats: [Double]
             let drops: [Double]
         }
-        let json = try Data(contentsOf: folder.appending(path: "\(name)-truth.json"))
-        let truth = try JSONDecoder().decode(Truth.self, from: json)
+        func known<Value: Decodable>(_ what: String) throws -> Value {
+            let json = try Data(contentsOf: folder.appending(path: "\(name)-\(what).json"))
+            return try JSONDecoder().decode(Value.self, from: json)
+        }
+        let truth: Truth = try known("truth")
         (beats, drops) = (truth.beats, truth.drops)
         period = (truth.beats[20] - truth.beats[4]) / 16
-
-        struct First: Decodable { let firstPlay: StoredFirstPlay }
-        let first = try Data(contentsOf: folder.appending(path: "\(name)-first.json"))
-        firstPlay = try JSONDecoder().decode(First.self, from: first).firstPlay
+        readings = try known("readings")
+        analysis = try known("analysis")
     }
 
     /// The sound of a file, as one channel.
@@ -89,16 +92,31 @@ final class TestSong {
 
     /// Where the app says the music is. It hears the whole song, also where a visualizer is drawn from one without
     /// a third of its spectrum: a difference should come from the bands and not from the beat.
-    func timeline(_ kind: Timeline.Kind) -> Timeline {
+    func timeline(_ kind: Timeline.Kind) throws -> Timeline {
         if let known = timelines[kind] { return known }
+        func play(with map: SongMap? = nil) -> Timeline {
+            Timeline(sound, rate: rate, readings: readings, map: map, hearing: hearing())
+        }
         let timeline =
             switch kind {
-            case .clock, .strongest:
-                Timeline(firstPlay: firstPlay, isStrongest: kind == .strongest, hearing: hearing())
+            case .clock: play()
+            case .strongest: try self.timeline(.clock).strongest
+            case .map: try play(with: map())
+            case .strongestWithMap: try self.timeline(.map).strongest
             case .hits: Timeline(hits: hearing(), seconds: Double(sound.count) / rate)
             }
         timelines[kind] = timeline
         return timeline
+    }
+
+    /// The Song Map that the app makes of what Music Understanding has said about the whole song.
+    private func map() throws -> SongMap {
+        let sound = DecodedSound(sound, rate: rate)
+        let levels = try SongMapper.levels(of: sound)
+        guard let map = SongMapper.map(of: analysis, levels: levels, length: sound.length) else {
+            throw Complaint("The app makes no Song Map of \(name).")
+        }
+        return map
     }
 
     /// How many beats there have been at a moment, by the song and not by the picture.
@@ -114,8 +132,26 @@ final class TestSong {
     }
 }
 
+/// The samples that a `TestSong` has already, for `SongMapper`. The app's own `MonoFile` would decode the file again, and
+/// not always to the same bits.
+nonisolated private final class DecodedSound: WholeSound, @unchecked Sendable {
+    let rate: Double
+    let length: Double
+    private var rest: ArraySlice<Float>
+
+    init(_ sound: [Float], rate: Double) {
+        (rest, self.rate, length) = (sound[...], rate, Double(sound.count) / rate)
+    }
+
+    func next() -> [Float]? {
+        let second = rest.prefix(Int(rate))
+        rest = rest.dropFirst(second.count)
+        return second.isEmpty ? nil : Array(second)
+    }
+}
+
 /// Everything an `AudioAnalyzer` says about a piece of sound, from beginning to end.
-struct Hearing {
+nonisolated struct Hearing: Sendable {
     /// One for each of its passes, and how long the sound between two of them is.
     private let snapshots: [AudioSnapshot]
     private let hop: Double

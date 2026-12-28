@@ -32,11 +32,17 @@ struct Shot {
         Shot(name: "Drop, no clock", time: 38.0, timeline: .hits),
         Shot(name: "verse, small window, 480 × 480", width: 480, height: 480),
         Shot(name: "verse, wide window, 32 × 9", width: 2560, height: 720),
-        // The four of the last row are for comparing with one another, and not with the verse above.
+        // These four are for comparing with one another, and not with the verse above.
         Shot(name: "verse, not normalized", isNormalized: false),
         Shot(name: "… without bass", isNormalized: false, without: .bass),
         Shot(name: "… without middle", isNormalized: false, without: .middle),
         Shot(name: "… without treble", isNormalized: false, without: .treble),
+        // Three moments from above, for a song that has a Song Map. Half a beat before the Drop, only a map knows that it
+        // is coming.
+        Shot(name: "Build, with a map", time: 36.58, timeline: .map),
+        Shot(name: "just before the Drop, with a map", time: 37.66, timeline: .map),
+        Shot(name: "Drop, with a map", time: 38.0, timeline: .map),
+        Shot(name: "break, with a map", time: 62.36, timeline: .map),
     ]
 
     /// Everything that a user can set, at every end it has: Sensitivity, Speed and each Option.
@@ -81,6 +87,9 @@ struct Shot {
         return ends(of: descriptor).map { Shot(name: $0.name, width: 1280, height: 800, tune: $0.tune) }
             + palettes
     }
+
+    /// The Palette in which everything is as bright as it can be.
+    static let lightest = Palettes.names.firstIndex(of: "Mono")!
 
     /// For the Palette Cover: petrol, sand, rust and plum.
     static let cover = CoverColors(

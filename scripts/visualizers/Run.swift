@@ -217,8 +217,10 @@ struct Run {
             process.waitUntilExit()
             return String(decoding: said, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
         }
+        // Whatever build.sh compiles, and the songs.
         let changes = git(
-            "status", "--porcelain", "--", "Synesthia", "SynesthiaTests/Songs", "scripts/visualizers")
+            "status", "--porcelain", "--", "Synesthia", "SynesthiaTests/Songs",
+            "SynesthiaTests/SongPlay.swift", "scripts/visualizers")
         return git("rev-parse", "--short", "HEAD") + (changes.isEmpty ? "" : " with changes")
     }
 }

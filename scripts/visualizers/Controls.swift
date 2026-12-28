@@ -42,6 +42,8 @@ enum Controls {
         Control(id: "strobe-red", fragment: "strobeRedFragment", flashes: [.redInStep, .redInPatches]),
         Control(
             id: "strobe-dark-red", fragment: "strobeDarkRedFragment", flashes: [.redInStep, .redInPatches]),
+        Control(
+            id: "strobe-deep-red", fragment: "strobeDeepRedFragment", flashes: [.redInStep, .redInPatches]),
         Control(id: "embers", fragment: "embersFragment", isDetected: false),
         Control(id: "strobe-stripes", fragment: "strobeStripesFragment", flashes: [.inStep, .inPatches]),
         Control(

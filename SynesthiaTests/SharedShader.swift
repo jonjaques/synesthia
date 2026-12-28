@@ -6,7 +6,7 @@ import Testing
 
 /// Asks the GPU what a function in Shared.h says. That file has no entry points, and nothing in the
 /// app would notice if one of its helpers were wrong, so this compiles it with a small kernel around the question.
-/// It can do the same with the functions of a visualizer.
+/// It can do the same with the functions of a visualizer, whichever of the two headers that includes.
 @MainActor
 enum SharedShader {
     /// A visualizer's `.metal` file, and the struct that it gets from the host beside the uniforms: one for every

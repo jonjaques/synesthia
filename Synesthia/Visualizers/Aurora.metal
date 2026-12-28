@@ -12,7 +12,8 @@
 //
 // The levels come from an Afterglow, which lets them down slowly. In 1.4 the
 // waveform threw the ribbons about, and onsets lit up whole ribbons and the sky
-// with them, which made most of the picture flash.
+// with them, which made most of the picture flash. The waves still would where
+// one is a bright, pure red, so there is none, see auroraMild.
 //
 // The glow's tail reaches every pixel, so every pixel needs all eight ribbons,
 // but only the crest right at the curve is too sharp for a coarse grid. Each
@@ -41,6 +42,7 @@
 //
 // Heights are fractions of the canvas, 0 at the bottom.
 
+#include "MildRed.h"
 #include "Shared.h"
 
 // The aurora's option slots, in descriptor order.
@@ -215,13 +217,20 @@ static AuroraNode auroraNode(float x, int ribbon, uint2 grid, constant VizUnifor
     // vertical curtain rays driven by the presence band
     float rays = 0.85 + 0.30 * sin(x * (90.0 + 20.0 * v.place) + v.phase.z)
                * clamp(u.presence * u.sensitivity * 1.5, 0.0, 1.0);
-    // On every beat a light sets out from the source and runs along the ribbon.
+    // On every beat a light sets out from the source and runs along the ribbon. The fewer
+    // there are, the less of it: the lowest is half the picture where there are two, and
+    // macOS's detector gave it 29 of 100 in a loud waltz. A loud ribbon is bright without it
+    // and gets less as well. A high Sensitivity makes them all loud, and then 30% flashed in
+    // a Build, where the Hits come three times a second. With the highest waves the light
+    // sweeps over more of the picture, and in Mono that was 28%.
     float front = (auroraAway(x, v) - 1.6 * sinceBeat(u)) / 0.07;
-    float runner = underway(u) * exp(-front * front);
+    float strength = 1.2 * float(auroraRibbonCount(u) + 1) / float(kAuroraMaxRibbons + 1)
+                   * (1.0 - 0.35 * saturate(v.energy)) * paletteRoom(u);
+    float runner = strength * underway(u) * exp(-front * front);
     // In silence a ribbon goes on glowing by itself.
     float rest = 0.26 + 0.4 * smoothstep(0.25, 0.0, v.energy);
     float gain = rays * (rest + 0.75 * v.energy + 0.30 * local) * (1.0 + 0.7 * v.reg)
-               * (0.55 + 0.6 * point.echo) * (1.0 + 1.2 * runner);
+               * (0.55 + 0.6 * point.echo) * (1.0 + runner);
 
     // The reach is the shortest one the grid can carry. Interpolating between
     // cells comes out too dark by about step² / 8 times the curvature, which
@@ -276,6 +285,21 @@ static half3 auroraClouds(float2 uv, constant VizUniforms& u) {
 static float3 auroraMissing(float3 light) {
     float3 rest = 1.0 / (1.0 + light);
     return rest * rest * (3.0 - 2.0 * rest);
+}
+
+// Waves that come and go in a pure red flash, so the bright ones turn orange or pink. The
+// dark ones stay as they are, because they are what glows in Ember. That is no promise, as
+// the full strictness would be: an orange wave out of a dark red still counts. So it has to
+// be measured, and `make visualizers` finds half of what is too much.
+static half3 auroraMild(half3 color, half3 light) {
+    return mildRed(color, light, smoothstep(0.2h, 0.5h, color.r));
+}
+
+// How much is missing to white in what is shown of this much light.
+static float3 auroraMissingMildly(float3 light) {
+    float3 missing = auroraMissing(light);
+    half3 color = half3(1.0 - missing);
+    return missing - float3(auroraMild(color, half3(light)) - color);
 }
 
 // A group of threads fills this many columns of the grid, from the bottom of
@@ -352,8 +376,9 @@ kernel void auroraField(uint2 id [[thread_position_in_threadgroup]],
             blue += glow * n.light.z;
         }
         for (int i = 0; i < 4; i++) {
-            float3 light = max(float3(red[i], green[i], blue[i]), 0.0);
-            field.write(half4(half3(1.0 - auroraMissing(light)), 1.0h), uint2(left + id.x, rows[i]));
+            half3 light = half3(red[i], green[i], blue[i]);
+            half3 color = half3(1.0 - auroraMissing(max(float3(light), 0.0)));
+            field.write(half4(auroraMild(color, light), 1.0h), uint2(left + id.x, rows[i]));
         }
     }
 }
@@ -384,7 +409,7 @@ fragment half4 auroraSkyFragment(AuroraSkyOut in [[stage_in]], texture2d<half> f
 
 // Light on top of the finished sky. The tone curve has been applied by then, so
 // the light can't just be added. It has to take what is missing to white from
-// `auroraMissing(sky)` to `auroraMissing(sky + light)`, and the ratio of the two
+// `auroraMissingMildly(sky)` to `…(sky + light)`, and the ratio of the two
 // is a factor that blending can apply: the `light` blend in
 // `AuroraVisualizer.init` sets up new = old + this * (1 - old).
 //
@@ -393,12 +418,16 @@ fragment half4 auroraSkyFragment(AuroraSkyOut in [[stage_in]], texture2d<half> f
 // 8-bit display too dark. And vibrance makes the weakest channel of a saturated
 // light negative, which would take a factor above 1. Leaving that channel alone
 // makes a crest slightly paler.
-static half4 auroraOver(half3 light, float2 at, texture2d<half> field) {
-    float3 shown = float3(field.sample(auroraSampler, at).rgb);
+//
+// Without any light the factor is exactly 1, also where the sky is a red that
+// `auroraMild` has changed. Otherwise a strip shows up along its whole length,
+// and a star has a square around it.
+static half4 auroraOver(half3 light, half3 sky) {
     // the tone curve undone, to within a level of the result
+    float3 shown = float3(sky);
     float3 curve = sqrt(shown / (2.7 - 1.4 * shown));
-    float3 sky = curve / (1.0 - curve);
-    float3 kept = auroraMissing(sky + float3(max(light, 0.0h))) / auroraMissing(sky);
+    float3 before = curve / (1.0 - curve);
+    float3 kept = auroraMissingMildly(before + float3(max(light, 0.0h))) / auroraMissingMildly(before);
     return half4(half3(1.0 - kept), 0.0h);
 }
 
@@ -437,7 +466,7 @@ vertex AuroraRibbonOut auroraRibbonVertex(uint vid [[vertex_id]],
 fragment half4 auroraRibbonFragment(AuroraRibbonOut in [[stage_in]], texture2d<half> field [[texture(0)]]) {
     half distance = fabs(in.side);
     half crest = auroraGlow(distance, in.falloff) - auroraGlow(auroraSoften(distance), in.falloff);
-    return auroraOver(in.light * crest, in.at, field);
+    return auroraOver(in.light * crest, field.sample(auroraSampler, in.at).rgb);
 }
 
 // One star, laid out like `AuroraVisualizer.Star`, which places them.
@@ -508,5 +537,5 @@ fragment half4 auroraStarFragment(AuroraStarOut in [[stage_in]],
     half core = exp(-dot(f, f) * in.shape.x);
     // 4-point diffraction cross on the brightest few
     half cross = (exp(-f.x * 42.0h - f.y * 8.0h) + exp(-f.y * 42.0h - f.x * 8.0h)) * in.shape.y;
-    return auroraOver(in.light * max(core + cross - in.shape.z, 0.0h), in.at, field);
+    return auroraOver(in.light * max(core + cross - in.shape.z, 0.0h), field.sample(auroraSampler, in.at).rgb);
 }

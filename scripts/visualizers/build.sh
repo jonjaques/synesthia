@@ -26,7 +26,8 @@ while IFS= read -r file; do
         *) swift+=("$file") ;;
     esac
 done < <(find "$app/Visualizers" "$app/Song" "$app/Audio" -name '*.swift' | sort)
-swift+=("$here"/*.swift)
+# `SongRehearsal`, which plays a whole song through the app's code. The tests use it too.
+swift+=("$root/SynesthiaTests/SongPlay.swift" "$here"/*.swift)
 metal=()
 while IFS= read -r file; do metal+=("$file"); done < <(find "$app/Visualizers" -name '*.metal' | sort)
 
