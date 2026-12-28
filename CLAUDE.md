@@ -59,8 +59,8 @@ Synesthia/
 │                                 what the first launch makes of 1.4's settings
 ├── WelcomeView.swift             First-run explainer: sources, permissions, System Settings links
 ├── Updater.swift                 Sparkle glue, `#if canImport(Sparkle)`; direct build only
-├── Icon.icon                     App icon (Icon Composer); Release + Direct
-├── IconDebug.icon                …same glyph, orange gradient; Debug only, excluded from ship
+├── Icon.icon                     App icon (Icon Composer); Release + Direct. `make app-icon` writes it
+├── IconDebug.icon                …and this one, the same in blue; Debug only, excluded from ship
 ├── Resources/DemoLoop.m4a        The Demo Track, two minutes written by scripts/make_demo_loop.py
 ├── Resources/DemoLoop.songmap    …and its Song Map, written by `make demo-map` and never by hand
 ├── Resources/Thumbnails/         <id>.jpg of every visualizer, 640 × 400, written by
@@ -259,8 +259,8 @@ VERSION                           "<marketing> (<build>)" — a mirror of projec
                                   rewritten and re-asserted by bump-version.sh
 docs/releases/<version>.md        Release notes, one file per version; rendered into the
                                   Sparkle appcast's <description>
-scripts/                          make_demo_loop.py, build-appstore.sh, build-direct.sh,
-                                  check-build.sh (what a built app may contain),
+scripts/                          make_demo_loop.py, make-app-icon.mjs,
+                                  build-appstore.sh, build-direct.sh, check-build.sh (what a built app may contain),
                                   bump-version.sh, release-notes.py, make-appcast.sh,
                                   publish-release.sh, sparkle-keys.sh,
                                   release.env (shared), check-metadata.py,
@@ -348,6 +348,7 @@ make song-map         # the Song Map that the app makes of a file; ARGS="<file>"
 make demo-track       # write the Demo Track, its truth and its Song Map, and check that they agree (needs uv)
 make demo-map         # …only the map: after counting `SongMap.version` up, or a test fails (needs uv)
 make test-songs       # write SynesthiaTests/Songs again (needs uv; only after changing a song)
+make app-icon         # write both app icons and assets/Icon Exports; then `npm run assets` in web/
 make screenshots      # scripts/take-screenshots.sh → web/src/assets/screenshots/<run>
 make check-metadata   # scripts/check-metadata.py
 
@@ -510,7 +511,7 @@ Three configurations, two app targets. **`Synesthia`/`Release` is the Mac App St
 
 **`Debug` builds carry their own bundle ID and their own app icon, and both are deliberate.** TCC identifies an app by bundle ID **plus code-signing identity**, and the three configurations sign with three different certificates (Apple Development / Developer ID / Mac App Store). With one shared bundle ID they share one TCC record: grant system audio to a local build, launch a shipping copy, and the grant now points at the wrong binary — the loser is denied silently, with no prompt and no error, which reads as a capture bug in the app. `PRODUCT_BUNDLE_IDENTIFIER = com.jonjaques.Synesthia.debug` in the two `Debug` configurations splits the record, and with it the sandbox container, so dev preferences stop bleeding into an installed release. `Release` and `Direct` intentionally still share `com.jonjaques.Synesthia` — they are one product on two channels and changing `Direct` would break Sparkle updates for existing users. Sparkle's `$(PRODUCT_BUNDLE_IDENTIFIER)-spks`/`-spki` mach-lookup exceptions expand at build time and follow the suffix automatically; never hardcode them. Practical consequence: a `Debug` build must be authorized separately, including for `make screenshots`, which builds `Debug` unless given `--configuration Direct`.
 
-`Synesthia/IconDebug.icon` is `Icon.icon` with exactly one value changed — the `automatic-gradient` fill, indigo → orange — so a dev build is obvious in the Dock. `ASSETCATALOG_COMPILER_APPICON_NAME` picks it per configuration, and the four non-`Debug` app configurations set `EXCLUDED_SOURCE_FILE_NAMES = "IconDebug.icon"` so it never ships. Recolor by editing `fill` in `IconDebug.icon/icon.json`; touch nothing else. Note `ASSETCATALOG_COMPILER_INCLUDE_ALL_APPICON_ASSETS = YES` is why the exclusion is needed — without it actool compiles every `.icon` it finds into the bundle regardless of which one is selected.
+`Synesthia/IconDebug.icon` is `Icon.icon` in other colors, blue instead of magenta, so a dev build is obvious in the Dock. `scripts/make-app-icon.mjs` writes both, so never edit an `icon.json`: change the script and run `make app-icon`. Each icon's colors are in `ICONS` there, and the shape and the glass are the same for both. In the tinted and clear appearances macOS drops the colors, so there the two look alike. `ASSETCATALOG_COMPILER_APPICON_NAME` picks one per configuration, and the four non-`Debug` app configurations set `EXCLUDED_SOURCE_FILE_NAMES = "IconDebug.icon"` so the blue one never ships. Note `ASSETCATALOG_COMPILER_INCLUDE_ALL_APPICON_ASSETS = YES` is why the exclusion is needed — without it actool compiles every `.icon` it finds into the bundle regardless of which one is selected.
 
 Adding a _new_ configuration means cloning the `XCBuildConfiguration` objects at both project and target level and registering both in their `XCConfigurationList`s.
 

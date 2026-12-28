@@ -10,7 +10,7 @@ configurations**. Understanding that split is the key to everything else here.
 | Configuration                      | `Release`                          | `Direct`                                  | `Debug`                        |
 | Goes to                            | Mac App Store                      | synesthia.app                             | your Mac                       |
 | Bundle ID                          | `com.jonjaques.Synesthia`          | `com.jonjaques.Synesthia`                 | **`…Synesthia.debug`**         |
-| App icon                           | `Icon.icon`                        | `Icon.icon`                               | **`IconDebug.icon`** (orange)  |
+| App icon                           | `Icon.icon`                        | `Icon.icon`                               | **`IconDebug.icon`** (blue)    |
 | `MUSIC_APP_SOURCE`                 | **off**                            | on                                        | on                             |
 | `PLAYER_INTEGRATION`               | **off**                            | **off**                                   | on                             |
 | Now-playing badge                  | yes (no permission)                | yes                                       | yes                            |
@@ -157,15 +157,18 @@ Consequences worth knowing:
   each other on one Mac has the collision described above — install one at a
   time.
 
-**The icon follows the same split.** `Synesthia/IconDebug.icon` is a copy of
-`Icon.icon` with one value changed — the `automatic-gradient` fill, indigo →
-orange — so a development build is unmistakable in the Dock and in ⌘-Tab.
+**The icon follows the same split.** `Synesthia/IconDebug.icon` is `Icon.icon`
+in other colors, blue instead of magenta, so a development build is unmistakable
+in the Dock and in ⌘-Tab. In the tinted and clear appearances the two look alike,
+because macOS drops the colors there.
 `ASSETCATALOG_COMPILER_APPICON_NAME` selects it per configuration
 (`IconDebug` in `Debug`, `Icon` elsewhere), and the four non-`Debug` app
 configurations carry `EXCLUDED_SOURCE_FILE_NAMES = "IconDebug.icon"` so the
-extra ~660 KB never reaches a shipping bundle. Both `.icon` files are picked up
-by the synchronized group automatically; to recolor, edit `fill` in
-`IconDebug.icon/icon.json` and nothing else.
+second icon never reaches a shipping bundle. Both `.icon` files are picked up
+by the synchronized group automatically. `scripts/make-app-icon.mjs` writes them,
+with the colors of each in `ICONS`: change it and run `make app-icon` rather than
+editing an `icon.json`. That also draws `assets/Icon Exports/`, which
+`npm run assets` in `web/` makes the site's images from.
 
 ---
 
