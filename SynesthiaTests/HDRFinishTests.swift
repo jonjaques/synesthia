@@ -6,6 +6,7 @@ import Testing
 
 /// Tests for the end of a picture that is made of light.
 @MainActor
+@Suite(.takesTurns)
 struct HDRFinishTests {
 
     // MARK: - The curve and the canvas's bytes

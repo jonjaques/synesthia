@@ -429,7 +429,8 @@ struct OtherDevicesTests {
                     intake: $0, limit: .seconds(3_600), isAllowed: { true }, openEar: microphones.open)
             },
             fileSource: {
-                FileSource(intake: $0, limit: .seconds(3_600), makeEngine: speakers.makeEngine)
+                FileSource(
+                    intake: speakers.intake($0), limit: .seconds(3_600), makeEngine: speakers.makeEngine)
             })
     }
 
@@ -606,10 +607,11 @@ struct OtherDevicesTests {
                 through += 1
             }
         }
-        // One of them is through with everything before the other goes on.
+        // One of them is through with everything before the other goes on. If the test had to wait for the main actor in
+        // between, it may find both of them through at once.
         for count in 1...2 {
             pauses.signal()
-            await eventually { through == count }
+            await eventually { through >= count }
         }
         // The tap has let the listener hear something at once, and it is still there.
         let (source, held) = (app.songClock.source, app.songClock.listener.held)

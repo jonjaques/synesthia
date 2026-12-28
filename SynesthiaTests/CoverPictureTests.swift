@@ -7,6 +7,7 @@ import Testing
 /// Whether a cover gets as far as the canvas. `FrameComposerTests` has the colors that every visualizer is handed, and a
 /// shader that takes its color from somewhere else, or one that keeps an old picture, would never show there.
 @MainActor
+@Suite(.takesTurns)
 struct CoverPictureTests {
     private static let red = CoverColors(
         [0.9, 0.2, 0.2], [0.9, 0.5, 0.2], [0.7, 0.2, 0.4], [0.9, 0.8, 0.7])

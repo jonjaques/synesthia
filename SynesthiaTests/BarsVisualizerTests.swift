@@ -6,6 +6,7 @@ import Testing
 /// quads are dealt out, and what makes the baked furniture stale. How any of it
 /// *looks* is the shader's business.
 @MainActor
+@Suite(.takesTurns)
 struct BarsVisualizerTests {
 
     private typealias Quads = BarsVisualizer.Quads

@@ -694,7 +694,11 @@ What was decided along the way, and where it is in the code.
   `first_play.py` before `DropEar` and `FirstPlay`.
 - Suites run on the main actor by default, and a long one there holds up all others. On CI that made tests of
   the Players run into their time limit. Mark a suite `nonisolated struct` if it can be, and
-  `@Suite(.takesTurns)` if it plays songs on the main actor and never sleeps (`TurnTaking.swift`).
+  `@Suite(.takesTurns)` if it plays songs or computes for long on the main actor and never sleeps
+  (`TurnTaking.swift`). The suite of every visualizer does.
+- `onlyTheLastOfTwoChangesOfTheSourceCounts` failed once on CI and once here. Its made-up speakers had no clock of
+  their own, so the app took them for dead after half a minute and gave up. Hand every `FileSource` in a test
+  `speakers.intake(…)`.
 - Music Understanding finds beats in pure silence.
 - A visualizer needs nothing for the gallery but a Descriptor and a thumbnail. Its tagline has to fit next to the
   picture, and a test measures that.

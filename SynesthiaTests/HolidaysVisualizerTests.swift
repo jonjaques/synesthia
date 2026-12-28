@@ -5,6 +5,7 @@ import Testing
 /// Tests for what makes the baked room stale. Where everything lands on the
 /// canvas is in `HearthLayoutTests`, and the fire in `HearthFireTests`.
 @MainActor
+@Suite(.takesTurns)
 struct HolidaysVisualizerTests {
 
     private typealias Bake = HolidaysVisualizer.Bake

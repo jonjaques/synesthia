@@ -7,6 +7,7 @@ import simd
 
 /// Tests for the hand that paints Ink, for what the shaders make of it, and for a page that changes its size.
 @MainActor
+@Suite(.takesTurns)
 struct InkHandTests {
 
     /// Somebody painting as in the app: frame by frame, with the uniforms that `FrameComposer` makes.

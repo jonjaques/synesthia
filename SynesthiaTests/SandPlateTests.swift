@@ -70,6 +70,7 @@ nonisolated struct SandFigureTests {
 
 /// Tests for the part of Cymatics that has a memory, and for what the shaders make of it.
 @MainActor
+@Suite(.takesTurns)
 struct SandPlateTests {
 
     /// A plate and a song at 120 beats a minute whose beat is known.

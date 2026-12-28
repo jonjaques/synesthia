@@ -7,6 +7,7 @@ import simd
 
 /// Tests for the smack of jellyfish: when they stroke, where they are, and what the shaders get of it.
 @MainActor
+@Suite(.takesTurns)
 struct MedusaSmackTests {
 
     /// A smack as in the app: frame by frame, with the uniforms that `FrameComposer` makes.

@@ -7,6 +7,7 @@ import simd
 /// Tests for the part of Ferrofluid that has a memory, for the lattice that its spikes stand on, and for
 /// what the shaders make of both.
 @MainActor
+@Suite(.takesTurns)
 struct FerroPoolTests {
 
     /// A pool as the app has it: frame by frame, with the uniforms that `FrameComposer` makes.
@@ -905,8 +906,8 @@ struct FerroPoolTests {
 }
 
 /// Whole songs through it.
-@Suite(.takesTurns)
 @MainActor
+@Suite(.takesTurns)
 struct FerroPoolSongTests {
     /// A shipped app has only the Hits for system audio, and nobody says when there is a Build or a Drop. The
     /// house is quiet from 27 seconds on, its Drop comes at 37.9, and at 53 the bass goes away again. Whoever

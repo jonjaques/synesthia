@@ -129,7 +129,9 @@ nonisolated final class MadeUpSpeakers: @unchecked Sendable {
         }
     }
 
-    /// Everything that goes by the time of these speakers.
+    /// Everything that goes by the time of these speakers. Every app and every Source that plays to them needs that. By
+    /// the real clock an engine that nobody plays is dead after five seconds, and the Source gives up after half a
+    /// minute. On a busy Mac a test can take that long to look at it.
     func intake(_ intake: SoundIntake) -> SoundIntake {
         var intake = intake
         intake.now = { [self] in now }
@@ -188,9 +190,10 @@ extension AppState {
         },
         songClock: (AudioSourceKind) -> SongClock = { SongClock(source: $0) },
         fileSource: (SoundIntake) -> FileSource = {
-            FileSource(
-                intake: $0, mapper: SongMapper(analyst: NobodyAsks()), limit: .seconds(3_600),
-                makeEngine: MadeUpSpeakers().makeEngine)
+            let speakers = MadeUpSpeakers()
+            return FileSource(
+                intake: speakers.intake($0), mapper: SongMapper(analyst: NobodyAsks()),
+                limit: .seconds(3_600), makeEngine: speakers.makeEngine)
         }
     ) -> AppState {
         let microphones = MadeUpMicrophones()

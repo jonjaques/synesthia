@@ -7,6 +7,7 @@ import Testing
 /// history, the spark showers, and the clock. How the fire *looks* is the
 /// shader's business.
 @MainActor
+@Suite(.takesTurns)
 struct HearthFireTests {
 
     private func uniforms(

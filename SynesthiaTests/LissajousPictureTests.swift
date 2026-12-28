@@ -7,6 +7,7 @@ import simd
 
 /// Tests for what the shaders of Lissajous make of an `Oscilloscope.Frame`, in pictures of 320 × 200.
 @MainActor
+@Suite(.takesTurns)
 struct LissajousPictureTests {
 
     /// A canvas on which it draws a song of three intervals, with a beat every half second.

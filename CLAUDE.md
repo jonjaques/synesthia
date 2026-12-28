@@ -259,8 +259,10 @@ SynesthiaTests/                   Swift Testing bundle; AudioAnalyzer DSP, VizUn
                                   those of a visualizer's own .metal file), MildRedTests the one in
                                   MildRed.h, and CoverPictureTests draw every visualizer under two
                                   covers. Whatever waits for another thread does so with `eventually`
-                                  (Eventually.swift), and whatever plays songs on the main actor
-                                  `takesTurns` (TurnTaking.swift), or it fails on CI
+                                  (Eventually.swift), and whatever plays songs or follows a visualizer for
+                                  long on the main actor `takesTurns` (TurnTaking.swift), or
+                                  others fail on CI. No made-up engine goes by the real clock
+                                  (`MadeUpSpeakers.intake`), or its Source gives up on a busy Mac
 SynesthiaTests/Songs/             House, drum and bass and a waltz whose every beat is known, as AAC,
                                   each with its truth, Readings, First Play and what Music
                                   Understanding says about all of it. Their two channels are the

@@ -1,11 +1,12 @@
 import Synchronization
 import Testing
 
-/// For suites that play whole songs on the main actor. Of all their tests one runs at a time.
+/// For suites that keep the main actor busy: those that play whole songs on it, and those that follow a visualizer
+/// through many seconds of frames. Of all their tests one runs at a time.
 ///
 /// Swift Testing starts every test at once. Whoever waits for the main actor gets a turn after everybody else
-/// who does, and with forty songs in that line, a test that only looked whether a Player had answered ran into
-/// its time limit on CI. The songs take no longer this way, because they share one main actor. A test that
+/// who does, and with hundreds of long tests in that line, a test that only looked whether a Player had answered ran
+/// into its time limit on CI. Those tests take no longer this way, because they share one main actor. A test that
 /// sleeps in between doesn't belong here, or everybody waits for it.
 nonisolated struct TurnTaking: SuiteTrait, TestTrait, TestScoping {
     /// For each test in the suite, and not for the suite as a whole. Swift Testing hands it on to them then,

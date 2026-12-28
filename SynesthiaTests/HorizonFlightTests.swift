@@ -7,6 +7,7 @@ import simd
 
 /// Tests for the part of Event Horizon that has a memory, and for what the shaders make of it.
 @MainActor
+@Suite(.takesTurns)
 struct HorizonFlightTests {
 
     /// A flight as the app has it: frame by frame, with the uniforms that `FrameComposer` makes.

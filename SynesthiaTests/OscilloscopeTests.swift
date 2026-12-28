@@ -6,6 +6,7 @@ import simd
 
 /// Tests for what stands on the tube of Lissajous, frame by frame, and for what its shaders share with it.
 @MainActor
+@Suite(.takesTurns)
 struct OscilloscopeTests {
 
     /// A tube as the app has it, with the uniforms that `FrameComposer` makes.

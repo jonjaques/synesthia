@@ -7,6 +7,7 @@ import Testing
 /// Tests for the music of the last 32 beats, as the GPU gets to see it. What they play is a tone that goes up
 /// steadily, so every moment has a value of its own and it is known what has to stand where.
 @MainActor
+@Suite(.takesTurns)
 struct MusicTexturesTests {
 
     /// The value of every band at a moment: 0 at the start and 1 after 64 beats, and a bit more in the higher bands.

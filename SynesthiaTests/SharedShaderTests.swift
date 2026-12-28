@@ -7,6 +7,7 @@ import simd
 /// What Shared.h gives every visualizer to know the beat and its colors by. The GPU answers here, so that these are
 /// the functions the visualizers call and not a copy.
 @MainActor
+@Suite(.takesTurns)
 struct SharedShaderTests {
     private static let cover = CoverColors(
         [0.9, 0.2, 0.2], [0.9, 0.5, 0.2], [0.7, 0.2, 0.4], [0.9, 0.8, 0.7])
