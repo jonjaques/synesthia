@@ -4,9 +4,10 @@ The state of [the run](../09-synesthia-2.md#the-run) that builds 2.0. Whoever wo
 true with every commit, so that the next session can go on from here.
 
 **Now:** packages 0 to 7, 9, 10, 12 to 15 and 17 are done, and of the visualizers Night Drive, Event Horizon,
-Silk, Cymatics, Fireworks, Mycelium, Ink, Pulsar, Lissajous and Laser Show. Ferrofluid, Kaleido, Medusa, Marbling,
-Murmuration, Cathedral and Rain are being built or reviewed, each on a local branch `2.0/<id>` on the mini, and so are a
-new Nebula, a new Spectrum Tunnel and a new Aurora. The other two of 1.4 follow anew, then package 18.
+Silk, Cymatics, Fireworks, Mycelium, Ink, Pulsar, Lissajous, Laser Show and Ferrofluid. Kaleido, Medusa, Marbling,
+Murmuration, Cathedral and Rain are being built or reviewed, each on a local branch `2.0/<id>` on the mini, and so are the
+five of 1.4, anew. The first half of package 18, which needs no finished visualizers, is under way on
+`synesthia-2-release`.
 
 On December 27, 2026, Jon wrote: "Keep in mind that you are smarter and better than those who
 implemented 1.4 and its priors. Pay no mind to them, evolve the product as you see fit." So the five
@@ -14,29 +15,29 @@ visualizers of 1.4 get made new after Night Drive (row 8c), by the same nine poi
 package 15 looks at everything around the canvas and not only at the gallery. What Jon decided in the
 plan, the lines under "Done when" and people's stored settings stay.
 
-| Package | What                                                 | State       | Commit, numbers, notes |
-| ------: | ---------------------------------------------------- | ----------- | ---------------------- |
-|       1 | The floor and the flag                               | done        | see below              |
-|       2 | `make visualizers`                                   | done        | see below              |
-|       3 | Room                                                 | done        | see below              |
-|       4 | The Beat Clock                                       | done        | see below              |
-|       5 | The frame                                            | done        | see below              |
-|       6 | In time with the ear                                 | done        | see below              |
-|       7 | The song                                             | done        | see below              |
-|      8a | Night Drive                                          | done        | see below              |
-|      8b | Event Horizon, Silk, Cymatics, Fireworks, Mycelium   | done        | see below              |
-|      8c | Nebula, Spectrum Tunnel, Aurora, Bars, Holidays anew | in work     |                        |
-|       9 | Player Control                                       | done        | see below              |
-|      10 | Naming songs                                         | done        | see below              |
-|      11 | Ink, Ferrofluid, Pulsar, Kaleido, Laser Show, Medusa | in work     | 3 are in, see below    |
-|      12 | Hearing only the Players                             | done        | see below              |
-|      13 | Song memory                                          | done        | see below              |
-|      14 | The Director                                         | done        | see below              |
-|      15 | Choosing                                             | done        | see below              |
-|      16 | Marbling, Murmuration, Cathedral, Lissajous, Rain    | in work     | 1 is in, see below     |
-|      17 | Demo Track                                           | done        | see below              |
-|       0 | Probes                                               | done        | see below              |
-|      18 | Get ready, on `synesthia-2-release`                  | not started |                        |
+| Package | What                                                 | State   | Commit, numbers, notes |
+| ------: | ---------------------------------------------------- | ------- | ---------------------- |
+|       1 | The floor and the flag                               | done    | see below              |
+|       2 | `make visualizers`                                   | done    | see below              |
+|       3 | Room                                                 | done    | see below              |
+|       4 | The Beat Clock                                       | done    | see below              |
+|       5 | The frame                                            | done    | see below              |
+|       6 | In time with the ear                                 | done    | see below              |
+|       7 | The song                                             | done    | see below              |
+|      8a | Night Drive                                          | done    | see below              |
+|      8b | Event Horizon, Silk, Cymatics, Fireworks, Mycelium   | done    | see below              |
+|      8c | Nebula, Spectrum Tunnel, Aurora, Bars, Holidays anew | in work |                        |
+|       9 | Player Control                                       | done    | see below              |
+|      10 | Naming songs                                         | done    | see below              |
+|      11 | Ink, Ferrofluid, Pulsar, Kaleido, Laser Show, Medusa | in work | 4 are in, see below    |
+|      12 | Hearing only the Players                             | done    | see below              |
+|      13 | Song memory                                          | done    | see below              |
+|      14 | The Director                                         | done    | see below              |
+|      15 | Choosing                                             | done    | see below              |
+|      16 | Marbling, Murmuration, Cathedral, Lissajous, Rain    | in work | 1 is in, see below     |
+|      17 | Demo Track                                           | done    | see below              |
+|       0 | Probes                                               | done    | see below              |
+|      18 | Get ready, on `synesthia-2-release`                  | in work | texts and site first   |
 
 ## What was built
 
@@ -221,6 +222,7 @@ All of them are measured once more at the end, with nothing else running.
 | Lissajous     | about 1.1 ms, estimated            | 105 MB | 0.78, 0 ms          | 4.7, 7.8, 10.9 and 10.9%                  | 7.7, 10.5 and 7.6%   |
 | Silk          | about 2.3 ms, estimated            | 75 MB  | 0.46, 14 ms         | 7.8, 9.4, 10.9 and 15.6%                  | 7.5, 4.5 and 4.3%    |
 | Laser Show    | about 1.7 ms, estimated            | 56 MB  | 0.65, 0 ms          | 3.1, 7.8, 12.5 and 15.6%                  | 6.6, 4.4 and 5.1%    |
+| Ferrofluid    | about 2.4 ms, estimated            | 73 MB  | 0.77, 0 ms          | 10.9, 10.0, 12.5 and 15.6%                | 6.6, 12.4 and 8.9%   |
 
 **Ink** is watercolor on wet paper, on simulated water, and the first bright picture in the app. On a
 Drop it throws a flower of paint. In drum and bass a beat still moves less than half as much of the page as in
@@ -270,6 +272,12 @@ Drop opens all of them at once. It dances the most of all, so it follows the Hit
 Its builder also found that `Rise`, which hears a Drop where nobody knows of one, could go off by itself early in a
 song. With what Ferrofluid's builder found out it now hears every Drop of the three test songs, and most of those that
 come within ten seconds after a visualizer does.
+
+**Ferrofluid** is a black liquid, so all one sees of it is what it mirrors: two colored lamps, a cloth above, and a wall
+behind the camera that gives the spikes a body. There is no texture of heights. Every point works out how high the three
+spikes around it are, so the mirror has no texels. A Build gathers the liquid into one of three figures, and the Drop
+sends all spikes up in a wave of light. In very wide windows macOS's detector says 0 in most runs of the same pictures
+and can say 16 in another, so there it was asked six to ten times.
 
 ### 9. Player Control
 
@@ -498,6 +506,9 @@ What was decided along the way, and where it is in the code.
 - **11, Laser Show.** With Reduce Motion a Drop is a dissolve in two halves (`isDissolve` in `LaserDesk.swift`). For 16 beats
   after a Drop the energy counts as 0.9 at the least. `Rise` hears
   none that doesn't come after 1.5 seconds without bass.
+- **11, Ferrofluid.** Lamps and colors change in one step with every Section, because a fade flashed and went through gray
+  (`isCut` in `FerroPool.swift`). By the Hits a Section counts only when the last change is 45 seconds ago, and a bass
+  that comes back is 0.7 of a Drop. Lamps above 1 leaves the light of a Drop as it is.
 - **12.** The line about the silent tap is about "Only Music and Spotify". With "Everything" the rule of
   1.4 stays, or somebody who only plays a browser would never see the permission card. For the Players
   their word isn't enough. One of them also has to have the speakers of this Mac, because Spotify may

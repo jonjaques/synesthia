@@ -196,6 +196,9 @@ Synesthia/
     ├── LaserShowVisualizer.swift
     │                             A club, seen from the crowd: lasers in fog, a wall of LEDs, and people
     ├── LaserDesk.swift           Runs the lasers of Laser Show: a cue for every bar, and a step on every beat
+    ├── FerrofluidVisualizer.swift
+    │                             A pool of black liquid over a magnet, which the music pulls up into spikes
+    ├── FerroPool.swift           The magnet under Ferrofluid's pool, the lamps around it and where its camera is
     ├── InkVisualizer.swift       Watercolor on wet paper
     └── InkHand.swift             What its brushes do, and what pushes the water
 

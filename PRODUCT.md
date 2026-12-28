@@ -96,9 +96,9 @@ same work:
 
 **Confirmed app capabilities**
 
-- Fifteen visualizers: **Nebula**, **Spectrum Tunnel**, **Aurora**, **Bars**,
+- Sixteen visualizers: **Nebula**, **Spectrum Tunnel**, **Aurora**, **Bars**,
   **Holidays**, **Night Drive**, **Event Horizon**, **Silk**, **Cymatics**, **Fireworks**,
-  **Mycelium**, **Ink**, **Pulsar**, **Laser Show**, **Lissajous**.
+  **Mycelium**, **Ink**, **Ferrofluid**, **Pulsar**, **Laser Show**, **Lissajous**.
 - Five palettes (Prism, Ember, Ocean, Violet, Mono), one of its own colors for a visualizer
   that was designed with some, and one made of the colors of the cover that
   is showing, which in the App Store build only a file can have; global Sensitivity and

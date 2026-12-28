@@ -20,6 +20,7 @@ struct VisualizerRegistry {
         FireworksVisualizer.descriptor,
         MyceliumVisualizer.descriptor,
         InkVisualizer.descriptor,
+        FerrofluidVisualizer.descriptor,
         PulsarVisualizer.descriptor,
         LaserShowVisualizer.descriptor,
         LissajousVisualizer.descriptor,

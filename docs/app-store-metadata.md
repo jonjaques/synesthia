@@ -100,6 +100,9 @@ beat runs along its threads, and a build wrings it into a rope.
 Laser Show — a club seen from the crowd. Lasers cut fans and tunnels into the
 fog, and on the drop all of them open at once.
 
+Ferrofluid — a mirror-black liquid that stands up in spikes over a magnet. Bass
+lifts the middle, treble the rim, and the drop sends all of them up in a wave.
+
 Each one has its own palette, sensitivity, speed, and shape controls, and
 remembers them separately.
 

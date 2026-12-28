@@ -79,6 +79,7 @@ classDiagram
     LissajousVisualizer --> Oscilloscope : draws the figures of
     SilkVisualizer --> SilkCloth : folds and turns by
     LaserShowVisualizer --> LaserDesk : is run by
+    FerrofluidVisualizer --> FerroPool : rises over
     Visualizer <|.. NebulaVisualizer
     Visualizer <|.. TunnelVisualizer
     Visualizer <|.. AuroraVisualizer
@@ -94,6 +95,7 @@ classDiagram
     Visualizer <|.. LissajousVisualizer
     Visualizer <|.. SilkVisualizer
     Visualizer <|.. LaserShowVisualizer
+    Visualizer <|.. FerrofluidVisualizer
     Visualizer <|.. FullscreenShaderVisualizer
     VisualizerSettings ..> VisualizerDescriptor : persists per id
 ```
@@ -1504,6 +1506,119 @@ moves the paint.
   canvas has them, and never more than 1,200, because wet paint has nothing sharper. The water costs the same at
   any size. While a page is painted a frame has eight steps at 60 frames a second and costs that much more, for a
   fifth of a second at the start and two thirds after another Palette.
+
+### Ferrofluid (`FerrofluidVisualizer` + `FerroPool` + the `ferro…` shaders)
+
+A pool of black liquid over a magnet that the music feeds, seen up close. It stands up in a lattice of spikes, the
+bass in the middle and the treble at the rim. The liquid itself is black, so all one sees of it is what it mirrors:
+two colored lights that go around the pool, sharp lines on the spikes and long images on what is flat.
+
+1. **`FerroPool`** is the CPU half and a pure value: the magnet, the lamps and the camera. It takes the uniforms and
+   the bands of a frame and gives back a `Frame`, which the shaders read as `FerroFrame`.
+2. **`ferroCells`** works out how high each spike is, one texel for each in a table of 96 × 96.
+3. **The world** is one pass with a depth buffer and four samples per pixel: a hexagon for every spike, bent into
+   shape in the vertex stage, and then the pool as far as one can see, with the lamps behind it. Late in a Build a pass
+   at half the size comes first, with the spikes upside down, as the pool mirrors them.
+4. **A depth of field**, at a third of the size: `ferroShrinkFragment`, `ferroLensFragment`, which makes a disk of every
+   point of light, and `ferroFillFragment`. `ferroFocusFragment` puts it over what isn't sharp.
+5. **`HDRFinish`** makes it glow and brings it to the canvas.
+
+How it is made:
+
+- **There is no texture of heights.** `ferroSurface` adds up one curve for each of the three spikes around a place, so
+  it knows the height and the slope exactly at any size, and roughly how much the surface bends. The vertex stage asks
+  it where a point is, the fragment stage what it mirrors. Normals out of a texture are as coarse as its texels, and a
+  mirror shows every one of those.
+- **Two meshes, and both have 30 sides.** The spikes near the camera have more rings than the others. With fewer sides
+  as well, the two didn't meet along the edge they share, and one saw through the liquid.
+- **The lamps are worked out along the mirrored ray.** Five stand around the pool and a wide cloth hangs above it.
+  How much a surface bends says how far apart the rays of a pixel go, and a lamp gets as soft as that. Hence the thin
+  lines on a cone and the calm images on the pool, both without a dotted edge.
+- **The key light is a wall behind the camera**, with one of the two colors on either side. A steep spike mirrors
+  what is level with it, so that is what gives it a body. A tall one mirrors it over the heads of the others
+  (`clear` in `ferroLiquid`). With lamps only, a spike was a few lines on black, and the tallest was the dullest.
+- **The cloth has the colors of the lamps at its ends, and only the liquid between spikes mirrors it** (`canopy`). It is
+  what one sees there. On open water its image was a pale smear over half of the near pool, so that stays black, and in
+  a quiet part the cloth is nearly dark.
+- **The edge of a spike may be no brighter than what stands behind it.** A mirror seen at a flat angle shows what is right
+  behind it, and the lamp there came out brighter than the lamp itself, in one or two samples of a pixel. That made
+  a dotted outline, which looks like a mistake of the depth of field and isn't one.
+- **The pool pass and the mesh have to agree** about everything on what is flat, the mound under the spikes included,
+  or one sees where the mesh ends. The last hexagons are empty ones, because a spike reaches into those around it. The
+  pool pass draws the lamps as far down as they glow. An edge at a fixed height was a seam in wide windows.
+- **The camera is focused on the spike in the middle**, and more is sharp in front of it than behind. The ring around it
+  comes toward the camera as it grows, and its front spikes were the blurred ones.
+- **What is sharp keeps out of the blur.** `a` says how unsharp a pixel is, and the small picture is weighed by it.
+  Otherwise every spike in focus had a halo. Along its edge a pixel is partly spike and partly the lamp behind it, and
+  `ferroFocusFragment` leaves such a pixel as it is.
+
+What the music does:
+
+- **Every band has its ring.** The pool is as wide as the window, so the treble is in the picture in a square one as
+  well. In a very wide one there are more spikes and not longer ones, and the lamps stand farther away (`room`), or the
+  last spikes would be behind them. The spikes in the middle are twice as far apart as those at the rim.
+- **No tip leaves the picture.** `ferroCeiling` knows how high a spike in its place may stand, and what would be higher
+  grows less and less.
+- **Every beat sends out a wave.** All spikes jump a little at once, and a ring of it runs to the rim, fast at first.
+  The colored lamps flare, and they and the lattice turn by a bit. The waves have ages of their own and not the
+  Count's phase. Where only the Hits lead the Count waits, and a wave would stand still with it.
+- **What a beat pushes is added up exactly.** `u.beat` has been falling since the beat, for longer at 30 frames a second
+  than at 120, so `FerroPool` takes that back out before it uses it. Without that the lamps went around faster at 120.
+- **A quiet part is an island** of spikes in open water, with the camera a little closer (`quiet`). The Energy takes some
+  seconds to say that it is one. The bass is gone at once, so that counts too.
+- **A Build draws the liquid to the middle**, the rim first, where it piles up into one spike, into three, or into one
+  with six around it. The rest runs toward it in low swells, which break the images of the lamps, or a wide window would
+  be empty. With a Song Map a crown comes up around it toward the end. Without one a Drop comes at about
+  half of `build`, so the figure is finished by then. Every beat stretches it.
+- **Spikes have a mirror image only when the pool around them is flat**, so from 0.7 of `drawn`. Before that the spikes in
+  front cut it into blades and fins, and between two that stand close it showed as pale discs. `mirrors` is
+  exactly 0 the rest of the time, and there is no such pass then.
+- **On the Drop it falls and all spikes come up in one wave with light in it** (`shine`). The Drops take turns: one
+  wave comes from the middle and the next two from either side. Behind it the lamps come up, for some seconds a bit
+  brighter than usual. `sinceDrop` may go back a little when a position in the song is corrected, and that isn't a
+  Drop.
+- **Every Section has another shot, other lamps and other colors.** There are three shots, one of them from above, and
+  three kinds of lamps: panels, tubes and rings. It takes nine Sections until a shot has the same lamps again. The
+  brightness is evened out for every pair of colors, because a blue lamp is darker than an orange one.
+- **Lamps and colors change in one step, with a Drop or without one** (`isCut`), and only the camera glides. A fade of
+  the colors went through gray on the very beat that counts. A tube on its way to a ring was a wide pill, and that
+  flashed: on 30% of a 10° field in Mono with Lamps at 1.6, where the step makes 16%. Only another Palette or another
+  cover fades in.
+- **By the Hits nobody knows of a Drop, but one hears the bass come back** after a quieter stretch (`Rise`). That makes a
+  smaller wave and goes on to the next `scene`. It compares the bass with its average over the last six seconds. When
+  the visualizer has just come on, that is the average since then, so it doesn't miss one that comes a few seconds
+  later. The Hits also make a Section every 30 seconds, whatever the music does, and that counts only when the last
+  change is 45 seconds ago. In a loud part without Hits slow waves run through the spikes and the lamps go around by
+  themselves (`lonely`).
+
+What keeps it from flashing:
+
+- **A Drop begins dark.** It comes out of a Build that has drawn the light in, and the camera takes the lamps and their
+  images through the picture. So the lamps behind the pool begin at 0.4 and need two seconds (`behind`), the light in
+  the wave needs 0.3 (`shine`), and a beat pushes the lamps less for a second and a half (`sweep`). With a brighter
+  start and no ramp macOS's detector saw flashes in a 32:9 window, up to 16 of 100, and 10 is the limit. It did in some
+  runs and not in others, so ask it several times about a wide window. Without `sweep` a square window flashes on 12%
+  of a field in place of 8%.
+- **The ripples of a beat stay small when Pool goes up**, and get smaller at a low Speed. They bend the image of a lamp
+  on the open pool, and it blinked near the camera, above all when the lamp hardly moved on.
+- **Lamps above 1 leaves the cloth and the light of a Drop as they are.** The spikes at the rim rise in front of the
+  cloth's image and made that flash.
+
+The rest:
+
+- **The lamps start at 0.8 of a radian** (`lamps`), where the picture is about as bright as on average. From 0 it was
+  40% brighter a second after coming in than later. On its first frame everything is where the song has it, the bands
+  included.
+- **In silence the pool breathes**: low spikes that rise and sink in slow waves.
+- **With Reduce Motion** the camera stands still in the first shot, for a Build as well.
+- **It can run all night.** Whatever travels is a `Double` and starts over after a full turn.
+- **Options.** Spikes is how high they are. Pool is how much of it is open: at 0 there are spikes up to the edge of
+  the picture, and at 2 they are an island in moving water. Lamps is how bright those are. Film is a film of oil,
+  whose colors take over from those of the lamps, as in a soap bubble. At 0 the colors are only those of the Palette.
+- **What it costs**: an estimate of 2.4 ms at 2880 × 1800 on an M6, 1.7 times what Night Drive takes. That is from the
+  quickest of many frames of both, drawn in turns on a busy Mac. It takes 73 MB there, and 197 MB at 5120 × 2880. The
+  depth of field is about a sixth of the time. Fewer lamps, a coarser mesh, or two samples for a pixel in place of
+  four, saved next to nothing.
 
 ### Pulsar (`PulsarVisualizer` + `PulsarChart` + `PulsarColors` + the `pulsar…` shaders)
 

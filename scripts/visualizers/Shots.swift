@@ -128,6 +128,7 @@ enum Thumbnail {
     static let moments = [
         "cymatics": 20.05,
         "event-horizon": 15.05,
+        "ferrofluid": 22.05,
         "fireworks": 40.2,
         "lissajous": 14.6,
         "mycelium": 16.4,

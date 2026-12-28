@@ -3,8 +3,8 @@ import Foundation
 /// Hears the bass come back after a quieter stretch, which is what a Drop looks like where nobody knows of one: with
 /// system audio in a shipped app there are only the Hits.
 ///
-/// Event Horizon, Silk and Laser Show make something of it. That has to be gentler than what they do on a Drop out of a
-/// Build, because the picture isn't dark and narrow before it. In Silk it flashed as long as it was as fast.
+/// Event Horizon, Silk, Laser Show and Ferrofluid make something of it. That has to be gentler than what they do on a Drop
+/// out of a Build, because the picture isn't dark and narrow before it. In Silk it flashed as long as it was as fast.
 nonisolated struct Rise {
     /// Seconds between two of them, at the least.
     static let distance: Float = 10
