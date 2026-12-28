@@ -5,8 +5,8 @@ true with every commit, so that the next session can go on from here.
 
 **Now:** packages 0 to 7, 9, 10, 12 to 15 and 17 and Night Drive are done, but the flash check of 5 is
 still open (see there). What is missing there is built and in review, on the local branch `2.0/flash` on the
-mini. Event Horizon, Silk, Cymatics, Fireworks, Mycelium, Ink, Kaleido and Pulsar are being built, each on a
-local branch `2.0/<id>`. The other visualizers follow.
+mini. Ink is in. Event Horizon, Silk, Cymatics, Fireworks, Mycelium, Kaleido, Pulsar and Lissajous are being
+built or reviewed, each on a local branch `2.0/<id>`. The other visualizers follow.
 
 On December 27, 2026, Jon wrote: "Keep in mind that you are smarter and better than those who
 implemented 1.4 and its priors. Pay no mind to them, evolve the product as you see fit." So the five
@@ -28,12 +28,12 @@ plan, the lines under "Done when" and people's stored settings stay.
 |      8c | Nebula, Spectrum Tunnel, Aurora, Bars, Holidays anew | not started |                         |
 |       9 | Player Control                                       | done        | see below               |
 |      10 | Naming songs                                         | done        | see below               |
-|      11 | Ink, Ferrofluid, Pulsar, Kaleido, Laser Show, Medusa | in work     |                         |
+|      11 | Ink, Ferrofluid, Pulsar, Kaleido, Laser Show, Medusa | in work     | Ink is done, see below  |
 |      12 | Hearing only the Players                             | done        | see below               |
 |      13 | Song memory                                          | done        | see below               |
 |      14 | The Director                                         | done        | see below               |
 |      15 | Choosing                                             | done        | see below               |
-|      16 | Marbling, Murmuration, Cathedral, Lissajous, Rain    | not started |                         |
+|      16 | Marbling, Murmuration, Cathedral, Lissajous, Rain    | in work     |                         |
 |      17 | Demo Track                                           | done        | see below               |
 |       0 | Probes                                               | done        | see below               |
 |      18 | Get ready, on `synesthia-2-release`                  | not started |                         |
@@ -190,6 +190,22 @@ pixel, and in `Shared.h` the helpers for the past of the sound. "Several passes,
 
 The glow and the film curve take about 0.5 ms and 48 MB of that, and the textures 150 KB. All 37 checks
 pass, but they are the ones from before the stricter count of red. Nobody has seen it move on a display yet.
+
+### 8b, 11 and 16. The other new visualizers
+
+Each was reviewed from three sides (the picture in motion, the contract, the code), mended, and looked at once
+more. What it does with the music is in [visualizers.md](../../visualizers.md), and what was decided for it
+is there too. The GPU times were taken while others were drawing, so they are too high rather than too low.
+All of them are measured once more at the end, with nothing else running.
+
+| Visualizer | GPU at 2880 × 1800 and 5120 × 2880 | Memory | Beat, worst passage | Flashing: large, small, Palettes, sliders | Bass, middle, treble |
+| ---------- | ---------------------------------- | ------ | ------------------- | ----------------------------------------- | -------------------- |
+| Limits     | 3 ms at the first                  | 250 MB | 0.40, 50 ms         | 25% each                                  | 3% each              |
+| Ink        | at most 1.9 and 2.7 ms             | 142 MB | 0.72, 14 ms         | 3.1, 6.2, 9.4 and 14.1%                   | 7.0, 5.0 and 5.3%    |
+
+**Ink** is watercolor on wet paper, on simulated water, and the first bright picture in the app. On a
+Drop it throws a flower of paint. In drum and bass a beat still moves less than half as much of the page as in
+the house.
 
 ### 9. Player Control
 
@@ -387,6 +403,9 @@ What was decided along the way, and where it is in the code.
 - **10.** The badge of such a song opens it in Apple Music, which is what Apple wants in return. The title of
   the window stays "Synesthia", because macOS may save it.
 - **10.** The welcome sheet gets a second paragraph about the fingerprint while the switch is on.
+- **11, Ink.** Speed and Flow together are held at 1.4, so beyond Speed 2 only the brushes get faster
+  (`InkHand.turn`). Swirl changes the curls and the frayed edges only, so the page still surges at 0. With Reduce
+  Motion it takes half of the Pulse. For the Director it is a bright one for quiet to medium music (0.1 to 0.7).
 - **12.** The line about the silent tap is about "Only Music and Spotify". With "Everything" the rule of
   1.4 stays, or somebody who only plays a browser would never see the permission card. For the Players
   their word isn't enough. One of them also has to have the speakers of this Mac, because Spotify may

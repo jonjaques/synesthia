@@ -138,7 +138,7 @@ Synesthia/
     ├── ParticleSystem.swift      GPU-resident particle simulation scaffolding
     ├── Shared.h                  What all shaders have in common (build-time compiled)
     ├── Shared.metal              The functions every pass can use
-    ├── {Nebula,Tunnel,Aurora,Bars,Holidays,NightDrive}.metal
+    ├── <Name>.metal              Each visualizer's own shaders: Nebula, Ink, …
     ├── MetalVisualizerView.swift The render loop host
     ├── CanvasTime.swift          What there is to hear when a frame of this canvas is seen
     ├── WayToTheGlass.swift       How long a frame takes until somebody sees it
@@ -170,7 +170,9 @@ Synesthia/
     ├── HolidaysVisualizer.swift  Yule-log visualizer
     ├── NightDriveVisualizer.swift
     │                             A road at night, through hills made of the last beats
-    └── NightRide.swift           Where its car, its sun and its camera are
+    ├── NightRide.swift           Where its car, its sun and its camera are
+    ├── InkVisualizer.swift       Watercolor on wet paper
+    └── InkHand.swift             What its brushes do, and what pushes the water
 
 SynesthiaTests/                   Swift Testing bundle; audio analysis, the beat, now-playing, the
                                   frame loop's decisions, and what the visualizers

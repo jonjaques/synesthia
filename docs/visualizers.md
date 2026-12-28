@@ -70,12 +70,14 @@ classDiagram
     HolidaysVisualizer --> HearthFire : burns
     NightDriveVisualizer --> NightRide : is driven by
     NightDriveVisualizer --> HDRFinish : ends with
+    InkVisualizer --> InkHand : paints by
     Visualizer <|.. NebulaVisualizer
     Visualizer <|.. TunnelVisualizer
     Visualizer <|.. AuroraVisualizer
     Visualizer <|.. BarsVisualizer
     Visualizer <|.. HolidaysVisualizer
     Visualizer <|.. NightDriveVisualizer
+    Visualizer <|.. InkVisualizer
     Visualizer <|.. FullscreenShaderVisualizer
     VisualizerSettings ..> VisualizerDescriptor : persists per id
 ```
@@ -375,8 +377,8 @@ pulsing with loudness:
 Nebula, Spectrum Tunnel and Aurora read the bands, the registers and the level from an
 [`Afterglow`](#showing-the-beat).
 
-Night Drive is the first one from after the Beat Clock and the Song Map. What drives it is less this moment
-than the last beats and the song, so it has no column here. Its section says what it takes from where.
+Night Drive and Ink are from after the Beat Clock and the Song Map. What drives them is less this moment
+than the last beats and the song, so they have no column here. Their sections say what they take from where.
 
 ### Spectrum Tunnel (`TunnelVisualizer` + the `tunnel…` shaders)
 
@@ -705,6 +707,135 @@ that has [several passes, a finish and the past](#several-passes-light-and-the-p
   nor bounces.
 - **It can run all night.** Whatever is random on the land goes by the number of its row and `scatter`,
   and the rows start over after 4,096. The clouds add up `dt`.
+
+### Ink (`InkVisualizer` + `InkHand` + the `ink…` shaders)
+
+Watercolor on wet paper, and the first picture here that is bright. Five brushes paint it, each hears a part of
+the spectrum of its own, and the water carries off what they leave. Old strokes sink into the paper and fade, so
+the page is never full. The water is real: it is simulated 60 times a second, and pushes into it are all that
+moves the paint.
+
+1. **`InkHand`** is the CPU half and a pure value. It takes the uniforms and the bands of a frame and gives back
+   steps of 1/60 s, none or several, each with what pushes the water and what falls onto the paper.
+2. **The water** is Jos Stam's _Stable Fluids_ (1999) on a grid of 216 cells across the shorter side. The
+   velocity carries itself along, is pushed, gets back the eddies that the grid loses, and then the
+   pressure takes out whatever would pile up. The pressure begins with what the last step found, so 16 looks at
+   it are enough, and a kernel does two of them at once.
+3. **The pigment** is two layers of half floats, after Curtis et al., _Computer-Generated Watercolor_ (1997).
+   `wet` floats in the water and `stain` has settled. A layer doesn't hold a color but how much red, green and
+   blue it absorbs. One pass carries the wet one along, lets it creep into the paper and settle, fades the
+   other, and then draws the marks on top. Water runs further along some fibers than along others, so an edge
+   that has spread isn't smooth.
+4. **The picture** is one pass at the size of the canvas: the paper, and on it both layers by Kubelka and Munk.
+   So blue over yellow is green, as with paint, and not gray, as with light. It ends with `mildRed` and
+   `dithered` and not with `HDRFinish`, because nothing here glows.
+
+- **Every beat is a surge of the water, and a blot of pigment falls into it**, large on the first of a bar. The
+  brushes go faster, press harder and have more on them at the same moment. The surge is most of what one sees
+  of a beat, because it moves the whole page at once and darkens none of it: three wide eddies turn the sheet,
+  and a full Pulse makes the water run nearly ten times as far as between two beats. A blot falls into its own
+  water, which pushes away what was there, so it has a dark middle and a clear rim.
+- **A brush says which way the water goes, and the Pulse how fast.** The water used to go as fast as the brush, and
+  brushes go at the tempo. So a slow song hardly stirred it, and in drum and bass a beat was five small spots on
+  a page that stood still. Now a beat also pushes more of the water around the brush.
+- **A brush in a tight loop pushes less.** Otherwise it makes a narrow whirl that turns several times a second, and
+  whatever is in it flashes: on more than half of a 10° field at the top of Speed. The push is held to
+  what makes the water turn at most 0.7 times a second there, with Flow and Speed counted in. To hold whirls back in
+  the shader works as well, but gave every stain an edge like a saw. The wide eddies may be fast, because they are
+  wide, so whoever wants a stronger beat should look there first.
+- **Four brushes are wet and the fifth is a dry fan.** They hear the spectrum from the bass, which has the
+  widest of the wet ones, to the treble. How loud a band is decides how wide and how dark a stroke gets. The
+  treble was a wet brush as well at first and went under in what the others left. Now it leaves scratches that
+  settle at once, and every hi-hat flicks flecks from it. It has a color from the other side of the wheel.
+- **Where no beat comes the bands lead.** Without a Beat Clock only a Hit makes a Pulse, and in a loud and busy
+  part there can be none for a quarter of a minute. Those parts were the palest of a song. So when no Pulse has
+  come for about a second, the brushes and the water go by how loud the bands are. A stroke has no accents then,
+  and the paint on a brush runs low now and then instead.
+- **The pigments change every two bars**, to the next set on the color wheel. What is on the page mixes with
+  what comes, and with sets from opposite sides it went brown.
+- **A Build is the densest part of the page.** The brushes come halfway together and go more than twice as fast, so
+  they paint over each other, and what they leave stays. When they came closer than that and the page cleared all
+  the while, a Build was the palest and stillest part of a song. With a Song Map the page clears in the last
+  three beats, and everything holds its breath for the last beat and a half. Without one nobody knows when those
+  are, so the Drop itself washes off what is still there, and spares the strokes that are falling.
+- **On the Drop a flower opens.** All five brushes let go of the middle at once. Each throws a long stroke to the
+  edge and two short ones beside it, in a color of its own. A stroke is as wide as its band is loud. No flower is
+  like the one before: each sets out in another direction and bends to the other side, by more or by less, and its
+  petals aren't equally far apart. Another Section is another gesture: loops, long waves, petals or wide eights.
+- **The thrown strokes are calligraphy, and it took six things to get them there.** They thin out from a seventh
+  of the way on, and the brush leaves the paper before it has stopped. When it stayed down it crept along the edge
+  and every arm ended in a hook. Toward its tip a stroke gets paler and stays wet. When the tips were dark and
+  dried at once, they stood there like pins after the rest had gone. The brush pushes the water along its long
+  stroke, at less than a tenth of its own speed. When the water kept up with it, the thick beginning of a stroke
+  was carried to the edge and lay there as a blob. Only a little clear water wells up under them (`gush`), because
+  more of it blew the middle of the flower into one smooth gradient. And they have five of the seven colors,
+  picked so that no two that make black lie side by side.
+- **Fast water takes the last of a stain along** (`inkMoves`). Pigment stays where it dries, and that is what makes
+  a slow stain look like one. But a film that is swept away left a strip of its thin end behind at every step, and
+  those were a net of fine lines wherever a Drop had been.
+- **The loops are ovals that lean further with every turn, and the hand isn't steady.** Circles lay on each other
+  as if a pair of compasses had drawn them.
+- **A wet stroke goes on from where the water has carried its last step**, not from where that was put down
+  (`inkMarkVertex`). Otherwise every step left a rung, and a fast stroke in moving water had a ladder along its
+  edge. A brush that goes with the water covers little new paper that way, so it gives up to twice as much ink.
+- **The hairs of a brush need room.** Where a stroke is narrow there are fewer of them, and at its tip none.
+  Finer than a texel they were a dotted line.
+- **The eddies that the grid loses come back over five cells** (`kInkEddy`). That is vorticity confinement. Over
+  the neighboring cells, as in the textbooks, it makes whirls as small as a cell, and the edge of every stroke
+  was a saw.
+- **A dried stain has a darker rim**, as on real paper, where the water runs to the edge while it dries and
+  takes pigment along. The last pass makes it: a spot that has more pigment than the four around it gets some
+  more (`kInkRim`). Only `stain` has it, so a stroke gets its rim as it dries. The same pass has pigment lie in
+  the valleys of the paper, and more of it on some fibers than on others, so that no wash is a flat color.
+- **Nothing flows in from beyond the page.** Clean water would come with a straight line in front of it. So
+  close to the edge what flows inward is held back and turned aside by some noise, or whatever lies there would
+  be drawn out into stripes at right angles to the edge. And a step reads the edge itself out there
+  (`inkSampler`). With nothing there, the outermost texel was nearly dry all the time and collected pigment in a
+  line around the page.
+- **The paper holds back fast water** (`kInkHold`). That is the other thing that keeps whirls from flashing, and it
+  makes the page the same at 30 and at 120 frames a second. Keep it, whatever else changes.
+- **The page doesn't fill up**, because what has settled fades to a tenth within ten seconds, and up to six or
+  seven times as fast where a lot of it lies. Half floats would round so slow a change away, so chance does the
+  rounding.
+- **The dry brush draws stripes**, eight or ten hairs side by side, and nothing measures
+  [that](plans/09-synesthia-2/measurements.md#not-measured). By a rough estimate a loop of them covers a twelfth
+  of the page, and there are seldom more than two that haven't faded. They stand still.
+- **The first fifth of a second paints a page.** `InkHand.rehearse` has five seconds that nobody has played, in
+  steps three times as long. They are drawn eight a frame, as a time-lapse, because all of them at once would
+  cost a frame. At any frame rate that is 480 steps a second and never more than 24 in one frame
+  (`InkVisualizer.steps`). After a frame that came very late, more would make the next one late as well.
+- **Another Palette, or another cover, is another sheet.** A page keeps its colors for ten seconds and more, and
+  those of the last song's cover would be on it for as long. So `InkVisualizer` keeps the last five seconds of
+  steps without their colors, clears the page once the Palette has settled, and paints them again.
+  `CoverPictureTests` holds every visualizer to that.
+- **A Palette's colors become pigments** in `InkHand.Paints.pigment(of:)`: what a color lacks is what its
+  pigment absorbs. Each absorbs something of everything, as real ones do. Without that floor the pure green of
+  Prism stayed the color of a screen. White and pale colors become a thin gray wash, or there would be nothing to
+  see. Own has seven sets of six, close to real pigments.
+- **When the window changes its shape the page stays where it is.** While only the longer side changes, it moves by
+  whole texels (`inkCarryFragment`), because a filter would sharpen the picture again on every frame of the drag.
+  Where there is new paper the old picture ends along a line that wanders, and not along the old edge. The
+  brushes are put down at their new places, or each would draw a bar there.
+- **In silence the painting stays**, and goes on at the pace of somebody who has time. It fades at a seventh of
+  the speed. Two brushes draw long lines that swell and thin out, now and then the large one lays a pale wash
+  over them, and the pigments change every 14 seconds. The busiest twentieth of the picture changes by 2.5 to 4%
+  within a second, after half a minute as after five.
+- **With Reduce Motion** everything goes by half of the Pulse: the push of the water, the brushes and the blots.
+  `FrameComposer` leaves a quarter of it and `InkHand` takes twice that. It has to happen in one place. When the
+  push was halved once more, there was no beat to be seen.
+- **Where only the Hits lead** no movement goes by the Count, which waits. The brushes go on at the tempo, and
+  every Hit is a surge.
+- **It can paint all night.** The way of a brush is a `Double`, and everything random goes by a number that
+  starts over.
+- **Options.** Flow is how far the water goes. It ends at 1.4 and can't get past that together with
+  Speed either, because then the page flashes and is a few huge slabs. Swirl is how many curls there are and
+  how frayed the edges get: at 0 the paint runs like silk. Pigment is how
+  much is on the brushes, and Paper how rough the sheet is and how much pigment lies in its valleys.
+- **What it costs**: less than 2 ms of GPU time at 2880 × 1800 on an M6 and less than 3 ms at 5120 × 2880, and
+  142 MB. The two layers have two thirds of the canvas's pixels a side, at least 720 on the shorter one if the
+  canvas has them, and never more than 1,200, because wet paint has nothing sharper. The water costs the same at
+  any size. While a page is painted a frame has eight steps at 60 frames a second and costs that much more, for a
+  fifth of a second at the start and two thirds after another Palette.
 
 ## Adding a visualizer, step by step
 

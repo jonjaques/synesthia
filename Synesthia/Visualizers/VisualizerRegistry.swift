@@ -14,6 +14,7 @@ struct VisualizerRegistry {
         BarsVisualizer.descriptor,
         HolidaysVisualizer.descriptor,
         NightDriveVisualizer.descriptor,
+        InkVisualizer.descriptor,
     ])
 
     private(set) var all: [VisualizerDescriptor]

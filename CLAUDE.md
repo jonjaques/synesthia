@@ -164,8 +164,7 @@ Synesthia/
     │                             in MusicTextures, and what else more than one uses.
     │                             `static inline`, no entry points
     ├── Shared.metal              Entry points every pass can use: fullscreenVertex, the crossfade
-    ├── {Nebula,Tunnel,Aurora,Bars,Holidays,NightDrive}.metal
-    │                             Each visualizer's own shaders and kernels
+    ├── <Name>.metal              Each visualizer's own shaders and kernels: Nebula, Ink, …
     ├── MetalVisualizerView.swift MetalRenderContext (optional), MTKView host, the frame loop:
     │                             occlusion pausing, drawable size, command buffer
     ├── CanvasTime.swift          What the Analyzer and the SongClock say about the moment at which
@@ -212,7 +211,8 @@ Synesthia/
     │                             where a new one starts
     ├── NebulaCloud.swift         Which of Nebula's particles differ, and how many are alike
     ├── NightRide.swift           Where Night Drive's car, sun, camera and gate are
-    └── {Nebula,Tunnel,Aurora,Bars,Holidays,NightDrive}Visualizer.swift
+    ├── InkHand.swift             What Ink's five brushes do, and what pushes its water
+    └── <Name>Visualizer.swift    …and the class of each: NebulaVisualizer, InkVisualizer, …
 
 SynesthiaTests/                   Swift Testing bundle; AudioAnalyzer DSP, VizUniforms layout,
                                   now-playing parsing/arbitration, PlayerDialect, PlayerRemote
@@ -233,7 +233,7 @@ SynesthiaTests/                   Swift Testing bundle; AudioAnalyzer DSP, VizUn
                                   Crossfade, Lineup, Director, SharedDirector, Cast, DirectorSettings,
                                   VisualizerWorkshop, VisualizerRegistry, CanvasPower, and the CPU half of
                                   each visualizer (NebulaCloud, TunnelFlight, AuroraStar, Bars,
-                                  HearthFire, HearthLayout and NightRide), MusicTextures, HDRFinish, Gallery,
+                                  HearthFire, HearthLayout, NightRide and InkHand), MusicTextures, HDRFinish, Gallery,
                                   GalleryLayout, SongTimeline, ChromeIdle, Thumbnails and FileTags.
                                   ChoosingTests press the keys in a window that nobody sees and read it as
                                   VoiceOver does (ChromeStage.swift), and TimelineJumpTests go to every mark

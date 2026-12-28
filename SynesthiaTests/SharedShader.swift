@@ -33,13 +33,17 @@ enum SharedShader {
         let music = try music ?? MusicTextures(device: context.device)
         let folder = URL(filePath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
             .appending(path: "Synesthia/Visualizers")
-        // It isn't a header here, and most of its functions have nobody to call them.
-        var shaders = try String(contentsOf: folder.appending(path: "Shared.h"), encoding: .utf8)
-            .replacing("#pragma once", with: "")
+        // They aren't headers here, and most of their functions have nobody to call them.
+        func header(_ name: String) throws -> String {
+            try String(contentsOf: folder.appending(path: name), encoding: .utf8)
+                .replacing("#pragma once", with: "")
+        }
+        var shaders = try header("Shared.h")
         if let file {
             let own = try String(contentsOf: folder.appending(path: file.name), encoding: .utf8)
             try #require(own.contains("#include \"Shared.h\""))
-            shaders = own.replacing("#include \"Shared.h\"", with: shaders)
+            shaders = try own.replacing("#include \"Shared.h\"", with: shaders)
+                .replacing("#include \"MildRed.h\"", with: header("MildRed.h"))
         }
         let source =
             "#pragma clang diagnostic ignored \"-Wunused-function\"\n" + shaders + """
