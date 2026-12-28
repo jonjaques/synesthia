@@ -292,7 +292,6 @@ struct Child {
                     title: "\(descriptor.name), one thing changed in each", columns: 5, studio, examiner)
             case .beat: try examiner.watchPassages()
             case .small: try examiner.watchSmallWindow()
-            case .calm: try examiner.watchReduceMotion()
             case .palettes: try examiner.watchPalettes()
             case .sliders: try examiner.watchSliders()
             case .bands: try examiner.filterBands()

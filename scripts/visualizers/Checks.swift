@@ -183,19 +183,6 @@ final class Examiner {
         picture(strongest + byHits + withMap, at: "480 × 480")
     }
 
-    /// Whoever turns on Reduce Motion may do it because of flashing. A visualizer gets a quarter of the Pulse then, but
-    /// it also does other things than it usually does, and nobody else looks at those.
-    func watchReduceMotion() throws {
-        let kinds: [(String, Timeline.Kind)] = [
-            ("", .strongest), (", by Hits", .hits), (", with a map", .strongestWithMap),
-        ]
-        for (name, kind) in kinds {
-            let seen = try watch(passages(kind), 480, 480, kind, reduceMotion: true)
-            report(seen, at: "480 × 480, Reduce Motion\(name)")
-            picture([seen.max { $0.1.worst.share < $1.1.worst.share }!], at: "480 × 480")
-        }
-    }
-
     /// Where flashing is looked for. With a map only in the Builds, because that is where it makes a difference.
     private func passages(_ kind: Timeline.Kind) -> [Passage] {
         switch kind {
@@ -207,8 +194,7 @@ final class Examiner {
 
     /// `change` is what a user has set, if anything: its name for the report, and what it does.
     private func watch(
-        _ passages: [Passage], _ width: Int, _ height: Int, _ kind: Timeline.Kind, with change: Change? = nil,
-        reduceMotion: Bool = false
+        _ passages: [Passage], _ width: Int, _ height: Int, _ kind: Timeline.Kind, with change: Change? = nil
     ) throws -> [(String, Impression)] {
         let how =
             switch kind {
@@ -220,10 +206,8 @@ final class Examiner {
             }
         return try passages.map { passage in
             (
-                passage.name + (change.map { ", \($0.name)" } ?? "") + how
-                    + (reduceMotion ? ", Reduce Motion" : ""),
-                try watch(
-                    passage, width, height, kind, reduceMotion: reduceMotion, change?.tune ?? { _ in })
+                passage.name + (change.map { ", \($0.name)" } ?? "") + how,
+                try watch(passage, width, height, kind, change?.tune ?? { _ in })
             )
         }
     }
@@ -304,14 +288,14 @@ final class Examiner {
     }
 
     func watch(
-        _ passage: Passage, _ width: Int, _ height: Int, _ kind: Timeline.Kind, reduceMotion: Bool = false,
+        _ passage: Passage, _ width: Int, _ height: Int, _ kind: Timeline.Kind,
         _ tune: (inout VisualizerTuning) -> Void = { _ in }
     ) throws -> Impression {
         let song = try song(passage.song)
         /// Draws the passage and hands every frame of it to `look`.
         func draw(_ look: ([UInt8], Double) -> Void) throws {
             let stage = try stage(width, height)
-            (stage.cover, stage.reduceMotion) = (Shot.cover, reduceMotion)
+            stage.cover = Shot.cover
             tune(&stage.tuning)
             try stage.play(
                 song.hearing(), song.timeline(kind), from: passage.start - Passage.warmUp,

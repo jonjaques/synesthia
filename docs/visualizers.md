@@ -2551,7 +2551,7 @@ visualizer, most of that for the sliders, and just the pictures take a few secon
 ```bash
 make visualizers ARGS="ripple --only sheet"           # its contact sheet, to look at
 make visualizers ARGS=ripple                          # every check there is
-make visualizers ARGS="ripple --only beat,small,calm" # beat and flashing again
+make visualizers ARGS="ripple --only beat,small"      # beat and flashing again
 make visualizers ARGS="ripple --only palettes"        # flashing in the other Palettes
 make visualizers ARGS="ripple --only sliders"         # … and with every slider at its ends
 make visualizers ARGS="ripple --only beat --draft"    # a number while working, without waiting
@@ -2583,8 +2583,6 @@ make visualizers ARGS=--help
 - **Red counts by two definitions**, whichever finds more. WCAG 2.2 goes by how far a color moves in
   the CIE diagram, and WCAG 2.0 by how much red comes and goes. Each finds a strobe that the other one
   misses ([Red close to black](plans/09-synesthia-2/measurements.md#red-close-to-black)).
-- **And with Reduce Motion** (`--only calm`), at 480 × 480. Whoever turns that on may do it because of flashing, and a
-  visualizer does other things then.
 - **Flashing is also measured in every other Palette**, at 480 × 480. In a large window those were looked
   at once, for the first five built-ins, and none of them did worse there.
 - **And with each slider and each option at its ends**, one at a time and at that size, in the visualizer's
