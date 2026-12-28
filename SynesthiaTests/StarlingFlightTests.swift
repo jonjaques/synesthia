@@ -516,7 +516,7 @@ struct StarlingFlightTests {
     @Test func itPartsWhenTheBassComesBack() {
         var parted: Float = 0
         func partings(clock: Float) -> [Float] {
-            var (flight, times) = (StarlingFlight(), [Float]())
+            var (flight, times, ear) = (StarlingFlight(), [Float](), Rise())
             for step in 0..<(26 * 60) {
                 let time = Float(step) / 60, isQuiet = 12..<18 ~= time
                 var u = VizUniforms()
@@ -525,6 +525,7 @@ struct StarlingFlightTests {
                 (u.bpm, u.beatsPerBar, u.clockConfidence) = (120, 4, clock)
                 (u.toDrop, u.sinceDrop) = (VizUniforms.farAway, VizUniforms.farAway)
                 (u.energy, u.bass) = isQuiet ? (0.3, 0.05) : (0.8, 0.6)
+                u.riseHit = ear.comes(u.bass, energy: u.energy, 1 / 60) && clock == 0 ? 1 : 0
                 flight.advance(u)
                 if flight.steps.contains(where: { $0.parting.w > 0 }) { times.append(time) }
                 parted = max(parted, flight.mood.parted)

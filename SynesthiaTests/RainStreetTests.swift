@@ -186,7 +186,8 @@ struct RainStreetTests {
     /// A car that drives away lights the road ahead of it, and one that comes the road in front of the window.
     @Test func theLightOfACarIsWhereItLooks() throws {
         let depth: Float = 20
-        let places = stride(from: Float(2), through: 40, by: 1).map { $0 }
+        // None of them is right on an edge, where another GPU rounds the other way.
+        let places = stride(from: Float(2.5), through: 40, by: 1).map { $0 }
         func road(_ to: Float) throws -> [Float] {
             try SharedShader.answers(
                 "float4(rainBeam(float2(2.3, -kRainEye) / x, 2.3, \(depth), \(to), 0.0))",
