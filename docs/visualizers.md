@@ -73,6 +73,7 @@ classDiagram
     InkVisualizer --> InkHand : paints by
     MyceliumVisualizer --> MyceliumGrowth : grows by
     FireworksVisualizer --> FireworkShow : fires by
+    EventHorizonVisualizer --> HorizonFlight : flies by
     Visualizer <|.. NebulaVisualizer
     Visualizer <|.. TunnelVisualizer
     Visualizer <|.. AuroraVisualizer
@@ -82,6 +83,7 @@ classDiagram
     Visualizer <|.. InkVisualizer
     Visualizer <|.. MyceliumVisualizer
     Visualizer <|.. FireworksVisualizer
+    Visualizer <|.. EventHorizonVisualizer
     Visualizer <|.. FullscreenShaderVisualizer
     VisualizerSettings ..> VisualizerDescriptor : persists per id
 ```
@@ -758,6 +760,130 @@ that has [several passes, a finish and the past](#several-passes-light-and-the-p
   nor bounces.
 - **It can run all night.** Whatever is random on the land goes by the number of its row and `scatter`,
   and the rows start over after 4,096. The clouds add up `dt`.
+
+### Event Horizon (`EventHorizonVisualizer` + `HorizonFlight` + the `horizon…` shaders)
+
+A black hole with a thin disk of burning gas around it. The light is bent the way it really is, so the far side
+of the disk stands above the hole and once more, thin, below it. The side that comes toward you is brighter and
+bluer, a hairline of light goes around the hole itself, and the stars behind it are drawn out into arcs.
+
+Every ray stays in one plane with the hole. So a thousand of them, by how far from the hole they pass, tell
+where all the others go, and nothing has to march through the picture. That is the idea of Eric Bruneton's
+["Real-time High-Quality Rendering of Non-Rotating Black Holes"](https://arxiv.org/abs/2010.08735). He
+computes his tables ahead. Here the camera's distance is always another one, and 1,024 rays of 512 steps take
+the GPU so little time that they are made again in each frame.
+
+1. **`horizonPaths`** follows those rays around the hole. The columns of the table crowd next to the rays that
+   the hole just catches.
+2. **`horizonRadii` and `horizonOrbits`** work out what is the same all around the disk: how bright, hot
+   and high the gas is at every distance, and how far each circle of it has turned.
+3. **`horizonSky`** draws the clouds behind it all into a cube, one side in each of the first six frames. All of it
+   in the first frame took 20 ms, and the canvas would have stopped for a moment.
+4. **One pass** looks up for every pixel where its ray crosses the disk, which it can do twice, and where in the
+   sky it ends. All detail is drawn at full size, so it is as sharp on a 5K display.
+5. **`HDRFinish`** makes it glow a little and brings it to the canvas.
+
+- **Each third of the spectrum has a place and a shape.** Bass burns next to the hole, over the inner third of the
+  disk. It also blows the gas up there and moves the inner edge of the disk toward the hole, and with it the arch above.
+  The further out from there, the higher the note, up to the end of the middle. Treble is in comets.
+- **A comet goes around twice as fast as the gas.** Its head lights the gas that it comes through with what one high
+  band has at that moment, and the gas carries that along while it goes out. So a tail has the last beats in it, and
+  a hi-hat is a bead. When the light went by the place alone, it was as if the disk turned under a row of lamps. The
+  hairline around the hole has more of the treble, racing around both ways. A small window has half as many circles
+  of comets, or a quarter. In front of the hole they would lie closer together than its pixels.
+- **Every beat sends a ring out through the disk.** It lifts the gas a little and heats it. It doesn't
+  begin at the inner edge but two thirds of a unit further out. From the edge the largest change came 70 ms after the
+  beat, because a ring has to be there before anybody sees it. The first beat of a bar sends a stronger one.
+- **The disk turns by the Count** and gets a push with every beat, with
+  [`NightRide`](../Synesthia/Visualizers/NightRide.swift)'s curve. So does the camera when it
+  glides to another place, and so does the heat of a new Section. Going by the clock on the wall, the glide drowned
+  the beat: its share in the waltz was 0.23 and is 0.83 now.
+- **Where only the Hits lead**, the disk goes on at the tempo, and every Hit pushes it. A Hit in a quiet part is as
+  strong as any other, so `energy` says how bright the rings are, and while little goes on the disk is darker and
+  further away. In a dense mix there can be half a minute without a Hit (24 seconds in the loud part of the drum and
+  bass), and the gas makes up for the light of the rings.
+- **`Rise` hears a Drop that nobody announces.** A shipped app with system audio has no Build and no Drop, and there
+  the loud part began without anything happening. So it waits for the bass to come back after a quieter stretch. The
+  camera falls in then, and a weaker wave and half a blaze go out through the disk. On the test songs it hears each Drop
+  0.1 s after its first kick, and nothing else but a song that begins anew. There are never two within ten seconds,
+  and none at all while the Beat Clock runs.
+- **The gas shears and never winds up.** It lies in circles side by side, of six kinds from clouds to hairs, and
+  each goes around at its own pace, as Kepler has it. Every circle makes a whole number of turns in
+  4,096 beats, so nothing jumps when the count starts over, after half an hour or after a day.
+- **The song changes the picture more than the beat does.** In a Build the disk starves and the camera backs away,
+  until little more is left than the hairline, the edges of the gas and the rings of the beats, held to a third of
+  their light. There are next to no comets. A Drop throws the camera at the hole, a wide wave runs out through the
+  disk, and all of it blazes, most of all next to the hole. Another Section
+  has another view, from one of six places, and another heat, which comes out of the hole as a front. If two Sections
+  come within three seconds, the second front waits until the first is through. What that hadn't reached yet would
+  change color in one frame.
+- **If a Song Map says when the Drop comes, a ring falls in for the last eight beats**, faster and faster, and is
+  through the horizon on the Drop.
+- **Six views, about equally bright.** A disk that lies open has over twice the light of one seen from the
+  side. So the camera is further away from it there, and `HorizonFlight.exposure` does the rest. Before that, the picture
+  was a third darker after ten minutes, only because other Sections had come up. If you move one of the
+  `poses`, look at how bright it is next to the others.
+- **A wide window gets a flatter view.** Seen from above, the disk is about as high as it is wide, and at 32:9 half of
+  the window was empty. So the camera goes down toward the plane and closer there, and leans less. Around a Drop it
+  is less close again, because the streaks went by so large that up to 42% of a 10° field flashed.
+- **The hole is the darkest place in the picture**, and so is the gap between it and the disk. The sky has no clouds
+  there, only stars, `HDRFinish` adds little glow, and the brightest gas is brought down before that: it is white
+  anyway, and all it did was to fill the hole with gray.
+- **The disk is thick nearly to its end.** The hairline and the thin picture of the other side cross all of its
+  streaks. Where they shone through, they looked like scratches. It is thinner toward the end only where the arch
+  below the hole comes out from behind it (`Frame.arch`): from the side, and not in a wide window, where the front of
+  the disk reaches down to the edge. Its light ends where that does. Gas that glowed over the violet of the sky was
+  crimson.
+- **What is close to the camera is what flashes.** Right after a Drop the camera is at its closest, and the light of
+  the treble went by so large that 45% of a 10° field flashed. So comets come back only as the blaze goes out, over
+  three seconds or so, and rings hold back as well, whatever Ring Strength says. With Tilt at 2 the streaks of the gas
+  alone did the same on 67%, so a Drop melts the large ones together. The fine ones stay, or the disk is a flat
+  plate, but at a high Tilt, where it fills the window, they have to give way too. At a high Speed all of them smear a
+  little. In a Build, rings at full strength flashed against the dark. The tool looks at the sliders in a small window
+  only, and at the views of the first round of a song. After changing any of this, look at 1920 × 1200 with Tilt and
+  Speed at their ends, at the other views, and at 2560 × 720. For that one, put black above and below it until it is
+  16:10. The count takes the width for a 16:10 screen's, and without that it says 90% where there is nothing.
+- **What is less bright is also colder**, down to amber and at any time. White or blue gas that is dim is gray: next to
+  the hole it looked like ash, and the comets like chalk. So a comet has a white head and an amber tail. The coldest gas
+  is sienna, with more green than blue in it. It was crimson once, and with the blue of the sky behind it that made
+  plum. The hairline never gets colder than gold.
+- **Rings are filtered before they are drawn.** Seen from the side, one pixel has half of the disk in it.
+  So `horizonRadii` writes a texture with mipmaps, and grain that is finer than a pixel fades to its average.
+  Next to the hairline even that isn't enough, and the disk fades out where a pixel would have to be any
+  one place of it. Without that there were white dots around the hole. The second picture of the disk isn't drawn
+  there at all. It was a few loose ticks beside the ends of the hairline.
+- **The camera goes right through the plane of the disk**, at Tilt 0 all the time and otherwise between two Sections.
+  The front of the disk is thinner than a pixel then. No filter finds what no pixel hits: it was gone, or torn into
+  dots. Light is hardly bent between there and the camera, so `horizonFront` works out where it is without the table
+  and draws it as a line at least 1.6 pixels thick. It takes over where the front is less than 32 pixels high.
+- **What lifts the gas ends where a ray grazes the plane.** Such a ray could meet lifted gas anywhere, and the rings
+  around the hole had notches. Everywhere else the lift may move a ray by a part of its way to the camera and no more,
+  because a real one would have to go through the hill. If you change any of this, draw a series of frames through the
+  plane, and not one: the house with a Song Map goes through it at 58.4 and at 69.5 s.
+- **A ray that goes nearly straight at the hole is through the disk within the first row of the table.** It is computed
+  without it (`horizonPath`). In the very middle the edge of the disk had a notch two pixels wide.
+- **A ring lifts the gas and not the comets.** On its slope neighboring pixels can meet the gas at the same
+  distance from the hole. A light that was there became a broad band for a frame, and a dotted line in a small
+  window. The filter never goes below what the flat disk would need, for the same reason.
+- **The table has 16 bits, and a hair of the gas is thinner than one step of them** where a ray passes far from the hole.
+  So those rays are stored larger (`horizonScale`). The shader goes from row to row by its own arithmetic, because a
+  texture does it in 256 steps. Without the two, thin lines had teeth close to the camera. The table reaches as
+  far as the corner of a narrow window with the largest disk at the end of a Build, and a test checks that. When it ended
+  before, the sky was drawn out into spokes.
+- **Colors go by heat**, from an ember over gold and white to blue. The Palettes that go around in a circle don't
+  have a dark and a bright end. So `horizonLent` takes a stretch from each that looks like something that
+  cools down, and the heat says how bright it is.
+- **With Reduce Motion** the camera keeps its distance, whatever the song does. The disk turns at an even pace, and
+  the first beat of a bar sends a ring and every other one after it, but never two in a row.
+- **Options.** Tilt is how far above the plane of the disk the camera stands: at 0 it is in the plane, and what is
+  left of the disk is its bent light. Disk Size moves the outer edge, and the camera backs away with it. Stars and
+  Ring Strength are how bright those are.
+- **Nothing measures stripes.** The streaks are thin and irregular, and none of the checks counts how many
+  stand side by side.
+- **What it costs:** about 2.1 ms at 2880 × 1800 on an M6 and 5.8 ms at 5120 × 2880, right after a Drop, when the disk
+  fills the picture. Those are the quickest frames of hundreds on a Mac that had other work to do, so they say what it
+  can't be less than. 112 MB with the canvas at 2880 × 1800, most of it in `HDRFinish`, and 17 MB of it for the sky.
+  It keeps no picture from one frame to the next.
 
 ### Fireworks (`FireworksVisualizer` + `FireworkShow` + the `fireworks…` shaders)
 

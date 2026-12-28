@@ -82,6 +82,9 @@ treble. They find each other, draw into a knot, and burst apart on a drop.
 Fireworks — shells that open on the beat over a city by the water. A build
 hangs rockets in the sky, and the drop opens them all.
 
+Event Horizon — a black hole with a disk of burning gas, and light bent the
+way it really is. Every beat sends a ring out through it.
+
 Each one has its own palette, sensitivity, speed, and shape controls, and
 remembers them separately.
 

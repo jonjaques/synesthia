@@ -3,8 +3,8 @@
 The state of [the run](../09-synesthia-2.md#the-run) that builds 2.0. Whoever works on it keeps this
 true with every commit, so that the next session can go on from here.
 
-**Now:** packages 0 to 7, 9, 10, 12 to 15 and 17 are done, and of the visualizers Night Drive, Fireworks, Mycelium and
-Ink. Event Horizon, Silk, Cymatics, Ferrofluid, Kaleido, Pulsar, Laser Show, Medusa and Lissajous are being built or
+**Now:** packages 0 to 7, 9, 10, 12 to 15 and 17 are done, and of the visualizers Night Drive, Event Horizon,
+Fireworks, Mycelium and Ink. Silk, Cymatics, Ferrofluid, Kaleido, Pulsar, Laser Show, Medusa and Lissajous are being built or
 reviewed, each on a local branch `2.0/<id>` on the mini. The other visualizers follow, then the five of 1.4 anew,
 then package 18.
 
@@ -29,7 +29,7 @@ plan, the lines under "Done when" and people's stored settings stay.
 |       6 | In time with the ear                                 | done        | see below              |
 |       7 | The song                                             | done        | see below              |
 |      8a | Night Drive                                          | done        | see below              |
-|      8b | Event Horizon, Silk, Cymatics, Fireworks, Mycelium   | in work     | Two are in, see below  |
+|      8b | Event Horizon, Silk, Cymatics, Fireworks, Mycelium   | in work     | 3 are in, see below    |
 |      8c | Nebula, Spectrum Tunnel, Aurora, Bars, Holidays anew | not started |                        |
 |       9 | Player Control                                       | done        | see below              |
 |      10 | Naming songs                                         | done        | see below              |
@@ -214,12 +214,13 @@ more. What it does with the music is in [visualizers.md](../../visualizers.md), 
 is there too. The GPU times were taken while others were drawing, so they are too high rather than too low.
 All of them are measured once more at the end, with nothing else running.
 
-| Visualizer | GPU at 2880 × 1800 and 5120 × 2880 | Memory | Beat, worst passage | Flashing: large, small, Palettes, sliders | Bass, middle, treble |
-| ---------- | ---------------------------------- | ------ | ------------------- | ----------------------------------------- | -------------------- |
-| Limits     | 3 ms at the first                  | 250 MB | 0.40, 50 ms         | 25% each                                  | 3% each              |
-| Ink        | at most 1.9 and 2.7 ms             | 142 MB | 0.72, 14 ms         | 3.1, 6.2, 9.4 and 14.1%                   | 7.0, 5.0 and 5.3%    |
-| Mycelium   | 2.6 to 3.2 ms for the first        | 153 MB | 0.86, 20 ms         | 7.8, 17.2, 18.8 and 18.8%                 | 16.2, 13.4 and 13.8% |
-| Fireworks  | about 1.7 ms, estimated            | 121 MB | 0.70, 14 ms         | 0.0, 2.0, 2.0 and 6.0%                    | 6.5, 5.2 and 4.2%    |
+| Visualizer    | GPU at 2880 × 1800 and 5120 × 2880 | Memory | Beat, worst passage | Flashing: large, small, Palettes, sliders | Bass, middle, treble |
+| ------------- | ---------------------------------- | ------ | ------------------- | ----------------------------------------- | -------------------- |
+| Limits        | 3 ms at the first                  | 250 MB | 0.40, 50 ms         | 25% each                                  | 3% each              |
+| Ink           | at most 1.9 and 2.7 ms             | 142 MB | 0.72, 14 ms         | 3.1, 6.2, 9.4 and 14.1%                   | 7.0, 5.0 and 5.3%    |
+| Mycelium      | 2.6 to 3.2 ms for the first        | 153 MB | 0.86, 20 ms         | 7.8, 17.2, 18.8 and 18.8%                 | 16.2, 13.4 and 13.8% |
+| Fireworks     | about 1.7 ms, estimated            | 121 MB | 0.70, 14 ms         | 0.0, 2.0, 2.0 and 6.0%                    | 6.5, 5.2 and 4.2%    |
+| Event Horizon | at least 2.1 and 5.8 ms            | 112 MB | 0.66, 14 ms         | 6.0, 3.1, 7.8 and 18.8%                   | 10.7, 7.4 and 4.0%   |
 
 **Ink** is watercolor on wet paper, on simulated water, and the first bright picture in the app. On a
 Drop it throws a flower of paint. In drum and bass a beat still moves less than half as much of the page as in
@@ -234,6 +235,11 @@ is close to the limit, so it is the first to look at in the last measurement.
 before anybody knows what the music is like by then. A Build leaves up to sixteen of them hanging over the city in
 one of four formations, and a Drop opens them all. Coming out of the dark they swell and don't burst, because
 macOS's detector took sixteen white bursts for a flash.
+
+**Event Horizon** is a black hole whose light is bent the way it really is, by a table of 1,024 rays that the GPU
+makes again in every frame. Every beat sends a ring out through the disk. It also hears a Drop when nobody runs
+a clock: where the bass comes back after a quieter stretch, the camera falls toward the hole. Tilt at 2 and Speed at
+3 together are at 25.0% after the house's Drop, so just on the limit.
 
 ### 9. Player Control
 
@@ -421,6 +427,10 @@ What was decided along the way, and where it is in the code.
   (`MyceliumVisualizer.dealsNets`).
 - **8b, Fireworks.** Where only the Hits lead, the loud parts have the fewest Hits and had the emptiest sky, so shells
   also open by themselves there, softly. Palms and willows are golden with every Palette, because charcoal is.
+- **8b, Event Horizon.** Without a Beat Clock a bass that comes back counts as a Drop, at most once in ten seconds, with
+  a weaker wave (`Rise` in `HorizonFlight.swift`). The camera goes through the plane of the disk between two
+  Sections. What is dim is never white or blue, and the coldest gas is sienna. In a wide window the camera is lower,
+  closer and more level.
 - **9.** After a no, the badge stops offering that Player. The menus and Settings still do. Settings has
   a new section for it, because there was no place to disconnect one.
 - **9.** Whoever comes from 1.4 with Spotify connected gets its covers in a local build only after turning

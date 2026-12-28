@@ -177,6 +177,9 @@ Synesthia/
     ├── FireworksVisualizer.swift
     │                             Shells that open on the beat over a city by the water
     ├── FireworkShow.swift        Which shells go up in Fireworks, when they open, and what lights the smoke
+    ├── EventHorizonVisualizer.swift
+    │                             A black hole with a disk of burning gas, and light bent as it is
+    ├── HorizonFlight.swift       Where the camera of Event Horizon is, its rings, and a Drop that nobody announced
     ├── InkVisualizer.swift       Watercolor on wet paper
     └── InkHand.swift             What its brushes do, and what pushes the water
 
