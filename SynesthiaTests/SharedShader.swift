@@ -60,9 +60,7 @@ enum SharedShader {
                     answers[index] = \(expression);
                 }
                 """
-        let library = try context.device.makeLibrary(source: source, options: nil)
-        let pipeline = try context.device.makeComputePipelineState(
-            function: #require(library.makeFunction(name: "ask")))
+        let pipeline = try pipeline(source, context.device)
         let (uniforms, numbers) = (questions.map(\.u), questions.map(\.x))
         let answers = try #require(
             context.device.makeBuffer(length: questions.count * MemoryLayout<SIMD4<Float>>.stride))
@@ -87,6 +85,18 @@ enum SharedShader {
         let pointer = answers.contents().bindMemory(to: SIMD4<Float>.self, capacity: questions.count)
         return Array(UnsafeBufferPointer(start: pointer, count: questions.count))
     }
+
+    /// A test asks the same for every one of its cases, and to compile a visualizer takes longer than all its answers.
+    private static func pipeline(_ source: String, _ device: MTLDevice) throws -> MTLComputePipelineState {
+        if let known = pipelines[source] { return known }
+        let library = try device.makeLibrary(source: source, options: nil)
+        let ask = try #require(library.makeFunction(name: "ask"))
+        let pipeline = try device.makeComputePipelineState(function: ask)
+        pipelines[source] = pipeline
+        return pipeline
+    }
+
+    private static var pipelines: [String: MTLComputePipelineState] = [:]
 
     private static func buffer<Value>(_ values: [Value], _ device: MTLDevice) throws -> MTLBuffer {
         try #require(
