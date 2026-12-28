@@ -183,6 +183,9 @@ Synesthia/
     ├── CymaticsVisualizer.swift  Sand on a metal plate that the music makes ring
     ├── SandPlate.swift           When the plate of Cymatics is struck, and by what
     ├── SandFigure.swift          …and the figures that it rings in
+    ├── PulsarVisualizer.swift    The last eighteen beats as fine lines, one behind the other
+    ├── PulsarChart.swift         How far Pulsar's paper has moved, and what is written on each line of it
+    ├── PulsarColors.swift        …and the colors of its lines and accents, in every Palette
     ├── InkVisualizer.swift       Watercolor on wet paper
     └── InkHand.swift             What its brushes do, and what pushes the water
 

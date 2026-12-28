@@ -4,9 +4,9 @@ The state of [the run](../09-synesthia-2.md#the-run) that builds 2.0. Whoever wo
 true with every commit, so that the next session can go on from here.
 
 **Now:** packages 0 to 7, 9, 10, 12 to 15 and 17 are done, and of the visualizers Night Drive, Event Horizon,
-Cymatics, Fireworks, Mycelium and Ink. Silk, Ferrofluid, Kaleido, Pulsar, Laser Show, Medusa, Lissajous,
-Marbling, Murmuration and Cathedral are being built or reviewed, each on a local branch `2.0/<id>` on the mini. Rain
-follows, then the five of 1.4 anew, then package 18.
+Cymatics, Fireworks, Mycelium, Ink and Pulsar. Silk, Ferrofluid, Kaleido, Laser Show, Medusa, Lissajous, Marbling,
+Murmuration, Cathedral and Rain are being built or reviewed, each on a local branch `2.0/<id>` on the mini. The five of
+1.4 follow anew, then package 18.
 
 On December 27, 2026, Jon wrote: "Keep in mind that you are smarter and better than those who
 implemented 1.4 and its priors. Pay no mind to them, evolve the product as you see fit." So the five
@@ -28,7 +28,7 @@ plan, the lines under "Done when" and people's stored settings stay.
 |      8c | Nebula, Spectrum Tunnel, Aurora, Bars, Holidays anew | not started |                        |
 |       9 | Player Control                                       | done        | see below              |
 |      10 | Naming songs                                         | done        | see below              |
-|      11 | Ink, Ferrofluid, Pulsar, Kaleido, Laser Show, Medusa | in work     | Ink is done, see below |
+|      11 | Ink, Ferrofluid, Pulsar, Kaleido, Laser Show, Medusa | in work     | 2 are in, see below    |
 |      12 | Hearing only the Players                             | done        | see below              |
 |      13 | Song memory                                          | done        | see below              |
 |      14 | The Director                                         | done        | see below              |
@@ -217,6 +217,7 @@ All of them are measured once more at the end, with nothing else running.
 | Fireworks     | about 1.7 ms, estimated            | 121 MB | 0.70, 14 ms         | 0.0, 2.0, 2.0 and 6.0%                    | 6.5, 5.2 and 4.2%    |
 | Event Horizon | at least 2.1 and 5.8 ms            | 112 MB | 0.66, 14 ms         | 15.6, 4.7, 7.8 and 18.8%                  | 10.7, 7.4 and 4.0%   |
 | Cymatics      | about 2.1 ms, estimated            | 127 MB | 0.68, 0 ms          | 15.6, 10.9, 10.9 and 17.2%                | 4.6, 6.0 and 4.3%    |
+| Pulsar        | about 1 ms, estimated              | 95 MB  | 0.83, 14 ms         | 4.0, 10.9, 10.9 and 15.6%                 | 3.9, 5.5 and 4.8%    |
 
 **Ink** is watercolor on wet paper, on simulated water, and the first bright picture in the app. On a
 Drop it throws a flower of paint. In drum and bass a beat still moves less than half as much of the page as in
@@ -241,6 +242,12 @@ a clock: where the bass comes back after a quieter stretch, the camera falls tow
 and some 210,000 grains get up and go there. In a Build the figures climb to more and more folds, and a Drop
 blows the sand into one of three that nothing else has. On a first play the long parts without bass have a beat
 share of 0.37 to 0.55, which the tool doesn't look at.
+
+**Pulsar** is the plot of the pulsar CP 1919 from a record sleeve, drawn by the music. The lines stand still, and every
+beat pulls the music back through them by four of them. The first beat of a bar keeps its color to the last
+line. Bright stripes side by side can bother people too, and `make visualizers` doesn't measure that, so it was measured
+apart: 7 to 13% of the picture as a rule and 26% at most, where 40% is the limit. By the Hits it hardly shows the beat in the
+loudest parts (a share of 0.07 at worst).
 
 ### 9. Player Control
 
@@ -456,6 +463,9 @@ What was decided along the way, and where it is in the code.
 - **11, Ink.** Speed and Flow together are held at 1.4, so beyond Speed 2 only the brushes get faster
   (`InkHand.turn`). Swirl changes the curls and the frayed edges only, so the page still surges at 0. With Reduce
   Motion it takes half of the Pulse. For the Director it is a bright one for quiet to medium music (0.1 to 0.7).
+- **11, Pulsar.** Where only the Hits lead, a bar is a guess of about four Hits (`PulsarChart.color`). Settings that would
+  flash or make stripes take light away, and the user is told nowhere (`PulsarChart.light`). In every Palette but Own the
+  accents are the three colors furthest from the lines and from each other (`PulsarColors`).
 - **12.** The line about the silent tap is about "Only Music and Spotify". With "Everything" the rule of
   1.4 stays, or somebody who only plays a browser would never see the permission card. For the Players
   their word isn't enough. One of them also has to have the speakers of this Mac, because Spotify may

@@ -19,6 +19,7 @@ struct VisualizerRegistry {
         FireworksVisualizer.descriptor,
         MyceliumVisualizer.descriptor,
         InkVisualizer.descriptor,
+        PulsarVisualizer.descriptor,
     ])
 
     private(set) var all: [VisualizerDescriptor]

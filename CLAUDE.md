@@ -216,6 +216,8 @@ Synesthia/
     ├── HorizonFlight.swift       Where the camera of Event Horizon is, its rings, and a Drop that nobody announced
     ├── SandPlate.swift           When the plate of Cymatics is struck, and by what
     ├── SandFigure.swift          …and the figures that it rings in
+    ├── PulsarChart.swift         How far Pulsar's paper has moved, and what is written on each line of it
+    ├── PulsarColors.swift        …and the colors of its lines and accents, in every Palette
     ├── InkHand.swift             What Ink's five brushes do, and what pushes its water
     └── <Name>Visualizer.swift    …and the class of each: NebulaVisualizer, InkVisualizer, …
 

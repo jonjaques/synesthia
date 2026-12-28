@@ -131,6 +131,7 @@ enum Thumbnail {
         "fireworks": 40.2,
         "mycelium": 16.4,
         "nebula": 22.05,
+        "pulsar": 15.5,
     ]
     static let usual = 38.4
 

@@ -75,6 +75,7 @@ classDiagram
     FireworksVisualizer --> FireworkShow : fires by
     EventHorizonVisualizer --> HorizonFlight : flies by
     CymaticsVisualizer --> SandPlate : strikes
+    PulsarVisualizer --> PulsarChart : pulls its paper by
     Visualizer <|.. NebulaVisualizer
     Visualizer <|.. TunnelVisualizer
     Visualizer <|.. AuroraVisualizer
@@ -86,6 +87,7 @@ classDiagram
     Visualizer <|.. FireworksVisualizer
     Visualizer <|.. EventHorizonVisualizer
     Visualizer <|.. CymaticsVisualizer
+    Visualizer <|.. PulsarVisualizer
     Visualizer <|.. FullscreenShaderVisualizer
     VisualizerSettings ..> VisualizerDescriptor : persists per id
 ```
@@ -1376,6 +1378,107 @@ moves the paint.
   canvas has them, and never more than 1,200, because wet paint has nothing sharper. The water costs the same at
   any size. While a page is painted a frame has eight steps at 60 frames a second and costs that much more, for a
   fifth of a second at the start and two thirds after another Palette.
+
+### Pulsar (`PulsarVisualizer` + `PulsarChart` + `PulsarColors` + the `pulsar…` shaders)
+
+The last eighteen beats as fine lines on black, one behind the other, in the manner of the plot of the pulsar
+CP 1919 that everybody knows from a record sleeve. What is flat is dark, what rises shines, and every line hides
+what is behind it. It is the calmest one, for quiet music, and the one to read for lines that are neither thinner
+than a pixel nor a flicker.
+
+1. **`pulsarShapeKernel`** works out how high every line is at every column, and its light. A point costs some
+   lookups in [the past of the spectrum](#several-passes-light-and-the-past) and some noise. There are at most
+   74,000 of them with the usual 72 lines, however large the window is.
+2. **The lines** are drawn from the last to the first, each as a strip along its curve and black from there down to
+   where it would lie without any sound. The strip only says where a line can be. Its pixels work out how far they are
+   from the curve, so there are no samples and no depth buffer.
+3. **`HDRFinish`** adds a little glow and brings it to the canvas.
+
+- **The lines stand still, and the music runs back through them**, like paper through a chart recorder. The paper
+  doesn't run evenly: every beat pulls it on by four lines, and then it all but rests. That is the beat, more than the
+  light is. `PulsarChart` keeps a mark for every quarter of a line that the paper has moved, so each line knows
+  which moment it shows. It is always a whole number of lines to a beat, so a beat always lies between the same two
+  lines, and a line shows the loudest of all that falls between it and the one behind. Without that a hi-hat got lost
+  between two of them.
+- **Light runs back through them on every beat**, as a ring from the middle of the front line. The first beat of a bar
+  is in color and stays so until it is out of sight, so one can count the bars that are in the picture. It takes three
+  or four lines, and never more than five, however many there are to a beat. Whoever picks Pulsar in the middle of a
+  song gets the bars that have been in color as well.
+- **Where only the Hits lead, a bar is a guess**: it ends with the fourth Hit, or with the next one after four and a
+  half beats, or after six beats without any. There are few Hits in the loudest part of a song, four in twelve seconds
+  of the house after its second Drop. While every bar took four of them, the front had no color for most of that time.
+- **Each third of the spectrum has a place and a shape**: wide hills of bass, crags of the middle, needles of
+  treble. Which place that is depends on the Section. The bass stands in the middle, or on both sides of a valley,
+  or on the left of a slope that ends in the treble on the right. The next Section also has another accent: orange,
+  blue or rose. Both are written on the paper, so the old arrangement travels away and the new one comes after it. A
+  bar has one accent and never a mixture of two.
+- **A break gets all of the width.** Many have no hi-hats and no kick, and there was nothing where they would stand:
+  a gray lump on the left, or two towers with a hole between them. So the paper also knows which part of the spectrum
+  had something in it (`part`), and that part is as wide as the whole one otherwise. It takes over a second to
+  open and a quarter of one to go back.
+- **A mountain has to last.** Hills and crags stay for a beat, which is four lines, so one sees the same mountain on
+  all of them. When they changed twice as often, no two lines had their peaks in the same place. The middle of the
+  picture was a net then, and nobody could follow a single line in it.
+- **A line as large as this shows every corner.** `bandAt` and `bandAgo` go straight from one of the 64 bands to the
+  next, which is a corner every 15 to 25 pixels. So `pulsarHeard` puts a cubic B-spline through them, which takes two samples
+  in the place of one. The crests are rounded, and what is as loud as it gets comes to rest gently and not at a limit.
+- **Loud and quiet parts differ on the paper.** Every line knows how much was going on in the song when it was
+  in front (`loud`), and its height and its light come from that. The bands don't say it, because the automatic gain
+  lifts those of a break to where those of a chorus are. The next loud part then rises out of flat ground, and that
+  is all one gets of a Drop where only the Hits lead.
+- **A Build is a skyline.** The camera sinks to the height of the lines and the dark comes from the back. From a third
+  of `build` on it also comes close, and with a Song Map, where `build` gets to 1, the last seconds are a few lines
+  from one side of the picture to the other, a third higher than usual. At first it only sank and went dark, and what
+  was left of a Build of eight bars was a small gray lump in the middle.
+- **On a Drop** the camera is up in the very frame, and only the rest of the way swings. When it flew there, the ridge
+  was above the top edge for its first moments, and hid the lines behind it just when they light up. The dark goes in a
+  tenth of a second. The light of the Drop comes up as fast, is at the last line after 0.4 seconds, and has faded to a
+  third after one. In front a ridge rises in the accent of the new Section. It takes eight lines, and it is on the paper
+  too, so it travels away for the next four bars, and is the only thing that doesn't turn gray on the way.
+- **In silence it records the star itself**: a few peaks in the middle and flat lines on both sides, as on the sleeve,
+  at less than half the pace. When the music begins, that runs out at the back.
+- **The accents have to differ from the lines, and that depends on the Palette.** The lines get what all colors of a
+  Palette come to, but pale, and the accents are the three that are furthest from that and from each other
+  (`PulsarColors`). With fixed places in the Palette, Ocean had blue ridges on blue lines. In Mono there is nothing
+  to pick, so the lines of a bar are 1.4 times as thick as the others, and brighter at the back. They can't be the
+  brightest in front, because thick white lines flashed on up to 66% of a small window.
+- **A steep stretch of a line has less light than a flat one**, as with the beam of an oscilloscope, which leaves
+  less where it goes faster (`beam` in `pulsarLineFragment`). It looks finer, and it is what keeps the picture from
+  flashing. Peaks change places with every line that the paper moves. Without this a small window flashed on up to 47%
+  of a 10° field, and on 75% with Height at 2. Don't take it out.
+- **In a dark picture little light is a lot**, at least for macOS's detector. At a low Sensitivity the light of a Drop
+  was most of what there was to see, and in Mono the detector said 81 of 100 where 10 is the limit. So that light and
+  the ridge get smaller with the Sensitivity, in proportion, while the mountains only do so by its root. At 0.2 the
+  detector says 1.5 now, and there still is a picture.
+- **Lines are stripes**, and more than five bright ones side by side can bother people even if nothing moves. Nothing
+  in `make visualizers` measures [that](plans/09-synesthia-2/measurements.md#not-measured). What counts is whether they
+  differ by a tenth of white. So only the lines in front are white, and all peaks behind them are just below that
+  tenth, however high they are. That way one can follow the beats to the last line, and the only ones that stand
+  out there are the bars. More than five that stand out by a tenth cover 7 to 13% of the picture as a rule and
+  25% at the worst moment of the test songs.
+- **The ends of the sliders cost light** (`PulsarChart.light`). A small Height is the hardest, because then
+  nothing hides anything and the picture is nothing but stripes: it was 49% with Height at 0.3 and Tilt at 1.3. A high
+  Speed has a dozen lines to a beat with the same mountains on them, and was 32%. So Height below and above 1, Tilt and
+  Sensitivity above 1, and Speed above 1 all take some light away. At none of their ends it is more than 26% now.
+- **Where only the Hits lead**, the Count waits for the next one, and the paper goes on at the tempo without it. Every
+  Hit gives it a push that is used up after half a second. When the clock finds the beat, the paper gains a little until
+  the beats fit again, and it never runs back.
+- **With Reduce Motion** the paper runs evenly and slower, no beat pulls at it, and the camera stays where it is.
+- **It can't go as slowly as one likes.** There are 32 beats of music in the past, so that is as far as Speed gets: the
+  picture never shows more than 31.
+- **What is the same for a whole line isn't `flat` in `PulsarStrip`.** With `[[flat]]` an M6 with macOS 27.2.1 left out
+  stretches of some lines, other ones in every run. `[[center_no_perspective]]` and a rounded number do the same
+  without that.
+- **It can run all night.** The noise goes by the beat that a moment had. That starts over after 1,024 of them, and the
+  noise with it, so there is no seam.
+- **It costs less than Night Drive.** Next to a dozen other runs an M6 needed 44 to 82% of what Night Drive took at
+  2880 × 1800, and 46 to 64% at 5120 × 2880. How many milliseconds that is on a Mac with nothing else to do isn't
+  measured yet. It has 95 MB at 2880 × 1800, the canvas included.
+
+Its Options: **Lines**, how many there are, which show the same beats finer or coarser. It is fifteen to twenty-two of
+them, because a beat always takes whole lines. **Height** of the ridges; **Tilt**, from low over the lines, where they lie
+close together, to further up, where they are spread over more of the picture and the ridges are lower; and **Color**,
+from none at all over the first beat of every bar at 1 to all the peaks at 2.
 
 ## Adding a visualizer, step by step
 
