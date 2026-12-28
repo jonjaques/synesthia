@@ -76,6 +76,7 @@ classDiagram
     EventHorizonVisualizer --> HorizonFlight : flies by
     CymaticsVisualizer --> SandPlate : strikes
     PulsarVisualizer --> PulsarChart : pulls its paper by
+    LissajousVisualizer --> Oscilloscope : draws the figures of
     Visualizer <|.. NebulaVisualizer
     Visualizer <|.. TunnelVisualizer
     Visualizer <|.. AuroraVisualizer
@@ -88,6 +89,7 @@ classDiagram
     Visualizer <|.. EventHorizonVisualizer
     Visualizer <|.. CymaticsVisualizer
     Visualizer <|.. PulsarVisualizer
+    Visualizer <|.. LissajousVisualizer
     Visualizer <|.. FullscreenShaderVisualizer
     VisualizerSettings ..> VisualizerDescriptor : persists per id
 ```
@@ -383,18 +385,23 @@ visualizer. There are seven, and `Palettes.names` has them in order:
 `FrameComposer.advance` moves it on once a frame, whichever visualizer is on the canvas. So one that comes
 in finds the music from before it came.
 
-| Texture            | What is in it                                                    | Read it with                 |
-| ------------------ | ---------------------------------------------------------------- | ---------------------------- |
-| `frame.music.past` | the 64 bands, a row for every sixteenth of a beat, 32 beats back | `bandAgo(past, now, x, ago)` |
-| `frame.music.wave` | the newest 1,024 samples, four times as fine as `frame.snapshot` | `sampleAt(wave, x)`          |
+| Texture              | What is in it                                                    | Read it with                 |
+| -------------------- | ---------------------------------------------------------------- | ---------------------------- |
+| `frame.music.past`   | the 64 bands, a row for every sixteenth of a beat, 32 beats back | `bandAgo(past, now, x, ago)` |
+| `frame.music.wave`   | the newest 1,024 samples, four times as fine as `frame.snapshot` | `sampleAt(wave, x)`          |
+| `frame.music.stereo` | the newest 4,096 samples of the left and the right channel       | `stereoAgo(stereo, samples)` |
 
-Bind them with `setVertexTexture` or `setFragmentTexture`, wherever you like. `now` is `frame.music.now`, a
+On the CPU the two channels are `frame.snapshot.stereo`. Bind the textures with `setVertexTexture` or
+`setFragmentTexture`, wherever you like. `now` is `frame.music.now`, a
 float that you hand over yourself. `ago` is in beats, and between two rows it is smooth.
 
 - **A row is written once and stays as it is.** So a shape made of one keeps it for as long as it is in
   the picture. If the shape belongs to a moment, as a ring that grows does, keep `frame.music.beats` from
   then. What that is less than now is its `ago`. If it stands still and the sound runs through it, `ago` is
   its distance over a speed. That is how the hills of Night Drive work.
+- **Most music has nearly the same on both sides.** Left against right is a diagonal line then, and a sound with
+  one channel is nothing else. Lissajous looks for the two strongest notes instead (`Intervals`), and has one of them
+  move the light sideways and the other up and down.
 - **It is a sixteenth of a beat behind `bands`**, which is 30 ms at 120 beats a minute. Take `bandAt` for
   what has to answer at once.
 - **A hi-hat is only a row or two long.** If your samples are further apart than that, it falls through
@@ -1479,6 +1486,111 @@ Its Options: **Lines**, how many there are, which show the same beats finer or c
 them, because a beat always takes whole lines. **Height** of the ridges; **Tilt**, from low over the lines, where they lie
 close together, to further up, where they are spread over more of the picture and the ridges are lower; and **Color**,
 from none at all over the first beat of every bar at 1 to all the peaks at 2.
+
+### Lissajous (`LissajousVisualizer` + `Oscilloscope` + `Intervals` + the `scope…` shaders)
+
+An old oscilloscope, whose three beams draw the figures of the intervals that are being played: the bass is the large
+one, the middle is inside of it, and the treble inside of that. What they leave behind glows on in the phosphor and
+gets darker and deeper. The only one that hears left and right.
+
+1. **`Intervals` listens.** One transform of the last 4,096 samples of both channels says which two notes are the
+   strongest in each third of the spectrum, and where each is between left and right. Their frequencies are as good as
+   never in the ratio of two small numbers, so each pair gets the closest of ten that do, from 1:1 to 5:6. A simple
+   one may be off by a little more. It takes 11 µs a frame.
+2. **`Oscilloscope` knows what stands on the tube.** The lower note moves the light from side to side and the higher
+   one up and down. A note on the left pulls the figure flat, and one on the right pulls it upright. A figure is a sum
+   of six waves, each going around once more than the one before, so it is closed, whatever is in it.
+3. **The phosphor** is a texture of half the size that stays from one frame to the next. A little of its light goes,
+   and the beams add theirs. It has a channel for each beam and no colors, because those belong to the tube.
+4. **The tube** is one pass: the glass, its grid, the phosphor in the colors of the Section, and then the beams once
+   more, as bright as they are now.
+5. **`HDRFinish`** makes it glow and brings it to the canvas.
+
+- **Left against right by themselves are a scribble.** That is what the sketch drew. In the test songs the last
+  samples only ever make a figure in the bass, because everything else has more than two notes, and most music has
+  nearly the same on both sides. So the figures are those of the notes. Don't expect them to name a chord: the bass is
+  often a single note, and the strongest two in the treble are often neighbors in the noise of a cymbal.
+- **No figure comes twice in a row.** A chord lasts for several beats, and when it was the same figure for all of
+  them, nobody saw that there had been a beat. So each beat has the closest that isn't there already: the interval
+  itself and what comes second take turns. A single note is a ring that leans, an octave or a fifth in turns.
+- **The treble has only the figures with few lines** (`Ratio.open`), and so has everything in a quiet passage. In a
+  cymbal the two strongest are next to each other, which is 5:6, a net. As small as that beam is, it was a ball of
+  wool, nearly always the same one.
+- **The sound itself shakes the middle and the treble**, both channels of it (`frame.music.stereo`), and only across
+  the way of the beam. Along it, the beam ran back over itself, and the line looked like beads. As on a real one there
+  is a trigger: the way around begins at a crest of the beam's stronger note and has whole waves of it, or it would be
+  another scribble in every frame. It takes the middle 6% of its size from its place at the most and the treble 8%, in
+  a soft song as in a loud one. The bass isn't shaken at all.
+- **The beams are light and not lines.** A soft spot runs along the figure at the speed of its waves, and every piece
+  of the way gets the light that falls on it: the integral of a Gauss along a straight line, which is two `erf`. So it
+  is bright where it turns around and thin where it flies, no joint shows, and a longer line has no more light than a
+  short one. Fewer pieces than there are now make corners. More of them cost most where the spot is slow, because they
+  lie on top of each other there.
+- **In the phosphor a beam has been everywhere between the last frame and this one** (`Oscilloscope.before`), which is
+  the same integral once more, across the line. With only the places of the frames, everything that grew left a set of
+  thin lines behind it, one for each frame, and another number of them at another frame rate. A figure that has jumped
+  has no way between.
+- **What goes from the vertices to the fragments isn't `[[flat]]`.** On the M6, instanced strips with it lose some of
+  their pieces.
+- **A figure jumps once per beat, within a single frame, and in between it only turns.** This is what keeps it from
+  flashing, so leave it. At first the figures followed the notes all the time and went over into each other for a
+  tenth of a second. Their lines then passed the same places several times for every beat, and up to 95% of a 10°
+  field flashed. What stood there before is in the phosphor, so it doesn't look like a cut. For the same reason the
+  light of a beam follows its third by most of a second, a beat makes the lines a third wider and half as bright again
+  and hardly any larger, and the nets of ratios with larger numbers aren't on the list.
+- **It jumps 30 ms after the beat and not on it.** On the beat nobody can hear yet which notes it brings. The window
+  of `Intervals` therefore isn't the same on both sides: it comes up over 3,000 samples and goes down over the
+  last 500. With the usual one, the figures of a beat nearly always were those of the notes before it.
+- **At a fast tempo it leaves out beats, and always the same ones.** From 143 BPM on it goes by every second beat from
+  the bar line on, or by the bar line alone in a waltz. By the Hits it is 0.4 s at the least. If it went by the time
+  with a clock too, a frame more or less would decide at 150 BPM which beats count. Where nobody hears a beat it
+  changes once a second. In silence the three make room for one slow figure, that of a fifth.
+- **A quiet passage is dimmer, thinner, slower and simpler than a loud one, and only a seventh smaller**, by `energy`,
+  because the bands say the same about both after the automatic gain. That is also what tells the parts of a song
+  apart in a shipped app with system audio. Those parts once had figures of less than half the size, and most of the
+  glass was empty for as long as they took. The bass is always at least half as wide as the window, and each figure is
+  at most seven tenths of the one around it. If there is no bass, the middle has its room.
+- **A Build closes all three to rings.** They become ovals first, on a beat, because any other figure on its way to a
+  ring is a ring with dents. They are closed when `build` is at 0.3, because on a first play it stays between a third
+  and a half. With each beat they lean over like a gyroscope, and a wide ring runs in from the rim and gets to them
+  when the beat comes.
+- **Then they draw together.** With a Song Map `build` says how far. On a first play nothing does, and the same three
+  rings stood there for up to 18 s. So every beat winds them up a little, by less and less, and after 32 beats it has
+  leveled off (`wound`).
+- **On a Drop the figures get a mirrored twin** for 12 beats, which fades until the 24th. The two of the bass cross in
+  the middle. In their heart are either those of the middle, with the treble on both sides, or those of the treble,
+  with the middle on both sides, and the next Drop has the other. When all of them were apart, or when two rings stood
+  next to each other, they were a pair of eyes. A ring runs over the glass and dies in the rim, which lights up where
+  it is hit.
+- **With a Song Map the figures change 30 ms after the beat of the Drop, and on a first play at once.** There the Drop
+  is only known 70 ms after its beat, so its notes are too, and whatever is added is late. Until the figures change
+  the rings stay as they are, although `build` is over on the beat. They once jumped back to twice their size for two
+  frames.
+- **The figures of a Drop grow along with its ring**, within half a second. When they had all of their size and light
+  in one frame, macOS's detector took a Drop after a Build for flashing (30 of 100 in the waltz, in a small window),
+  although none of the tool's own counts did. The ring is only as bright as the beams for the same reason, and the
+  beat of the Drop lights up nothing until the picture changes.
+- **By the Hits there is a Drop too.** Where nobody listens (`clockConfidence` 0) there is no `sinceDrop`, and
+  `Comeback` takes its place: the bass that is back after four seconds without any. In the test songs it finds every
+  Drop within 20 ms. It also finds where the bass first comes in, and that may stay.
+- **Every Section has another tube**: green, amber, blue. All of their colors are about as bright as each other for
+  the eye, also in the Palettes. There, a tube is three places next to each other, and the table in `scopeColor` says
+  where they begin, because every Palette has places that are gray or nearly black. One Section in three used to be a
+  dark one. The tube changes with the figures and at once, because halfway from amber to blue is gray.
+- **It fills any window.** The bass takes most of the width up to 32 × 9, the two inside of it are up to 1.6 times as
+  wide as high, and rings get wider only in a very wide window. In a narrow one all lines are finer and have less
+  light.
+- **With Reduce Motion** nothing jumps, swings or runs over the glass. What a beam has drawn goes out where it is
+  while the next figure comes up (`leaving`), in 0.9 s, one beam after the other, or all three for a Drop, a Build and
+  a new Section. There is always at least three quarters of the light. They went dark before they changed once, and
+  then a Drop was a black screen for a second. The tremor has a fifth of its size, and the phosphor glows two and a
+  half times as long.
+- **Options.** Tube is how round the glass is and how much it mirrors. Afterglow is how long the phosphor glows (at 1
+  it is down to a third after half a beat) and somewhat how brightly, because twice as long and half as bright looked
+  like nothing at all. Focus is how wide the spot is, and Grid how bright the grid is.
+- **It costs** on the GPU about what Night Drive does, 0.6 to 1.0 times as much in nine measurements in turns, and that
+  takes 1.3 ms at 2880 × 1800 when nobody else is drawing. Its textures are 63 MB. A twin doubles the beams, and with
+  Reduce Motion the old figures are drawn beside the new ones for 0.9 s.
 
 ## Adding a visualizer, step by step
 

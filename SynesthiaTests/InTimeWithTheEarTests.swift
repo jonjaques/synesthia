@@ -1,6 +1,7 @@
 import Foundation
 import Synchronization
 import Testing
+import simd
 
 @testable import Synesthia
 
@@ -128,6 +129,10 @@ struct InTimeWithTheEarTests {
             let (late, hop) = (Double(AudioAnalyzer.lateness) / Room.rate, 1_024 / Room.rate)
             let age = Self.age(of: frame.snapshot, at: heard)
             #expect(age > -late - 1e-4 && age < hop - late + 1e-4, "\(age)")
+            // The two channels end as far ahead of the moment in every frame, and don't wait for a pass.
+            let end = Int(((heard - Room.start) * Room.rate).rounded()) + AudioAnalyzer.lateness
+            let expected = SIMD2<Float>(repeating: Self.ruler(end - 1))
+            #expect(simd_distance(try #require(frame.snapshot.stereo.last), expected) < 1e-4)
             last = frame.song
         }
         #expect(last.pulses > 10)

@@ -4,9 +4,9 @@ The state of [the run](../09-synesthia-2.md#the-run) that builds 2.0. Whoever wo
 true with every commit, so that the next session can go on from here.
 
 **Now:** packages 0 to 7, 9, 10, 12 to 15 and 17 are done, and of the visualizers Night Drive, Event Horizon,
-Cymatics, Fireworks, Mycelium, Ink and Pulsar. Silk, Ferrofluid, Kaleido, Laser Show, Medusa, Lissajous, Marbling,
-Murmuration, Cathedral and Rain are being built or reviewed, each on a local branch `2.0/<id>` on the mini. The five of
-1.4 follow anew, then package 18.
+Cymatics, Fireworks, Mycelium, Ink, Pulsar and Lissajous. Silk, Ferrofluid, Kaleido, Laser Show, Medusa, Marbling,
+Murmuration, Cathedral and Rain are being built or reviewed, each on a local branch `2.0/<id>` on the mini, and so is a
+new Nebula. The other four of 1.4 follow anew, then package 18.
 
 On December 27, 2026, Jon wrote: "Keep in mind that you are smarter and better than those who
 implemented 1.4 and its priors. Pay no mind to them, evolve the product as you see fit." So the five
@@ -25,7 +25,7 @@ plan, the lines under "Done when" and people's stored settings stay.
 |       7 | The song                                             | done        | see below              |
 |      8a | Night Drive                                          | done        | see below              |
 |      8b | Event Horizon, Silk, Cymatics, Fireworks, Mycelium   | in work     | 4 are in, see below    |
-|      8c | Nebula, Spectrum Tunnel, Aurora, Bars, Holidays anew | not started |                        |
+|      8c | Nebula, Spectrum Tunnel, Aurora, Bars, Holidays anew | in work     |                        |
 |       9 | Player Control                                       | done        | see below              |
 |      10 | Naming songs                                         | done        | see below              |
 |      11 | Ink, Ferrofluid, Pulsar, Kaleido, Laser Show, Medusa | in work     | 2 are in, see below    |
@@ -33,7 +33,7 @@ plan, the lines under "Done when" and people's stored settings stay.
 |      13 | Song memory                                          | done        | see below              |
 |      14 | The Director                                         | done        | see below              |
 |      15 | Choosing                                             | done        | see below              |
-|      16 | Marbling, Murmuration, Cathedral, Lissajous, Rain    | in work     |                        |
+|      16 | Marbling, Murmuration, Cathedral, Lissajous, Rain    | in work     | 1 is in, see below     |
 |      17 | Demo Track                                           | done        | see below              |
 |       0 | Probes                                               | done        | see below              |
 |      18 | Get ready, on `synesthia-2-release`                  | not started |                        |
@@ -218,6 +218,7 @@ All of them are measured once more at the end, with nothing else running.
 | Event Horizon | at least 2.1 and 5.8 ms            | 112 MB | 0.66, 14 ms         | 15.6, 4.7, 7.8 and 18.8%                  | 10.7, 7.4 and 4.0%   |
 | Cymatics      | about 2.1 ms, estimated            | 127 MB | 0.68, 0 ms          | 15.6, 10.9, 10.9 and 17.2%                | 4.6, 6.0 and 4.3%    |
 | Pulsar        | about 1 ms, estimated              | 95 MB  | 0.83, 14 ms         | 4.0, 10.9, 10.9 and 15.6%                 | 3.9, 5.5 and 4.8%    |
+| Lissajous     | about 1.1 ms, estimated            | 105 MB | 0.78, 0 ms          | 4.7, 7.8, 10.9 and 10.9%                  | 7.7, 10.5 and 7.6%   |
 
 **Ink** is watercolor on wet paper, on simulated water, and the first bright picture in the app. On a
 Drop it throws a flower of paint. In drum and bass a beat still moves less than half as much of the page as in
@@ -248,6 +249,12 @@ beat pulls the music back through them by four of them. The first beat of a bar 
 line. Bright stripes side by side can bother people too, and `make visualizers` doesn't measure that, so it was measured
 apart: 7 to 13% of the picture as a rule and 26% at most, where 40% is the limit. By the Hits it hardly shows the beat in the
 loudest parts (a share of 0.07 at worst).
+
+**Lissajous** is an old oscilloscope, and the reason why the app hears stereo now: both channels go through every Source up
+to `AudioSnapshot.stereo` and `frame.music.stereo`, and a fourth test song has an instrument in every place between
+left and right. Left against right by themselves are a scribble in nearly all music, so a beam draws the two
+strongest notes of its third against each other, as the closest of ten simple intervals. In `make visualizers` it
+is measured with the three other songs, whose channels are nearly the same.
 
 ### 9. Player Control
 
@@ -466,6 +473,10 @@ What was decided along the way, and where it is in the code.
 - **11, Pulsar.** Where only the Hits lead, a bar is a guess of about four Hits (`PulsarChart.color`). Settings that would
   flash or make stripes take light away, and the user is told nowhere (`PulsarChart.light`). In every Palette but Own the
   accents are the three colors furthest from the lines and from each other (`PulsarColors`).
+- **16, Lissajous.** The figures are those of notes and not of the raw channels (`Intervals`), and none comes twice in a
+  row, so a chord that lasts shows its interval and the second closest in turns. Where nobody listens, bass that comes
+  back after four seconds counts as a Drop, at most once in 32 beats (`Comeback`). Of a sound with more than two channels,
+  stereo is the first two, and above 50 kHz it holds means of two or four samples (`StereoHistory`).
 - **12.** The line about the silent tap is about "Only Music and Spotify". With "Everything" the rule of
   1.4 stays, or somebody who only plays a browser would never see the permission card. For the Players
   their word isn't enough. One of them also has to have the speakers of this Mac, because Spotify may

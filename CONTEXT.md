@@ -185,8 +185,8 @@ slowly, and Sensitivity lifts what is quiet and not what is loud. Apart from tha
 _Avoid_: smoothing, damping (that is Reduce Motion)
 
 **Music Textures**:
-What was to be heard in the last 32 beats, and the waveform at its full length, for a Visualizer that
-shows more than this moment. The host keeps them and moves them on once a frame. A row of them is a sixteenth
+What was to be heard in the last 32 beats, the waveform at its full length and the last moment of both
+channels, for a Visualizer that shows more than what is in a Snapshot. The host keeps them and moves them on once a frame. A row of them is a sixteenth
 of a beat and doesn't change anymore. They go by the Count, and by the tempo while the Count waits for a Hit.
 _Avoid_: history, spectrogram
 

@@ -20,7 +20,10 @@ nonisolated struct AudioSnapshot: Sendable {
     static let bandCount = 64
     static let waveformCount = 256
     static let sampleCount = 1024
+    static let stereoCount = 4096
     static let componentCount = 8
+    /// What `stereo` is while there is nothing to hear. All of them share it.
+    private static let quiet = [SIMD2<Float>](repeating: .zero, count: stereoCount)
 
     /// The frequency spectrum, reduced to 64 bands covering ~30 Hz–16 kHz.
     /// Bands are *log-spaced* (each octave spans the same number of bands)
@@ -35,6 +38,18 @@ nonisolated struct AudioSnapshot: Sendable {
     /// The newest samples as they came in, all 1,024 that `waveform` takes every fourth of.
     /// `MusicTextures` hands them to the shaders.
     var samples = [Float](repeating: 0, count: AudioSnapshot.sampleCount)
+    /// The left and the right channel, 4,096 samples of each, for whoever draws the one against the
+    /// other. Everything else here is about the two mixed together. A source with one channel has the
+    /// same in both, and of more than two these are the first two. They are as they came in up to 50 kHz.
+    /// Of faster sound they are the means of two samples, or of four, or it would be too short a moment
+    /// to have two low notes in it.
+    ///
+    /// There is a pass every 21 ms, and a trace that moved on in such steps would stutter. So this
+    /// ends at the moment that was asked for, plus the `AudioAnalyzer.lateness` that `samples` are
+    /// ahead of it too, or with the newest sample there is.
+    var stereo = AudioSnapshot.quiet
+    /// How many of `stereo` make a second.
+    var stereoRate = 48_000.0
     /// Overall loudness (RMS mapped through dB), 0...1. When loudness
     /// normalization is on (the default) the mapping slowly adapts to the
     /// source's program level, so "how loud the music feels" rather than
@@ -85,7 +100,8 @@ nonisolated struct AudioSnapshot: Sendable {
 }
 
 /// Streams mono samples in from any audio thread, runs a windowed FFT, and
-/// keeps the `AudioSnapshot`s of the last three seconds under a lock.
+/// keeps the `AudioSnapshot`s of the last three seconds under a lock. Of the
+/// two channels it only keeps the samples, for `AudioSnapshot.stereo`.
 ///
 /// ### The pipeline
 /// 1. Every Source hands its samples to a `SoundIntake`, which calls `append`
@@ -120,6 +136,8 @@ nonisolated final class AudioAnalyzer: @unchecked Sendable {
     private let lock = NSLock()
     /// What every pass said, back to three seconds ago.
     private var history = SnapshotHistory()
+    /// And both channels, for as long.
+    private var channels = StereoHistory()
 
     /// How far before the end of its sound a snapshot is about, in samples: it is about the middle of its window.
     ///
@@ -235,6 +253,9 @@ nonisolated final class AudioAnalyzer: @unchecked Sendable {
         defer { lock.unlock() }
         guard let entry = history.last(before: frame.time) else { return AudioSnapshot() }
         var snapshot = entry.snapshot
+        let ahead = ((frame.time - entry.time) * snapshot.stereoRate).rounded()
+        let last = entry.last + Int(min(ahead, Double(entry.step)))
+        snapshot.stereo = channels.samples(until: last)
         // Decay toward silence if the source stopped feeding us: without this
         // the last frame of audio would freeze on screen when capture stops.
         let silence = max(frame.known - entry.end, frame.standing) - Self.patience
@@ -261,6 +282,7 @@ nonisolated final class AudioAnalyzer: @unchecked Sendable {
         lock.lock()
         defer { lock.unlock() }
         history.clear()
+        channels.addSilence()
         heardUntil = -.infinity
         smoothed = [Float](repeating: 0, count: AudioSnapshot.bandCount)
         previousRaw = [Float](repeating: 0, count: AudioSnapshot.bandCount)
@@ -281,7 +303,13 @@ nonisolated final class AudioAnalyzer: @unchecked Sendable {
     /// Appends mono samples to the sliding window, the first of them from the
     /// host time `time`. Every time enough have accumulated (one hop of 1024), runs an
     /// analysis pass while still holding the lock. Callable from any thread.
-    func append(_ samples: UnsafePointer<Float>, count: Int, sampleRate: Double, at time: Double) {
+    ///
+    /// `stereo` is the same sound before it was mixed, left and right in turns, so twice as many
+    /// samples. Without it both sides are the mix.
+    func append(
+        _ samples: UnsafePointer<Float>, count: Int, sampleRate: Double, at time: Double,
+        stereo: UnsafePointer<Float>? = nil
+    ) {
         guard count > 0, sampleRate > 0 else { return }
         lock.lock()
         defer { lock.unlock() }
@@ -294,6 +322,7 @@ nonisolated final class AudioAnalyzer: @unchecked Sendable {
             self.sampleRate = sampleRate
             rebuildBandEdges()
             history.makeRoom(rate: sampleRate / Double(Self.hop))
+            channels.makeRoom(rate: sampleRate)
         }
         var taken = 0
         while taken < count {
@@ -304,6 +333,7 @@ nonisolated final class AudioAnalyzer: @unchecked Sendable {
                 recent.update(from: recent + part, count: fftSize - part)
                 (recent + fftSize - part).update(from: samples + taken, count: part)
             }
+            channels.add(samples + taken, stereo.map { $0 + 2 * taken }, count: part)
             taken += part
             pending += part
             if pending == Self.hop {
@@ -322,6 +352,7 @@ nonisolated final class AudioAnalyzer: @unchecked Sendable {
         trebleEnvelope *= fading.fast
         fluxEnvelope *= fading.fast
         for index in recent.indices { recent[index] = 0 }
+        channels.addSilence()
         pending = 0
     }
 
@@ -501,7 +532,7 @@ nonisolated final class AudioAnalyzer: @unchecked Sendable {
 
         // Written over an old one in place, so a pass allocates nothing.
         let moment = end - Double(Self.lateness) / sampleRate
-        history.add(at: moment, end: end) { snapshot in
+        history.add(at: moment, end: end, last: channels.count, step: Self.hop / channels.share) { snapshot in
             for b in 0..<AudioSnapshot.bandCount { snapshot.bands[b] = smoothed[b] }
             // The newest 1024 samples, and every fourth of them for the waveform.
             let start = fftSize - AudioSnapshot.sampleCount
@@ -509,6 +540,7 @@ nonisolated final class AudioAnalyzer: @unchecked Sendable {
             let stride = AudioSnapshot.sampleCount / AudioSnapshot.waveformCount
             for i in 0..<AudioSnapshot.waveformCount { snapshot.waveform[i] = recent[start + i * stride] }
             for c in 0..<AudioSnapshot.componentCount { snapshot.components[c] = average(componentRanges[c]) }
+            snapshot.stereoRate = sampleRate / Double(channels.share)
             snapshot.level = level
             snapshot.loudness = levelDB
             snapshot.bass = bass
@@ -566,6 +598,13 @@ nonisolated extension AudioSnapshot {
         for i in components.indices { components[i] *= fading.slow }
         for i in waveform.indices { waveform[i] *= fading.middle }
         for i in samples.indices { samples[i] *= fading.middle }
+        // Too many for a loop in a Debug build.
+        stereo.withUnsafeMutableBytes { bytes in
+            let floats = bytes.bindMemory(to: Float.self)
+            withUnsafePointer(to: fading.middle) {
+                vDSP_vsmul(floats.baseAddress!, 1, $0, floats.baseAddress!, 1, vDSP_Length(floats.count))
+            }
+        }
         level *= fading.slow
         bass *= fading.slow
         mid *= fading.slow
@@ -586,6 +625,9 @@ nonisolated struct SnapshotHistory {
         /// The host time that it is about, and the end of the sound that it knows.
         var time = -Double.infinity
         var end = -Double.infinity
+        /// How many samples of `StereoHistory` there had been by then, and how many it takes to the next one.
+        var last = 0
+        var step = 0
         var snapshot = AudioSnapshot()
     }
 
@@ -606,9 +648,12 @@ nonisolated struct SnapshotHistory {
     }
 
     /// The next one is about `time`. `write` gets the oldest to write over.
-    mutating func add(at time: Double, end: Double, _ write: (inout AudioSnapshot) -> Void) {
+    mutating func add(
+        at time: Double, end: Double, last: Int, step: Int, _ write: (inout AudioSnapshot) -> Void
+    ) {
         newest = (newest + 1) % entries.count
         (entries[newest].time, entries[newest].end) = (time, end)
+        (entries[newest].last, entries[newest].step) = (last, step)
         write(&entries[newest].snapshot)
     }
 
@@ -625,5 +670,107 @@ nonisolated struct SnapshotHistory {
             if entries[index].time <= moment { return entries[index] }
         }
         return nil
+    }
+}
+
+/// Both channels of the last three seconds. In one piece and not in the snapshots, because each of those would have
+/// 32 KB of them and most of what the one before it has.
+nonisolated struct StereoHistory {
+    /// The most samples a second that it keeps. A faster source has more than anybody can hear.
+    static let highest = 50_000.0
+
+    /// Left and right in turns, in a circle.
+    private var circle: [Float] = []
+    /// How many samples of each channel there is room for, and how many there have been.
+    private var room = 0
+    private(set) var count = 0
+    /// So many samples that come in are one here, and the sum of those that aren't one yet.
+    private(set) var share = 1
+    private var sum = SIMD2<Float>.zero
+    private var summed = 0
+
+    init() { makeRoom(rate: 48_000) }
+
+    /// For sound at this rate. Like `SnapshotHistory`, it keeps what it has.
+    mutating func makeRoom(rate: Double) {
+        share = max(Int((rate / Self.highest).rounded(.up)), 1)
+        (sum, summed) = (.zero, 0)
+        let needed =
+            Int((FrameMoment.memory + 0.1) * rate) / share + 2 * AudioSnapshot.stereoCount
+        guard needed > room else { return }
+        var larger = [Float](repeating: 0, count: 2 * needed)
+        // Each sample goes where its number says, which is another place in a larger circle.
+        for number in max(count - room, 0)..<count {
+            for side in 0...1 { larger[2 * (number % needed) + side] = circle[2 * (number % room) + side] }
+        }
+        (circle, room) = (larger, needed)
+    }
+
+    /// Adds samples of both channels, or the same ones to both.
+    mutating func add(_ mix: UnsafePointer<Float>, _ stereo: UnsafePointer<Float>?, count: Int) {
+        guard share > 1 else { return keep(mix, stereo, count: count) }
+        for index in 0..<count {
+            sum += stereo.map { SIMD2($0[2 * index], $0[2 * index + 1]) } ?? SIMD2(repeating: mix[index])
+            summed += 1
+            guard summed == share else { continue }
+            let place = self.count % room
+            (circle[2 * place], circle[2 * place + 1]) = (sum.x / Float(share), sum.y / Float(share))
+            (sum, summed) = (.zero, 0)
+            self.count += 1
+        }
+    }
+
+    private mutating func keep(_ mix: UnsafePointer<Float>, _ stereo: UnsafePointer<Float>?, count: Int) {
+        var done = 0
+        while done < count {
+            let place = self.count % room
+            let part = min(count - done, room - place)
+            circle.withUnsafeMutableBufferPointer { circle in
+                let into = circle.baseAddress! + 2 * place
+                if let stereo {
+                    into.update(from: stereo + 2 * done, count: 2 * part)
+                } else {
+                    var split = DSPSplitComplex(
+                        realp: UnsafeMutablePointer(mutating: mix + done),
+                        imagp: UnsafeMutablePointer(mutating: mix + done))
+                    into.withMemoryRebound(to: DSPComplex.self, capacity: part) {
+                        vDSP_ztoc(&split, 1, $0, 2, vDSP_Length(part))
+                    }
+                }
+            }
+            done += part
+            self.count += part
+        }
+    }
+
+    /// What comes next has nothing to do with what there was.
+    mutating func addSilence() {
+        let silence = [Float](repeating: 0, count: 2 * AudioSnapshot.stereoCount)
+        (sum, summed) = (.zero, 0)
+        keep(silence, silence, count: AudioSnapshot.stereoCount)
+    }
+
+    /// The samples up to number `last`, or up to the newest one if it isn't there yet.
+    func samples(until last: Int) -> [SIMD2<Float>] {
+        let length = AudioSnapshot.stereoCount
+        // From before the beginning there are zeros, which is also what Swift fills the circle with.
+        let first = max(min(last, count) - length, count - room, 0)
+        let known = max(min(last, count) - first, 0)
+        return [SIMD2<Float>](unsafeUninitializedCapacity: length) { pairs, initialized in
+            let into = UnsafeMutableRawPointer(pairs.baseAddress!)
+            let pair = MemoryLayout<SIMD2<Float>>.stride
+            memset(into, 0, (length - known) * pair)
+            circle.withUnsafeBufferPointer { circle in
+                var done = 0
+                while done < known {
+                    let place = (first + done) % room
+                    let part = min(known - done, room - place)
+                    memcpy(
+                        into + (length - known + done) * pair, circle.baseAddress! + 2 * place, part * pair)
+                    done += part
+                }
+            }
+            initialized = length
+        }
     }
 }

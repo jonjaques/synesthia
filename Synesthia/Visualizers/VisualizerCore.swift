@@ -438,7 +438,7 @@ struct VisualizerFrame {
     /// The full 64-band array and the waveform, for whoever wants more than the scalar
     /// features. Its `beat` is the raw one, which the uniforms have as `kick`.
     let snapshot: AudioSnapshot
-    /// The last 32 beats of the spectrum, and the waveform at its full length.
+    /// The last 32 beats of the spectrum, the waveform at its full length, and both of its channels.
     let music: MusicTextures
 }
 

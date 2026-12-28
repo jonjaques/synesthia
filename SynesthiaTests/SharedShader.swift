@@ -24,7 +24,7 @@ enum SharedShader {
     }
 
     /// The value of a Metal expression of four floats for each of the questions. It can use `u`, the uniforms, and
-    /// `x`, a number. `past`, `wave` and `now` are those of `music`, and `f` is the struct of `file`.
+    /// `x`, a number. `past`, `wave`, `stereo` and `now` are those of `music`, and `f` is the struct of `file`.
     static func answers(
         _ expression: String, _ questions: [(u: VizUniforms, x: Float)], music: MusicTextures? = nil,
         in file: File? = nil
@@ -52,6 +52,7 @@ enum SharedShader {
                                 device float4* answers [[buffer(2)]], constant float& now [[buffer(3)]],
                                 constant \(file?.type ?? "float")* structs [[buffer(4)]],
                                 texture2d<float> past [[texture(0)]], texture2d<float> wave [[texture(1)]],
+                                texture2d<float> stereo [[texture(2)]],
                                 uint index [[thread_position_in_grid]]) {
                     constant VizUniforms& u [[maybe_unused]] = uniforms[index];
                     constant auto& f [[maybe_unused]] = structs[index % \(file?.count ?? 1)];
@@ -75,6 +76,7 @@ enum SharedShader {
         encoder.setBuffer(try buffer(file?.bytes ?? [0, 0, 0, 0], context.device), offset: 0, index: 4)
         encoder.setTexture(music.past, index: 0)
         encoder.setTexture(music.wave, index: 1)
+        encoder.setTexture(music.stereo, index: 2)
         encoder.dispatchThreads(
             MTLSize(width: questions.count, height: 1, depth: 1),
             threadsPerThreadgroup: MTLSize(width: pipeline.threadExecutionWidth, height: 1, depth: 1))

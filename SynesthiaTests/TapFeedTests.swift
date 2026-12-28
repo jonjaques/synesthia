@@ -32,6 +32,65 @@ struct TapFeedTests {
         #expect(heard.bands == expected.bands)
     }
 
+    /// How the channels of a sound can lie in what Core Audio hands over.
+    enum Layout: CaseIterable { case one, interleaved, apart, around }
+
+    /// Left stays left and right stays right, in the right order, all the way to the end of the ring and around. What
+    /// is mixed of them is the same to the last bit as if nobody had asked for the two.
+    @Test(arguments: Layout.allCases, [512, 471])
+    func leftAndRightGetThroughAsTheyAre(layout: Layout, frames: Int) async {
+        let (tapped, plain) = (AudioAnalyzer(), AudioAnalyzer())
+        let feed = TapFeed(intake: SoundIntake(analyzer: tapped))
+        let sound = (0..<frames * 160).map {
+            SIMD2(Float(sin(Double($0) / 31)), 0.5 * Float(sin(Double($0) / 47)))
+        }
+        for first in stride(from: 0, to: sound.count, by: frames) {
+            let block = sound[first..<first + frames]
+            let (left, right) = (block.map(\.x), block.map(\.y))
+            // The last two are what comes out of the speakers behind.
+            let channels: [[Float]] =
+                switch layout {
+                case .one: [left]
+                case .interleaved, .apart: [left, right]
+                case .around: [left, right, left.map { $0 / 3 }, right.map { $0 / 7 }]
+                }
+            let time = 1_000 + Double(first) / 48_000
+            if layout == .interleaved {
+                feed.write(block.flatMap { [$0.x, $0.y] }, channels: 2, at: time)
+            } else {
+                feed.write(apart: channels, at: time)
+            }
+            let mix = left.indices.map { frame in
+                channels.reduce(0) { $0 + $1[frame] } * (1 / Float(channels.count))
+            }
+            plain.append(mix, count: frames, sampleRate: 48_000, at: time)
+            await feed.settle()
+        }
+        let end = 1_000 + Double(sound.count) / 48_000
+        let (heard, expected) = (tapped.latest(at: end), plain.latest(at: end))
+        #expect(heard.samples == expected.samples && heard.bands == expected.bands)
+        #expect(
+            heard.stereo == sound.suffix(4_096).map { layout == .one ? SIMD2($0.x, $0.x) : $0 })
+    }
+
+    /// Something that isn't a number, or far too loud, is silence. It counts for its own side alone, and in the mix of
+    /// two that cancel each other out nothing is wrong with it.
+    @Test func whatIsBrokenOnOneSideIsSilentThere() async {
+        let analyzer = AudioAnalyzer()
+        let feed = TapFeed(intake: SoundIntake(analyzer: analyzer))
+        var block = [SIMD2<Float>](repeating: SIMD2(0.5, 0.25), count: 1_024)
+        block[1_000].y = .nan
+        block[1_010] = SIMD2(1e9, -1e9)
+        feed.write(block.flatMap { [$0.x, $0.y] }, channels: 2, at: 1_000)
+        await feed.settle()
+        let stereo = analyzer.latest(at: 1_000.03).stereo.suffix(1_024).map { $0 }
+        for (index, sample) in stereo.enumerated() {
+            #expect(
+                sample == (index == 1_000 ? SIMD2(0.5, 0) : index == 1_010 ? .zero : SIMD2(0.5, 0.25)))
+        }
+        #expect(analyzer.latest(at: 1_000.03).samples.allSatisfy { $0.isFinite && $0 < 1 })
+    }
+
     /// This is what tells a permission from a quiet Mac.
     @Test func onlyASampleThatIsNotZeroCountsAsHearing() async {
         let feed = TapFeed(intake: SoundIntake(analyzer: AudioAnalyzer()))
@@ -150,6 +209,21 @@ struct TapFeedTests {
 extension TapFeed {
     /// Waits until the queue has taken everything.
     nonisolated func settle() async { while backlog > 0 { await Task.yield() } }
+
+    /// The same with a buffer for every channel, which is what an audio unit gets.
+    nonisolated func write(apart channels: [[Float]], at time: Double) {
+        let list = AudioBufferList.allocate(maximumBuffers: channels.count)
+        defer { free(list.unsafeMutablePointer) }
+        for (index, samples) in channels.enumerated() {
+            let copy = UnsafeMutableBufferPointer<Float>.allocate(capacity: samples.count)
+            _ = copy.initialize(from: samples)
+            list[index] = AudioBuffer(copy, numberOfChannels: 1)
+        }
+        defer { for buffer in list { free(buffer.mData) } }
+        var stamp = AudioTimeStamp()
+        (stamp.mHostTime, stamp.mFlags) = (AVAudioTime.hostTime(forSeconds: time), .hostTimeValid)
+        write(list.unsafePointer, at: stamp)
+    }
 
     /// What Core Audio's callback does, with interleaved channels, which is what a tap delivers. `time` is the
     /// host time of the first sample, and without one the stamp says so.

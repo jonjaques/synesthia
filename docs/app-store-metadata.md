@@ -91,6 +91,9 @@ another figure, and two hundred thousand grains travel there.
 Pulsar — the last eighteen beats as fine lines on black, one behind the other.
 The music rises in front and travels away.
 
+Lissajous — an old oscilloscope with three beams, for bass, middle and treble.
+Each draws the two strongest notes against each other, and the phosphor glows on.
+
 Each one has its own palette, sensitivity, speed, and shape controls, and
 remembers them separately.
 

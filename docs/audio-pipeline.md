@@ -46,13 +46,18 @@ flowchart TD
     IN -- "if the app listens<br>for the beat" --> LI
 ```
 
-The analyzer and the listener both get one channel. Neither spectrum nor beat cares
-about stereo, so everything is mixed down on the way.
+Neither spectrum nor beat cares about stereo. So everything is mixed down on the way, and what
+the analyzer and the listener say is about that one channel. Beside the mix the intake takes the
+**left and the right channel** (`stereo`). The analyzer analyzes neither and keeps both for as long
+as its Snapshots, for a visualizer that draws the one against the other. A source with one channel
+has it on both sides, and of more than two they are the first two, which are left and right in every
+layout that has them.
 
 There can be anything in a file or in what another app plays, also samples that aren't
 numbers. A filter or a running sum that takes in a single one of them never gets back to
 a number, and neither does the picture. So the intake puts silence in place of those,
-and of any sample more than 60 dB above full scale. `SongMapper` does the same with a file.
+and of any sample more than 60 dB above full scale. `SongMapper` does the same with a file. The two
+channels are looked at by themselves, because in the mix of them two broken samples can cancel out.
 
 They also all answer to one interface. `AudioSource` is four methods —
 `isRunning`, `onStopped`, `start()`, `stop()` — and it exists because
@@ -74,8 +79,9 @@ else. Its permission is called _System Audio Recording_ and doesn't cover the sc
 A tap can't be read by itself. `TapSession` puts it into a private aggregate device,
 which is read like a microphone: Core Audio calls `readTap` on its own thread with a
 block of samples every 10.7 ms. That thread may not allocate or wait for a lock, and
-the analyzer does both. So `TapFeed` only copies the samples into a ring there, with the
-time that Core Audio gives for the block in a second one, and a queue takes them on.
+the analyzer does both. So `TapFeed` only copies the samples into rings there, the mix into one
+and both channels into another, with the time that Core Audio gives for the block in a third, and a
+queue takes them on.
 
 What to know before changing it:
 
@@ -285,7 +291,10 @@ window of the most recent 2048 samples, and runs one analysis pass every 1024 ne
 samples, however large the blocks are that they come in — so consecutive FFTs overlap by
 50%, giving ~47 snapshots per second at 48 kHz. It remembers those of the last three
 seconds, because what a frame shows may have been heard a while ago
-(see [Two ways](#part-6-two-ways)).
+(see [Two ways](#part-6-two-ways)). The two channels of those seconds are in one piece
+beside them (`StereoHistory`, 1.2 MB at 48 kHz). In every snapshot they would take 5 MB, most of it
+the same samples again. It keeps at most 50,000 a second. At 192 kHz, 4,096 samples are 21 ms, which is less than
+one wave of a low note, so there it keeps the means of four.
 
 ```mermaid
 flowchart TD
@@ -356,18 +365,20 @@ zero rather than jump-cutting.
 Everything below is computed from the band array and packed into
 `AudioSnapshot` (all values ≈ 0…1):
 
-| Feature                   | What it is                                         | How it's computed                                   |
-| ------------------------- | -------------------------------------------------- | --------------------------------------------------- |
-| `bands[64]`               | The spectrum itself                                | Steps 1–4 above                                     |
-| `samples[1024]`           | The newest 1,024 samples, for a line up close      | As they came in                                     |
-| `waveform[256]`           | The raw wave shape, for oscilloscope-style visuals | Every fourth of those                               |
-| `level`                   | Overall loudness                                   | RMS of the window, dB-mapped (plus auto-gain)       |
-| `bass` / `mid` / `treble` | Coarse register energies                           | Averages over band ranges                           |
-| `components[8]`           | Finer named sub-bands (sub-bass … air)             | Averages over ranges mapped from fixed Hz edges     |
-| `beat`                    | Kick-drum envelope: 1 on a hit, exponential decay  | Bass energy vs. its own running average (see below) |
-| `trebleBeat`              | Hi-hat/snare-snap envelope; decays faster          | Same scheme over the top bands                      |
-| `flux`                    | "How much _new_ energy just arrived" — any onset   | Sum of positive per-band changes between passes     |
-| `centroid`                | Spectral brightness (dark ↔ airy)                  | Energy-weighted mean band index                     |
+| Feature                   | What it is                                         | How it's computed                                    |
+| ------------------------- | -------------------------------------------------- | ---------------------------------------------------- |
+| `bands[64]`               | The spectrum itself                                | Steps 1–4 above                                      |
+| `samples[1024]`           | The newest 1,024 samples, for a line up close      | As they came in                                      |
+| `waveform[256]`           | The raw wave shape, for oscilloscope-style visuals | Every fourth of those                                |
+| `stereo[4096]`            | The left and the right channel, 85 ms at 48 kHz    | Before they were mixed. Above 50 kHz means of 2 or 4 |
+| `stereoRate`              | How many of those samples make a second            | From the source, 50,000 at the most                  |
+| `level`                   | Overall loudness                                   | RMS of the window, dB-mapped (plus auto-gain)        |
+| `bass` / `mid` / `treble` | Coarse register energies                           | Averages over band ranges                            |
+| `components[8]`           | Finer named sub-bands (sub-bass … air)             | Averages over ranges mapped from fixed Hz edges      |
+| `beat`                    | Kick-drum envelope: 1 on a hit, exponential decay  | Bass energy vs. its own running average (see below)  |
+| `trebleBeat`              | Hi-hat/snare-snap envelope; decays faster          | Same scheme over the top bands                       |
+| `flux`                    | "How much _new_ energy just arrived" — any onset   | Sum of positive per-band changes between passes      |
+| `centroid`                | Spectral brightness (dark ↔ airy)                  | Energy-weighted mean band index                      |
 
 ### Beat detection
 
@@ -411,6 +422,7 @@ freezing the last loud frame on screen — the visuals gracefully dim to black a
 speed whether the render loop pulls at 30 or 120 fps. Sound that hasn't been played yet
 doesn't count as missing. When the sound comes back after such a gap, it is analyzed as if
 nothing had been there before, but for the levels, which go on from where they had faded to.
+In `stereo` there is silence between the two.
 Switching sources calls `reset()`, clearing everything instantly so the previous
 source's tail doesn't bleed into the new one.
 
@@ -850,6 +862,12 @@ the median is less than 4 ms off. A kick all by itself comes 6 ms early, which n
 Shorter windows would know a kick sooner and tell the low notes apart worse. For whatever has to be
 exact there is the Count, which doesn't wait for anything.
 
+**`stereo` doesn't wait for a pass.** It ends just as far ahead of the moment of a frame as `samples` do of
+theirs, and moves on with every sample that is heard. A trace that went on in steps of 21 ms would stand still in
+every fifth frame at 60 a second, and in more than every second one at 120. Where the sound hasn't been played yet,
+it ends with the newest there is, and so moves on by blocks, of 512 samples in a file and in system audio. So don't
+count on finding exactly one frame's worth of new samples in it.
+
 ### When Core Audio doesn't answer
 
 It can stop answering for the whole Mac, and every call to its hardware layer then stands still for
@@ -870,7 +888,7 @@ Audio goes in under `CoreAudioHardware`.
 ## Design notes
 
 - **Why a snapshot struct?** The render thread gets a _copy_ under the lock.
-  After that, it can read all 300+ floats for the rest of the frame with no
+  After that, it can read all of it for the rest of the frame with no
   synchronization and total consistency (bands, beat, and waveform all from
   the same instant).
 - **Why is the analyzer a singleton?** There is exactly one audio pipeline

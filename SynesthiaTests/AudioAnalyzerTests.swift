@@ -417,7 +417,7 @@ nonisolated struct AudioAnalyzerTests {
 
     private func isSame(_ one: AudioSnapshot, _ other: AudioSnapshot) -> Bool {
         one.bands == other.bands && one.waveform == other.waveform && one.level == other.level
-            && one.beat == other.beat && one.loudness == other.loudness
+            && one.beat == other.beat && one.loudness == other.loudness && one.stereo == other.stereo
     }
 
     /// For three seconds anybody can ask what there was at any moment, and gets what they would have got then. Older than
@@ -566,6 +566,113 @@ nonisolated struct AudioAnalyzerTests {
         }
     }
 
+    // MARK: - Both channels
+
+    /// Two tones that have nothing to do with each other, one on each side.
+    private func duet(_ count: Int, rate: Double = sampleRate) -> [SIMD2<Float>] {
+        (0..<count).map {
+            let time = Double($0) / rate
+            return SIMD2(Float(0.5 * sin(2 * .pi * 220 * time)), Float(0.3 * sin(2 * .pi * 331 * time)))
+        }
+    }
+
+    /// Has an analyzer hear both channels, in blocks as they come.
+    private func hear(
+        _ sound: [SIMD2<Float>], in blocks: Int, rate: Double = sampleRate,
+        by analyzer: AudioAnalyzer = AudioAnalyzer()
+    ) -> AudioAnalyzer {
+        for first in stride(from: 0, to: sound.count, by: blocks) {
+            let block = sound[first..<min(first + blocks, sound.count)]
+            analyzer.append(
+                block.map { ($0.x + $0.y) * 0.5 }, count: block.count, sampleRate: rate, at: time.now,
+                stereo: block.flatMap { [$0.x, $0.y] })
+            time.now += Double(block.count) / rate
+        }
+        return analyzer
+    }
+
+    /// The newest 4,096 samples of each channel are there for every moment of the last three seconds, and they move
+    /// on with every sample and not with every pass. However the sound came in, and at any rate. Of a fast one they
+    /// are the means of two samples or of four, or they would be too short for the notes of a bass.
+    @Test(arguments: [(480, 44_100.0), (1_024, 48_000), (4_800, 48_000), (311, 96_000), (512, 192_000)])
+    func bothChannelsAreThereForEveryMoment(blocks: Int, rate: Double) {
+        let sound = duet(Int(4 * rate), rate: rate)
+        let start = time.now
+        let analyzer = hear(sound, in: blocks, rate: rate)
+        let share = rate > 100_000 ? 4 : rate > 50_000 ? 2 : 1
+        let kept = stride(from: 0, to: sound.count, by: share).map { first in
+            sound[first..<first + share].reduce(.zero, +) / Float(share)
+        }
+        for ago in stride(from: 0.0, to: 2.9, by: 0.0371) {
+            let moment = time.now - ago
+            let snapshot = analyzer.latest(at: moment)
+            // As far ahead of the moment as `samples` are, where there is anything.
+            let end = min(
+                Int(((moment - start) * rate / Double(share)).rounded()) + AudioAnalyzer.lateness / share,
+                kept.count)
+            #expect(snapshot.stereoRate == rate / Double(share))
+            #expect(snapshot.stereo.count == AudioSnapshot.stereoCount)
+            #expect(snapshot.stereo == Array(kept[(end - 4_096)..<end]), "\(ago) seconds ago")
+        }
+    }
+
+    /// What `samples` have is the end of it, mixed, or up to one pass earlier.
+    @Test func bothChannelsAreTheSoundThatWasMixed() {
+        let analyzer = hear(duet(48 * 1_024), in: 1_024)
+        for pass in 1..<40 {
+            let end = time.now - Double(pass * 1_024) / Self.sampleRate
+            let snapshot = analyzer.latest(at: end - Double(AudioAnalyzer.lateness) / Self.sampleRate + 1e-9)
+            #expect(snapshot.stereo.suffix(1_024).map { ($0.x + $0.y) * 0.5 } == snapshot.samples)
+        }
+    }
+
+    /// Nothing else that the Analyzer says depends on them.
+    @Test func whatItSaysAboutTheMixStaysAsItIs() {
+        let sound = duet(48_000)
+        let both = hear(sound, in: 1_024)
+        time.now -= 1
+        let mix = AudioAnalyzer()
+        for first in stride(from: 0, to: sound.count, by: 1_024) {
+            append(sound[first..<min(first + 1_024, sound.count)].map { ($0.x + $0.y) * 0.5 }, to: mix)
+        }
+        for ago in stride(from: 0.0, to: 0.9, by: 0.05) {
+            let (one, other) = (both.latest(at: time.now - ago), mix.latest(at: time.now - ago))
+            #expect(one.samples == other.samples && one.bands == other.bands && one.level == other.level)
+            #expect(one.beat == other.beat && one.flux == other.flux && one.centroid == other.centroid)
+            // A source with one channel has it on both sides.
+            #expect(other.stereo.allSatisfy { $0.x == $0.y })
+            #expect(other.stereo.suffix(1_000).contains { abs($0.x) > 0.1 })
+        }
+    }
+
+    /// After a pause, after a reset and before anything was heard there is silence, and not what somebody else played.
+    @Test func bothChannelsAreSilentWhereNothingWasHeard() {
+        let analyzer = AudioAnalyzer()
+        #expect(analyzer.latest(at: 0).stereo == [SIMD2<Float>](repeating: .zero, count: 4_096))
+        let sound = duet(1_024)
+        _ = hear(duet(48_000), in: 1_024, by: analyzer)
+        time.now += 5
+        _ = hear(sound, in: 1_024, by: analyzer)
+        let after = analyzer.latest(at: time.now).stereo
+        #expect(after.dropLast(1_024).allSatisfy { $0 == .zero })
+        #expect(Array(after.suffix(1_024)) == sound)
+        analyzer.reset()
+        #expect(analyzer.latest(at: time.now).stereo.allSatisfy { $0 == .zero })
+        _ = hear(sound, in: 1_024, by: analyzer)
+        #expect(analyzer.latest(at: time.now).stereo.dropLast(1_024).allSatisfy { $0 == .zero })
+    }
+
+    /// When a source stops, they fade like everything else.
+    @Test func bothChannelsFadeWhenTheSoundIsOver() {
+        let analyzer = hear(duet(48_000), in: 1_024)
+        func loudest(_ after: Double) -> Float {
+            analyzer.latest(at: time.now + after).stereo.map { abs($0.x) }.max()!
+        }
+        #expect(loudest(0.2) > 0.49)
+        #expect(loudest(0.4) < 0.25 && loudest(0.4) > 0.1)
+        #expect(loudest(2) < 0.001)
+    }
+
     // MARK: - Lifecycle
 
     @Test func resetClearsAnalysisState() {
@@ -634,6 +741,10 @@ nonisolated struct AudioAnalyzerTests {
                 pcm, at: AVAudioTime(hostTime: AVAudioTime.hostTime(forSeconds: 1)))
             return analyzer.latest(at: 1.05)
         }
+        // Every channel on its own side, and nothing in between.
+        let sides = try mixed(right: 0.5).stereo.suffix(1_000)
+        #expect(sides.contains { $0.x > 0.49 })
+        #expect(sides.allSatisfy { $0.y == 0.5 * $0.x })
         let equal = try mixed(right: 1)
         #expect(abs(equal.waveform.map(abs).max()! - 0.5) < 0.01)
         #expect(peakBand(equal) == expectedBand(for: 1_000))

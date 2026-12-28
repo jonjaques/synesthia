@@ -186,13 +186,17 @@ Synesthia/
     ├── PulsarVisualizer.swift    The last eighteen beats as fine lines, one behind the other
     ├── PulsarChart.swift         How far Pulsar's paper has moved, and what is written on each line of it
     ├── PulsarColors.swift        …and the colors of its lines and accents, in every Palette
+    ├── LissajousVisualizer.swift
+    │                             An old oscilloscope that draws the notes against each other
+    ├── Oscilloscope.swift        Which figures stand on the tube of Lissajous, and when they change
+    ├── Intervals.swift           …and which two notes are the strongest in each third of both channels
     ├── InkVisualizer.swift       Watercolor on wet paper
     └── InkHand.swift             What its brushes do, and what pushes the water
 
 SynesthiaTests/                   Swift Testing bundle; audio analysis, the beat, now-playing, the
                                   frame loop's decisions, and what the visualizers
                                   share with their shaders
-SynesthiaTests/Songs/             Three test songs, and where their beats and the Demo Track's are
+SynesthiaTests/Songs/             The test songs, and where their beats and the Demo Track's are
 Makefile                          Every build/asset/release command in one place
 VERSION                           Current marketing version and build number, at a glance
 scripts/                          Demo-track generator, screenshot capture, release pipelines

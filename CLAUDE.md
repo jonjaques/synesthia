@@ -68,7 +68,8 @@ Synesthia/
 ├── Audio/
 │   ├── AudioAnalyzer.swift       nonisolated, lock-guarded vDSP FFT → AudioSnapshot (64 bands,
 │   │                             waveform, bass/mid/treble/level, beat envelope), and those of
-│   │                             the last three seconds; slow auto-gain normalizes source
+│   │                             the last three seconds, with both channels of the sound beside
+│   │                             the mix that it analyzes; slow auto-gain normalizes source
 │   │                             loudness (Normalize Loudness toggle)
 │   ├── SystemAudioTap.swift      The Mac's own sound, through a Core Audio tap: sound only,
 │   │                             no screen recording. Read "System audio" in
@@ -87,9 +88,9 @@ Synesthia/
 │   ├── SoundHardware.swift       The one place that asks which devices there are and how long they
 │   │                             take, off the main thread. A protocol, so tests make some up
 │   ├── WayToTheEar.swift         That, and what the user has added for this device
-│   └── SoundIntake.swift         Where every Source puts its sound: the Analyzer, and the
-│                                 SongListener where the app listens for the beat, and the
-│                                 TrackRecorder
+│   └── SoundIntake.swift         Where every Source puts its sound, mixed down: the Analyzer,
+│                                 which gets left and right as well, and the SongListener where
+│                                 the app listens for the beat, and the TrackRecorder
 ├── Song/                         Where the beat is, and what the song is doing. Read parts 3, 4
 │   │                             and 6
 │   │                             of docs/audio-pipeline.md
@@ -190,8 +191,9 @@ Synesthia/
     │                             state that takes (hit edges, counters, Reduce Motion smoother).
     │                             Moves the canvas's MusicTextures on as well. Takes the clock as
     │                             values, so it is deterministic and testable
-    ├── MusicTextures.swift       The spectrum of the last 32 beats and the last 1,024 samples, for
-    │                             shaders. One for each canvas, whatever draws on it
+    ├── MusicTextures.swift       The spectrum of the last 32 beats, the last 1,024 samples and the last
+    │                             4,096 of both channels, for shaders. One for each canvas, whatever
+    │                             draws on it
     ├── Spring.swift              A value on a spring, exact at any frame rate
     ├── RenderScaleLadder.swift   The adaptive-resolution decision, from lost refreshes and
     │                             late frames, never GPU time; and what happens to it while two
@@ -218,6 +220,8 @@ Synesthia/
     ├── SandFigure.swift          …and the figures that it rings in
     ├── PulsarChart.swift         How far Pulsar's paper has moved, and what is written on each line of it
     ├── PulsarColors.swift        …and the colors of its lines and accents, in every Palette
+    ├── Oscilloscope.swift        Which figures stand on the tube of Lissajous, and when they change
+    ├── Intervals.swift           …and which two notes are the strongest in each third of both channels
     ├── InkHand.swift             What Ink's five brushes do, and what pushes its water
     └── <Name>Visualizer.swift    …and the class of each: NebulaVisualizer, InkVisualizer, …
 
@@ -254,7 +258,9 @@ SynesthiaTests/                   Swift Testing bundle; AudioAnalyzer DSP, VizUn
                                   `takesTurns` (TurnTaking.swift), or it fails on CI
 SynesthiaTests/Songs/             House, drum and bass and a waltz whose every beat is known, as AAC,
                                   each with its truth, Readings, First Play and what Music
-                                  Understanding says about all of it. `TestSong` in
+                                  Understanding says about all of it. Their two channels are the
+                                  same, 5 ms apart; in a fourth, `stereo`, every instrument has a
+                                  place between left and right. `TestSong` in
                                   SongTests.swift reads them; scripts/songs writes them.
                                   demo-truth.json and demo-analysis.json are the Demo Track's, for
                                   DemoTrackTests and DemoMapTests
@@ -286,9 +292,9 @@ web/functions/                    Pages Functions: /appcast.xml, /download, /dow
                                   version is an upload, not a site rebuild
 ```
 
-Data flow: audio threads → `SoundIntake.take` → `AudioAnalyzer.append` (NSLock; the system-audio tap and files go through `TapFeed`'s lock-free rings and a queue first) → render loop asks `CanvasTime`, which knows which moment the frame is about and pulls everything about it through `SongClock.look`: what the analyzer said then (`latest(at:)`) and where the music was, from the `SongListener`, which gets the sound from the intake too. That of system audio also goes to the `TrackRecorder` of song memory in a local build. Every block of sound comes with its host time, and the analyzer, the listener and the clock never ask what time it is, so tests can play songs faster than they are. The exception is a new song that `AppState` or `FileSource` reports: it begins at the real time (a file asks `SoundIntake.now`, which tests replace), and older sound is thrown away. Beside the sound a file says where in it that is, which is what makes its Song Map worth anything. Audio never publishes into SwiftUI; only what changes at human speed is observable: `AppState`, `NowPlayingObserver`, `PlayerRemote`, `WayToTheEar`, `SongNames`, `SongMemory` and the settings.
+Data flow: audio threads → `SoundIntake.take` → `AudioAnalyzer.append` (NSLock; the system-audio tap and files go through `TapFeed`'s lock-free rings and a queue first) → render loop asks `CanvasTime`, which knows which moment the frame is about and pulls everything about it through `SongClock.look`: what the analyzer said then (`latest(at:)`) and where the music was, from the `SongListener`, which gets the sound from the intake too. That of system audio also goes to the `TrackRecorder` of song memory in a local build. Every block of sound comes with its host time, and the analyzer, the listener and the clock never ask what time it is, so tests can play songs faster than they are. The exception is a new song that `AppState` or `FileSource` reports: it begins at the real time (a file asks `SoundIntake.now`, which tests replace), and older sound is thrown away. Beside the sound a file says where in it that is, which is what makes its Song Map worth anything. The sound is a mix of all channels, and everything that is said about a song comes from that. Left and right go along as `stereo`, only as far as the analyzer, which keeps them for visualizers (`AudioSnapshot.stereo`, `frame.music.stereo`). Audio never publishes into SwiftUI; only what changes at human speed is observable: `AppState`, `NowPlayingObserver`, `PlayerRemote`, `WayToTheEar`, `SongNames`, `SongMemory` and the settings.
 
-**Plugin contract**: a visualizer = class conforming to `Visualizer` + its `Pipelines` + static `VisualizerDescriptor` (at most 8 options, 10 for Nebula, surfaced automatically in the UI, each delivered to the `p[16]` slot it declares via `VisualizerOption.slot`, and the Palette it starts with) + shader functions in a `.metal` file of its own that includes `Shared.h`. Give it a line in `VisualizerRegistry.swift`, a row in `VizUniformsTests` and a thumbnail. **It is built in two steps**, both `nonisolated` and off the main thread: `make` compiles pipelines and nothing else, because that runs for every visualizer after launch, and `Pipelines.prepare(device:width:height:)` makes the textures, the buffers and the state. A test fails if the first step makes a texture or a buffer. A visualizer may encode compute passes as well as render passes — `GPUParticleSystem` is the reusable scaffolding for GPU-resident simulations (Nebula runs on it), and `RenderPasses.swift` has the plumbing for everything else. A picture made of light draws into half floats and ends with `HDRFinish`; `frame.music` has the last 32 beats of the spectrum. Before writing a per-pixel effect, read "Keeping it cheap" in `docs/rendering.md`.
+**Plugin contract**: a visualizer = class conforming to `Visualizer` + its `Pipelines` + static `VisualizerDescriptor` (at most 8 options, 10 for Nebula, surfaced automatically in the UI, each delivered to the `p[16]` slot it declares via `VisualizerOption.slot`, and the Palette it starts with) + shader functions in a `.metal` file of its own that includes `Shared.h`. Give it a line in `VisualizerRegistry.swift`, a row in `VizUniformsTests` and a thumbnail. **It is built in two steps**, both `nonisolated` and off the main thread: `make` compiles pipelines and nothing else, because that runs for every visualizer after launch, and `Pipelines.prepare(device:width:height:)` makes the textures, the buffers and the state. A test fails if the first step makes a texture or a buffer. A visualizer may encode compute passes as well as render passes — `GPUParticleSystem` is the reusable scaffolding for GPU-resident simulations (Nebula runs on it), and `RenderPasses.swift` has the plumbing for everything else. A picture made of light draws into half floats and ends with `HDRFinish`; `frame.music` has the last 32 beats of the spectrum and the last 80 to 90 ms of both channels. Before writing a per-pixel effect, read "Keeping it cheap" in `docs/rendering.md`.
 
 **Only the Pulse (`u.beat`) may light up something large.** It comes three times a second at the most. The bands, the levels, `kick` and `trebleBeat` come far more often, and a picture that follows them flashes, however dim it is. Large things follow an `Afterglow` or travel; small ones can follow anything. "Showing the beat" in `docs/visualizers.md` has the ways to do it.
 

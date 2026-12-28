@@ -10,6 +10,9 @@ import Testing
 nonisolated struct TestSong: CustomTestStringConvertible {
     let name: String
     static let all = ["house", "drum-and-bass", "waltz"].map(TestSong.init)
+    /// In those the right channel is the left one, 5 ms later. In this one every instrument has a place between left and
+    /// right. It isn't one of `all`, because to anybody who counts beats it has nothing new to say.
+    static let stereo = TestSong(name: "stereo")
     var testDescription: String { name }
 
     /// Where things are in it, in seconds.
@@ -83,14 +86,14 @@ nonisolated struct StereoSound {
 struct SongTests {
     /// An AAC file begins with samples that aren't part of the sound. If a decoder ever leaves them in, every beat
     /// comes 48 ms late, which is just enough to call a good clock wrong.
-    @Test(arguments: TestSong.all)
+    @Test(arguments: TestSong.all + [.stereo])
     func theSoundBeginsOnTheFirstBeat(song: TestSong) throws {
         let (samples, rate) = try song.sound()
         let first = try #require(samples.firstIndex { abs($0) > 0.1 })
         #expect(try abs(Double(first) / rate - #require(song.truth().beats.first)) < 0.01)
     }
 
-    @Test(arguments: TestSong.all)
+    @Test(arguments: TestSong.all + [.stereo])
     func theFirstPlayGoesToTheEndOfTheSound(song: TestSong) throws {
         let (samples, rate) = try song.sound()
         let frames = Int(Double(samples.count) / rate * 60)
@@ -99,8 +102,39 @@ struct SongTests {
         for (name, values) in columns { #expect(abs(values.count - frames) <= 1, "\(name)") }
     }
 
+    /// In its break the lowest note of the chord is on the left and the highest on the right. They are still there when
+    /// the sound has gone the way of everything that the Mac plays.
+    @Test func inTheStereoSongLeftAndRightAreNotTheSame() async throws {
+        let file = try StereoSound(contentsOf: TestSong.stereo.file())
+        let analyzer = AudioAnalyzer()
+        let feed = TapFeed(intake: SoundIntake(analyzer: analyzer))
+        feed.setRate(file.rate)
+        // A minor, in the break.
+        let first = Int(49 * file.rate)
+        let sound = (first..<first + 512 * 60).flatMap { [file.left[$0], file.right[$0]] }
+        for block in 0..<60 {
+            let samples = Array(sound[(1_024 * block)..<(1_024 * (block + 1))])
+            feed.write(samples, channels: 2, at: 1_000 + Double(512 * block) / file.rate)
+            await feed.settle()
+        }
+        let stereo = analyzer.latest(at: 1_000 + 512 * 60 / file.rate).stereo
+        #expect(stereo.flatMap { [$0.x, $0.y] } == Array(sound.suffix(8_192)))
+        func loudness(of frequency: Double, _ side: KeyPath<SIMD2<Float>, Float>) -> Double {
+            var sum = SIMD2<Double>.zero
+            for (index, sample) in stereo.enumerated() {
+                let angle = 2 * .pi * frequency * Double(index) / file.rate
+                // Softly at both ends, or the other notes would get into it.
+                let window = 1 - cos(2 * .pi * Double(index) / Double(stereo.count))
+                sum += window * Double(sample[keyPath: side]) * SIMD2(cos(angle), sin(angle))
+            }
+            return (sum * sum).sum().squareRoot()
+        }
+        #expect(loudness(of: 220, \.x) > 5 * loudness(of: 220, \.y))
+        #expect(loudness(of: 329.63, \.y) > 5 * loudness(of: 329.63, \.x))
+    }
+
     /// Every beat of a Reading is one of the song's. Drum and bass gets only every second one, which is as good.
-    @Test(arguments: TestSong.all)
+    @Test(arguments: TestSong.all + [.stereo])
     func theReadingsHearItsBeats(song: TestSong) throws {
         let truth = try song.truth()
         let reading = try #require(song.readings().first { $0.end == 30 })
@@ -111,7 +145,7 @@ struct SongTests {
         }
     }
 
-    @Test(arguments: TestSong.all)
+    @Test(arguments: TestSong.all + [.stereo])
     func theDropsAreHeardAndNothingElseIs(song: TestSong) throws {
         let since = try #require(song.firstPlay()["since_drop"])
         let heard = since.indices.dropFirst().filter { since[$0] < since[$0 - 1] }.map { Double($0) / 60 }

@@ -382,7 +382,7 @@ nonisolated final class TapSession: OpenTap, @unchecked Sendable {
 ///
 /// The audio thread has a deadline every few milliseconds, and code that misses it
 /// loses sound. So it must not allocate or wait for a lock, and those two do both. It
-/// only writes into two rings here, one of samples and one of blocks, which a queue
+/// only writes into rings here, two of samples and one of blocks, which a queue
 /// empties.
 nonisolated final class TapFeed: @unchecked Sendable {
     /// A piece of `samples` that came in one call.
@@ -405,6 +405,8 @@ nonisolated final class TapFeed: @unchecked Sendable {
     /// As many blocks as fit, with 32 samples in each.
     private static let blockCapacity = 1 << 10
     private let samples = UnsafeMutablePointer<Float>.allocate(capacity: capacity)
+    /// The same sound before it was mixed, the left and the right sample in turns.
+    private let stereo = UnsafeMutablePointer<Float>.allocate(capacity: 2 * capacity)
     private let blocks = UnsafeMutablePointer<Block>.allocate(capacity: blockCapacity)
     /// Blocks since the beginning. Only the audio thread moves the first, and only the
     /// queue the second.
@@ -428,6 +430,7 @@ nonisolated final class TapFeed: @unchecked Sendable {
         self.playhead = playhead
         arrival = Atomic(intake.now())
         samples.initialize(repeating: 0, count: Self.capacity)
+        stereo.initialize(repeating: 0, count: 2 * Self.capacity)
         blocks.initialize(repeating: Block(), count: Self.blockCapacity)
         arrivals = DispatchSource.makeUserDataAddSource(
             queue: DispatchQueue(label: "synesthia.audio.feed", qos: .userInteractive))
@@ -438,6 +441,7 @@ nonisolated final class TapFeed: @unchecked Sendable {
     deinit {
         arrivals.cancel()
         samples.deallocate()
+        stereo.deallocate()
         blocks.deallocate()
     }
 
@@ -476,9 +480,11 @@ nonisolated final class TapFeed: @unchecked Sendable {
 
     func setRate(_ current: Double) { rate.store(current, ordering: .relaxed) }
 
-    /// Mixes one block down to mono, whichever way its channels are laid out. `stamp`
-    /// is when its first sample was played. On the audio thread, so without `for`: in a
-    /// Debug build every turn of one allocates.
+    /// Mixes one block down to mono, whichever way its channels are laid out, and keeps
+    /// the left and the right one beside that. Those are the first two in every layout
+    /// that has more, and a single one is both. `stamp` is when its first sample was
+    /// played. On the audio thread, so without `for`: in a Debug build every turn of one
+    /// allocates.
     func write(_ list: UnsafePointer<AudioBufferList>, at stamp: AudioTimeStamp) {
         let buffers = UnsafeMutableAudioBufferListPointer(UnsafeMutablePointer(mutating: list))
         let bufferCount = buffers.count
@@ -506,20 +512,28 @@ nonisolated final class TapFeed: @unchecked Sendable {
         let mask = Self.capacity - 1
         var frame = 0
         while frame < frames {
-            var sum: Float = 0
+            var (sum, left, right): (Float, Float, Float) = (0, 0, 0)
+            var before = 0
             index = 0
             while index < bufferCount {
+                let width = Int(buffers[index].mNumberChannels)
                 if let samples = buffers[index].mData?.assumingMemoryBound(to: Float.self) {
-                    let width = Int(buffers[index].mNumberChannels)
                     var channel = 0
                     while channel < width {
-                        sum += samples[frame * width + channel]
+                        let sample = samples[frame * width + channel]
+                        sum += sample
+                        if before + channel == 0 { left = sample }
+                        if before + channel == 1 { right = sample }
                         channel += 1
                     }
                 }
+                before += width
                 index += 1
             }
-            samples[(start + frame) & mask] = sum * share
+            let place = (start + frame) & mask
+            samples[place] = sum * share
+            stereo[2 * place] = left
+            stereo[2 * place + 1] = channels > 1 ? right : left
             frame += 1
         }
         let now = intake.now()
@@ -551,7 +565,7 @@ nonisolated final class TapFeed: @unchecked Sendable {
                 gate.pass {
                     intake.take(
                         samples + offset, count: count, sampleRate: block.rate, at: time + passed,
-                        position: position.map { $0 + passed })
+                        position: position.map { $0 + passed }, stereo: stereo + 2 * offset)
                 }
                 done += count
             }

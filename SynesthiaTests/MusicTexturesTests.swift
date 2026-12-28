@@ -197,19 +197,44 @@ struct MusicTexturesTests {
         }
     }
 
+    /// The shaders get left in x and right in y, by how long ago it was.
+    @Test func bothChannelsAreInTheOrderInWhichTheyWereHeard() throws {
+        let music = try Self.music()
+        var snapshot = AudioSnapshot()
+        // More of them than there are turns.
+        for turn in 1...20 {
+            snapshot.stereo = snapshot.stereo.indices.map {
+                SIMD2(sin(Float($0 * turn) / 300), Float($0) / 4_096)
+            }
+            Self.take(snapshot, at: 1, into: music)
+        }
+        let ago = [0, 1, 700, 4_000, 4_095]
+        let answers = try SharedShader.answers(
+            "float4(stereoAgo(stereo, x), 0.0, 0.0)", ago.map { (VizUniforms(), Float($0)) }, music: music)
+        for (ago, answer) in zip(ago, answers) {
+            let sample = snapshot.stereo[4_095 - ago]
+            #expect(abs(answer.x - sample.x) < 0.002 && abs(answer.y - sample.y) < 0.002, "\(ago)")
+        }
+    }
+
     /// The GPU is up to three frames behind, and each of them keeps the waveform it was made with.
     @Test func theLastWaveformsStayAsTheyAre() throws {
         let music = try Self.music()
         let waves = (0..<4).map { turn in
             var snapshot = AudioSnapshot()
             snapshot.samples = snapshot.samples.map { _ in Float(turn) }
+            snapshot.stereo = snapshot.stereo.map { _ in SIMD2(Float(turn), -Float(turn)) }
             Self.take(snapshot, at: 1, into: music)
-            return music.wave
+            return (music.wave, music.stereo)
         }
-        for (turn, wave) in waves.enumerated() {
+        for (turn, (wave, stereo)) in waves.enumerated() {
             var texel: Float16 = -1
             wave.getBytes(&texel, bytesPerRow: 2048, from: MTLRegionMake2D(700, 0, 1, 1), mipmapLevel: 0)
             #expect(texel == Float16(turn))
+            var pair: [Float16] = [-1, 1]
+            stereo.getBytes(
+                &pair, bytesPerRow: 16_384, from: MTLRegionMake2D(3_000, 0, 1, 1), mipmapLevel: 0)
+            #expect(pair == [Float16(turn), -Float16(turn)])
         }
     }
 
@@ -219,6 +244,7 @@ struct MusicTexturesTests {
         var snapshot = Self.hearing(64)
         snapshot.bands[3] = .nan
         snapshot.samples[7] = .infinity
+        snapshot.stereo[4_000] = SIMD2(.nan, 0.5)
         Self.take(snapshot, at: 2, into: music)
         #expect(Self.row(0, of: music)[3] == 0)
         #expect(Self.row(0, of: music)[4] > 0.9)
@@ -226,5 +252,8 @@ struct MusicTexturesTests {
             try SharedShader.answers("sampleAt(wave, x)", [(VizUniforms(), 7.0 / 1023)], music: music) == [
                 .zero
             ])
+        let pair = "float4(stereoAgo(stereo, x), 0.0, 0.0)"
+        #expect(
+            try SharedShader.answers(pair, [(VizUniforms(), 95)], music: music) == [SIMD4(0, 0.5, 0, 0)])
     }
 }

@@ -1,9 +1,14 @@
 # Test songs
 
-Three songs that a script wrote, so that every beat, bar line and Drop in them is known. House at
+Songs that a script wrote, so that every beat, bar line and Drop in them is known. House at
 128 BPM has Builds and two Drops, drum and bass at 178 has two Drops, and a waltz at 140 has one.
 They are in `SynesthiaTests/Songs`, as AAC, each with what is known about it. The tests and
 `make visualizers` use them.
+
+The right channel of those three is the left one, 5 ms later. In a fourth, `stereo`, every instrument has
+a place of its own: the notes of a chord go from left to right, the hi-hat and the melody from side to side,
+and kick and bass are in the middle. It is for whatever has to tell the two channels apart. It has house
+beats at 124 BPM and one Drop.
 
 What is known about the Demo Track lies there as well. The song itself is
 `Synesthia/Resources/DemoLoop.m4a`, and `make demo-track` writes all of it, in two steps:
@@ -14,8 +19,9 @@ What is known about the Demo Track lies there as well. The song itself is
   Music Understanding said about the song. If the map isn't right, neither is written. After a change to
   the rules in `SongMapper`, `make demo-map` does only this step.
 
-`make test-songs` writes the three again, which only a change to a song needs. It wants
-[uv](https://docs.astral.sh/uv/), which fetches the NumPy. `make.sh` says what each file is.
+`make test-songs` writes the four again, which only a change to a song needs. It wants
+[uv](https://docs.astral.sh/uv/), which fetches the NumPy. `make.sh` says what each file is, and
+`scripts/songs/make.sh stereo` writes only that one.
 
 | File            | What it does                                                                     |
 | --------------- | -------------------------------------------------------------------------------- |

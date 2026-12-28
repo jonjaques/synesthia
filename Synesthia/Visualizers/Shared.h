@@ -289,6 +289,14 @@ static inline float sampleAt(texture2d<float> wave, float x) {
     return wave.sample(smooth, float2((saturate(x) * 1023.0 + 0.5) / 1024.0, 0.5), level(0.0)).x;
 }
 
+// The left channel in x and the right one in y, -1 to 1 each, at `place` samples before the newest, 0 to
+// 4,095 of them. `stereo` is `frame.music.stereo`. How long a sample is depends on the source, see
+// `AudioSnapshot.stereoRate`.
+static inline float2 stereoAgo(texture2d<float> stereo, float place) {
+    constexpr sampler smooth(filter::linear, address::clamp_to_edge);
+    return stereo.sample(smooth, float2((4095.5 - clamp(place, 0.0, 4095.0)) / 4096.0, 0.5), level(0.0)).xy;
+}
+
 // ---- Noise and shapes
 
 // Cheap 2D → pseudo-random hash in 0...1. Not statistically great, but fast

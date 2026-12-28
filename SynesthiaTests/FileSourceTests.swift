@@ -16,6 +16,7 @@ struct FileSourceTests {
         let listener: SongListener
         let clock: SongClock
         let speakers: MadeUpSpeakers
+        let analyzer = AudioAnalyzer()
         /// The host time at which the first frame begins.
         let base = MadeUpSpeakers.start
         /// How many frames there have been.
@@ -35,7 +36,7 @@ struct FileSourceTests {
                 reader: Memory { readings.reading(of: $0, from: MadeUpSpeakers.start) ?? Reading() })
             clock = SongClock(source: .audioFile, listener: listener, dimsFlashing: { false })
             source = FileSource(
-                intake: speakers.intake(clock.intake(for: .audioFile, analyzer: AudioAnalyzer())),
+                intake: speakers.intake(clock.intake(for: .audioFile, analyzer: analyzer)),
                 mapper: SongMapper(analyst: analyst), makeEngine: speakers.makeEngine)
             source.onStopped = { [weak self] in self?.deaths += 1 }
         }
@@ -94,9 +95,11 @@ struct FileSourceTests {
     /// The mixer makes one channel 3 dB quieter, because it gives it to both sides.
     private static let mono = Float(0.5).squareRoot()
 
-    /// A file whose samples say where they are: they rise from 0 to a half. It is so many seconds long.
+    /// A file whose samples say where they are: they rise from 0 to a half. It is so many seconds long. On the right
+    /// they are so many times as large.
     private func ramp(
-        _ length: Double, rate: Double, layout: AudioChannelLayoutTag = kAudioChannelLayoutTag_Stereo
+        _ length: Double, rate: Double, layout: AudioChannelLayoutTag = kAudioChannelLayoutTag_Stereo,
+        right: Float = 1
     ) throws -> URL {
         let file = FileManager.default.temporaryDirectory.appending(path: "\(UUID()).caf")
         let channels = try #require(AVAudioChannelLayout(layoutTag: layout))
@@ -108,7 +111,8 @@ struct FileSourceTests {
         // Only the first two of them, because the others are mixed into those.
         for channel in 0..<min(2, Int(format.channelCount)) {
             let samples = try #require(buffer.floatChannelData)[channel]
-            for index in 0..<count { samples[index] = 0.5 * Float(index) / Float(count) }
+            let loudness = channel == 1 ? right : 1
+            for index in 0..<count { samples[index] = loudness * 0.5 * Float(index) / Float(count) }
         }
         let target = try AVAudioFile(forWriting: file, settings: format.settings)
         if count > 0 { try target.write(from: buffer) }
@@ -192,6 +196,29 @@ struct FileSourceTests {
         try await deck.source.play(url: file)
         await eventually { deck.source.map != nil }
         try await watch(deck, for: 2)
+        await deck.source.stop()
+    }
+
+    /// Left and right are heard as they are in the file, and a file with one channel is heard on both sides. Also where
+    /// there are more speakers than two.
+    @Test(
+        arguments: [
+            (kAudioChannelLayoutTag_Stereo, kAudioChannelLayoutTag_Stereo, -0.5),
+            (kAudioChannelLayoutTag_Stereo, kAudioChannelLayoutTag_MPEG_5_1_A, -0.5),
+            (kAudioChannelLayoutTag_Mono, kAudioChannelLayoutTag_Stereo, 1),
+        ] as [(AudioChannelLayoutTag, AudioChannelLayoutTag, Float)])
+    func leftAndRightAreHeardAsTheyAre(
+        layout: AudioChannelLayoutTag, speakers: AudioChannelLayoutTag, right: Float
+    ) async throws {
+        let file = try ramp(10, rate: 48_000, layout: layout, right: right)
+        defer { try? FileManager.default.removeItem(at: file) }
+        let deck = try Deck(Knowledge(), speakers: MadeUpSpeakers(layout: speakers))
+        try await deck.source.play(url: file)
+        try await deck.draw(seconds: 3)
+        let snapshot = deck.analyzer.latest(at: deck.now)
+        let newest = try #require(snapshot.stereo.last)
+        #expect(newest.x > 0.09 && abs(newest.x - deck.sample) < 0.002, "\(newest) and not \(deck.sample)")
+        for sample in snapshot.stereo.suffix(3_000) { #expect(abs(sample.y - right * sample.x) < 1e-4) }
         await deck.source.stop()
     }
 

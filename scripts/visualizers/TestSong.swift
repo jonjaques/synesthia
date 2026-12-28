@@ -21,6 +21,8 @@ final class TestSong {
     let fingerprint: String
 
     private let sound: [Float]
+    /// Left and right, for whoever draws the one against the other. Everything else is about `sound`.
+    private let channels: [[Float]]
     private let rate: Double
     /// What Music Understanding has said about it, second by second and as a whole.
     private let readings: [StoredReading]
@@ -31,7 +33,7 @@ final class TestSong {
     init(_ name: String) throws {
         self.name = name
         let folder = Repository.root.appending(path: "SynesthiaTests/Songs")
-        (sound, rate) = try Self.decode(folder.appending(path: "\(name).m4a"))
+        (channels, sound, rate) = try Self.decode(folder.appending(path: "\(name).m4a"))
         fingerprint = sound.withUnsafeBytes { SHA256.hash(data: $0) }.prefix(4)
             .map { String(format: "%02x", $0) }.joined()
 
@@ -50,14 +52,14 @@ final class TestSong {
         analysis = try known("analysis")
     }
 
-    /// The sound of a file, as one channel.
+    /// The sound of a file: left and right, and as one channel.
     ///
     /// On a thread of its own, because what Apple's AAC decoder returns depends on where the stack is. In every
     /// fourth process or so the main thread's begins at another multiple of 16 bytes. Then the last bit of half
     /// the samples is different, and Nebula's particles go somewhere else. A new thread's stack always begins at
     /// the same one.
-    private static func decode(_ url: URL) throws -> ([Float], Double) {
-        nonisolated(unsafe) var result: Result<([Float], Double), any Error>?
+    private static func decode(_ url: URL) throws -> ([[Float]], [Float], Double) {
+        nonisolated(unsafe) var result: Result<([[Float]], [Float], Double), any Error>?
         let done = DispatchSemaphore(value: 0)
         Thread.detachNewThread {
             result = Result { try read(url) }
@@ -67,7 +69,7 @@ final class TestSong {
         return try result!.mapError { Complaint("Can't read \(url.path). \($0)") }.get()
     }
 
-    nonisolated private static func read(_ url: URL) throws -> ([Float], Double) {
+    nonisolated private static func read(_ url: URL) throws -> ([[Float]], [Float], Double) {
         let file = try AVAudioFile(forReading: url)
         let buffer = AVAudioPCMBuffer(
             pcmFormat: file.processingFormat, frameCapacity: AVAudioFrameCount(file.length))!
@@ -76,7 +78,10 @@ final class TestSong {
         let sound = (0..<Int(buffer.frameLength)).map { frame in
             (0..<channels).reduce(0) { $0 + buffer.floatChannelData![$1][frame] } / Float(channels)
         }
-        return (sound, file.processingFormat.sampleRate)
+        let sides = [0, min(1, channels - 1)].map {
+            Array(UnsafeBufferPointer(start: buffer.floatChannelData![$0], count: Int(buffer.frameLength)))
+        }
+        return (sides, sound, file.processingFormat.sampleRate)
     }
 
     /// What the Analyzer says about it. To compare a song with one that lacks a third of its spectrum, neither
@@ -84,8 +89,12 @@ final class TestSong {
     func hearing(without third: Third? = nil, normalized: Bool = true) -> Hearing {
         let key = "\(third?.rawValue ?? -1) \(normalized)"
         if let known = heard[key] { return known }
-        let sound = third.map { Filters.cut($0.rawValue, from: sound, rate: rate) } ?? sound
-        let hearing = Hearing(sound, rate: rate, normalized: normalized)
+        func filtered(_ sound: [Float]) -> [Float] {
+            third.map { Filters.cut($0.rawValue, from: sound, rate: rate) } ?? sound
+        }
+        let hearing = Hearing(
+            filtered(sound), stereo: zip(filtered(channels[0]), filtered(channels[1])).map { SIMD2($0, $1) },
+            rate: rate, normalized: normalized)
         heard[key] = hearing
         return hearing
     }
@@ -155,8 +164,12 @@ nonisolated struct Hearing: Sendable {
     /// One for each of its passes, and how long the sound between two of them is.
     private let snapshots: [AudioSnapshot]
     private let hop: Double
+    /// Both channels. The snapshots get theirs when somebody asks, because all of them together would have half a
+    /// gigabyte.
+    private let stereo: [SIMD2<Float>]
+    private let rate: Double
 
-    init(_ sound: [Float], rate: Double, normalized: Bool) {
+    init(_ sound: [Float], stereo: [SIMD2<Float>], rate: Double, normalized: Bool) {
         let hop = Double(Self.block) / rate
         let analyzer = AudioAnalyzer()
         analyzer.setAutoGainEnabled(normalized)
@@ -165,10 +178,12 @@ nonisolated struct Hearing: Sendable {
                 analyzer.append(
                     sound.baseAddress! + pass * Self.block, count: Self.block, sampleRate: rate,
                     at: Double(pass) * hop)
-                return analyzer.latest(at: Double(pass + 1) * hop)
+                var snapshot = analyzer.latest(at: Double(pass + 1) * hop)
+                snapshot.stereo = AudioSnapshot().stereo
+                return snapshot
             }
         }
-        self.hop = hop
+        (self.hop, self.stereo, self.rate) = (hop, stereo, rate)
     }
 
     /// As much sound as sets off one pass, and what the tap asks macOS for.
@@ -177,11 +192,17 @@ nonisolated struct Hearing: Sendable {
     /// The newest snapshot there is at a moment.
     func snapshot(at time: Double) -> AudioSnapshot {
         let passes = Int(time / hop)
-        return passes > 0 ? snapshots[min(passes, snapshots.count) - 1] : AudioSnapshot()
+        guard passes > 0 else { return AudioSnapshot() }
+        var snapshot = snapshots[min(passes, snapshots.count) - 1]
+        // Up to the last sample there is, as in `AudioAnalyzer.latest`.
+        let heard = stereo[..<min(Int(time * rate), stereo.count)].suffix(AudioSnapshot.stereoCount)
+        snapshot.stereo.replaceSubrange((snapshot.stereo.count - heard.count)..., with: heard)
+        return snapshot
     }
 
     /// Nothing to hear, for as long as anybody listens.
-    static let silence = Hearing([Float](repeating: 0, count: 20 * 48_000), rate: 48_000, normalized: true)
+    static let silence = Hearing(
+        [Float](repeating: 0, count: 20 * 48_000), stereo: [], rate: 48_000, normalized: true)
 }
 
 /// Where things are.
