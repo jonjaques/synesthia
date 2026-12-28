@@ -235,6 +235,7 @@ struct VizUniformsTests {
             "mycelium": ["colonies": 0, "reach": 1, "wander": 2, "relief": 3],
             "ink": ["flow": 0, "pigment": 1, "paper": 2, "swirl": 3],
             "pulsar": ["lines": 0, "height": 1, "tilt": 2, "color": 3],
+            "laser-show": ["beams": 0, "fog": 1, "wall": 2, "crowd": 3],
             "lissajous": ["tube": 0, "afterglow": 1, "focus": 2, "grid": 3],
         ]
         #expect(Set(expected.keys) == Set(VisualizerRegistry.shared.all.map(\.id)), "a visualizer has no row")

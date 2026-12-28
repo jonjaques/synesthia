@@ -78,6 +78,7 @@ classDiagram
     PulsarVisualizer --> PulsarChart : pulls its paper by
     LissajousVisualizer --> Oscilloscope : draws the figures of
     SilkVisualizer --> SilkCloth : folds and turns by
+    LaserShowVisualizer --> LaserDesk : is run by
     Visualizer <|.. NebulaVisualizer
     Visualizer <|.. TunnelVisualizer
     Visualizer <|.. AuroraVisualizer
@@ -92,6 +93,7 @@ classDiagram
     Visualizer <|.. PulsarVisualizer
     Visualizer <|.. LissajousVisualizer
     Visualizer <|.. SilkVisualizer
+    Visualizer <|.. LaserShowVisualizer
     Visualizer <|.. FullscreenShaderVisualizer
     VisualizerSettings ..> VisualizerDescriptor : persists per id
 ```
@@ -818,8 +820,8 @@ the GPU so little time that they are made again in each frame.
 - **`Rise` hears a Drop that nobody announces.** A shipped app with system audio has no Build and no Drop, and there
   the loud part began without anything happening. So it waits for the bass to come back after a quieter stretch. The
   camera falls in then, and a weaker wave and half a blaze go out through the disk. On the test songs it hears each Drop
-  0.1 s after its first kick, and nothing else but a song that begins anew. There are never two within ten seconds,
-  and none at all while the Beat Clock runs.
+  0.1 to 0.3 s after its first kick, and nothing else but a song that begins anew. There are never two within ten
+  seconds, none in the first ten of a canvas, and none at all while the Beat Clock runs.
 - **The gas shears and never winds up.** It lies in circles side by side, of six kinds from clouds to hairs, and
   each goes around at its own pace, as Kepler has it. Every circle makes a whole number of turns in
   4,096 beats, so nothing jumps when the count starts over, after half an hour or after a day.
@@ -1602,6 +1604,120 @@ Its Options: **Lines**, how many there are, which show the same beats finer or c
 them, because a beat always takes whole lines. **Height** of the ridges; **Tilt**, from low over the lines, where they lie
 close together, to further up, where they are spread over more of the picture and the ridges are lower; and **Color**,
 from none at all over the first beat of every bar at 1 to all the peaks at 2.
+
+### Laser Show (`LaserShowVisualizer` + `LaserDesk` + the `laser…` shaders)
+
+A club, seen from the crowd. Lasers hang above the stage and stand on it, and cut fans, sheets and tunnels into the
+fog. Behind them is a wall of LEDs, in front of it somebody who plays, and in front of the camera people with their
+arms and phones up. Every bar has another cue, as if somebody ran the show, and `LaserDesk` does.
+
+1. **`LaserDesk`** is the CPU half and a pure value. It takes the uniforms, the bands and the beats of a frame, and
+   says where every laser points and what it draws. A real show laser is one beam and two small mirrors, so a head
+   here has an aim and a figure that it scans around it, a line or a circle. Its beams are places on that figure,
+   and a sheet of light is all of it.
+2. **The wall** is a small texture with a pixel for each LED, at most 56 of them high. Its four clips are drawn there.
+   The haze reads it as well, and so the wall lights the room.
+3. **The haze and the sheets** are drawn at a quarter of the width and height. The fog is a cube of noise that is
+   made once and tiles in all directions. A sheet of light is a flat piece of geometry that looks up the fog where
+   it cuts through it. That cut is what makes it look like one: glow alone looks like colored paper. Its two edges
+   are drawn with the beams at full size (`stripsEach`), because at a quarter of it they had stairs.
+4. **The scene** is one pass with a depth buffer. A box in everybody's back comes first and hides what is behind it,
+   then the room, whoever plays, the beams, the jets of fog, and the crowd from the last row to the first.
+5. **`HDRFinish`** makes it glow and brings it to the canvas.
+
+- **On the beat every laser sweeps one step, and a shot of light runs out along its beams.** That is all the beat
+  does to the light. To make all beams brighter on the beat is the obvious thing to do and flashes.
+- **A bar line cuts to the next cue**, and the beams grow out of their lasers again. There are seven cues: fans that
+  cross, sheets just over the heads, a cone that one looks into, beams that meet in one point, upright sheets,
+  zigzags and a cage.
+- **A Section has four cues, two colors, a clip on the wall and other people on somebody's shoulders.** There are
+  three lists of cues, four clips and five pairs of colors, so it takes 60 Sections until all of them come together
+  again. How many lasers are on, how many beams they have and how much light is in the air comes from `u.energy`.
+  Light can cut and people can't: those on somebody's shoulders get down first, and then others get up.
+- **How many beams a laser has and which of the two colors only changes with a cut, or while it is out.** Between four
+  beams and seven nothing is where it belongs. So where nothing cuts (Reduce Motion, or no Hit for a while) a laser
+  goes out, changes and comes back. The size of the window counts once a bar for the same reason: the Render Scale can
+  change twice a second, and every fan and the grid of the LEDs would change with it. With another cover the colors do
+  change while the lasers are on, within a quarter of a second. The desk keeps the two that are showing, because
+  halfway from one cover to the next another color of the Palette can fit better, and half of the picture jumped to it.
+- **Every part of the sound has its place.** The lasers from below are the bass and those from above the treble. The
+  beams in the middle of a fan have the lowest bands and those at its ends the highest, on both sides the same. So
+  have the sheets and the light around the lasers, only slower (`Head.glow`), because they are large. The bass is what
+  is under 240 Hz, and that ends at 0.13 of the bands: the FFT has few bins there. The middle is how thick the light
+  in the fog is. On the wall is the spectrum, as columns, as rays around a sun, or as lines and hexagons that set out
+  on every beat and carry the sound of that beat away. The front of the booth has the waveform, and some in the crowd
+  wear a ribbon that follows a band.
+- **`frame.music.beats` isn't on the beat.** It counts from whenever the canvas came up. `LaserDesk.onTheBeat` finds
+  out how far it is off, from the Count or from the last Hit, and makes up for that slowly, or lines on the wall would
+  go backward. `Frame.sway` is a whole number on every beat after that. What sets out on one listens for another 0.12
+  beats (`laserOnset`), because a kick is loudest a moment after it.
+- **On the wall one line sets out per beat, not two.** In a small window an LED is large and a line is thick, and two
+  for every beat flashed on 28% of a 10° field. On its way up a line crosses a dark part of the wall, so until it is
+  there it has half its light. Without that it was 23% with the Sensitivity at its end.
+- **A Build closes.** On every beat all beams come closer together and the wall gets lower, until there are only a few
+  narrow bundles left. Those hop on every beat up to the Drop, in one of three ways: they cross in one place that goes
+  around, they lean over like columns, or they go from one side of the crowd to the other. The shots go on as well. If
+  a Song Map says when the Drop comes, the lights go out for the last beat.
+- **A Drop opens at once, with all lasers.** The song's energy comes up a moment later and dips once more, so for 16
+  beats it counts as 0.9 at the least. There are five cues to open with, never the one that was on, and three
+  directions for the jets. Which of them comes first depends on the bar and the Section that the canvas came up in:
+  every canvas has a new desk, and with the Director most Drops are the first that one sees.
+- **For half a second after a Drop nothing closes.** `u.build` takes a moment to go down, and the next beat can come in
+  that moment, for example when somebody has clicked on the Drop in the timeline. The lasers folded up again right on
+  it.
+- **Beams may come on in a single frame, and what is large may not.** The light in the air (`Head.air`), its colors
+  and on a Drop the wall follow them within about half a second, and after a cut the shot takes a tenth of one. With
+  all of it at once the counts find no flash, but macOS's detector does: 12 of 100 on a bar line where a song got
+  louder, and 45 on a Drop that turned the room from blue to red. The limit is 10.
+- **The jets of fog are the largest bright thing in the picture**, so they are where a Drop flashes next. In a square
+  window there are four, six in most and eight in a very wide one (`LaserDesk.jets`): six in a square stood so close
+  that they were one white wall, and the detector said 10. Next to a strong laser they don't get as bright as they
+  could. The two in the middle never cross, because whoever plays is behind them.
+- **Where only the Hits lead** the show steps on by itself when no Hit comes for a second, with a sweep instead of a
+  jump. The crowd sways by `frame.music.beats`, which doesn't wait. Nobody knows of a Drop there, and `Rise` hears the
+  bass come back instead, after it was gone for at least a second and a half. For the first ten seconds it only
+  listens, and a bass that comes back in that time isn't made up for later. The wall stays on then, because no Build
+  has closed it.
+- **Beams and dots are drawn as if they were behind the crowd** (`laserBehind`), although some come over the heads.
+  The boxes in people's backs are nearer than their outlines, so a beam in between showed as a window in somebody's
+  back.
+- **The people are outlines and not a texture.** Each has a head, shoulders, sleeves and hands of their own, is up to
+  85 ms late, makes more or less of the beat and now and then nothing, and does one of five things with their hands.
+  They are almost black: with more light on them they were dolls. The stage lights their upper edges, and there one
+  sees hair, shirts and skin. How steep an edge is comes from a second look at the outline. The GPU's own derivatives
+  are the same for 2 × 2 pixels and gave the fingers teeth. Their phones show the stage as it is at that moment, so
+  they go dark with it.
+- **Whoever changes an arm or a head runs `nobodyIsCutOff`.** Everybody is drawn in a rectangle that is no larger than
+  they need (`laserCorner`), because there is a lot to work out in it. The test walks around it for everybody in every
+  pose. Without it hands ended in a straight line.
+- **Jumps are over within 0.29 s, and who jumps is settled on the beat.** Two Pulses can be 0.34 s apart. With longer
+  jumps an early Hit put everybody back on the floor out of the air.
+- **What comes out of a vertex shader as a whole number needs `rint`**, if it is a kind or a seed. Whoever is cut
+  off by the edge of the picture gets new corners, and there it was 1.9999999. A phone flickered.
+- **No two colors of a Section are opposites.** Where their light meets in the fog, those are gray. The second one
+  is looked for along the Palette, 55 to 115° from the first if there is any. Light that is thrown about by the fog
+  is purer than that of the beam (`laserDeep`), or an orange haze is brown. And a deep blue gets some white, or
+  nobody sees it as a beam.
+- **A beam that points at the camera is left out** (`laserStrip`). It has all of its light in one spot, which was
+  a white blob and at worst not a number.
+- **The shape of the window decides how many lasers there are**, 5, 9 or 13, and its size how many beams each has. The
+  stage is as wide as the window lets it, and so is the wall.
+- **In silence the whole rig is on.** Its lasers glide from one place to the next every few seconds, and a slow wave
+  goes through the bands that the beams and the wall get. For the clips that show the past, `laserPast` has the same
+  wave.
+- **What it costs**: about as much as Night Drive, and one and a half times that while the jets are on. Beams look up
+  the fog at 65 places along their way and not in every pixel, the sheets are at a quarter of the size, the jets are
+  drawn in a shape as narrow as they are, and nothing is drawn behind somebody's back. Without the last the crowd
+  alone cost more than all the light.
+- **With Reduce Motion** the lasers change their places with a Section and glide there. Nobody jumps and the camera
+  stands still. The shots still run, the crowd moves with the beat, a Build closes, and there are more or fewer lasers
+  as the song gets louder or quieter. A Drop is a dissolve in two halves: every other laser is in its new place at
+  once and fades in there, while the rest go out and come back after them. With all of them going out first, the Drop
+  was darker than the Build.
+
+Options: **Beams** is how many each laser has, **Fog** how much light hangs in the air (at 0 only the beams are left,
+and the stage still lights the crowd), **Wall** how bright the LEDs are, and **Crowd** how many came. At 0 one sees
+the stage.
 
 ### Lissajous (`LissajousVisualizer` + `Oscilloscope` + `Intervals` + the `scope…` shaders)
 

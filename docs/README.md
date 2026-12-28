@@ -193,6 +193,9 @@ Synesthia/
     ├── Intervals.swift           …and which two notes are the strongest in each third of both channels
     ├── SilkVisualizer.swift      A cloth of light, folded over itself, that turns in the dark
     ├── SilkCloth.swift           Which figure the cloth of Silk is, how far it is wrung, and where its camera is
+    ├── LaserShowVisualizer.swift
+    │                             A club, seen from the crowd: lasers in fog, a wall of LEDs, and people
+    ├── LaserDesk.swift           Runs the lasers of Laser Show: a cue for every bar, and a step on every beat
     ├── InkVisualizer.swift       Watercolor on wet paper
     └── InkHand.swift             What its brushes do, and what pushes the water
 

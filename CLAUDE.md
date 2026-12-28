@@ -224,6 +224,7 @@ Synesthia/
     ├── Oscilloscope.swift        Which figures stand on the tube of Lissajous, and when they change
     ├── Intervals.swift           …and which two notes are the strongest in each third of both channels
     ├── SilkCloth.swift           Which figure the cloth of Silk is, how far it is wrung, and where its camera is
+    ├── LaserDesk.swift           Runs the lasers of Laser Show: a cue for every bar, and a step on every beat
     ├── InkHand.swift             What Ink's five brushes do, and what pushes its water
     └── <Name>Visualizer.swift    …and the class of each: NebulaVisualizer, InkVisualizer, …
 

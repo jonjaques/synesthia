@@ -21,6 +21,7 @@ struct VisualizerRegistry {
         MyceliumVisualizer.descriptor,
         InkVisualizer.descriptor,
         PulsarVisualizer.descriptor,
+        LaserShowVisualizer.descriptor,
         LissajousVisualizer.descriptor,
     ])
 

@@ -97,6 +97,9 @@ Each draws the two strongest notes against each other, and the phosphor glows on
 Silk — a cloth made of light that folds over itself and turns in the dark. The
 beat runs along its threads, and a build wrings it into a rope.
 
+Laser Show — a club seen from the crowd. Lasers cut fans and tunnels into the
+fog, and on the drop all of them open at once.
+
 Each one has its own palette, sensitivity, speed, and shape controls, and
 remembers them separately.
 

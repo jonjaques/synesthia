@@ -4,9 +4,9 @@ The state of [the run](../09-synesthia-2.md#the-run) that builds 2.0. Whoever wo
 true with every commit, so that the next session can go on from here.
 
 **Now:** packages 0 to 7, 9, 10, 12 to 15 and 17 are done, and of the visualizers Night Drive, Event Horizon,
-Silk, Cymatics, Fireworks, Mycelium, Ink, Pulsar and Lissajous. Ferrofluid, Kaleido, Laser Show, Medusa, Marbling,
+Silk, Cymatics, Fireworks, Mycelium, Ink, Pulsar, Lissajous and Laser Show. Ferrofluid, Kaleido, Medusa, Marbling,
 Murmuration, Cathedral and Rain are being built or reviewed, each on a local branch `2.0/<id>` on the mini, and so are a
-new Nebula and a new Spectrum Tunnel. The other three of 1.4 follow anew, then package 18.
+new Nebula, a new Spectrum Tunnel and a new Aurora. The other two of 1.4 follow anew, then package 18.
 
 On December 27, 2026, Jon wrote: "Keep in mind that you are smarter and better than those who
 implemented 1.4 and its priors. Pay no mind to them, evolve the product as you see fit." So the five
@@ -28,7 +28,7 @@ plan, the lines under "Done when" and people's stored settings stay.
 |      8c | Nebula, Spectrum Tunnel, Aurora, Bars, Holidays anew | in work     |                        |
 |       9 | Player Control                                       | done        | see below              |
 |      10 | Naming songs                                         | done        | see below              |
-|      11 | Ink, Ferrofluid, Pulsar, Kaleido, Laser Show, Medusa | in work     | 2 are in, see below    |
+|      11 | Ink, Ferrofluid, Pulsar, Kaleido, Laser Show, Medusa | in work     | 3 are in, see below    |
 |      12 | Hearing only the Players                             | done        | see below              |
 |      13 | Song memory                                          | done        | see below              |
 |      14 | The Director                                         | done        | see below              |
@@ -220,6 +220,7 @@ All of them are measured once more at the end, with nothing else running.
 | Pulsar        | about 1 ms, estimated              | 95 MB  | 0.83, 14 ms         | 4.0, 10.9, 10.9 and 15.6%                 | 3.9, 5.5 and 4.8%    |
 | Lissajous     | about 1.1 ms, estimated            | 105 MB | 0.78, 0 ms          | 4.7, 7.8, 10.9 and 10.9%                  | 7.7, 10.5 and 7.6%   |
 | Silk          | about 2.3 ms, estimated            | 75 MB  | 0.46, 14 ms         | 7.8, 9.4, 10.9 and 15.6%                  | 7.5, 4.5 and 4.3%    |
+| Laser Show    | about 1.7 ms, estimated            | 56 MB  | 0.65, 0 ms          | 3.1, 7.8, 12.5 and 15.6%                  | 6.6, 4.4 and 5.1%    |
 
 **Ink** is watercolor on wet paper, on simulated water, and the first bright picture in the app. On a
 Drop it throws a flower of paint. In drum and bass a beat still moves less than half as much of the page as in
@@ -262,6 +263,12 @@ far the sheet is stretched at every point and not collected from points, so ther
 wrings it into a rope, another one each time, and the Drop lets go of it. Its GPU time is the closest to the limit after
 Mycelium, and after ten minutes it is at 0.91 of its brightness, where 0.90 is the limit. That is no drift: every round
 shows other figures.
+
+**Laser Show** has somebody at the desk: seven cues, one for each bar, and every laser one step further on every beat. A
+Section has cues, colors and a clip on the LED wall of its own. A Build closes the beams to a few narrow bundles, and a
+Drop opens all of them at once. It dances the most of all, so it follows the Hits as well as it can (0.18 at worst).
+Its builder also found that `Rise`, which hears a Drop where nobody knows of one, could go off by itself early in a
+song, and mended that for Event Horizon and Silk as well.
 
 ### 9. Player Control
 
@@ -487,6 +494,9 @@ What was decided along the way, and where it is in the code.
   row, so a chord that lasts shows its interval and the second closest in turns. Where nobody listens, bass that comes
   back after four seconds counts as a Drop, at most once in 32 beats (`Comeback`). Of a sound with more than two channels,
   stereo is the first two, and above 50 kHz it holds means of two or four samples (`StereoHistory`).
+- **11, Laser Show.** With Reduce Motion a Drop is a dissolve in two halves (`isDissolve` in `LaserDesk.swift`). For 16 beats
+  after a Drop the energy counts as 0.9 at the least. `Rise` hears no Drop in the first ten seconds of a canvas, and none
+  that doesn't come after 1.5 seconds without bass.
 - **12.** The line about the silent tap is about "Only Music and Spotify". With "Everything" the rule of
   1.4 stays, or somebody who only plays a browser would never see the permission card. For the Players
   their word isn't enough. One of them also has to have the speakers of this Mac, because Spotify may
@@ -716,3 +726,7 @@ Position` in seconds, and that nothing is posted after a seek. Not checked here.
 - In the Demo Track the bass goes away at the Builds (bars 13 and 33) and not at the break.
 - With a Song Map `sinceDrop` can go back a little without a Drop. The Director, Night Drive and Ink took that
   for another one, and the Director then let whoever had just come on go early. `SongMoment.isDrop` knows the difference.
+- `frame.music.beats` is how many beats of the spectrum have been taken in, and it isn't a whole number on a beat.
+  What has to land on one goes by the Count, or like `LaserDesk.onTheBeat`.
+- `Rise` needs ten seconds of a song before it hears anything. The passages of `make visualizers` that go by the
+  Hits warm up for five, so there is never one in them. Tests have to look at it, or a whole song.
