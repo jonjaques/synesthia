@@ -169,11 +169,13 @@ The voice is precise and unembarrassed by the machinery. Small mono labels carry
 
 Nearly achromatic, but never neutral: four surfaces and three inks, all rotated toward the icon's indigo, with exactly one saturated accent that is never allowed to become type.
 
+That indigo is the one of the icon up to 1.4. Since 2.0 the icon is magenta on plum, and the palette deliberately stays as it is until the site is overhauled. Wherever this document says "the icon's indigo", it means the old one.
+
 ### Primary
 
 - **Icon Indigo** (`#6e4bff`): The icon's field colour, and the only saturated value in the system. Focus rings (2px, 3px offset), the hero wash's warm lobe at 14%, and the second pass of the plate shadow at 12–20%. It fails contrast as text, so it is never used for type or for an icon that carries meaning alone.
 - **Capture Purple** (`#7163ff`): App only. The disc behind the symbol of the Source while the app listens to it, matched to macOS's own menu-bar audio-capture pill rather than to `.systemIndigo` (`#5856d6`), which is visibly darker than the chip it sits beside. The one place in the app that overrides a system colour, and the comment in `SourceButton` explains why.
-- **Icon Field Indigo** (`color(display-p3 0.07979 0 0.45094)`): The gradient origin inside `Icon.icon`. Not a UI token — it is the upstream source the two above answer to. Every derived asset (favicons, touch icon, `Mark.astro`) comes out of the Icon Composer export via `npm run assets`; none is redrawn.
+- **Icon Field Indigo** (`color(display-p3 0.07979 0 0.45094)`): The gradient origin inside the `Icon.icon` of 1.x. Not a UI token — it is the upstream source the two above answer to. Every derived asset (favicons, touch icon, `Mark.astro`) comes out of the Icon Composer export via `npm run assets`; none is redrawn.
 
 ### Secondary
 

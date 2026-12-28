@@ -63,7 +63,7 @@ endif
 .PHONY: help build bump build-direct run test clean app-path \
         install healthcheck check-build check-judge check-registry metal-toolchain lint format \
         visualizers build-visualizers probes \
-        demo-track demo-map test-songs screenshots check-metadata \
+        demo-track demo-map test-songs app-icon screenshots check-metadata \
         appstore appstore-upload direct direct-fast bump version \
         sparkle-keys appcast publish-release publish-dry-run \
         mirror-release mirror-release-dry-run \
@@ -214,6 +214,9 @@ demo-map: ## …only the Song Map, after a change to its rules, and check it aga
 
 test-songs: ## Regenerate the songs in SynesthiaTests/Songs and what is known about them (needs uv)
 	./scripts/songs/make.sh
+
+app-icon: ## Make Icon.icon, IconDebug.icon and assets/Icon Exports (needs Node)
+	node scripts/make-app-icon.mjs
 
 screenshots: ## Capture every visualizer into web/src/assets/screenshots/<run>, incl. App Store sizes
 	./scripts/take-screenshots.sh $(ARGS)

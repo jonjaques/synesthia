@@ -196,8 +196,9 @@ will publish the wrong claim by itself. Price must be stated per channel before
 ## Brand Commitments
 
 - **Name and wordmark are reserved.** The MIT grant covers the source only; the
-  Synesthia name, wordmark, and app icon (`Synesthia/Icon.icon`, `assets/Icon
-Exports/`) are excluded. Forks must ship under their own name and mark.
+  Synesthia name, wordmark, and app icon (`Synesthia/Icon.icon`,
+  `Synesthia/IconDebug.icon`, `assets/Icon Exports/`, `scripts/make-app-icon.mjs`)
+  are excluded. Forks must ship under their own name and mark.
 - **The icon is the only mark.** Every favicon and touch icon on the site is
   derived from the Icon Composer export by `npm run assets`; there is no
   hand-drawn version and none should be made.

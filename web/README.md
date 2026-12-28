@@ -117,18 +117,20 @@ stays put, and the carousel controls are hidden rather than dead.
 npm run assets
 ```
 
-The OG card is composited with sharp: the bare comet artwork screen-blended over
-an indigo gradient, with the wordmark set in the system grotesque.
+They come from `../assets/Icon Exports/`, which `make app-icon` at the root of the
+repo draws together with the icon itself. The OG card is composited with sharp: a
+real frame of the app with the icon and the wordmark in the corner.
 
 ## Design tokens
 
 Colors and type live in `src/styles/global.css` under `@theme`. The screenshots
 are the only saturated thing on the page, so the chrome stays nearly achromatic
-— but not neutral grey: every surface is pulled a few degrees toward the icon's
-indigo (`--color-accent`), and `body::before` lays a soft wash of it over the
-top of the document. That tint is what the plates read against; their own
-backgrounds are pure black, so a page that isn't pure black makes each one a
-distinct object instead of a hole. Nothing exceeds 14% saturation.
+— but not neutral grey: every surface is pulled a few degrees toward an
+indigo (`--color-accent`), and `body::before` lays a soft wash of it over the top
+of the document. It is the indigo of the icon up to 1.4 and stays until the site
+is overhauled. That tint is what the plates read against; their own backgrounds
+are pure black, so a page that isn't pure black makes each one a distinct object
+instead of a hole. Nothing exceeds 14% saturation.
 
 Type is Familjen Grotesk for display, IBM Plex Sans for body, IBM Plex Mono for
 specs and labels, self-hosted and preloaded through Astro's fonts API.
