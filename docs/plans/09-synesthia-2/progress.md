@@ -9,9 +9,9 @@ reviewed, each on a local branch `2.0/<id>` on the mini. The other visualizers f
 then package 18.
 
 **Open:** the stricter checks of package 5 look at a Build and a Drop that nobody announced, with every Pulse at full
-strength. Mycelium misses the limit of 25% there (35.9% on a whole canvas and 53.1% at 480 × 480, in the waltz at 51 s),
-and so does Ink in a small window with some Palettes (32.8% in Violet). In Fireworks the same passage is at 3.1%, but
-macOS's detector gives it 12 to 14 of 100 in Violet, where 10 is the limit. All three are being changed.
+strength. Mycelium misses the limit of 25% there (35.9% on a whole canvas and 53.1% at 480 × 480, in the waltz at 51 s).
+In Fireworks the same passage is at 3.1%, but macOS's detector gives it 12 to 14 of 100 in Violet, where 10 is the
+limit. Both are being changed. Ink missed it too and is settled.
 
 On December 27, 2026, Jon wrote: "Keep in mind that you are smarter and better than those who
 implemented 1.4 and its priors. Pay no mind to them, evolve the product as you see fit." So the five
@@ -217,7 +217,7 @@ All of them are measured once more at the end, with nothing else running.
 | Visualizer    | GPU at 2880 × 1800 and 5120 × 2880 | Memory | Beat, worst passage | Flashing: large, small, Palettes, sliders | Bass, middle, treble |
 | ------------- | ---------------------------------- | ------ | ------------------- | ----------------------------------------- | -------------------- |
 | Limits        | 3 ms at the first                  | 250 MB | 0.40, 50 ms         | 25% each                                  | 3% each              |
-| Ink           | at most 1.9 and 2.7 ms             | 142 MB | 0.72, 14 ms         | 3.1, 6.2, 9.4 and 14.1%                   | 7.0, 5.0 and 5.3%    |
+| Ink           | at most 1.9 and 2.7 ms             | 142 MB | 0.71, 14 ms         | 3.1, 3.1, 9.4 and 10.9%                   | 7.4, 4.7 and 5.1%    |
 | Mycelium      | 2.6 to 3.2 ms for the first        | 153 MB | 0.86, 20 ms         | 7.8, 17.2, 18.8 and 18.8%                 | 16.2, 13.4 and 13.8% |
 | Fireworks     | about 1.7 ms, estimated            | 121 MB | 0.70, 14 ms         | 0.0, 2.0, 2.0 and 6.0%                    | 6.5, 5.2 and 4.2%    |
 | Event Horizon | at least 2.1 and 5.8 ms            | 112 MB | 0.66, 14 ms         | 15.6, 4.7, 7.8 and 18.8%                  | 10.7, 7.4 and 4.0%   |

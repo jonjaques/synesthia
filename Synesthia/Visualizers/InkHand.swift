@@ -460,8 +460,7 @@ nonisolated struct InkHand {
                 let length = max(simd_length(way), 1e-6), heading = way / length
                 let bend = simd_length(heading - headings[brush]) / length
                 headings[brush] = heading
-                // Halfway to the others it has half of the room.
-                let fast = (0.2 + 2.7 * Self.stirs[brush] * drive) * (1 - 0.5 * gathered)
+                let fast = 0.2 + 2.7 * Self.stirs[brush] * drive
                 // In a tight loop it would make a whirl that turns so fast that whatever is in it flashes. To hold
                 // whirls back in the shader instead gave every stain an edge like a saw.
                 water.toward = heading * min(fast, 1.8 / max(bend * runs, 1e-3))
@@ -475,6 +474,7 @@ nonisolated struct InkHand {
             }
             pushes.append(water)
         }
+        if burst == nil { pushes = Self.shared(pushes) }
         for index in blots.indices {
             let (mark, gush) = blots[index].spread(dt)
             marks.append(mark)
@@ -495,10 +495,13 @@ nonisolated struct InkHand {
 
         // The whole sheet turns, in three wide eddies. They are what the beat shows in all over the page: every Pulse
         // makes the water run up to ten times as far for a moment. A wide eddy may do that. A narrow whirl would flash.
+        // They are calmer before a Drop and under its flower, or its petals fray. And with more Flow they don't turn
+        // any further, because everything else does.
+        let calm = burst == nil ? gathered : 1
         for eddy in 0..<3 {
             let a = Double(number) / 60 * 0.07 + Double(eddy) * 2.1
             let place = SIMD2<Float>(Float(cos(a) * 0.55), Float(sin(a * 1.3) * 0.45)) * page / 2
-            let spin = (eddy == 1 ? -1 : 1) * 0.6 * dt * (0.3 + 2 * loudest)
+            let spin = (eddy == 1 ? -1 : 1) * (1 - 0.4 * calm) * dt * (0.3 + 2 * loudest) / max(runs, 1)
             pushes.append(Push(at: place, radius: 0.34, spin: spin))
         }
 
@@ -519,6 +522,26 @@ nonisolated struct InkHand {
         if let burst { step.fades += dt * 5 * exp(-burst.age / 0.3) }
         step.number = Float(number % 4096)
         return Turn(step: step, pushes: pushes, marks: marks, pots: pots)
+    }
+
+    /// Brushes that are close together push the same water, so each gets its share of the push.
+    ///
+    /// Two or three that went the same way side by side made one wide jet, which carried whatever lay there a fifth of
+    /// the page along on a beat, and back on the next. When that is folded into thin stripes the same places turn
+    /// dark and light again and again, so the page flashed. One brush alone doesn't do that, however fast it is.
+    /// None counts for more than the one whose share it is, or a slow one next to a fast one would hardly push at all.
+    static func shared(_ pushes: [Push]) -> [Push] {
+        pushes.map { push in
+            let own = simd_length(push.toward)
+            guard own > 0 else { return push }
+            let all = pushes.reduce(Float(0)) { sum, other in
+                let apart = simd_distance(push.at, other.at) / 0.35
+                return sum + exp(-apart * apart) * min(simd_length(other.toward), own)
+            }
+            var push = push
+            push.toward *= own / all
+            return push
+        }
     }
 
     /// How loud it is for a brush. The lowest bands are never quite silent, and the highest never loud.

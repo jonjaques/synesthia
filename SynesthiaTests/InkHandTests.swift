@@ -211,8 +211,8 @@ struct InkHandTests {
         func pushes(_ period: Double) -> [Float] {
             var painter = Painter()
             painter.moment.period = period
-            // The same beats, so the brushes go the same way.
-            painter.go(20 * period)
+            // The same beats, so the brushes go the same way. In 20 of them it still mattered where two happened to meet.
+            painter.go(80 * period)
             return (0..<InkHand.brushes).map { brush in
                 let fast = painter.turns.dropFirst().map { simd_length($0.pushes[brush].toward) }
                 return fast.reduce(0, +) / Float(fast.count)
@@ -241,6 +241,70 @@ struct InkHandTests {
         #expect(most / (2 * .pi) < 0.72)
         // Where the way is straight it goes across the page in half a second.
         #expect(fastest > 2, "\(fastest) \(most)")
+    }
+
+    @Test func brushesThatAreCloseTogetherShareAPush() {
+        func speeds(apart: Float, other: Float) -> [Float] {
+            InkHand.shared([
+                InkHand.Push(at: [0.1, 0], toward: [2, 0]),
+                InkHand.Push(at: [0.1, apart], toward: [0, other]),
+            ]).map { simd_length($0.toward) }
+        }
+        #expect(speeds(apart: 0, other: 2) == [1, 1] && speeds(apart: 0, other: 0.5)[1] == 0.25)
+        // Nobody holds back one that is far away, and a slow one hardly a fast one.
+        #expect(
+            speeds(apart: 0.8, other: 2).allSatisfy { $0 > 1.95 } && speeds(apart: 0, other: 0.1)[0] > 1.9)
+        #expect(InkHand.shared([InkHand.Push()]) == [InkHand.Push()])
+    }
+
+    /// Two or three that go the same way side by side make a wide jet. On every beat it carried thin stripes over the
+    /// same places, there and back, and the page flashed. The waltz did that on a third of a 10° field after its Drop.
+    @Test(arguments: 0..<4, [0, 0.5])
+    func brushesThatMeetMakeNoJet(gesture: Int, build: Double) {
+        var painter = Painter()
+        (painter.moment.section, painter.resolution) = (gesture, [480, 480])
+        painter.go(4)
+        painter.moment.build = build
+        painter.go(4)
+        painter.forget()
+        painter.go(16)
+        var most: Float = 0
+        for turn in painter.turns {
+            let brushes = turn.pushes.prefix(InkHand.brushes)
+            for one in brushes where simd_length(one.toward) > 0 {
+                let way = simd_normalize(one.toward)
+                let jet = brushes.reduce(Float(0)) { sum, other in
+                    let apart = simd_distance(one.at, other.at) / 0.2
+                    return sum + exp(-apart * apart) * max(simd_dot(other.toward, way), 0)
+                }
+                most = max(most, jet)
+            }
+        }
+        // One alone gets to 2.9. When each pushed as if it were alone they made up to 5 together.
+        #expect(most < 2.9, "\(most)")
+    }
+
+    /// They move the page on a beat now that the brushes do less of it. Under a flower they would fray its petals.
+    @Test func theWideEddiesAreCalmUnderAFlower() {
+        func spin(_ change: (inout Painter) -> Void) -> Float {
+            var painter = Painter()
+            painter.go(8 - 1.0 / 60)
+            change(&painter)
+            painter.go(1.0 / 60)
+            return abs(painter.turns.last!.pushes.last!.spin)
+        }
+        let usual = spin { _ in }
+        let flower = spin { $0.moment.sinceDrop = 0 }
+        let build = spin { painter in
+            painter.moment.build = 0.62
+            painter.go(4)
+        }
+        #expect(
+            abs(flower / usual - 0.6) < 0.01 && abs(build / usual - 0.6) < 0.01, "\(flower) \(build) \(usual)"
+        )
+        // With more Flow the water goes further already.
+        let far = spin { $0.tuning.options["flow"] = 1.4 }
+        #expect(abs(far * 1.4 / usual - 1) < 0.01, "\(far)")
     }
 
     /// `FrameComposer` leaves a quarter of the Pulse then.

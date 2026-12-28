@@ -1246,8 +1246,16 @@ moves the paint.
 - **A brush in a tight loop pushes less.** Otherwise it makes a narrow whirl that turns several times a second, and
   whatever is in it flashes: on more than half of a 10° field at the top of Speed. The push is held to
   what makes the water turn at most 0.7 times a second there, with Flow and Speed counted in. To hold whirls back in
-  the shader works as well, but gave every stain an edge like a saw. The wide eddies may be fast, because they are
-  wide, so whoever wants a stronger beat should look there first.
+  the shader works as well, but gave every stain an edge like a saw.
+- **Brushes that are close together share their push** (`InkHand.shared`). When each pushed as if it were alone, two or
+  three side by side made one wide jet. On a beat it carried whatever lay there a fifth of the page along, and back on
+  the next one. That folds the paint into thin stripes, and every one of them that passes a place turns it dark and
+  light once more. The waltz flashed that way on a third of a 10° field after its Drop, with every Pulse at full strength,
+  and now it does on 3%. One brush alone doesn't: with a limit on how fast it may push, the page flashed as much as before.
+- **The wide eddies do more of the work instead**, because they may be fast. Whoever wants a stronger beat should look
+  there first, but there are two things to keep. In a Build, on the Drop and for the 0.8 seconds after it they are
+  calmer, or the petals of the flower fray. And with more Flow they don't turn any further, or the page flashes at its
+  upper end.
 - **Four brushes are wet and the fifth is a dry fan.** They hear the spectrum from the bass, which has the
   widest of the wet ones, to the treble. How loud a band is decides how wide and how dark a stroke gets. The
   treble was a wet brush as well at first and went under in what the others left. Now it leaves scratches that
