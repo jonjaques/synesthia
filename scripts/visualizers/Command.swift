@@ -2,7 +2,7 @@ import Foundation
 
 /// A kind of work, in the order it is done in.
 enum Kind: String, CaseIterable {
-    case cost, sheet, options, beat, small, palettes, sliders, bands, rates, silence, long, start, entry
+    case cost, sheet, options, beat, small, calm, palettes, sliders, bands, rates, silence, long, start, entry
 
     var explanation: String {
         switch self {
@@ -13,6 +13,7 @@ enum Kind: String, CaseIterable {
             "1, 2, 6  beat, flashing and brightness at 1920 × 1200, in five passages and three Builds, "
                 + "with a clock and without, and in the Builds with a map"
         case .small: "2  flashing in all of those, at 480 × 480"
+        case .calm: "2  … and there with Reduce Motion"
         case .palettes: "2  flashing in all of those at that size, in every other Palette"
         case .sliders:
             "2  flashing in nearly all of those at that size, with every slider at either end, and in the "
@@ -32,7 +33,7 @@ enum Kind: String, CaseIterable {
         switch self {
         case .beat:
             ["whether it follows the beat in a song with a map", "flashing with a map outside of the Builds"]
-        case .small: ["flashing with a map outside of the Builds"]
+        case .small, .calm: ["flashing with a map outside of the Builds"]
         case .palettes:
             [
                 "flashing with a map outside of the Builds",

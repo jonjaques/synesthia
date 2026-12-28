@@ -38,6 +38,8 @@ struct FrameComposer {
     private var smoothed = SIMD4<Float>(repeating: 0)
     /// The colors of the cover that is showing, and those that the picture had when it came.
     private var cover: (now: CoverColors, before: CoverColors, sinceChange: Float)?
+    private var rise = Rise()
+    private var sinceRise = VizUniforms.farAway
     /// What this frame's uniforms have in common.
     private var shared = VizUniforms()
 
@@ -79,6 +81,7 @@ struct FrameComposer {
         shared.centroid = snapshot.centroid
         take(moment)
         count(snapshot, pulses: moment.pulses)
+        listen(to: snapshot, moment, dt: dt)
         turn(to: cover, dt: dt)
         shared.reduceMotion = reduceMotion ? 1 : 0
 
@@ -186,6 +189,15 @@ struct FrameComposer {
     /// One more, and 0 well inside the range where a Float still counts whole numbers
     /// exactly (2^24), so a long session can't start skipping.
     static func next(_ count: Float) -> Float { count + 1 < 1_048_576 ? count + 1 : 0 }
+
+    /// Hears the bass come back, for as long as nobody knows of a Drop. It listens all the same while somebody does, or
+    /// it would take the next kick for one when the song that is known ends.
+    private mutating func listen(to snapshot: AudioSnapshot, _ moment: SongMoment, dt: Float) {
+        let isRise = rise.comes(snapshot.bass, energy: shared.energy, dt) && !moment.hasGrid
+        sinceRise = isRise ? 0 : min(sinceRise + dt, VizUniforms.farAway)
+        shared.riseHit = isRise ? 1 : 0
+        shared.sinceRise = sinceRise
+    }
 
     /// The colors on their way from the last cover to this one.
     private mutating func turn(to next: CoverColors?, dt: Float) {

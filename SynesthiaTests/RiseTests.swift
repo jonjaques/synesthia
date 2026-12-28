@@ -8,11 +8,11 @@ import Testing
 struct RiseTests {
     /// When it comes, in seconds. `music` says how much bass there is and how lively it is at a moment.
     private func rises(for seconds: Int, _ music: (Double) -> (bass: Float, energy: Float)) -> [Double] {
-        var (rise, u, times) = (Rise(), VizUniforms(), [Double]())
+        var (rise, times) = (Rise(), [Double]())
         for frame in 0..<(seconds * 60) {
             let time = Double(frame) / 60
-            (u.bass, u.energy) = music(time)
-            if rise.comes(u, 1 / 60) { times.append(time) }
+            let (bass, energy) = music(time)
+            if rise.comes(bass, energy: energy, 1 / 60) { times.append(time) }
         }
         return times
     }

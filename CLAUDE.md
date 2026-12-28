@@ -195,7 +195,8 @@ Synesthia/
     │                             4,096 of both channels, for shaders. One for each canvas, whatever
     │                             draws on it
     ├── Spring.swift              A value on a spring, exact at any frame rate
-    ├── Rise.swift                Hears the bass come back, which is a Drop where nobody knows of one
+    ├── Rise.swift                Hears the bass come back, which is a Drop where nobody knows of one. FrameComposer has it
+    │                             and says so in `riseHit`
     ├── RenderScaleLadder.swift   The adaptive-resolution decision, from lost refreshes and
     │                             late frames, never GPU time; and what happens to it while two
     │                             visualizers draw
@@ -311,11 +312,12 @@ Data flow: audio threads → `SoundIntake.take` → `AudioAnalyzer.append` (NSLo
 **Only the Pulse (`u.beat`) may light up something large.** It comes three times a second at the most. The bands, the levels, `kick` and `trebleBeat` come far more often, and a picture that follows them flashes, however dim it is. Large things follow an `Afterglow` or travel; small ones can follow anything. "Showing the beat" in `docs/visualizers.md` has the ways to do it.
 
 `VizUniforms` in VisualizerCore.swift and the struct in Shared.h must stay
-byte-identical (currently 76 floats / 304 bytes). **Both sides now assert it** —
-`static_assert(sizeof(VizUniforms) == 304)` in Shared.h and
+byte-identical (currently 78 floats / 312 bytes). **Both sides now assert it** —
+`static_assert(sizeof(VizUniforms) == 312)` in Shared.h and
 `VizUniformsTests` on the Swift side — so a one-sided edit fails the build or the
 test suite instead of silently shifting every later field into the wrong shader
-variable. Append new fields at the end, as plain floats; the option block is the
+variable. Append new fields at the end, as plain floats and two at a time, because the
+struct is as long as a whole number of `float2`s; the option block is the
 exception, and must stay contiguous because MSL declares it as `float p[16]` and
 indexes it.
 There are `VizUniforms.parameterCount` (16) slots, and each visualizer

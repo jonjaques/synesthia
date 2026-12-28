@@ -7,7 +7,7 @@ import simd
 
 // MARK: - Shared uniforms
 // Layout must match `VizUniforms` in Shared.h exactly
-// (currently 76 floats / 304 bytes). Both sides now assert it: the test
+// (currently 78 floats / 312 bytes). Both sides now assert it: the test
 // `VizUniformsTests` pins the Swift layout and a `static_assert` in
 // Shared.h pins the MSL one, so a one-sided edit fails the build or the
 // test suite instead of silently shifting every field into the wrong shader
@@ -162,8 +162,12 @@ struct VizUniforms {
     var cover9: Float = 0
     var cover10: Float = 0
     var cover11: Float = 0
+    /// Where nobody knows of a Drop, the bass that comes back after a quieter part has to do (`Rise`). 1 on that frame,
+    /// and the seconds since then. It never comes while there is a beat to go by.
+    var riseHit: Float = 0
+    var sinceRise: Float = Self.farAway
 
-    /// What `sinceDrop` and `toDrop` read while nobody knows of one.
+    /// What `sinceDrop`, `toDrop` and `sinceRise` read while nobody knows of one.
     static let farAway: Float = 1000
     /// What `clockConfidence` reads at least while there is a beat to go by.
     static let leastConfidence: Float = 0.1
@@ -173,7 +177,7 @@ struct VizUniforms {
         \.cover6, \.cover7, \.cover8, \.cover9, \.cover10, \.cover11,
     ]
 
-    /// The four colors in the last twelve floats, or black without a cover. Where the palette
+    /// The four colors in those twelve floats, or black without a cover. Where the palette
     /// is Own they are four of the visualizer's, and that palette runs through them.
     var cover: CoverColors {
         get {

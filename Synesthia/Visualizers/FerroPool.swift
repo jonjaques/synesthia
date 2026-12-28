@@ -154,7 +154,6 @@ nonisolated struct FerroPool {
     private var dropAge: Float = 100
     /// How strong it was: 1 for a Drop, less where only the bass came back.
     private var dropForce: Float = 1
-    private var rise = Rise()
     /// Which shot, lamps and colors are on. It goes on with the Sections, or with what is taken for one.
     private var scene = 0
     private var section = 0
@@ -274,7 +273,7 @@ nonisolated struct FerroPool {
         let isDrop = SongMoment.isDrop(u.sinceDrop, after: sinceDrop)
         sinceDrop = u.sinceDrop
         // Where only the Hits lead nobody knows of a Drop, but one can hear the bass come back.
-        let isRise = rise.comes(u, dt) && u.clockConfidence == 0 && !isDrop && !isFresh
+        let isRise = u.riseHit > 0.5 && !isDrop && !isFresh
         dropAge = isDrop ? u.sinceDrop * 60 / max(u.bpm, 1) : isRise ? 0 : min(dropAge + dt, 100)
         if isDrop || isRise { dropForce = isDrop ? 1 : 0.7 }
         if isFresh { drops = max(Int(u.section), 0) } else if isDrop || isRise { drops += 1 }

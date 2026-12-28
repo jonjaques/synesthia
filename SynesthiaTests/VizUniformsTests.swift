@@ -12,20 +12,20 @@ import Testing
 /// crash: every field after the edit silently lands in the wrong shader
 /// variable, which looks like a visualizer that has gone subtly wrong for no
 /// reason. Nothing caught that before. Now the MSL side has a
-/// `static_assert(sizeof(VizUniforms) == 304)` and this file pins the Swift
+/// `static_assert(sizeof(VizUniforms) == 312)` and this file pins the Swift
 /// side to the same layout, so a one-sided edit fails the build or fails here.
 @MainActor
 struct VizUniformsTests {
 
     // MARK: - Layout
 
-    @Test func structIs76Floats() {
+    @Test func structIs78Floats() {
         // The number quoted in VisualizerCore.swift, Shared.h and
         // docs/rendering.md. `stride` is what gets copied to the GPU.
-        #expect(MemoryLayout<VizUniforms>.size == 304)
-        #expect(MemoryLayout<VizUniforms>.stride == 304)
+        #expect(MemoryLayout<VizUniforms>.size == 312)
+        #expect(MemoryLayout<VizUniforms>.stride == 312)
         #expect(MemoryLayout<VizUniforms>.stride % MemoryLayout<Float>.stride == 0)
-        #expect(MemoryLayout<VizUniforms>.stride / MemoryLayout<Float>.stride == 76)
+        #expect(MemoryLayout<VizUniforms>.stride / MemoryLayout<Float>.stride == 78)
     }
 
     /// Every field, in order, at the offset the MSL struct puts it. Spelled out
@@ -93,6 +93,8 @@ struct VizUniformsTests {
             ("cover9", \VizUniforms.cover9, 292),
             ("cover10", \VizUniforms.cover10, 296),
             ("cover11", \VizUniforms.cover11, 300),
+            ("riseHit", \VizUniforms.riseHit, 304),
+            ("sinceRise", \VizUniforms.sinceRise, 308),
         ]
         for (name, keyPath, offset) in expected {
             #expect(MemoryLayout<VizUniforms>.offset(of: keyPath) == offset, "\(name) moved")
@@ -118,7 +120,7 @@ struct VizUniformsTests {
                 if let slot = Int(name.dropFirst(field.count)) { names[index] = "\(array)[\(slot)]" }
             }
         }
-        #expect(names.count == 74)
+        #expect(names.count == 76)
         let choice = names.enumerated().reversed().reduce("-1.0") { rest, field in
             "(int(x) == \(field.offset) ? u.\(field.element) : \(rest))"
         }

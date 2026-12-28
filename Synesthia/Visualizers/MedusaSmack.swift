@@ -348,7 +348,6 @@ nonisolated struct MedusaSmack {
     private var ebb: Flood?
     /// How dark it was when the light came back.
     private var darkness: Float = 0
-    private var rise = Rise()
     private var section: Float = 0
     private var sinceSection: Float = 100
     /// Whether nothing has come with this Section so far.
@@ -519,7 +518,7 @@ nonisolated struct MedusaSmack {
 
         // By the Hits nobody knows of a Drop. But the bass that comes back after a quiet part can be heard, and that
         // is one in most songs.
-        let isRise = rise.comes(u, dt) && !hasGrid && !isDrop
+        let isRise = u.riseHit > 0.5 && !isDrop
         if isDrop || isRise {
             flow(isDrop ? 1 : 0.6, bar: bar)
             // Its light is behind the front from here on, and the dark is below it.

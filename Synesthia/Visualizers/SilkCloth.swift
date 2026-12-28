@@ -209,7 +209,6 @@ nonisolated struct SilkCloth {
     /// The beats that have tightened it, and by how much it is tighter.
     private var notches: Float = 0
     private var tight = Spring(value: 0)
-    private var rise = Rise()
     private var sinceBurst = 100.0
     private var burst = Self.fromRope
     private var sinceDrop = Float(SongMoment.farAway)
@@ -251,7 +250,7 @@ nonisolated struct SilkCloth {
         let dt = Double(min(max(u.dt, 0), 0.1)), step = Float(dt)
         let isCalm = u.reduceMotion > 0.5
         // Where nobody listens for a Drop, the bass that comes back is all there is.
-        let isRise = rise.comes(u, step) && u.clockConfidence == 0
+        let isRise = u.riseHit > 0.5
         let isDrop = SongMoment.isDrop(u.sinceDrop, after: sinceDrop) || isRise
         sinceDrop = u.sinceDrop
         // A First Play knows of a Build at about 0.4, and gets no further than 0.56. A Song Map gets to 1.

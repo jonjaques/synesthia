@@ -73,7 +73,6 @@ nonisolated struct RainNight {
     private var pulses: [(age: Float, light: Float, side: Float)] = []
     private var count = 0
     private var sinceDrop: Float = 1000
-    private var rise = Rise()
     /// Seconds since the glass was cleared, and how long the street stays in focus after that.
     private var sinceClear: Float = 100
     private var stays: Float = 3
@@ -125,11 +124,7 @@ nonisolated struct RainNight {
     /// How the wind blows on a Drop: every time another way.
     static let ways = [SIMD2<Float>(1, -0.10), SIMD2(-1, -0.16), SIMD2(0.62, 0.78), SIMD2(-0.55, -0.84)]
 
-    /// `bass` is what the Analyzer says. With Reduce Motion the one in the uniforms is a slow one, and in that
-    /// nobody hears the bass come back.
-    mutating func advance(
-        _ u: VizUniforms, bass: Float, mist wanted: Float
-    ) -> (frame: Frame, events: Events) {
+    mutating func advance(_ u: VizUniforms, mist wanted: Float) -> (frame: Frame, events: Events) {
         var (frame, events) = (Frame(), Events())
         let dt = min(max(u.dt, 0), 0.1)
         let isCalm = u.reduceMotion > 0.5
@@ -163,9 +158,7 @@ nonisolated struct RainNight {
         // A Drop, or where nobody listens for one, the bass that comes back.
         let isDrop = SongMoment.isDrop(u.sinceDrop, after: sinceDrop)
         sinceDrop = u.sinceDrop
-        var heard = u
-        heard.bass = bass
-        let isRise = rise.comes(heard, dt) && u.clockConfidence == 0 && !isDrop
+        let isRise = u.riseHit > 0.5 && !isDrop
         sinceClear = min(sinceClear + dt, 100)
         front = min(front + dt * 6, 100)
         if isDrop || isRise {

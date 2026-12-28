@@ -256,7 +256,7 @@ final class RainVisualizer: Visualizer {
         else { return }
 
         let aspect = Float(width) / Float(max(height, 1))
-        let now = evening.advance(u, bass: frame.snapshot.bass)
+        let now = evening.advance(u)
 
         // Whatever is large follows the music slowly, and the windows of the towers every hi-hat. A Sensitivity above
         // 1 is in both, as `Afterglow` puts it there.

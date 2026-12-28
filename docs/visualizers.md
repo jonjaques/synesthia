@@ -230,14 +230,15 @@ one.
 which everything here is known. Heard for the first time, a song has all of it but `toDrop`. Where the app
 doesn't listen, `energy` is how loud it is, and there are no Builds, Drops or players:
 
-| Field                                | What it is                                                                | At rest |
-| ------------------------------------ | ------------------------------------------------------------------------- | ------- |
-| `energy`                             | how much is going on, 0 to 1                                              | 0       |
-| `build`                              | how far a Build has come, 0 to 1. Without a map a Drop comes at about 0.5 | 0       |
-| `drop`                               | 1 on a Drop, and a third of that 1.2 s later                              | 0       |
-| `sinceDrop`, `toDrop`                | beats since the last Drop, and until the next one                         | 1,000   |
-| `sectionPhase`                       | the way through this Section, 0 to 1                                      | 0       |
-| `vocal`, `drum`, `bassLine`, `other` | how much each of them is playing, some seconds late                       | 0       |
+| Field                                | What it is                                                                 | At rest  |
+| ------------------------------------ | -------------------------------------------------------------------------- | -------- |
+| `energy`                             | how much is going on, 0 to 1                                               | 0        |
+| `build`                              | how far a Build has come, 0 to 1. Without a map a Drop comes at about 0.5  | 0        |
+| `drop`                               | 1 on a Drop, and a third of that 1.2 s later                               | 0        |
+| `sinceDrop`, `toDrop`                | beats since the last Drop, and until the next one                          | 1,000    |
+| `riseHit`, `sinceRise`               | where nobody knows of Drops: 1 when the bass comes back, and seconds since | 0, 1,000 |
+| `sectionPhase`                       | the way through this Section, 0 to 1                                       | 0        |
+| `vocal`, `drum`, `bassLine`, `other` | how much each of them is playing, some seconds late                        | 0        |
 
 A Drop that nobody knows of is a thousand beats away, so `exp(-u.toDrop)` is right in any case and
 a shader needs no second case for it.
@@ -245,6 +246,11 @@ a shader needs no second case for it.
 **To do something once on a Drop, keep the last `sinceDrop` and ask `SongMoment.isDrop`.** That it is smaller than
 before isn't enough. A map can find out a moment after a Drop where in the song the music really is, and
 every visualizer took that for another one.
+
+**Where the kicks lead, `riseHit` stands for a Drop.** A shipped app has no Builds and Drops in system audio, and there the
+loud part would begin without anything happening. `Rise` waits for the bass to come back after a quieter part and says so
+0.1 to 0.3 s after its first kick. There are never two within ten seconds, and none while the Beat Clock runs. Make less
+of it than of a Drop, because the picture isn't dark before it. In Silk it flashed as long as it was as fast.
 
 `section` counts the Sections so far, and it always counts something. With a map they are the song's
 own. Without one a new one begins with a song, with a Drop and after 16 bars, and where the kicks
@@ -825,12 +831,8 @@ the GPU so little time that they are made again in each frame.
   strong as any other, so `energy` says how bright the rings are, and while little goes on the disk is darker and
   further away. In a dense mix there can be half a minute without a Hit (24 seconds in the loud part of the drum and
   bass), and the gas makes up for the light of the rings.
-- **`Rise` hears a Drop that nobody announces.** A shipped app with system audio has no Build and no Drop, and there
-  the loud part began without anything happening. So it waits for the bass to come back after a quieter stretch. The
-  camera falls in then, and a weaker wave and half a blaze go out through the disk. On the test songs it hears each Drop
-  0.1 to 0.3 s after its first kick, and nothing else but a song that begins. A canvas that has just come up needs to
-  have heard 1.5 s of the quieter part. There are never two within ten seconds, and none at all while the Beat Clock
-  runs.
+- **Where nobody announces a Drop, the bass that comes back is one** (`riseHit`). The camera falls in then, and a weaker
+  wave and half a blaze go out through the disk.
 - **The gas shears and never winds up.** It lies in circles side by side, of six kinds from clouds to hairs, and
   each goes around at its own pace, as Kepler has it. Every circle makes a whole number of turns in
   4,096 beats, so nothing jumps when the count starts over, after half an hour or after a day.
@@ -954,7 +956,7 @@ folded they lie close and it is bright. The light is worked out and not collecte
   as a small hump. The last four beats before a Drop that a Song Map knows of pull at it. Without all that, the last
   seconds of a Build stood still.
 - **By the Hits there is a Drop as well.** A shipped app doesn't hear of one in system audio, and has no Build. So
-  `Rise` listens for the bass that comes back after a quieter stretch. That opens the cloth, throws it toward the
+  `riseHit` says when the bass comes back after a quieter stretch. That opens the cloth, throws it toward the
   camera and brings another figure, a tenth of a second after the first kick. It takes a second and a half, and a
   Drop out of a rope half of one. When both were as fast, the edges of the open cloth flashed on up to 41% of a 10°
   field, in Mono at 480 × 480.
@@ -1796,9 +1798,8 @@ arms and phones up. Every bar has another cue, as if somebody ran the show, and 
   that they were one white wall, and the detector said 10. Next to a strong laser they don't get as bright as they
   could. The two in the middle never cross, because whoever plays is behind them.
 - **Where only the Hits lead** the show steps on by itself when no Hit comes for a second, with a sweep instead of a
-  jump. The crowd sways by `frame.music.beats`, which doesn't wait. Nobody knows of a Drop there, and `Rise` hears the
-  bass come back instead, after it was gone for at least a second and a half. One that comes back within ten seconds of
-  the last isn't made up for later. The wall stays on then, because no Build has closed it.
+  jump. The crowd sways by `frame.music.beats`, which doesn't wait. Nobody knows of a Drop there, and `riseHit` stands
+  for it. One that comes within ten seconds of the last isn't made up for later. The wall stays on then, because no Build has closed it.
 - **Beams and dots are drawn as if they were behind the crowd** (`laserBehind`), although some come over the heads.
   The boxes in people's backs are nearer than their outlines, so a beam in between showed as a window in somebody's
   back.
@@ -2258,7 +2259,7 @@ umbrellas and the towers behind them.
 - **The Drop is a gust.** It crosses the pane in 0.4 s and takes nearly all of the water with it. Four of them in a
   row come from four sides. The street is in focus behind it for six beats, the traffic light turns green in the same
   frame, and then the mist comes back. Where only the Hits lead, nobody knows of a Drop, and it is the bass that comes
-  back (`Rise`, as in Event Horizon). Then it stays in focus for four of their beats, which with most songs is the
+  back (`riseHit`). Then it stays in focus for four of their beats, which with most songs is the
   least there is, 2.2 s.
 - **Another Section is another hour and another chair**: sodium lamps under a blue sky, cold white ones, or a violet
   night that belongs to the signs. In the Palette Own the signs trade their colors with it. There are three hours and
@@ -2301,8 +2302,7 @@ umbrellas and the towers behind them.
 - **With Reduce Motion** there is no gust and no cut. The street comes into focus over a second, seen from the same
   chair, and the next one waits until it is out of focus again. The view doesn't sway, and everything goes at half of
   its pace. `FrameComposer` halves the Speed for that, and it leaves a quarter of a Pulse, which is meant for light.
-  The water takes three times that, and slows down no further by itself, or it stands. And `Rise` gets the bass from
-  the Analyzer, because the one in the uniforms is too slow then for anybody to hear it come back.
+  The water takes three times that, and slows down no further by itself, or it stands.
 - **It can run all night.** The clock goes in a circle of 1,024 seconds. The beads, the people and the falling rain go
   through theirs a whole number of times in it.
 
@@ -2549,12 +2549,12 @@ that, so what it shows is what the app will show. All of it takes six to ten min
 visualizer, most of that for the sliders, and just the pictures take a few seconds.
 
 ```bash
-make visualizers ARGS="ripple --only sheet"          # its contact sheet, to look at
-make visualizers ARGS=ripple                         # every check there is
-make visualizers ARGS="ripple --only beat,small"     # beat and flashing again
-make visualizers ARGS="ripple --only palettes"       # flashing in the other Palettes
-make visualizers ARGS="ripple --only sliders"        # … and with every slider at its ends
-make visualizers ARGS="ripple --only beat --draft"   # a number while working, without waiting
+make visualizers ARGS="ripple --only sheet"           # its contact sheet, to look at
+make visualizers ARGS=ripple                          # every check there is
+make visualizers ARGS="ripple --only beat,small,calm" # beat and flashing again
+make visualizers ARGS="ripple --only palettes"        # flashing in the other Palettes
+make visualizers ARGS="ripple --only sliders"         # … and with every slider at its ends
+make visualizers ARGS="ripple --only beat --draft"    # a number while working, without waiting
 make visualizers ARGS="ripple --only entry --thumbnails"
 make visualizers ARGS=--help
 ```
@@ -2583,6 +2583,8 @@ make visualizers ARGS=--help
 - **Red counts by two definitions**, whichever finds more. WCAG 2.2 goes by how far a color moves in
   the CIE diagram, and WCAG 2.0 by how much red comes and goes. Each finds a strobe that the other one
   misses ([Red close to black](plans/09-synesthia-2/measurements.md#red-close-to-black)).
+- **And with Reduce Motion** (`--only calm`), at 480 × 480. Whoever turns that on may do it because of flashing, and a
+  visualizer does other things then.
 - **Flashing is also measured in every other Palette**, at 480 × 480. In a large window those were looked
   at once, for the first five built-ins, and none of them did worse there.
 - **And with each slider and each option at its ends**, one at a time and at that size, in the visualizer's

@@ -105,7 +105,6 @@ nonisolated struct HorizonFlight {
     private var blaze: Float = 0
     private var sinceDrop = Float(SongMoment.farAway)
     private var sinceBounce: Float = 100
-    private var rise = Rise()
     /// How strong the wave is that set out then: 1 for a Drop, less for a rise.
     private var bounce: Float = 1
     /// How far a quiet part has taken the camera away, where only the Hits lead.
@@ -150,7 +149,7 @@ nonisolated struct HorizonFlight {
         let isDrop = SongMoment.isDrop(u.sinceDrop, after: sinceDrop)
         sinceDrop = u.sinceDrop
         let onlyHits = u.clockConfidence == 0
-        let isRise = rise.comes(u, dt) && onlyHits && !isDrop
+        let isRise = u.riseHit > 0.5 && !isDrop
         if isDrop || isRise { bounce = isDrop ? 1 : 0.6 }
         sinceBounce = isDrop || isRise ? 0 : min(sinceBounce + dt, 100)
         // There is no Build and no Drop for the Hits. So a quiet part is seen from further away and is darker, until

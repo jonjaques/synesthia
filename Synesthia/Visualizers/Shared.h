@@ -31,8 +31,8 @@
 #include <metal_stdlib>
 using namespace metal;
 
-// Layout must match VizUniforms in VisualizerCore.swift exactly (76 floats /
-// 304 bytes). The CPU fills that Swift struct each frame and copies its raw
+// Layout must match VizUniforms in VisualizerCore.swift exactly (78 floats /
+// 312 bytes). The CPU fills that Swift struct each frame and copies its raw
 // bytes here; see VisualizerCore.swift for what each field means.
 //
 // `p` is the visualizer's own options, each in the slot its descriptor names —
@@ -91,13 +91,15 @@ struct VizUniforms {
     float kick;           // the bass itself: the Analyzer's Envelope …
     float kickHit;        // … and 1 on the frame of every Hit
     float cover[12];      // four colors, see `coverColor`
+    float riseHit;        // 1 on the frame in which the bass comes back, where nobody knows of a Drop
+    float sinceRise;      // … and the seconds since then
 };
 
-// The one invariant that used to be uncheckable: both structs are 76 floats,
+// The one invariant that used to be uncheckable: both structs are 78 floats,
 // and the Swift side is pinned by VizUniformsTests. Editing one without the
 // other now fails the build here or the test suite there, instead of silently
 // reading every field one slot over.
-static_assert(sizeof(VizUniforms) == 304,
+static_assert(sizeof(VizUniforms) == 312,
               "VizUniforms must stay byte-identical to the Swift struct in VisualizerCore.swift");
 
 struct FSQuadOut {

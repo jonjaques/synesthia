@@ -1306,21 +1306,19 @@ struct MarblingShaderTests {
         (expected.sinceDrop, expected.toDrop, expected.beats) = (35, 36, 41.5)
         (expected.speed, expected.drops, expected.comb) = (1.37, 1.38, 1.39)
         (expected.bands, expected.hasClock) = ([0.125, 0.25], false)
-        func moment(_ isRise: Bool = false) -> MarblingBath.Moment {
-            MarblingVisualizer.moment(u, bands: [0.25, 0.5], beats: 41.5, isRise: isRise)
+        func moment() -> MarblingBath.Moment {
+            MarblingVisualizer.moment(u, bands: [0.25, 0.5], beats: 41.5)
         }
         #expect(moment() == expected)
         let flags: [(WritableKeyPath<VizUniforms, Float>, WritableKeyPath<MarblingBath.Moment, Bool>)] = [
             (\.beatHit, \.isBeat), (\.trebleHit, \.isHat), (\.clockConfidence, \.hasClock),
-            (\.reduceMotion, \.isCalm),
+            (\.reduceMotion, \.isCalm), (\.riseHit, \.isRise),
         ]
         for (one, other) in flags {
             (u[keyPath: one], expected[keyPath: other]) = (1, true)
             #expect(moment() == expected)
             (u[keyPath: one], expected[keyPath: other]) = (0, false)
         }
-        expected.isRise = true
-        #expect(moment(true) == expected)
     }
 
     /// An Option that nobody reads looks like one that does very little.
@@ -1336,7 +1334,7 @@ struct MarblingShaderTests {
                 }
                 bath.advance(
                     MarblingVisualizer.moment(
-                        u, bands: [Float](repeating: 0.4, count: 64), beats: Double(frame) / 30, isRise: false
+                        u, bands: [Float](repeating: 0.4, count: 64), beats: Double(frame) / 30
                     ))
                 all += bath.deeds.filter { $0.began > bath.now - 0.016 }
             }
@@ -1541,7 +1539,7 @@ struct MarblingShaderTests {
                 tuning: .defaults(for: MarblingVisualizer.descriptor),
                 descriptor: MarblingVisualizer.descriptor, resolution: SIMD2(1920, 1200), sinceBuild: 1)
             bath.advance(
-                MarblingVisualizer.moment(u, bands: snapshot.bands, beats: music.beats, isRise: false))
+                MarblingVisualizer.moment(u, bands: snapshot.bands, beats: music.beats))
             for deed in bath.deeds where deed.kind == .drop { falls.insert(deed.began) }
         }
         #expect(abs(falls.count - Int(30 * tempo / 60)) <= 1, "\(falls.count)")
@@ -1574,7 +1572,7 @@ struct MarblingShaderTests {
                 descriptor: MarblingVisualizer.descriptor, resolution: SIMD2(1920, 1200), sinceBuild: 1)
             #expect(u.clockConfidence == 0)
             bath.advance(
-                MarblingVisualizer.moment(u, bands: snapshot.bands, beats: music.beats, isRise: false))
+                MarblingVisualizer.moment(u, bands: snapshot.bands, beats: music.beats))
             for deed in bath.deeds where deed.kind == .comb && deed.isLast {
                 combs.insert(deed.op.b.x)
                 #expect(deed.to >= deed.op.d.w)
@@ -1609,7 +1607,7 @@ struct MarblingShaderTests {
                 tuning: .defaults(for: MarblingVisualizer.descriptor),
                 descriptor: MarblingVisualizer.descriptor, resolution: SIMD2(1920, 1200), sinceBuild: 1)
             bath.advance(
-                MarblingVisualizer.moment(u, bands: snapshot.bands, beats: music.beats, isRise: false))
+                MarblingVisualizer.moment(u, bands: snapshot.bands, beats: music.beats))
             if bath.beginSheet() { bath.endSheet() }
             if time > 4 {
                 waits += follower.moment.beats == count ? 1 : 0

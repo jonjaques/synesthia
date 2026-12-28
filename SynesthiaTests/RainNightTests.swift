@@ -60,7 +60,7 @@ struct RainNightTests {
             u = composer.uniforms(
                 tuning: VisualizerTuning.defaults(for: RainVisualizer.descriptor),
                 descriptor: RainVisualizer.descriptor, resolution: SIMD2(1.6 * height, height), sinceBuild: 1)
-            (frame, events) = night.advance(u, bass: snapshot.bass, mist: 1)
+            (frame, events) = night.advance(u, mist: 1)
             // The gust crosses the window in the pane, which isn't here.
             if events.gust != nil { night.follow(-1) }
         }
@@ -102,7 +102,7 @@ struct RainNightTests {
             for step in 0...(8 * frames) {
                 u.beatHit = step.isMultiple(of: frames) ? 1 : 0
                 u.beat = step.isMultiple(of: frames) ? 1 : 0.5
-                (frame, _) = night.advance(u, bass: 0, mist: 1)
+                (frame, _) = night.advance(u, mist: 1)
             }
             return frame.pulseLight[0]
         }
@@ -267,7 +267,7 @@ struct RainNightTests {
             var u = VizUniforms()
             (u.resolution, u.dt, u.energy, u.build) = (SIMD2(1920, 1200), 1 / 20, energy, build)
             var frame = RainNight.Frame()
-            for _ in 0..<400 { frame = night.advance(u, bass: 0, mist: option).frame }
+            for _ in 0..<400 { frame = night.advance(u, mist: option).frame }
             return frame
         }
         let (loud, quiet, build) = (mist(energy: 0.8), mist(energy: 0.2), mist(energy: 0.8, build: 0.9))

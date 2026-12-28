@@ -160,7 +160,7 @@ Synesthia/
     ├── MusicTextures.swift       The last 32 beats, for pictures that show more than this moment
     ├── HDRFinish.swift, .metal   Glow, film curve and sRGB, for pictures that are made of light
     ├── Spring.swift              A value on a spring, the same at any frame rate
-    ├── Rise.swift                Hears the bass come back, which is a Drop where nobody knows of one
+    ├── Rise.swift                Hears the bass come back, which is a Drop where nobody knows of one: `riseHit`
     ├── FullscreenShaderVisualizer.swift
     │                             One fragment shader, nothing else — where a
     │                             new visualizer starts

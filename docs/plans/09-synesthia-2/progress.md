@@ -111,7 +111,7 @@ hasn't been watched on a display, and it hasn't heard real songs.
 
 ### 5. The frame
 
-`VizUniforms` has 76 floats, 304 bytes. `beat`, `beatHit` and `beatCount` are the Pulse, `kick` and
+`VizUniforms` has 78 floats, 312 bytes. `beat`, `beatHit` and `beatCount` are the Pulse, `kick` and
 `kickHit` the bass drum, and the song's values come from the same `SongMoment`. A visualizer gets one
 `VisualizerFrame`. The Palettes Own and Cover are in, and `CoverColors` takes four colors from a cover.
 Descriptors name a default Palette, swatches, energy and brightness. `Shared.h` has the helpers of the
@@ -274,8 +274,9 @@ shows other figures.
 Section has cues, colors and a clip on the LED wall of its own. A Build closes the beams to a few narrow bundles, and a
 Drop opens all of them at once. It dances the most of all, so it follows the Hits as well as it can (0.18 at worst).
 Its builder also found that `Rise`, which hears a Drop where nobody knows of one, could go off by itself early in a
-song. With what Ferrofluid's builder found out it now hears every Drop of the three test songs, and most of those that
-come within ten seconds after a visualizer does.
+song. With what Ferrofluid's builder found out it now hears every Drop of the three test songs. Rain's found that with Reduce
+Motion nobody ever heard one, because the bass is smoothed then. So each visualizer no longer has a `Rise` of its own: the
+canvas has one, takes the Analyzer's bass, and says so in `riseHit`.
 
 **Ferrofluid** is a black liquid, so all one sees of it is what it mirrors: two colored lamps, a cloth above, and a wall
 behind the camera that gives the spikes a body. There is no texture of heights. Every point works out how high the three

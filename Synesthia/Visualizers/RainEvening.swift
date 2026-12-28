@@ -23,9 +23,9 @@ nonisolated struct RainEvening {
         pane = RainPane(seed: some)
     }
 
-    /// One frame on. `bass` is what the Analyzer says, before Reduce Motion.
-    @MainActor mutating func advance(_ u: VizUniforms, bass: Float) -> RainNight.Frame {
-        var (now, events) = night.advance(u, bass: bass, mist: u[parameter: RainVisualizer.Opt.mist])
+    /// One frame on.
+    @MainActor mutating func advance(_ u: VizUniforms) -> RainNight.Frame {
+        var (now, events) = night.advance(u, mist: u[parameter: RainVisualizer.Opt.mist])
         let wishes = RainPane.Wishes(
             rain: u[parameter: RainVisualizer.Opt.rain], wind: u[parameter: RainVisualizer.Opt.wind],
             half: 0.5 * u.resolution.x / max(u.resolution.y, 1), scale: now.scale, speed: max(u.speed, 0.1))

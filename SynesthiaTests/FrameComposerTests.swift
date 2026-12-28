@@ -302,6 +302,28 @@ struct FrameComposerTests {
         #expect(slowLevel < 0.95)
     }
 
+    /// Where nobody knows of a Drop, the bass that comes back stands for one. With Reduce Motion the bass in the uniforms
+    /// takes a second to come up, and in that no visualizer has ever heard it.
+    @Test(arguments: [false, true]) func theBassThatComesBackIsHeardOnce(reduceMotion: Bool) {
+        func rises(hasGrid: Bool) -> [VizUniforms] {
+            var (composer, moment) = (FrameComposer(), SongMoment())
+            moment.hasGrid = hasGrid
+            return (0..<900).map { frame in
+                moment.energy = frame < 600 ? 0.2 : 0.9
+                return compose(
+                    &composer, level: frame < 600 ? 0.1 : 0.8, moment: moment, reduceMotion: reduceMotion)
+            }
+        }
+        let frames = rises(hasGrid: false), hits = frames.indices.filter { frames[$0].riseHit > 0.5 }
+        #expect(hits.count == 1 && (600..<630).contains(hits.first ?? 0), "\(hits)")
+        #expect(frames[..<600].allSatisfy { $0.sinceRise == VizUniforms.farAway })
+        if let hit = hits.first {
+            #expect(frames[hit].sinceRise == 0)
+            #expect(abs(frames[hit + 120].sinceRise - 2) < 0.01, "in seconds")
+        }
+        #expect(rises(hasGrid: true).allSatisfy { $0.riseHit == 0 && $0.sinceRise == VizUniforms.farAway })
+    }
+
     /// The smoother follows the music even while nothing reads it, so turning
     /// Reduce Motion on in a loud passage doesn't black the picture out first.
     @Test func reduceMotionStartsFromTheLevelTheMusicIsAt() {

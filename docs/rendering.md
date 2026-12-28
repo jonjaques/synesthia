@@ -328,28 +328,28 @@ flowchart LR
     SNAP[("AudioSnapshot")] --> U
     SONG[("SongMoment<br>beat, bar, Pulse")] --> U
     CLOCK["time, dt, resolution"] --> U
-    FRAME["derived frame state<br>beatHit, kickHit, trebleHit, beatCount,<br>frame, reduceMotion, intro"] --> U
+    FRAME["derived frame state<br>beatHit, kickHit, trebleHit, riseHit, sinceRise, beatCount,<br>frame, reduceMotion, intro"] --> U
     COVER["CoverColors<br>four colors"] --> U
     TUNE["VisualizerSettings<br>sensitivity, speed, palette"] --> U
     OPTS["descriptor options → p[0…15]"] --> U
-    U["VizUniforms<br>76 floats / 304 bytes"] -- "raw byte copy<br>(setFragmentBytes / setBytes)" --> MSL["struct VizUniforms<br>in Shared.h"]
+    U["VizUniforms<br>78 floats / 312 bytes"] -- "raw byte copy<br>(setFragmentBytes / setBytes)" --> MSL["struct VizUniforms<br>in Shared.h"]
 ```
 
 The struct exists **twice**: once in Swift (`VisualizerCore.swift`) and once
 in MSL (`Shared.h`). The GPU receives the Swift struct's raw bytes
 and reinterprets them as the MSL struct, so _the two layouts must stay
-byte-identical_ — same fields, same order, currently 76 floats / 304 bytes.
+byte-identical_ — same fields, same order, currently 78 floats / 312 bytes.
 A mismatch doesn't crash: it silently shifts every subsequent field into the
 wrong shader variable, which reads as a visualizer that has gone inexplicably
 wrong. **Both sides therefore assert the layout**: MSL has
-`static_assert(sizeof(VizUniforms) == 304)`, and `VizUniformsTests` pins the
+`static_assert(sizeof(VizUniforms) == 312)`, and `VizUniformsTests` pins the
 Swift size, every field's offset, and the contiguity of the option block. Two fields of
 the same size in the wrong order pass all of that, so another test compiles `Shared.h`,
 hands it a number in every field and lets a kernel read them back by name. A one-sided
 edit fails the build or the test suite.
 
 Growing the struct is the supported way to give every visualizer a new input.
-Two rules: **append at the end**, and update the byte count in both files and
+Two rules: **append at the end, two floats at a time**, and update the byte count in both files and
 the test. It is all plain floats for that reason: a `float3` would bring its own alignment
 and leave holes, so even the four colors of the cover are twelve floats, which
 `coverColor` puts together again. The option block is the exception to appending — it has to stay contiguous,
@@ -379,7 +379,9 @@ How they get there:
   landed on _this_ frame" — and an impulse in a simulation has to be applied on exactly
   one frame. Detecting the rising edge needs the previous frame's value, which the host has
   and a GPU kernel does not. `beatCount` and `frame` only count up, so an effect can do
-  something else on every beat or look different in every frame. `intro` ramps 0 → 1 for the
+  something else on every beat or look different in every frame. `riseHit` is what stands for a Drop
+  where nobody knows of one: `Rise` hears the bass come back, once for all visualizers of a canvas, and from the
+  Analyzer's own bass, because the one that Reduce Motion leaves is too slow for that. `intro` ramps 0 → 1 for the
   first visualizer after launch, which has nothing to fade in from. One that arrives in a
   crossfade starts at 1.
 - **Reduce Motion is damped here**: the transients and whatever a beat sets off are cut to a

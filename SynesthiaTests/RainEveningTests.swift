@@ -56,7 +56,7 @@ struct RainEveningTests {
         for _ in 0..<(60 * 8) {
             let u = song.next()
             let old = Set(evening.pane.drops.map(\.seed))
-            _ = evening.advance(u, bass: 0.5)
+            _ = evening.advance(u)
             guard u.beatHit > 0.5 else { continue }
             beats += 1
             #expect(evening.pane.drops.contains { $0.age == 0 && $0.size > 0.011 && !old.contains($0.seed) })
@@ -66,7 +66,7 @@ struct RainEveningTests {
         song.moment.sinceDrop = 0
         var fronts: [Float] = []
         for _ in 0..<36 {
-            let frame = evening.advance(song.next(), bass: 0.5)
+            let frame = evening.advance(song.next())
             // The mist goes with the same gust as the water.
             if let front = evening.pane.gust?.front, frame.gust.z == front { fronts.append(front) }
         }
@@ -82,7 +82,7 @@ struct RainEveningTests {
             song.moment.energy = 0.2
             song.tuning.options[option] = value
             var mist: Float = 0
-            for _ in 0..<(30 * 14) { mist = evening.advance(song.next(1.0 / 30), bass: 0.5).mist }
+            for _ in 0..<(30 * 14) { mist = evening.advance(song.next(1.0 / 30)).mist }
             return (evening, mist)
         }
         #expect(evening("mist", 0).mist == 0 && evening("mist", 2).mist > 0.6)
@@ -102,7 +102,7 @@ struct RainEveningTests {
             var (water, clock) = (Float(0), Float(0))
             for _ in 0..<(60 * 20) {
                 let before = evening.pane.runners
-                clock = evening.advance(song.next(), bass: 0.5).clock
+                clock = evening.advance(song.next()).clock
                 for runner in evening.pane.runners {
                     guard let old = before.first(where: { $0.track == runner.track }) else { continue }
                     water += old.at.y - runner.at.y
@@ -125,7 +125,7 @@ struct RainEveningTests {
             let isQuiet = (16..<28).contains(step / 60)
             let kick = 0.6 * exp(-6 * Float(step % 30) / 60)
             (song.moment.energy, song.snapshot.bass) = isQuiet ? (0.3, 0.05) : (0.8, kick)
-            let blur = evening.advance(song.next(), bass: song.snapshot.bass).blur
+            let blur = evening.advance(song.next()).blur
             sharpest[step / 60 < 28 ? 0 : 1] = min(sharpest[step / 60 < 28 ? 0 : 1], blur)
         }
         #expect(sharpest[0] > 0.8 && sharpest[1] < 0.1, "\(sharpest)")
@@ -139,7 +139,7 @@ struct RainEveningTests {
         let pictureCount = RainEvening.streets.count * RainNight.places.count * RainNight.hours
         for number in 0..<pictureCount {
             var (song, evening) = (Song(), RainEvening(number))
-            let frame = evening.advance(song.next(), bass: 0.5)
+            let frame = evening.advance(song.next())
             let hour = frame.hour.x + 2 * frame.hour.y + 3 * frame.hour.z
             pictures.insert(SIMD2(Float(evening.street), 10 * frame.look.x + hour))
             beads.insert(frame.gusts)
@@ -151,7 +151,7 @@ struct RainEveningTests {
         for number in [0, 12_345] {
             let two = (0..<2).map { _ in
                 var (song, evening) = (Song(), RainEvening(number))
-                let frame = evening.advance(song.next(), bass: 0.5)
+                let frame = evening.advance(song.next())
                 return (frame, evening.pane.shapes(shake: 0), evening.night.cars)
             }
             #expect(two[0] == two[1])

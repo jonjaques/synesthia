@@ -98,7 +98,6 @@ final class MarblingVisualizer: Visualizer {
     private nonisolated(unsafe) let sheetLists: [any MTLBuffer]
     private(set) var bath: MarblingBath
     private(set) var table = MarblingTable()
-    private var rise = Rise()
     private var turn = 0
     private var shown = 0
     /// Half of what each sheet covers of the page that it was drawn for.
@@ -217,14 +216,14 @@ final class MarblingVisualizer: Visualizer {
             threadsPerThreadgroup: MTLSize(width: crew, height: crew, depth: 1))
     }
 
-    static func moment(_ u: VizUniforms, bands: [Float], beats: Double, isRise: Bool) -> MarblingBath.Moment {
+    static func moment(_ u: VizUniforms, bands: [Float], beats: Double) -> MarblingBath.Moment {
         MarblingBath.Moment(
             resolution: u.resolution, dt: u.dt, beat: u.beat, isBeat: u.beatHit > 0.5,
             isHat: u.trebleHit > 0.5, hasClock: u.clockConfidence > 0,
             beatPhase: u.beatPhase, beatInBar: Int(u.beatInBar), beatsPerBar: Int(u.beatsPerBar),
             bar: Int(u.bar),
             bpm: u.bpm, energy: u.energy, build: u.build, sinceDrop: u.sinceDrop, toDrop: u.toDrop,
-            isRise: isRise, section: Int(u.section), speed: u.speed, isCalm: u.reduceMotion > 0.5,
+            isRise: u.riseHit > 0.5, section: Int(u.section), speed: u.speed, isCalm: u.reduceMotion > 0.5,
             drops: u.p0, comb: u.p1, bands: bands.map { HorizonFlight.heard($0, u) }, beats: beats)
     }
 
@@ -234,9 +233,7 @@ final class MarblingVisualizer: Visualizer {
             bath.endSheet()
             (shown, isDrawn) = (1 - shown, false)
         }
-        let isRise = rise.comes(u, u.dt) && u.clockConfidence == 0
-        bath.advance(
-            Self.moment(u, bands: frame.snapshot.bands, beats: frame.music.beats, isRise: isRise))
+        bath.advance(Self.moment(u, bands: frame.snapshot.bands, beats: frame.music.beats))
 
         let next = 1 - shown
         // Every pixel beyond the sheet goes down the whole list, which costs eight times as much as the
