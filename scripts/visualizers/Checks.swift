@@ -246,7 +246,7 @@ final class Examiner {
     ///
     /// In the lightest Palette the same light makes a larger difference. Nine ends that had passed didn't there, and
     /// their numbers were no higher than those of others that did. So every end is looked at again, in the Builds, where
-    /// they had failed.
+    /// they had failed. On a first play as well: Ink passed all the rest and had 42% there with more Flow.
     func watchSliders() throws {
         try watchSmallWindow(
             Shot.ends(of: descriptor), "every slider",
@@ -266,7 +266,8 @@ final class Examiner {
                 )
             }, "sliders in \(lightest)",
             [
-                (", by Hits", .hits, Passage.builds), (", with a map", .strongestWithMap, Passage.builds),
+                ("", .strongest, Passage.builds), (", by Hits", .hits, Passage.builds),
+                (", with a map", .strongestWithMap, Passage.builds),
             ])
     }
 

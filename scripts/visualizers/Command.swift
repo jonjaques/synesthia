@@ -43,7 +43,7 @@ enum Kind: String, CaseIterable {
                 "flashing with a map outside of the Builds",
                 "flashing in between the ends of a slider, or with several of them moved",
                 "flashing with a slider moved in other Palettes than its own and Mono",
-                "flashing with a slider moved in the Builds, with a clock and no map",
+                "flashing with a slider moved in the Builds, with a clock and no map, in other Palettes than Mono",
             ]
         case .entry: ["whether the CPU half has tests, if there is one"]
         default: []
