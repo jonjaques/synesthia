@@ -211,7 +211,8 @@ Synesthia/
     │                             where a new one starts
     ├── NebulaCloud.swift         Which of Nebula's particles differ, and how many are alike
     ├── NightRide.swift           Where Night Drive's car, sun, camera and gate are
-    ├── MyceliumGrowth.swift     What Mycelium's threads do in each step, and its rings
+    ├── MyceliumGrowth.swift      What Mycelium's threads do in each step, and its rings
+    ├── FireworkShow.swift        Which shells go up in Fireworks, when they open, and what lights the smoke
     ├── InkHand.swift             What Ink's five brushes do, and what pushes its water
     └── <Name>Visualizer.swift    …and the class of each: NebulaVisualizer, InkVisualizer, …
 

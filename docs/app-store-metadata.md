@@ -79,6 +79,9 @@ and on every beat the water surges and carries the color off.
 Mycelium — three colonies of living threads, one each for bass, middle and
 treble. They find each other, draw into a knot, and burst apart on a drop.
 
+Fireworks — shells that open on the beat over a city by the water. A build
+hangs rockets in the sky, and the drop opens them all.
+
 Each one has its own palette, sensitivity, speed, and shape controls, and
 remembers them separately.
 

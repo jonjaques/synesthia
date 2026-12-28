@@ -3,10 +3,15 @@
 The state of [the run](../09-synesthia-2.md#the-run) that builds 2.0. Whoever works on it keeps this
 true with every commit, so that the next session can go on from here.
 
-**Now:** packages 0 to 7, 9, 10, 12 to 15 and 17 are done, and of the visualizers Night Drive, Mycelium and Ink.
-Event Horizon, Silk, Cymatics, Fireworks, Ferrofluid, Kaleido, Pulsar, Laser Show and Lissajous are being built or
+**Now:** packages 0 to 7, 9, 10, 12 to 15 and 17 are done, and of the visualizers Night Drive, Fireworks, Mycelium and
+Ink. Event Horizon, Silk, Cymatics, Ferrofluid, Kaleido, Pulsar, Laser Show, Medusa and Lissajous are being built or
 reviewed, each on a local branch `2.0/<id>` on the mini. The other visualizers follow, then the five of 1.4 anew,
 then package 18.
+
+**Open:** the stricter checks of package 5 look at a Build and a Drop that nobody announced, with every Pulse at full
+strength. Mycelium misses the limit of 25% there (35.9% on a whole canvas and 53.1% at 480 × 480, in the waltz at 51 s),
+and so does Ink in a small window with some Palettes (32.8% in Violet). In Fireworks the same passage is at 3.1%, but
+macOS's detector gives it 12 to 14 of 100 in Violet, where 10 is the limit. All three are being changed.
 
 On December 27, 2026, Jon wrote: "Keep in mind that you are smarter and better than those who
 implemented 1.4 and its priors. Pay no mind to them, evolve the product as you see fit." So the five
@@ -24,7 +29,7 @@ plan, the lines under "Done when" and people's stored settings stay.
 |       6 | In time with the ear                                 | done        | see below              |
 |       7 | The song                                             | done        | see below              |
 |      8a | Night Drive                                          | done        | see below              |
-|      8b | Event Horizon, Silk, Cymatics, Fireworks, Mycelium   | in work     |                        |
+|      8b | Event Horizon, Silk, Cymatics, Fireworks, Mycelium   | in work     | Two are in, see below  |
 |      8c | Nebula, Spectrum Tunnel, Aurora, Bars, Holidays anew | not started |                        |
 |       9 | Player Control                                       | done        | see below              |
 |      10 | Naming songs                                         | done        | see below              |
@@ -214,6 +219,7 @@ All of them are measured once more at the end, with nothing else running.
 | Limits     | 3 ms at the first                  | 250 MB | 0.40, 50 ms         | 25% each                                  | 3% each              |
 | Ink        | at most 1.9 and 2.7 ms             | 142 MB | 0.72, 14 ms         | 3.1, 6.2, 9.4 and 14.1%                   | 7.0, 5.0 and 5.3%    |
 | Mycelium   | 2.6 to 3.2 ms for the first        | 153 MB | 0.86, 20 ms         | 7.8, 17.2, 18.8 and 18.8%                 | 16.2, 13.4 and 13.8% |
+| Fireworks  | about 1.7 ms, estimated            | 121 MB | 0.70, 14 ms         | 0.0, 2.0, 2.0 and 6.0%                    | 6.5, 5.2 and 4.2%    |
 
 **Ink** is watercolor on wet paper, on simulated water, and the first bright picture in the app. On a
 Drop it throws a flower of paint. In drum and bass a beat still moves less than half as much of the page as in
@@ -223,6 +229,11 @@ the house.
 behind. A Build draws them into a knot, and a Drop throws them to the edges. How much it flashes depends on
 where the threads are, so the app deals one of sixteen beginnings, and each of those was measured. Its GPU time
 is close to the limit, so it is the first to look at in the last measurement.
+
+**Fireworks** launches its rockets a second before the beat that they open on, so what a shell will be is settled
+before anybody knows what the music is like by then. A Build leaves up to sixteen of them hanging over the city in
+one of four formations, and a Drop opens them all. Coming out of the dark they swell and don't burst, because
+macOS's detector took sixteen white bursts for a flash.
 
 ### 9. Player Control
 
@@ -408,6 +419,8 @@ What was decided along the way, and where it is in the code.
   dark coil for a flash (`MyceliumGrowth.send`). With Reduce Motion the knot stays large and doesn't wind up. The
   canvas host tells it to deal its beginnings, and tests and `make visualizers` always get the first
   (`MyceliumVisualizer.dealsNets`).
+- **8b, Fireworks.** Where only the Hits lead, the loud parts have the fewest Hits and had the emptiest sky, so shells
+  also open by themselves there, softly. Palms and willows are golden with every Palette, because charcoal is.
 - **9.** After a no, the badge stops offering that Player. The menus and Settings still do. Settings has
   a new section for it, because there was no place to disconnect one.
 - **9.** Whoever comes from 1.4 with Spotify connected gets its covers in a local build only after turning

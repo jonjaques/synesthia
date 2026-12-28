@@ -172,8 +172,11 @@ Synesthia/
     ├── NightDriveVisualizer.swift
     │                             A road at night, through hills made of the last beats
     ├── NightRide.swift           Where its car, its sun and its camera are
-    ├── MyceliumVisualizer.swift Three colonies of living threads, one for each third
-    ├── MyceliumGrowth.swift     What Mycelium's threads do in each step, and its rings
+    ├── MyceliumVisualizer.swift  Three colonies of living threads, one for each third
+    ├── MyceliumGrowth.swift      What Mycelium's threads do in each step, and its rings
+    ├── FireworksVisualizer.swift
+    │                             Shells that open on the beat over a city by the water
+    ├── FireworkShow.swift        Which shells go up in Fireworks, when they open, and what lights the smoke
     ├── InkVisualizer.swift       Watercolor on wet paper
     └── InkHand.swift             What its brushes do, and what pushes the water
 

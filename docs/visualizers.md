@@ -72,6 +72,7 @@ classDiagram
     NightDriveVisualizer --> HDRFinish : ends with
     InkVisualizer --> InkHand : paints by
     MyceliumVisualizer --> MyceliumGrowth : grows by
+    FireworksVisualizer --> FireworkShow : fires by
     Visualizer <|.. NebulaVisualizer
     Visualizer <|.. TunnelVisualizer
     Visualizer <|.. AuroraVisualizer
@@ -80,6 +81,7 @@ classDiagram
     Visualizer <|.. NightDriveVisualizer
     Visualizer <|.. InkVisualizer
     Visualizer <|.. MyceliumVisualizer
+    Visualizer <|.. FireworksVisualizer
     Visualizer <|.. FullscreenShaderVisualizer
     VisualizerSettings ..> VisualizerDescriptor : persists per id
 ```
@@ -756,6 +758,105 @@ that has [several passes, a finish and the past](#several-passes-light-and-the-p
   nor bounces.
 - **It can run all night.** Whatever is random on the land goes by the number of its row and `scatter`,
   and the rows start over after 4,096. The clouds add up `dt`.
+
+### Fireworks (`FireworksVisualizer` + `FireworkShow` + the `fireworks…` shaders)
+
+Fireworks over a city by the water, the way a photographer waits for them. Shells open on the beat, their stars
+hang, bend down and burn out in a second color, and the smoke they leave is lit from inside by the next ones. All
+of it is there once more on the waves, long and broken.
+
+1. **The smoke** is drawn at a quarter of the width and height: a cloud for every shell, which is gone after nine
+   seconds, and a column where its rocket went up, which is gone after five.
+2. **The air** lights that smoke at the same size. Only the sixteen brightest shells count, and the sketch went
+   through all 48 for every pixel. A second target says how much of that light falls on the houses.
+3. **The scene above the horizon** is one pass: the sky with its stars, the city, and then everything that burns,
+   added on top. A star of a shell is a strip of triangles along the way it has come. Every shell is a draw of its
+   own and brings its 96 bytes along, so no buffer limits how many there are.
+4. **The water** shows a copy of all that, six times for each pixel. The copy is half as large, and there are two more,
+   each a quarter as large as the one before.
+5. **`HDRFinish`** makes it glow and brings it to the canvas.
+
+- **A shell is settled at its launch.** A rocket takes a second to the top, so it leaves before anybody knows what the
+  music is like when it opens. `FireworkShow.Order` holds its place, kind, size and colors from then on, and only two
+  things about it still move: how far it has come, and the beat that it opens on. In the sketch rockets jumped or
+  vanished in the air. `aRocketInTheAirSurvivesAChangeOfTheMusic` is the test.
+- **Nothing else has a memory.** Where a star is, how bright it burns and how its smoke has spread follow from how long
+  ago its shell opened (`fireworksWay`). So any moment can be drawn at any size and any frame rate. The skyline is
+  drawn into two textures when the canvas or City changes, and only read after that.
+- **There are seven kinds of shell.** A peony is a ball of colored stars, a chrysanthemum the same with long tails, a
+  ring lies in the sky at any angle, the stars of a crossette break into crosses, a crackle ends in hundreds of small
+  bangs, a palm has fourteen fronds, and a willow hangs down almost to the water. An eighth, the mine, shoots
+  up from the water at once. That is for whatever nobody saw coming.
+- **Palms and willows are charcoal**, so they are always golden, or whatever the first color of the Palette is, and
+  they have a fragment function of their own. Their tails are grains that stay where they came off a star, and each
+  burns for as long as it likes, so there are many close to the star and a few far behind it. As even ribbons the
+  tails looked like noodles. A small window has fewer grains, because those of less than three pixels would crawl.
+- **A shell has to look like a burst from its first frame on.** The rays of all its stars meet in the middle, and when
+  they were as bright there as at their ends, a young shell was a pale disk. So a ray gets thin and dark toward the
+  middle, and only the first tenth of a second is white. It is at its hottest within three frames of the beat, and
+  not when it has grown. No two stars are equally bright, and some are slower to get going, or the first frames would
+  show a small round moon. Palms and willows keep their inner rays, because the ends alone look like a torn wing.
+- **Bass is how large the shells are and how rough the water is.** The middle says of what kind they are, how many
+  stars they have, and in how many windows of the city there is light. Every house listens to a part of the middle of
+  its own. Treble is how much a shell crackles. That was hardly visible, so there are fountains on the quay as
+  well: four, and up to eight in a wide window. Each listens to a part of the treble of its own, and every
+  spark flies as high as there was treble when it left. One can follow a hi-hat on its way up. They stand at uneven
+  distances and get to uneven heights, because five alike looked like a fence. Hi-hats also set off glitter in
+  whatever burns.
+- **On every beat as many shells as on the last one**, two in a verse and three for 32 beats after a Drop, more in a
+  wide window. The first of a bar has the largest. The first shell of a beat is a voice and the second one the
+  answer: a third smaller, on the other side and at another height. Two of the same size to either side of the
+  middle looked like a pair of eyes. When little goes on, every other beat has a single one, and in a waltz the first
+  of every bar. A single one is larger, because it has the sky to itself.
+- **Every Section has an hour**, namely blue dusk, black night or violet haze, **and two acts**, one after the other, each
+  with its own colors and kinds. Without a Song Map a Section is half a minute, which is too long for one pair of
+  colors. Rings are thin, and two that cross are a tangle, so there is at most one in every other bar.
+- **During a Build rockets climb up and stay there**, burning and dripping over the city, two more with every beat until
+  there are sixteen. The light goes, and a single shell opens on the first of each bar. The Drop opens them all, fires a
+  row of mines across the water and lets the fountains shoot up. Without a Song Map there are about a dozen rockets by
+  then, and none is on its way for the next beat. So rockets for the beats after that leave at once, and a beat that
+  comes too soon for them gets two mines. If the Drop doesn't come, what hangs there opens on the next beats, two on
+  each, and if the music stops, softly and two at a time.
+- **No Drop looks like the last one.** The rockets hang in one of four formations, which take turns: two fans that cross,
+  an arch, a flight of stairs, and a valley that is open in the middle. The large shell in each is of another kind than
+  the last one and in another place, and there is as much light in all of them. An odd rocket and an even one always
+  go up together, so a formation is whole however many there are.
+- **Out of the dark of a Build shells swell** in a third of a second instead of bursting white hot (`burst`). Sixteen that
+  are as hot as the two of any other beat, in a sky that was dark until then, were a flash for macOS's detector in a
+  small window, most of all with Shells at 2. It said 40 of 100, and 10 is the limit.
+- **Where only the Hits lead**, rockets go up one after the other, by seconds and not by the Count, and a Hit opens all
+  that are up there, six at most. After 1.2 seconds without one, or if no rocket is ready, it fires two mines as
+  well. While it isn't loud nothing else opens, except for a rocket that has waited at the top for 0.9 seconds. Hits
+  are rarest where a mix is loudest, though, and the loudest part of a song had the emptiest sky. So above an
+  `energy` of 0.55 small groups open by themselves, softly, where the next beats would be if they came like the last
+  ones, and rockets go up to four times as often.
+- **What a shell throws on the smoke takes three frames to get bright, and most of it stays for as long as it burns.**
+  All of it at once and gone again was close to flashing after a Drop in a small window, by macOS's detector. The sum of
+  it has a ceiling, or a Drop turns all of the sky into fog of its color. From each of the sixteen lights the strength
+  of the seventeenth is taken away. So one that has to go is dark by then, and no smoke goes out around a shell that
+  still burns.
+- **Smoke is lit where it faces a shell.** The shader takes the shape of a cloud from how much of it one sees, here and
+  a little to each side. When it went by how thick the cloud was, it lit a pale plate with a bright rim behind the
+  stars.
+- **Nothing is taken out of the sky.** Shells burn until they are out, also with Shells at 2 and a low Speed. There can
+  be 72 at a time, and with more to come fewer are fired. There is a limit of 96 puffs of smoke as well, and the oldest
+  beyond that fade within a second.
+- **Close by, the water shows a softer copy.** A wave there throws what it mirrors across a third of the picture, so
+  pixels side by side showed places far apart, and the water boiled. How soft it is goes by how far that is in
+  pixels (`kFireworksThrown`). The smoke, a quarter as large as the canvas, is read through a cubic B-spline, or thin
+  columns that lean have stair steps.
+- **In Own the colors are those that chemistry allows.** Those of any other Palette burn as bright and no brighter,
+  because pale stars flash sooner than colored ones. The sky takes half of its color from the coolest one in the
+  Palette that isn't nearly black, and no more light than a night has. From a fixed place in the Palette it was green in
+  Prism.
+- **With Reduce Motion** one shell opens on the first of a bar, larger than usual and at less than half the pace, and
+  there are no mines. In a Build a single large rocket hangs there, and the Drop opens it. With a Song Map nothing else
+  opens on that beat, and without one the shell of that bar does as well.
+- **It can run all night.** Everything that moves evenly starts over after 1,024 seconds, and all of it fits into that a
+  whole number of times.
+- **Options.** Shells is how many go up, and with more of them each is smaller. Smoke is how thick it is, and at 0 the
+  air is clear. City is how high it is, and at 0 there are only hills. Wind carries smoke and stars, to the left
+  below 0.
 
 ### Mycelium (`MyceliumVisualizer` + `MyceliumGrowth` + the `mycelium…` shaders)
 
