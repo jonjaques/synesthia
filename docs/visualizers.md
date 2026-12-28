@@ -1179,6 +1179,16 @@ keeps off the other two.
   above 10. The rings are also dimmer on a knot, which has all the light of the picture in one place, and with a
   Sensitivity below 1. `beatStrength` dims a Drop with Reduce Motion, when macOS is to dim flashing lights, and while
   the clock isn't sure.
+- **A Drop never sends the fourth ring of a second.** On a first play it is known three or four frames after its beat,
+  whose ring is on its way by then. It used to send one of its own right behind that. All rings run over the same knot,
+  so with the two beats before it, half of a 10° field flashed four times in a second in the waltz. Now a Drop gets a
+  ring of its own as long as that is one of three within 1.1 seconds, as in drum and bass and whatever else is slower
+  than about 115 beats a minute. In faster songs the ring that is on its way gets the light of the Drop.
+- **In such a song, what the Drop throws out glows on its way**, like threads under a ring, and cools down within half
+  a second. It can't flash, because it goes where nothing was a moment ago. `myceliumNew` knows such places by what
+  stays on the ground for some seconds. With a wider range there, the edge of the knot glowed as well, and three of the
+  sixteen nets were at 23 to 28% of a 10° field. Beside a ring of its own a Drop doesn't get the glow (`thrown`),
+  because both together brought two or three more patches of the knot over the limit.
 - **Every four bars they grow another way**: a net around thick branches, rivers, a web whose thin threads run across,
   and a whirl. Another Section moves the heart and the light and opens other clearings.
 - **It has grown before anybody sees it.** The tips begin on the lines of three nets, and `prepare` runs 120 steps,
@@ -1186,10 +1196,12 @@ keeps off the other two.
   takes ten seconds until there is a picture.
 - **The canvas gets another net each time, one of sixteen** (`MyceliumVisualizer.dealsNets` and `nets`), and other
   clearings with it. Tests and `make visualizers` compare pictures, so they always get number 0. How much it flashes
-  depends on where the threads are, so every one of the sixteen went through the five passages and the three Builds
-  with a map at 480 × 480: at most 17% of a 10° field in a passage and 20% in a Build, 1 of 100 for the detector, and
-  a beat share of 0.87 or more, or 0.65 in a Build. Whoever changes how they grow has to do that again, and a net that
-  hasn't been measured must not be dealt.
+  depends on where the threads are, so every one of the sixteen went through the five passages and the three Builds at
+  480 × 480, those on a first play, by the Hits and with a map, and the first and the last in Mono as well. It was at
+  most 13% of a 10° field in a passage, 17% in a Build on a first play and 13% by the Hits. With a map it was 19 and
+  20% in two of the 96 and 17% at most in the others. The detector had 1 of 100, and the beat share in the passages was
+  0.85 or more. Whoever changes how they grow or what lights them up has to do that again, and a net that hasn't been
+  measured must not be dealt.
 - **A canvas that grows wakes tips up.** A larger field has more of them, and the new ones start out next to living
   ones of their colony. Where they had been waiting, they drew the net of the beginning across the picture.
 - **There is a margin that nobody sees**, 6% of the field. Tips that leave the picture begin again at the heart or
@@ -1207,6 +1219,10 @@ keeps off the other two.
 - **A Speed above 1 dims the rings and smooths the threads.** Fast threads nearly flash by themselves. At 3 a small
   window had a fifth of a 10° field that flashed, and now it has an eighth. In a knot such a Speed counts for less and
   less, because threads that turn around each other that fast flash the most.
+- **A long Reach dims the rings and the music in the threads**, to two thirds at 2. It makes sheets of the threads, and
+  all of a sheet lights up at once.
+- **Without Relief there is half of the music in the threads.** A flat one has no dark side, so all of its width lights
+  up, and a small window flashed twice a beat, once from the ring and once from the music that runs after it.
 - **With Reduce Motion** a ring lights up what it runs over and doesn't push it, the heart stays where it is, and a
   Drop throws less than half as hard. That is too weak to open a coil, and it took ten seconds until the canvas was
   full again. So there the knot stays large, and doesn't turn.

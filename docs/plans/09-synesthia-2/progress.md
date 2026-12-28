@@ -4,13 +4,9 @@ The state of [the run](../09-synesthia-2.md#the-run) that builds 2.0. Whoever wo
 true with every commit, so that the next session can go on from here.
 
 **Now:** packages 0 to 7, 9, 10, 12 to 15 and 17 are done, and of the visualizers Night Drive, Event Horizon,
-Cymatics, Fireworks, Mycelium and Ink. Silk, Ferrofluid, Kaleido, Pulsar, Laser Show, Medusa and Lissajous are being built or
-reviewed, each on a local branch `2.0/<id>` on the mini. The other visualizers follow, then the five of 1.4 anew,
-then package 18.
-
-**Open:** the stricter checks of package 5 look at a Build and a Drop that nobody announced, with every Pulse at full
-strength. Mycelium misses the limit of 25% there (35.9% on a whole canvas and 53.1% at 480 × 480, in the waltz at 51 s)
-and is being changed. Ink and Fireworks missed something there too and are settled.
+Cymatics, Fireworks, Mycelium and Ink. Silk, Ferrofluid, Kaleido, Pulsar, Laser Show, Medusa, Lissajous,
+Marbling, Murmuration and Cathedral are being built or reviewed, each on a local branch `2.0/<id>` on the mini. Rain
+follows, then the five of 1.4 anew, then package 18.
 
 On December 27, 2026, Jon wrote: "Keep in mind that you are smarter and better than those who
 implemented 1.4 and its priors. Pay no mind to them, evolve the product as you see fit." So the five
@@ -217,10 +213,10 @@ All of them are measured once more at the end, with nothing else running.
 | ------------- | ---------------------------------- | ------ | ------------------- | ----------------------------------------- | -------------------- |
 | Limits        | 3 ms at the first                  | 250 MB | 0.40, 50 ms         | 25% each                                  | 3% each              |
 | Ink           | at most 1.9 and 2.7 ms             | 142 MB | 0.71, 14 ms         | 3.1, 3.1, 9.4 and 10.9%                   | 7.4, 4.7 and 5.1%    |
-| Mycelium      | 2.6 to 3.2 ms for the first        | 153 MB | 0.86, 20 ms         | 7.8, 17.2, 18.8 and 18.8%                 | 16.2, 13.4 and 13.8% |
+| Mycelium      | 2.6 to 3.2 ms for the first        | 153 MB | 0.86, 20 ms         | 4.7, 14.1, 15.6 and 21.9%                 | 16.2, 13.4 and 13.8% |
 | Fireworks     | about 1.7 ms, estimated            | 121 MB | 0.70, 14 ms         | 0.0, 2.0, 2.0 and 6.0%                    | 6.5, 5.2 and 4.2%    |
 | Event Horizon | at least 2.1 and 5.8 ms            | 112 MB | 0.66, 14 ms         | 15.6, 4.7, 7.8 and 18.8%                  | 10.7, 7.4 and 4.0%   |
-| Cymatics      | about 2.1 ms, estimated            | 127 MB | 0.68, 0 ms          | 15.6, 8.0, 10.9 and 12.5%                 | 4.6, 6.0 and 4.3%    |
+| Cymatics      | about 2.1 ms, estimated            | 127 MB | 0.68, 0 ms          | 15.6, 10.9, 10.9 and 17.2%                | 4.6, 6.0 and 4.3%    |
 
 **Ink** is watercolor on wet paper, on simulated water, and the first bright picture in the app. On a
 Drop it throws a flower of paint. In drum and bass a beat still moves less than half as much of the page as in

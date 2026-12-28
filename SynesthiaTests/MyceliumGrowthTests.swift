@@ -164,6 +164,67 @@ struct MyceliumGrowthTests {
         #expect(ring(0.2) < 0.65 && ring(0.2) > 0.4)
     }
 
+    /// A long Reach makes broad sheets of the threads, and all of a sheet lights up. So do flat threads, over which the
+    /// music would flash once more between two rings.
+    @Test func whatLightsUpAllOverIsDimmer() {
+        func beat(reach: Float = 1, relief: Float = 1) -> MyceliumGrowth.Frame {
+            var growth = MyceliumGrowth()
+            let u = Self.uniforms {
+                ($0.beatHit, $0.beat) = (1, 1)
+                $0[parameter: MyceliumVisualizer.Opt.reach] = reach
+                $0[parameter: MyceliumVisualizer.Opt.relief] = relief
+            }
+            return growth.advance(u, now: 0)
+        }
+        for usual in [beat(), beat(reach: 0.5), beat(relief: 2)] {
+            #expect(usual.waveLight[0] == 1 && usual.flow == 1)
+        }
+        let (broad, flat) = (beat(reach: 2), beat(relief: 0))
+        #expect(broad.waveLight[0] < 0.75 && broad.waveLight[0] > 0.6 && broad.flow < 0.75)
+        #expect(flat.waveLight[0] == 1 && flat.flow == 0.5)
+    }
+
+    /// On a first play a Drop is known some frames after its beat, whose ring is on its way by then. With the two beats
+    /// before it, one more would be the fourth flash on the knot within a second. So in a fast song that ring gets the
+    /// light of the Drop. In a slow one there is room for another. `length` is that of a beat in frames.
+    @Test(arguments: [22, 26, 28, 30, 36, 41], [0.5, 1] as [Float])
+    func aDropNeverHasTheFourthRingOfASecond(length: Int, pulse: Float) {
+        var growth = MyceliumGrowth()
+        Self.pass(4, &growth) { $0.build = 0.4 }
+        let drop = 5 * length + 3
+        var starts: [Int] = []
+        var last = MyceliumGrowth.Frame()
+        for frame in 0..<10 * length {
+            let isLate = frame >= drop
+            let u = Self.uniforms {
+                ($0.beatHit, $0.beat) = frame % length == 0 ? (1, isLate ? 1 : pulse) : (0, 0)
+                ($0.build, $0.beatStrength) = isLate ? (0, 1) : (0.4, pulse)
+                $0.sinceDrop = isLate ? Float(frame - drop) / Float(length) + 0.1 : 1000
+            }
+            let now = growth.advance(u, now: 0)
+            if now.waveAge[0] == 0 { starts.append(frame) }
+            if frame == drop {
+                let isFast = length < 33
+                #expect(now.burst == 1 && now.ember == (isFast ? 1 : 0) && now.waveLight[0] > 1)
+                #expect(now.waveAge[0] == (isFast ? last.waveAge[0] + 1 / 60 : 0))
+                #expect(now.waveAge[1] > (isFast ? 0.3 : 0))
+            }
+            last = now
+        }
+        // Every beat has one, also right after the Drop.
+        #expect(starts.count == (length < 33 ? 10 : 11))
+        for (first, fourth) in zip(starts, starts.dropFirst(3)) { #expect(fourth - first >= 60) }
+    }
+
+    /// If its beat is long gone, a Drop has a ring of its own.
+    @Test func aDropThatComesByItselfHasARing() {
+        var growth = MyceliumGrowth()
+        _ = growth.advance(Self.uniforms { ($0.beatHit, $0.beat) = (1, 1) }, now: 0)
+        Self.pass(0.4, &growth)
+        let drop = growth.advance(Self.uniforms { $0.sinceDrop = 0 }, now: 0)
+        #expect(drop.waveAge[0] == 0 && drop.waveLight[0] > 1 && drop.waveLight[1] == 1 && drop.ember == 0)
+    }
+
     /// They run on by the time. Where only the Hits lead, the Count waits for the next one, and a ring that
     /// waited with it would stand still in the picture.
     @Test(arguments: [1, 1.5])
@@ -201,7 +262,7 @@ struct MyceliumGrowthTests {
         for beat in 1...6 {
             let frame = growth.advance(Self.uniforms { ($0.beatHit, $0.beat) = (1, Float(beat) / 6) }, now: 0)
             #expect(frame.waveLight[0] == Float(beat) / 6)
-            Self.pass(0.2, &growth)
+            Self.pass(Pulse.distance, &growth)
         }
         let frame = Self.pass(0.02, &growth)
         for index in 1..<4 { #expect(frame.waveAge[index] > frame.waveAge[index - 1]) }
@@ -294,12 +355,19 @@ struct MyceliumGrowthTests {
 
     /// With Reduce Motion, when macOS is to dim flashing lights and while the clock isn't sure, a Drop hardly lights
     /// anything up.
-    @Test func aDropIsAsBrightAsABeatMayBe() {
+    @Test(arguments: [false, true])
+    func aDropIsAsBrightAsABeatMayBe(isFast: Bool) {
         var growth = MyceliumGrowth()
         Self.pass(1, &growth)
+        for _ in 0..<(isFast ? 3 : 0) {
+            Self.pass(0.35, &growth)
+            _ = growth.advance(
+                Self.uniforms { ($0.beatHit, $0.beat, $0.reduceMotion) = (1, 0.25, 1) }, now: 0)
+        }
         let drop = growth.advance(
             Self.uniforms { ($0.sinceDrop, $0.beatStrength, $0.reduceMotion) = (0, 0.25, 1) }, now: 0)
         #expect(drop.waveLight[0] > 0 && drop.waveLight[0] <= 0.3)
+        #expect(isFast ? drop.ember > 0 && drop.ember <= 0.25 : drop.ember == 0)
     }
 
     /// It is one Drop until `sinceDrop` begins again. With a map it can go back a little, when somebody finds out
@@ -744,6 +812,37 @@ struct MyceliumGrowthTests {
         let (calm, moving) = (try ring(1), try ring(0))
         #expect(calm.light > 1.3 && moving.light > 1.3)
         #expect(calm.moved < 0.5 * moving.moved, "\(calm) \(moving)")
+    }
+
+    /// In a fast song, what a Drop throws out of a knot glows on its way. The knot itself doesn't, because the ring of
+    /// the same beat has just run over it.
+    @Test func whatADropThrowsOutGlows() throws {
+        /// The picture a quarter of a second after a Drop of this strength, when no ring is near any more.
+        func drop(_ strength: Float) throws -> [SIMD3<Float>] {
+            let stage = try Stage(480, 300)
+            // Three beats, of which the last one has just been
+            for frame in 0..<155 {
+                let isBeat = [100, 126, 152].contains(frame)
+                let u = Self.uniforms {
+                    ($0.build, $0.beatHit, $0.beat) = (0.4, isBeat ? 1 : 0, isBeat ? 1 : 0)
+                }
+                try stage.draw(480, 300, u)
+            }
+            let after = Self.uniforms { ($0.sinceDrop, $0.beatStrength) = (0.1, strength) }
+            for _ in 0..<15 { try stage.draw(480, 300, after) }
+            return try stage.colors(480, 300, after)
+        }
+        let (strong, weak) = (try drop(1), try drop(0))
+        /// How much more light the threads have that are so far from the heart.
+        func more(_ away: ClosedRange<Float>) -> Float {
+            let threads = weak.indices.filter { index in
+                let q = SIMD2(Float(index % 480) - 239.5, Float(index / 480) - 149.5) / 300
+                return away.contains(length(q)) && weak[index].max() > 0.25
+            }
+            return threads.reduce(0) { $0 + strong[$1].sum() } / threads.reduce(0) { $0 + weak[$1].sum() }
+        }
+        let (thrown, knot) = (more(0.40...0.60), more(0...0.15))
+        #expect(thrown > 1.3 && abs(knot - 1) < 0.15, "\(thrown) \(knot)")
     }
 
     /// Each third of the spectrum feeds the threads of its own color.

@@ -11,8 +11,8 @@ import simd
 /// middle. The comment at the top of Mycelium.metal walks through the passes, and `MyceliumGrowth` says
 /// how the threads steer.
 final class MyceliumVisualizer: Visualizer {
-    /// Shader slots for this visualizer's options. `MyceliumGrowth` reads the first three, and Relief is
-    /// `kMyceliumRelief` in Mycelium.metal.
+    /// Shader slots for this visualizer's options. `MyceliumGrowth` reads them, and the shader only Relief, which
+    /// is `kMyceliumRelief` in Mycelium.metal.
     enum Opt {
         static let colonies = 0
         static let reach = 1

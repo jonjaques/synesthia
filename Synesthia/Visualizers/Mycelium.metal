@@ -41,7 +41,7 @@ struct MyceliumFrame {
     float wander, colonies;
     float gather, knot, whirl, burst, reborn, force, stroke;
     float glow, awake, heat, calm;
-    float now, loud, share;
+    float now, loud, share, flow, ember;
 };
 static_assert(sizeof(MyceliumFrame) == 208, "MyceliumFrame must stay like MyceliumGrowth.Frame");
 
@@ -487,6 +487,13 @@ static MyceliumShape myceliumShape(texture2d<float> body, float2 uv) {
     return s;
 }
 
+// Whether nothing has lain here for a while, by what stays on the ground for some seconds. After a Drop that is
+// where it throws things. The knot isn't new, and the ring of the same beat has just run over it, so with more light
+// there it flashed once more than there are beats.
+static float myceliumNew(MyceliumShape s) {
+    return 1.0 - smoothstep(0.03, 0.16, s.film / (s.trail.r + s.trail.g + s.trail.b));
+}
+
 // ---- Colors
 
 struct MyceliumDye {
@@ -636,10 +643,11 @@ fragment float4 myceliumShowFragment(FSQuadOut in [[stage_in]],
         // already.
         float late = 0.18 * (vnoise(5.0 * q + 40.0) - 0.5);
         float3 flow = rings.sample(inside, float2(max(R + late, 0.0) / kMyceliumFar, 0.25), level(0.0)).rgb;
-        flow *= float3(2.0, 2.0, 1.4) * smoothstep(0.03, 0.25, R);
+        flow *= f.flow * float3(2.0, 2.0, 1.4) * smoothstep(0.03, 0.25, R);
         // The thick threads are the ones in front.
         float3 bright = float3(1.10, 0.75, 0.55) * (0.50 + 0.95 * f.feed);
-        float r = ring.x;
+        // What a Drop throws out glows on its way if it has no ring of its own.
+        float r = min(ring.x + f.ember * myceliumNew(s), 1.0);
         float3 wet = share.r * myceliumLight(bass, bright.r, thick.r, lit, open, back, edge, flow.r, r)
                    + share.g * myceliumLight(middle, bright.g, thick.g, lit, open, back, edge, flow.g, r)
                    + share.b * myceliumLight(treble, bright.b, thick.b, lit, open, back, edge, flow.b, r);

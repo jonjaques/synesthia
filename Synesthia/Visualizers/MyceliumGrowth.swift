@@ -55,6 +55,10 @@ nonisolated struct MyceliumGrowth {
         var loud: Float = 1
         /// How much of what one sees is new in this frame.
         var share: Float = 1
+        /// How bright the music is that runs through the threads, and how much whatever a Drop throws out glows if it has
+        /// no ring of its own.
+        var flow: Float = 1
+        var ember: Float = 0
     }
 
     /// The four ways to grow. One takes over from another every four bars, and each Section begins with
@@ -83,6 +87,11 @@ nonisolated struct MyceliumGrowth {
     static let gone: Float = 100
     /// How long a ring lasts.
     static let lifetime: Float = 1.6
+    /// The least there is between a ring and that of the next beat, in seconds. Between two Pulses there is always a
+    /// little more.
+    static let apart: Float = 0.3
+    /// More than three rings in this time flash. It is a second and a little more to be safe.
+    static let moment: Float = 1.1
     static let stepsPerSecond = 60.0
     /// More than this a frame doesn't catch up on: after a hitch they would only make the next one.
     static let mostSteps = 6
@@ -96,6 +105,8 @@ nonisolated struct MyceliumGrowth {
     private var due = 0.0
 
     private var waves: [(age: Float, light: Float)] = []
+    /// How much what the last Drop threw out glowed at first.
+    private var thrown: Float = 0
     private(set) var frame = Frame()
     /// Which clearings the first Section has.
     private let firstClearing: Int
@@ -143,12 +154,19 @@ nonisolated struct MyceliumGrowth {
         sinceDrop = isDrop ? 0 : min(sinceDrop + dt, Self.gone)
         let gain = max(u.sensitivity, 0)
         // They are dimmer on a knot, too, which has all the light of the picture in one place, and most of all
-        // when it winds up. And with a low Sensitivity, because the threads are.
+        // when it winds up. And with a low Sensitivity, because the threads are, and with a long Reach, which makes
+        // sheets of them.
+        let breadth = max(u[parameter: MyceliumVisualizer.Opt.reach] - 1, 0)
         let knotted = isDrop ? 0 : max(0.35 * min(frame.gather, 1), 0.5 * Self.tight(u))
-        let dimmed = (1 - knotted) * (0.5 + 0.5 * min(gain, 1)) / (1 + 0.5 * haste)
+        let dimmed = (1 - knotted) * (0.5 + 0.5 * min(gain, 1)) / ((1 + 0.5 * haste) * (1 + 0.45 * breadth))
+        // Without Relief a thread has no dark side, so all of its width lights up. A small window flashed twice a
+        // beat then, once from the ring and once from the music that comes after it.
+        let relief = u[parameter: MyceliumVisualizer.Opt.relief]
+        frame.flow = (0.5 + 0.5 * min(max(relief, 0), 1)) / (1 + 0.45 * breadth)
         send(u, isDrop: isDrop, dimmed: dimmed, dt)
         gather(u, dt)
         frame.burst = exp(-3.5 * sinceDrop) * (1 - 0.6 * frame.calm)
+        frame.ember = thrown * frame.burst
         frame.reborn = Self.reborn + 0.45 * exp(-sinceDrop / 4)
         steer(u, dt)
 
@@ -170,12 +188,24 @@ nonisolated struct MyceliumGrowth {
     /// Hits lead.
     private mutating func send(_ u: VizUniforms, isDrop: Bool, dimmed: Float, _ dt: Float) {
         for index in waves.indices { waves[index].age += dt }
+        let isAlone = waves.first.map { $0.age >= Self.apart } ?? true
         if isDrop {
             // Hardly brighter than the others. With twice their light and a flare at the heart, macOS took a
             // Drop for a flash, because everything around the knot is dark. `beatStrength` is low with Reduce
             // Motion, when macOS is to dim flashing lights and while the clock isn't sure.
-            waves.insert((0, 1.2 * min(max(u.beatStrength, 0), 1) * dimmed), at: 0)
-        } else if u.beatHit > 0.5, sinceDrop > 0.25 {
+            let light = min(max(u.beatStrength, 0), 1) * dimmed
+            // On a first play a Drop is known a moment after its beat, whose ring is on its way by then. In a fast
+            // song another one right behind it is the fourth within a second, and all of them run over the same
+            // knot. So there the one of the beat gets the light, and what flies out glows. With a ring as well that would
+            // be too much.
+            if isAlone || waves.count(where: { $0.age < Self.moment }) < 3 {
+                waves.insert((0, 1.2 * light), at: 0)
+                thrown = 0
+            } else {
+                waves[0].light = max(waves[0].light, 1.2 * light)
+                thrown = light
+            }
+        } else if u.beatHit > 0.5, isAlone {
             waves.insert((0, u.beat * dimmed), at: 0)
         }
         waves = Array(waves.filter { $0.age < Self.lifetime }.prefix(4))
