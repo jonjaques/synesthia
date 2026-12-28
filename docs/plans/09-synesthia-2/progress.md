@@ -4,10 +4,11 @@ The state of [the run](../09-synesthia-2.md#the-run) that builds 2.0. Whoever wo
 true with every commit, so that the next session can go on from here.
 
 **Now:** packages 0 to 7, 9, 10, 12 to 15 and 17 are done, and of the visualizers Night Drive, Event Horizon,
-Silk, Cymatics, Fireworks, Mycelium, Ink, Pulsar, Lissajous, Laser Show, Ferrofluid and Medusa. Kaleido, Marbling,
+Silk, Cymatics, Fireworks, Mycelium, Ink, Pulsar, Lissajous, Laser Show, Ferrofluid, Medusa and Marbling. Kaleido,
 Murmuration, Cathedral and Rain are being built or reviewed, each on a local branch `2.0/<id>` on the mini, and so are the
-five of 1.4, anew. The first half of package 18, which needs no finished visualizers, is under way on
-`synesthia-2-release`.
+five of 1.4, anew. The first half of package 18, which needs no finished visualizers, is in draft PR #93 on
+`synesthia-2-release`. A review of the whole app across the packages has found some thirty things in the seams, which are
+being settled on `2.0/seams`.
 
 On December 27, 2026, Jon wrote: "Keep in mind that you are smarter and better than those who
 implemented 1.4 and its priors. Pay no mind to them, evolve the product as you see fit." So the five
@@ -29,12 +30,12 @@ plan, the lines under "Done when" and people's stored settings stay.
 |      8c | Nebula, Spectrum Tunnel, Aurora, Bars, Holidays anew | in work |                        |
 |       9 | Player Control                                       | done    | see below              |
 |      10 | Naming songs                                         | done    | see below              |
-|      11 | Ink, Ferrofluid, Pulsar, Kaleido, Laser Show, Medusa | in work | 4 are in, see below    |
+|      11 | Ink, Ferrofluid, Pulsar, Kaleido, Laser Show, Medusa | in work | 5 are in, see below    |
 |      12 | Hearing only the Players                             | done    | see below              |
 |      13 | Song memory                                          | done    | see below              |
 |      14 | The Director                                         | done    | see below              |
 |      15 | Choosing                                             | done    | see below              |
-|      16 | Marbling, Murmuration, Cathedral, Lissajous, Rain    | in work | 1 is in, see below     |
+|      16 | Marbling, Murmuration, Cathedral, Lissajous, Rain    | in work | 2 are in, see below    |
 |      17 | Demo Track                                           | done    | see below              |
 |       0 | Probes                                               | done    | see below              |
 |      18 | Get ready, on `synesthia-2-release`                  | in work | texts and site first   |
@@ -224,6 +225,7 @@ All of them are measured once more at the end, with nothing else running.
 | Laser Show    | about 1.7 ms, estimated            | 56 MB  | 0.65, 0 ms          | 3.1, 7.8, 12.5 and 15.6%                  | 6.6, 4.4 and 5.1%    |
 | Ferrofluid    | about 2.4 ms, estimated            | 73 MB  | 0.77, 0 ms          | 10.9, 10.0, 12.5 and 15.6%                | 6.6, 12.4 and 8.9%   |
 | Medusa        | about 2.1 ms, estimated            | 71 MB  | 0.53, 28 ms         | 7.8, 4.7, 4.7 and 6.2%                    | 17.3, 7.4 and 4.7%   |
+| Marbling      | about 2 ms, estimated              | 134 MB | 0.73, 20 ms         | 10.9, 7.8, 9.4 and 14.1%                  | 17.2, 20.6 and 20.9% |
 
 **Ink** is watercolor on wet paper, on simulated water, and the first bright picture in the app. On a
 Drop it throws a flower of paint. In drum and bass a beat still moves less than half as much of the page as in
@@ -284,6 +286,11 @@ and can say 16 in another, so there it was asked six to ten times.
 of the bell was a moment ago. On every beat some of them take a stroke. A Build puts out the light from above, and on the
 Drop all of them take one stroke together, the light comes down through the water and sixty small ones rise. What could
 flash here is edges and not light. The tightest passage has the camera below them in the waltz, 14.1%.
+
+**Marbling** is marbled paper while it is being made. Nothing moves paint around: the app keeps a list of every drop and comb,
+and every pixel goes back through it, so an edge is as sharp after ten combs as before the first. In a Build paint piles up
+in fine rings, and on the Drop one stroke goes through the whole page. Which paint falls where decides how much it flashes,
+so the app deals one of twelve beginnings, and each of those was looked at and measured: 3.9% on average and 23.4% at worst.
 
 ### 9. Player Control
 
@@ -468,7 +475,7 @@ What was decided along the way, and where it is in the code.
 - **8b, Mycelium.** A Drop is hardly brighter than a beat, because macOS's detector took a brighter one out of the
   dark coil for a flash (`MyceliumGrowth.send`). With Reduce Motion the knot stays large and doesn't wind up. The
   canvas host tells it to deal its beginnings, and tests and `make visualizers` always get the first
-  (`MyceliumVisualizer.dealsNets`).
+  (`Dealing` in `VisualizerCore.swift`).
 - **8b, Fireworks.** Where only the Hits lead, the loud parts have the fewest Hits and had the emptiest sky, so shells
   also open by themselves there, softly. Palms and willows are golden with every Palette, because charcoal is.
 - **8b, Event Horizon.** Without a Beat Clock a bass that comes back counts as a Drop, at most once in ten seconds, with
@@ -518,6 +525,9 @@ What was decided along the way, and where it is in the code.
 - **11, Medusa.** Three seconds without sound count as a stopped song (`pause` in `MedusaSmack.swift`), so that a silent bar
   before a Drop stays dark. By the Hits a new Section only turns the view, and where the bass never goes away 24 small
   ones come eight seconds after it. In Palettes other than Own what is far away has the color of the Palette's water.
+- **16, Marbling.** About a quarter of a page of paint falls in a second, because more flashes (`strike` in `MarblingBath.swift`). A
+  comb comes when enough paint has fallen and not with every bar, as the plan has it, or the page ends as threads (`Tool.needs`).
+  Another cover or Palette changes the page once its colors hold still (`MarblingTable`).
 - **12.** The line about the silent tap is about "Only Music and Spotify". With "Everything" the rule of
   1.4 stays, or somebody who only plays a browser would never see the permission card. For the Players
   their word isn't enough. One of them also has to have the speakers of this Mac, because Spotify may

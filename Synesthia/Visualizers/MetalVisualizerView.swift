@@ -145,7 +145,7 @@ struct MetalVisualizerView: NSViewRepresentable {
             self.context = context
             super.init()
             // Not under the tests, which compare pictures.
-            MyceliumVisualizer.dealsNets.store(!AppState.hostsTests, ordering: .relaxed)
+            Dealing.isOn.store(!AppState.hostsTests, ordering: .relaxed)
         }
 
         /// Wires up the notifications that govern pausing. Frame *rate* is

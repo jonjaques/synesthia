@@ -106,6 +106,8 @@ lifts the middle, treble the rim, and the drop sends all of them up in a wave.
 Medusa — glass jellyfish in the deep that swim to the beat. A build puts out the
 light from above, and on the drop it comes back with sixty small ones.
 
+Marbling — paint on water that combs pull into hearts, feathers and waves.
+
 Each one has its own palette, sensitivity, speed, and shape controls, and
 remembers them separately.
 

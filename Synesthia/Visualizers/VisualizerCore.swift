@@ -2,6 +2,7 @@ import Foundation
 import Metal
 import Observation
 import SwiftUI
+import Synchronization
 import simd
 
 // MARK: - Shared uniforms
@@ -618,6 +619,13 @@ final class VisualizerSettings {
 }
 
 // MARK: - Pipeline helpers
+
+/// Whether a visualizer may begin with another picture each time, one of several that were all looked at and
+/// measured. The canvas of the app turns this on. Tests and `make visualizers` compare pictures, so there it is always
+/// the first one.
+nonisolated enum Dealing {
+    static let isOn = Atomic(false)
+}
 
 /// What building a visualizer can fail with. Every case names the thing that
 /// was missing, because the canvas just keeps the old visualizer and the

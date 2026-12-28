@@ -81,6 +81,7 @@ classDiagram
     LaserShowVisualizer --> LaserDesk : is run by
     FerrofluidVisualizer --> FerroPool : rises over
     MedusaVisualizer --> MedusaSmack : swims by
+    MarblingVisualizer --> MarblingBath : is made in
     Visualizer <|.. NebulaVisualizer
     Visualizer <|.. TunnelVisualizer
     Visualizer <|.. AuroraVisualizer
@@ -98,6 +99,7 @@ classDiagram
     Visualizer <|.. LaserShowVisualizer
     Visualizer <|.. FerrofluidVisualizer
     Visualizer <|.. MedusaVisualizer
+    Visualizer <|.. MarblingVisualizer
     Visualizer <|.. FullscreenShaderVisualizer
     VisualizerSettings ..> VisualizerDescriptor : persists per id
 ```
@@ -1326,7 +1328,7 @@ keeps off the other two.
 - **It has grown before anybody sees it.** The tips begin on the lines of three nets, and `prepare` runs 120 steps,
   four to a command buffer so that whatever is on the canvas gets its turn in between. From dots all over the place it
   takes ten seconds until there is a picture.
-- **The canvas gets another net each time, one of sixteen** (`MyceliumVisualizer.dealsNets` and `nets`), and other
+- **The canvas gets another net each time, one of sixteen** (`Dealing` and `MyceliumVisualizer.nets`), and other
   clearings with it. Tests and `make visualizers` compare pictures, so they always get number 0. How much it flashes
   depends on where the threads are, so every one of the sixteen went through the five passages and the three Builds at
   480 × 480, those on a first play, by the Hits and with a map, and the first and the last in Mono as well. It was at
@@ -1950,6 +1952,151 @@ beat is a stroke of some of them.
   ones, how much haze lies between them and how many there are in the distance. At 0 the water is clear, and nothing is
   too close to the camera. Above 1 the far ones shrink and the large one keeps its size, because its edge flashed when
   it grew as well. The small ones of a bloom don't get larger toward 0 for the same reason.
+
+### Marbling (`MarblingVisualizer` + `MarblingBath` + the `marbling…` shaders)
+
+Marbled paper, as in the endpapers of old books, while it is being made. Paint falls on water with every beat, opens and
+pushes aside what is there, and combs that go through all of it make hearts, feathers, waves and peacocks' eyes of it.
+It is flat and bright, with a fine line between two colors, on paper with a tooth. It is no light, so nothing glows, and
+it doesn't end with `HDRFinish`.
+
+Nothing moves paint around. `MarblingBath` keeps a list of everything that was done, and every pixel goes back through
+it from the newest to the oldest: a comb that has pulled the paint along is pulled back, and where a drop has pushed
+everything aside the place moves toward its middle. Once it lies inside of a drop, that is its paint. The formulas are
+exact (Aubrey Jaffer's ["Mathematics of Marbling"](https://people.csail.mit.edu/jaffer/Marbling/Mathematics)), so an
+edge is as sharp after ten combs as before the first.
+
+1. **`marblingSheetKernel`** goes back through what has come to rest, two to four hundred drops and combs, and writes
+   the sheet: a strip of it in each frame, all of it in 0.7 seconds, and then the next one. There are two, and the
+   finished one is shown.
+2. **`marblingNetKernel`** undoes what is still moving, some 25 of them, for every fourth pixel of every fourth row:
+   the knots of a net. Each says where on the sheet its paint is.
+3. **`marblingShowFragment`** has every pixel look between its four knots, and reads the sheet there. Then it adds the
+   grain of the paper, which `marblingPaperKernel` drew once into a tile.
+
+What the paint does:
+
+- **There has to be something to rest the eye on.** A set has four colors and an ink, and the bare paper is as much of a
+  color as those: some stones are of nothing else, and others have a heart of it. With seven colors and no paper the
+  page was as loud everywhere, and no two of them could be told apart in Mono. A quarter to a half of the page has
+  no edge near it now, as a rule.
+- **A comb comes when enough paint has fallen** (`Tool.needs`, a quarter of a page or a third), at the beginning of a
+  bar, and takes that bar to go through. A comb a bar was too many. Wherever little paint falls, in a quiet song, with
+  Reduce Motion or while nothing plays, the page ended as threads far below a pixel within a minute.
+- **`MarblingBath.recipes` has seven patterns**, named as marblers do. Another Section has the next one and other
+  paints, and in a Section of more than 50 seconds that happens by itself: with the clock on one can last for minutes.
+  By the Hits another begins every half a minute. The first pattern has hearts. Where a comb with wide gaps is next, the
+  stones fall where its tines will go (`spot`), and it parts them in the middle. That is about half of all stones, and
+  the others lie where there is most room. A comb whose tines are close together only leaves a pattern if it pulls much
+  further than they lie apart. Otherwise it looks like a fault in the picture.
+- **No stone falls on its own color.** The bath looks up what lies there (`ground`), as it will be once everything has
+  opened, and takes a paint that stands out from it, or a light rim on something dark.
+- **Each third of the spectrum has paint of its own.** Bass is the large stones. The middle is smaller drops between
+  them, and now and then one in the heart of a stone. They have the strongest paint of the set to themselves (`.warm`),
+  so one sees at once what belongs to them: when stones had it as well, a quiet middle left the picture as it was.
+  Hi-hats are flecks from a whisk, white and gold, where it was shaken, four times a second at the most. Louder is
+  larger in all of them. Where it is quiet there is one stone a beat that is still large enough to look at, and no
+  specks.
+- **A fleck lies on one paint** (`hasRoom`). They push nothing aside and have the color of the paper or of the gold
+  stones, so one that lay across an outline looked like a piece bitten out of it. `fleck` in Swift and `marblingFleck`
+  in the shader say where each would lie, and the op has a bit for every one that does.
+- **Paint on water goes on spreading.** A drop has six sevenths of its area in half a second, and the rest creeps until
+  the next beat (`Pace.spreading`). The water never stands quite still either, and moves further in loud music. Without
+  the two of them the page was a photograph between two pieces of paint. By the Hits that was more than half of the
+  time.
+- **In a Build no comb comes.** Paint falls into the same two or three places, ring in ring, more with every beat, and
+  squeezes the old paint together between them. They lie in one of three ways, and never in the middle: a single one
+  there is a target and no marbled paper. Neighbors have two grounds, blue or green and bare paper, and the next Build
+  has two others or has them the other way round. With one ground for all of them a long Build turned the page nearly
+  black, the next one nearly white, and the brightness of a song swung by a quarter. If a Section begins in the middle
+  of a Build, the grounds change as well. The rings are fine lines, as in Japanese _suminagashi_. When they were as wide
+  as the bands between them, the whirl of the Drop turned them past every place six times a second, and up to 95% of a
+  10° field flashed. Of the two kinds of lines only one is much lighter or darker than the ground, because every beat
+  pushes each line to where the next one was.
+- **On the Drop new paints cover a third of the page at once, and one stroke goes through all of it for two bars**: a
+  whirl, two that turn against each other (more in a wide window), feathers as high as the page, or waves. They take
+  turns, and the bar in which the first one comes says with which they begin. After four of them each comes again the
+  other way: a whirl turns back, and what went across goes down. The last beat before a Drop that a Song Map knows of is
+  silent.
+- **What a stroke drags along flashes first**, because it is full of fine stripes. So no paint falls in its first beats,
+  and a whirl goes no further in a second of a fast song than in one of a slow song. After changing anything there, look
+  at all eight strokes after all three Builds.
+- **At any other time it is the edges that count.** Each drop pushes all of the page about, and each ring of a stone
+  runs over the same place within a beat. So there is only so much paint in a second (`perSecond` in `strike`), about a
+  quarter of a page and less with a Comb above the usual one. Drop Size then takes from the small drops what it gives to
+  the stones. And a stone with three rings has no small drop in its heart. With a third of a page and such hearts, 42%
+  of a 10° field flashed with Sensitivity at 2. How the paint goes on spreading, and how far the water moves, make no
+  difference to that. Where paint falls is chance, so one course of it proves little. The limits come from all twelve
+  openings, each in all eight passages, and from the sliders at their ends.
+- **Where only the Hits lead**, every Hit is a beat, and the bath counts its bars itself, because the Count gets to its
+  beat some frames after the Hit. While none comes, stones fall by themselves now and then, softly, so that they look
+  like no beat, and the pattern goes on. But it waits for a beat that is only late (`patience`): one and a half times
+  the longest of the last pauses. After a second, whatever the pauses were, it took half of the paint of a kick that
+  came every 1.4 seconds, just before it did. `Rise` hears the bass come back, and that is a smaller Drop of one bar.
+- **With Reduce Motion** stones are as large as otherwise, but there is one on every other beat only, and it opens
+  slowly. Those that fall by themselves are counted apart. With one count for both, a page could stay as it was for as
+  long as nothing played. There are no flecks, combs move at an even pace, and the strokes of a Drop go less than half
+  as far.
+- **Whatever is under way goes by its age**, and began exactly on the beat, so it is the same at any frame rate. **The
+  first frame has a finished sheet**, marbled for seven bars that nobody has heard (`rehearse`) while the visualizer is
+  made. If the window gets much larger later, stones that have already opened go where there is nothing yet (`widen`).
+- **There are twelve openings** (`MarblingVisualizer.openings`): another first page, in other paints, and other chances
+  after it. The app deals one each time, and the tool and the tests always get the first. All twelve were looked at and
+  measured, so whoever adds one has to do that too.
+- **Options.** Drop Size: below the usual one everything that falls is smaller, and above it the stones are larger. The
+  small drops never grow, and shrink for them when it is loud. Comb is how far the combs pull, and up to the usual one
+  the strokes of a Drop too. At 0 only stones are left, as on the oldest papers, except on the page it opens with. Grain
+  is the paper's. Paper is its color, which shows through all paints a little.
+
+How it is drawn:
+
+- **The sheet has no colors in it.** A texture with a picture on it blurs wherever a comb still pulls at it, and has
+  steps where it is enlarged. A texel says which paint is there, which ones are to its two sides, how far away those
+  edges are and in which direction, in 32 bits. So the picture draws the edges anew as wide as its own pixels. It is a
+  little larger than the window, because combs pull paint in from there, and stops at 1,800 texels for the shorter side.
+- **Threads thinner than a texel are the hard part.** Two edges don't say enough there. Such a texel gets a close-up:
+  which paint is at sixteen places in it, no two of them in a row or a column, and a pixel looks at sixteen places in
+  the same way (`marblingCloseUp`). In the test songs one or two texels in a hundred needed one. Before, they had the
+  mixture of their paints. That was smooth, but blurred as soon as a comb pulled it apart, and fine lines were gone at
+  full size. The picture was compared with one that is four times as large in both directions: the pixels that are far
+  off (90 of 255) went from 0.24% to 0.003%. Close-ups go on a list that all of a threadgroup works off. Side by side
+  with the others they had everybody wait, and the sheet took twice as long.
+- **The threadgroups at the end of a strip are smaller than the others.** Whoever shares work among 256 threads there
+  leaves some of it undone.
+- **A pixel close to an edge that isn't on the sheet yet goes down the list alone**: at the rim of a new drop, at a
+  fleck, and where a tine is thin for the size of a pixel. A knot knows of all edges within a mesh of it, so one in five
+  pixels does that and none by mistake. The net halved the cost of the picture. A knot also says how its place goes on
+  in both directions, and with half of that added between them (`marblingBetween`) ninety-nine in a hundred of the
+  others are off by less than a quarter of a texel. A test asks both ways.
+- **Every step hands on how much it stretches a pixel** (`MarblingTrail`), and all edges are as wide as that says. A
+  tool with a wrong derivative looks right and has rough edges. A test compares each with its own differences.
+- **Paints are mixed as the eye sees them**, not as light. In light a thin dark line that lies between two rows of
+  pixels is much paler than one on a row.
+- **Paint that falls while a comb is under way goes beneath it in the list.** On top, its drops were round holes in the
+  pattern. That is also why the comb, which takes a whole bar, doesn't keep everything after it off the sheet.
+- **What nobody can see any more is taken off the list, and somebody has to look.** With each sheet the bath goes down
+  the list for 120 places on the page (`landing`, which has the formulas of the shaders in Swift; a test compares the
+  two). What was in none of them for eight sheets and has more than a page of paint above it goes. Going by the paint
+  above it alone took large pieces out that had only been left by chance, and the page got emptier the longer nothing
+  played. The list and the sheet lose them in the same frame, or pixels that go down the list see something else than
+  their neighbors.
+- **The list never gets longer than its buffers.** There is room for 512, and the newest are the ones that would be cut
+  off. In quiet music it gets to `most`, and then the oldest go whether they can be seen or not, which changes a
+  thousandth of the page. Hi-hats without any bass filled it with flecks once, so only the newest hundred stay.
+- **A window that gets larger than the sheet gets another one at once**, in a fifth of the time (`isOutgrown`). Until
+  then every pixel beyond the old one goes down the whole list.
+- **The paints are a table** (`MarblingPaints`), and the sheet has only their numbers. So another Palette or cover
+  colors everything at once. The table has the paper and room for three sets. A new set takes the place of the one of
+  which least can be seen, with its final colors from the first frame on, and if that is more than 4% of the page
+  everything stays as it is. It takes some five hundred places to count so little. With room for two sets a Drop colored
+  the paint of the last Section where it lay. Own has six sets, by hand. From another Palette come the four hues that
+  are furthest apart. Each paint has a lightness of its own, and the hues are handed out so that each gets one that
+  suits it: yellow is a brown when it has to be dark.
+- **It waits for a cover to hold still** (`MarblingTable`). `FrameComposer` takes 0.8 seconds from one to the next, and
+  the four hues that are furthest apart are other ones in nearly every frame of that, so all of the page jumped from
+  color to color. Now they are picked once, at the end, and the page turns into them within half a second.
+- **What it costs:** 92 MB at 2880 × 1800. An M6 took about 2 ms for a frame there and less than 4 at 5120 × 2880, while
+  other runs were using the GPU as well.
 
 ### Lissajous (`LissajousVisualizer` + `Oscilloscope` + `Intervals` + the `scope…` shaders)
 

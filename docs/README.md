@@ -201,6 +201,8 @@ Synesthia/
     ├── FerroPool.swift           The magnet under Ferrofluid's pool, the lamps around it and where its camera is
     ├── MedusaVisualizer.swift    Glass jellyfish in the deep, each with a part of the sound of its own
     ├── MedusaSmack.swift         Where Medusa's jellyfish are, when each takes a stroke, and where their edges were in the last 17 seconds
+    ├── MarblingVisualizer.swift  Paint on water that drops and combs turn into marbled paper
+    ├── MarblingBath.swift        What falls on Marbling's water and which combs go through it, as a list that the shaders undo
     ├── InkVisualizer.swift       Watercolor on wet paper
     └── InkHand.swift             What its brushes do, and what pushes the water
 
