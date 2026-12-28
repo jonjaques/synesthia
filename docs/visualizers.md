@@ -820,8 +820,9 @@ the GPU so little time that they are made again in each frame.
 - **`Rise` hears a Drop that nobody announces.** A shipped app with system audio has no Build and no Drop, and there
   the loud part began without anything happening. So it waits for the bass to come back after a quieter stretch. The
   camera falls in then, and a weaker wave and half a blaze go out through the disk. On the test songs it hears each Drop
-  0.1 to 0.3 s after its first kick, and nothing else but a song that begins anew. There are never two within ten
-  seconds, none in the first ten of a canvas, and none at all while the Beat Clock runs.
+  0.1 to 0.3 s after its first kick, and nothing else but a song that begins. A canvas that has just come up needs to
+  have heard 1.5 s of the quieter part. There are never two within ten seconds, and none at all while the Beat Clock
+  runs.
 - **The gas shears and never winds up.** It lies in circles side by side, of six kinds from clouds to hairs, and
   each goes around at its own pace, as Kepler has it. Every circle makes a whole number of turns in
   4,096 beats, so nothing jumps when the count starts over, after half an hour or after a day.
@@ -1675,9 +1676,8 @@ arms and phones up. Every bar has another cue, as if somebody ran the show, and 
   could. The two in the middle never cross, because whoever plays is behind them.
 - **Where only the Hits lead** the show steps on by itself when no Hit comes for a second, with a sweep instead of a
   jump. The crowd sways by `frame.music.beats`, which doesn't wait. Nobody knows of a Drop there, and `Rise` hears the
-  bass come back instead, after it was gone for at least a second and a half. For the first ten seconds it only
-  listens, and a bass that comes back in that time isn't made up for later. The wall stays on then, because no Build
-  has closed it.
+  bass come back instead, after it was gone for at least a second and a half. One that comes back within ten seconds of
+  the last isn't made up for later. The wall stays on then, because no Build has closed it.
 - **Beams and dots are drawn as if they were behind the crowd** (`laserBehind`), although some come over the heads.
   The boxes in people's backs are nearer than their outlines, so a beam in between showed as a window in somebody's
   back.

@@ -992,18 +992,22 @@ struct LaserDeskTests {
         #expect(known.go(beats: 8) { $0.frame.blast }.allSatisfy { $0 >= 99 })
     }
 
-    /// Nobody can say so in the first ten seconds, because it takes a while to know what is quiet in a song. A bass that
-    /// comes back in that time used to be kept, and the jets went off in the tenth second, between two beats.
+    /// Two of them are ten seconds apart at the least. A bass that comes back in that time used to be kept, and the
+    /// jets went off in the tenth second, between two beats.
     @Test func aBassThatCameTooSoonIsNotMadeUpFor() throws {
         var show = try Show()
-        (show.moment.energy, show.bass) = (0.4, 0.1)
-        _ = show.roll(seconds: 8) { _ in 0 }
-        (show.moment.energy, show.bass) = (0.8, 0.7)
-        #expect(show.roll(seconds: 14) { $0.frame.blast }.allSatisfy { $0 >= 99 })
+        func quiet(_ seconds: Int) {
+            (show.moment.energy, show.bass) = (0.4, 0.1)
+            _ = show.roll(seconds: seconds) { _ in 0 }
+            (show.moment.energy, show.bass) = (0.8, 0.7)
+        }
+        quiet(4)
+        #expect(show.roll(seconds: 1) { $0.frame.blast }.contains { $0 < 0.05 })
+        quiet(4)
+        let blasts = show.roll(seconds: 14) { $0.frame.blast }
+        #expect(zip(blasts, blasts.dropFirst()).allSatisfy { $0 < $1 })
         // The next time it does.
-        (show.moment.energy, show.bass) = (0.4, 0.1)
-        _ = show.roll(seconds: 12) { _ in 0 }
-        (show.moment.energy, show.bass) = (0.8, 0.7)
+        quiet(12)
         #expect(show.roll(seconds: 2) { $0.frame.blast }.contains { $0 < 0.05 })
     }
 

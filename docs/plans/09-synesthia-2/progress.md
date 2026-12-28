@@ -268,7 +268,8 @@ shows other figures.
 Section has cues, colors and a clip on the LED wall of its own. A Build closes the beams to a few narrow bundles, and a
 Drop opens all of them at once. It dances the most of all, so it follows the Hits as well as it can (0.18 at worst).
 Its builder also found that `Rise`, which hears a Drop where nobody knows of one, could go off by itself early in a
-song, and mended that for Event Horizon and Silk as well.
+song. With what Ferrofluid's builder found out it now hears every Drop of the three test songs, and most of those that
+come within ten seconds after a visualizer does.
 
 ### 9. Player Control
 
@@ -495,8 +496,8 @@ What was decided along the way, and where it is in the code.
   back after four seconds counts as a Drop, at most once in 32 beats (`Comeback`). Of a sound with more than two channels,
   stereo is the first two, and above 50 kHz it holds means of two or four samples (`StereoHistory`).
 - **11, Laser Show.** With Reduce Motion a Drop is a dissolve in two halves (`isDissolve` in `LaserDesk.swift`). For 16 beats
-  after a Drop the energy counts as 0.9 at the least. `Rise` hears no Drop in the first ten seconds of a canvas, and none
-  that doesn't come after 1.5 seconds without bass.
+  after a Drop the energy counts as 0.9 at the least. `Rise` hears
+  none that doesn't come after 1.5 seconds without bass.
 - **12.** The line about the silent tap is about "Only Music and Spotify". With "Everything" the rule of
   1.4 stays, or somebody who only plays a browser would never see the permission card. For the Players
   their word isn't enough. One of them also has to have the speakers of this Mac, because Spotify may
@@ -728,5 +729,3 @@ Position` in seconds, and that nothing is posted after a seek. Not checked here.
   for another one, and the Director then let whoever had just come on go early. `SongMoment.isDrop` knows the difference.
 - `frame.music.beats` is how many beats of the spectrum have been taken in, and it isn't a whole number on a beat.
   What has to land on one goes by the Count, or like `LaserDesk.onTheBeat`.
-- `Rise` needs ten seconds of a song before it hears anything. The passages of `make visualizers` that go by the
-  Hits warm up for five, so there is never one in them. Tests have to look at it, or a whole song.
