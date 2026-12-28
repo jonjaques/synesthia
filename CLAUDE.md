@@ -211,6 +211,7 @@ Synesthia/
     │                             where a new one starts
     ├── NebulaCloud.swift         Which of Nebula's particles differ, and how many are alike
     ├── NightRide.swift           Where Night Drive's car, sun, camera and gate are
+    ├── MyceliumGrowth.swift     What Mycelium's threads do in each step, and its rings
     ├── InkHand.swift             What Ink's five brushes do, and what pushes its water
     └── <Name>Visualizer.swift    …and the class of each: NebulaVisualizer, InkVisualizer, …
 
@@ -232,9 +233,8 @@ SynesthiaTests/                   Swift Testing bundle; AudioAnalyzer DSP, VizUn
                                   RenderScaleLadder, FrameBacklog, DisplayPace, PanelPixels,
                                   Crossfade, Lineup, Director, SharedDirector, Cast, DirectorSettings,
                                   VisualizerWorkshop, VisualizerRegistry, CanvasPower, and the CPU half of
-                                  each visualizer (NebulaCloud, TunnelFlight, AuroraStar, Bars,
-                                  HearthFire, HearthLayout, NightRide and InkHand), MusicTextures, HDRFinish, Gallery,
-                                  GalleryLayout, SongTimeline, ChromeIdle, Thumbnails and FileTags.
+                                  each visualizer (NebulaCloud, NightRide, InkHand and the others),
+                                  MusicTextures, HDRFinish, Gallery, GalleryLayout, SongTimeline, ChromeIdle, Thumbnails and FileTags.
                                   ChoosingTests press the keys in a window that nobody sees and read it as
                                   VoiceOver does (ChromeStage.swift), and TimelineJumpTests go to every mark
                                   of whole songs, in files and with made-up Players.

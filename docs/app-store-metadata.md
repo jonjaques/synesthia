@@ -76,6 +76,9 @@ few bars you heard. Every beat lights up a line across the road.
 Ink — watercolor on wet paper. Five brushes each paint a part of the spectrum,
 and on every beat the water surges and carries the color off.
 
+Mycelium — three colonies of living threads, one each for bass, middle and
+treble. They find each other, draw into a knot, and burst apart on a drop.
+
 Each one has its own palette, sensitivity, speed, and shape controls, and
 remembers them separately.
 

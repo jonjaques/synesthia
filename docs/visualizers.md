@@ -71,6 +71,7 @@ classDiagram
     NightDriveVisualizer --> NightRide : is driven by
     NightDriveVisualizer --> HDRFinish : ends with
     InkVisualizer --> InkHand : paints by
+    MyceliumVisualizer --> MyceliumGrowth : grows by
     Visualizer <|.. NebulaVisualizer
     Visualizer <|.. TunnelVisualizer
     Visualizer <|.. AuroraVisualizer
@@ -78,6 +79,7 @@ classDiagram
     Visualizer <|.. HolidaysVisualizer
     Visualizer <|.. NightDriveVisualizer
     Visualizer <|.. InkVisualizer
+    Visualizer <|.. MyceliumVisualizer
     Visualizer <|.. FullscreenShaderVisualizer
     VisualizerSettings ..> VisualizerDescriptor : persists per id
 ```
@@ -381,8 +383,9 @@ pulsing with loudness:
 Nebula, Spectrum Tunnel and Aurora read the bands, the registers and the level from an
 [`Afterglow`](#showing-the-beat).
 
-Night Drive and Ink are from after the Beat Clock and the Song Map. What drives them is less this moment
-than the last beats and the song, so they have no column here. Their sections say what they take from where.
+Night Drive and all that come after it are from after the Beat Clock and the Song Map. What drives them is less
+this moment than the last beats and the song, so they have no column here. Their sections say what they take
+from where.
 
 ### Spectrum Tunnel (`TunnelVisualizer` + the `tunnel…` shaders)
 
@@ -711,6 +714,117 @@ that has [several passes, a finish and the past](#several-passes-light-and-the-p
   nor bounces.
 - **It can run all night.** Whatever is random on the land goes by the number of its row and `scatter`,
   and the rows start over after 4,096. The clouds add up `dt`.
+
+### Mycelium (`MyceliumVisualizer` + `MyceliumGrowth` + the `mycelium…` shaders)
+
+Three colonies of living threads on a wet, nearly black ground, lit from one side. Nobody draws the threads. Up to
+490,000 tips smell what others have left behind, turn toward it and leave more, and nets, branches and rivers come of
+that on their own ([Jones 2010](https://doi.org/10.1162/artl.2010.16.2.16202)). Each colony follows its own trail and
+keeps off the other two.
+
+1. **The tips take their steps** in a compute pass, and what they leave is added up in a buffer of whole numbers, one
+   for each colony in a texel, because many of them can be in one place. One that is thrown far leaves a mark in every
+   texel on its way, up to 60 in a step. With wider gaps the light made combs of what a Drop throws out. A second pass
+   puts the marks into the trail, which spreads and fades. There are sixty steps a second at any frame rate, and six
+   in a frame at most. What the tips smell is a copy of the trail at half the size, a step old, in a format of 32
+   bits. They are all over the place, so most of their time goes into waiting for memory, and this halved it. The copy
+   has to be taken from the middle of the four texels it stands for. Half a texel off, all threads crept toward the
+   lower right.
+2. **The body** is the trail without the grain of single tips. Right after a Drop there is more of that, and four more
+   reads take it out, from the copy at half the size. **The rings** are a table with 1,024 distances from the heart of
+   the picture, and **the haze** is a blur at a quarter of the size, for shadows and for what the threads shine onto
+   the ground.
+3. **The threads get their shape at the full size of the canvas.** All of the above happens on a field that is 896
+   texels high at the most. Across a thread the trail falls off like a bell. So its logarithm is a parabola, and the
+   root of that is a round tube with a sharp edge, however small the field is. The trail between the texels is a cubic
+   B-spline, and its slopes are exact. An approximation from the same four reads showed the grid of the texels on
+   every thick thread. On bare ground, which is most of the picture, nobody asks for them.
+4. **`HDRFinish`** makes it glow and brings it to the canvas.
+
+- **Each third of the spectrum feeds one colony.** The thick threads in front are the bass, the ones that branch
+  around them the middle, and the hairs in between the treble. Without its third a colony gets thin and dark within a
+  second. What is new in a third also runs out from the heart through its own threads, a height of the canvas in nine
+  beats. That is slow because at the pace of the rings a small window flashed twice a beat, once from the ring and
+  once from this. It doesn't start at the heart itself for the same reason.
+- **How many of the tips a colony has** is a matter of what one gets to see: 30% bass, 40% middle, 30% treble. With
+  fewer thin ones, whatever the Palette gives to the treble was hardly there.
+- **The two thin colonies leave clearings**, where the eye can rest. Which places those are is up to a noise, and the
+  CPU asks the same noise at 160 places on the canvas how high it is there. So the middle always has nine tenths of
+  the canvas and the treble two thirds, thinning out toward the edges of a clearing. With the same heights for every
+  clearing, three of the sixteen left the treble next to nothing for a whole Section. The noise is made of `scatter`,
+  because `vnoise` can come out differently on the CPU. A test goes through all of them, with every place of the heart
+  and three shapes of canvas.
+- **Threads end by fading.** Where a thin one hardly gets over the edge, it gets lighter instead of breaking into
+  dashes, and a speck with nothing around it isn't drawn at all. The haze says what is around it.
+- **Every beat sends a ring of light out from the heart.** It pushes the threads ahead of it and tilts their surface,
+  and it slows down on the way, so that what it covers grows evenly and no frame stands out. The rings run on by the
+  time and not by the Count, which waits for the next Hit when only those lead.
+- **A Build draws all of it into a knot, and a Drop throws it out to the edges.** `myceliumPull` says where to, and it
+  carries the tips and their trail alike. When it only had the tips, the threads they left behind starved in crumbs.
+  It is as fast as something is far out, so what is drawn in keeps its shape. In the knot the clearings grow over, and
+  what is torn off outside of it isn't drawn.
+- **With a Song Map everybody knows when the Drop comes**, and the knot shows it: it turns, and over the last four
+  beats it winds up into a coil of less than half the size, faster and faster, and its heart gets hot. In a small
+  window it hardly gets smaller, because threads are as thick there and would run into one lump: to 0.6 of its size
+  800 pixels high, and to 0.84 at 480 × 480. On a first play nobody knows, so there it only draws together.
+- **A Drop throws in arms.** Every tip has a place of its own between the heart and the edge to land on, so a wide
+  window is as full as a square one, and how empty the middle is differs from one direction to the next. On the way
+  they run together in six arms of bass, eight of the middle and ten of treble, each of which parts in two further
+  out. A third of the tips is spray in between. Thrown straight, they lay side by side like the spokes of a wheel for
+  five seconds. In the seconds after it the two thin colonies turn aside, one to the left and one to the right, and
+  all of them smell further ahead, so what grows out of the arms branches. The throw is a force of its own, up to 22
+  texels a step, and more the further it is to the edge. With the same limit for all, the edges of a large window
+  stayed empty after the coil. The empty middle grows over in the bars after that, also at a low Speed.
+- **A Drop is hardly brighter than a beat.** Its ring has a fifth more light and pushes no harder than any other, four
+  texels a step at the most. Everything around the coil is dark, so with a ring twice as bright and a flare at the
+  heart, macOS's detector had it at 55 of 100 in a small window with a low Sensitivity, and with some other settings
+  above 10. The rings are also dimmer on a knot, which has all the light of the picture in one place, and with a
+  Sensitivity below 1. `beatStrength` dims a Drop with Reduce Motion, when macOS is to dim flashing lights, and while
+  the clock isn't sure.
+- **Every four bars they grow another way**: a net around thick branches, rivers, a web whose thin threads run across,
+  and a whirl. Another Section moves the heart and the light and opens other clearings.
+- **It has grown before anybody sees it.** The tips begin on the lines of three nets, and `prepare` runs 120 steps,
+  four to a command buffer so that whatever is on the canvas gets its turn in between. From dots all over the place it
+  takes ten seconds until there is a picture.
+- **The canvas gets another net each time, one of sixteen** (`MyceliumVisualizer.dealsNets` and `nets`), and other
+  clearings with it. Tests and `make visualizers` compare pictures, so they always get number 0. How much it flashes
+  depends on where the threads are, so every one of the sixteen went through the five passages and the three Builds
+  with a map at 480 × 480: at most 17% of a 10° field in a passage and 20% in a Build, 1 of 100 for the detector, and
+  a beat share of 0.87 or more, or 0.65 in a Build. Whoever changes how they grow has to do that again, and a net that
+  hasn't been measured must not be dealt.
+- **A canvas that grows wakes tips up.** A larger field has more of them, and the new ones start out next to living
+  ones of their colony. Where they had been waiting, they drew the net of the beginning across the picture.
+- **There is a margin that nobody sees**, 6% of the field. Tips that leave the picture begin again at the heart or
+  anywhere. When they came back in on the other side, they piled up along the edges.
+- **A highlight is as wide as the surface asks for.** Where it turns a lot within a pixel, as on every hair in a small
+  window, the highlight gets wider and weaker. Without that it fell between the pixels, and the hairs had rows of
+  white dots on them that crawled.
+- **The dyes aren't in an array.** With one, and an index that only the loop knows, there were black stripes over the
+  picture in every Palette but the visualizer's own. They came and went with how busy the GPU was. Three names and
+  three calls do the same without them.
+- **Speed below a half makes the steps smaller and not fewer.** Twelve long ones a second jerked, and a Drop flashed
+  over half of a 10° field. Everything in a smaller step is smaller, the turns and what becomes of the trail as well.
+  The rings push less too, because what one of them breaks has to grow together again before the next one, and that
+  takes longer.
+- **A Speed above 1 dims the rings and smooths the threads.** Fast threads nearly flash by themselves. At 3 a small
+  window had a fifth of a 10° field that flashed, and now it has an eighth. In a knot such a Speed counts for less and
+  less, because threads that turn around each other that fast flash the most.
+- **With Reduce Motion** a ring lights up what it runs over and doesn't push it, the heart stays where it is, and a
+  Drop throws less than half as hard. That is too weak to open a coil, and it took ten seconds until the canvas was
+  full again. So there the knot stays large, and doesn't turn.
+- **In Mono and with the cover of a gray record** no color tells the colonies apart. There the thick threads are
+  white, the middle ones black glass with a bright rim, and the hairs gray.
+- **It can run all night.** Positions are between 0 and 1, the clearings swing to and fro and don't drift away, and
+  the dice go by the number of the step.
+
+Its Options are Colonies (with One, all of them follow the same trails, and with Two the thin ones do), Reach (how far
+ahead a tip smells: fine nets or few thick threads), Wander (how much a tip goes astray) and Relief (how round and
+high the threads are, and above 1 how low the light comes in).
+
+All of it needs 153 MB. At 2880 × 1800 its passes took 2.6 to 3.2 ms together, while other runs were using the GPU as
+well: 0.6 to 0.7 ms for the tips, 0.3 for the trail, 0.2 to 0.3 for the body and the rings, 0.1 for the haze, 0.7 to
+0.9 for the threads at full size and 0.6 to 0.8 for `HDRFinish`. The limit is 3 ms, so it has yet to be measured on a
+quiet Mac.
 
 ### Ink (`InkVisualizer` + `InkHand` + the `ink…` shaders)
 

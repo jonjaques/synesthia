@@ -144,7 +144,8 @@ extension MTLRenderCommandEncoder {
 }
 
 extension MTLComputeCommandEncoder {
-    func setBytes<Value: BitwiseCopyable>(of value: Value, index: Int) {
+    /// `nonisolated`, as `dispatch` is, for a visualizer that computes its first state in `prepare`.
+    nonisolated func setBytes<Value: BitwiseCopyable>(of value: Value, index: Int) {
         withUnsafePointer(to: value) { setBytes($0, length: MemoryLayout<Value>.stride, index: index) }
     }
 
@@ -162,7 +163,7 @@ extension MTLComputeCommandEncoder {
 
     /// One thread per texel of a `width` × `height` grid, or per entry of a table
     /// when `height` is 1.
-    func dispatch(_ pipeline: MTLComputePipelineState, width: Int, height: Int = 1) {
+    nonisolated func dispatch(_ pipeline: MTLComputePipelineState, width: Int, height: Int = 1) {
         setComputePipelineState(pipeline)
         let across = pipeline.threadExecutionWidth
         // No taller than the grid. Metal insists on that for a kernel whose

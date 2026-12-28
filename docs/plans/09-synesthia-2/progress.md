@@ -5,8 +5,8 @@ true with every commit, so that the next session can go on from here.
 
 **Now:** packages 0 to 7, 9, 10, 12 to 15 and 17 and Night Drive are done, but the flash check of 5 is
 still open (see there). What is missing there is built and in review, on the local branch `2.0/flash` on the
-mini. Ink is in. Event Horizon, Silk, Cymatics, Fireworks, Mycelium, Kaleido, Pulsar and Lissajous are being
-built or reviewed, each on a local branch `2.0/<id>`. The other visualizers follow.
+mini. Mycelium and Ink are in. Event Horizon, Silk, Cymatics, Fireworks, Ferrofluid, Kaleido, Pulsar, Laser
+Show and Lissajous are being built or reviewed, each on a local branch `2.0/<id>`. The other visualizers follow.
 
 On December 27, 2026, Jon wrote: "Keep in mind that you are smarter and better than those who
 implemented 1.4 and its priors. Pay no mind to them, evolve the product as you see fit." So the five
@@ -202,10 +202,16 @@ All of them are measured once more at the end, with nothing else running.
 | ---------- | ---------------------------------- | ------ | ------------------- | ----------------------------------------- | -------------------- |
 | Limits     | 3 ms at the first                  | 250 MB | 0.40, 50 ms         | 25% each                                  | 3% each              |
 | Ink        | at most 1.9 and 2.7 ms             | 142 MB | 0.72, 14 ms         | 3.1, 6.2, 9.4 and 14.1%                   | 7.0, 5.0 and 5.3%    |
+| Mycelium   | 2.6 to 3.2 ms for the first        | 153 MB | 0.86, 20 ms         | 7.8, 17.2, 18.8 and 18.8%                 | 16.2, 13.4 and 13.8% |
 
 **Ink** is watercolor on wet paper, on simulated water, and the first bright picture in the app. On a
 Drop it throws a flower of paint. In drum and bass a beat still moves less than half as much of the page as in
 the house.
+
+**Mycelium** is three colonies of threads that nobody draws: up to 490,000 tips follow what others have left
+behind. A Build draws them into a knot, and a Drop throws them to the edges. How much it flashes depends on
+where the threads are, so the app deals one of sixteen beginnings, and each of those was measured. Its GPU time
+is close to the limit, so it is the first to look at in the last measurement.
 
 ### 9. Player Control
 
@@ -385,6 +391,10 @@ What was decided along the way, and where it is in the code.
 - **8a.** Large areas are never pure red.
 - **8a.** The texts for the App Store no longer say how many visualizers there are. App Review reads that
   ⌘1 to ⌘9 are the first nine.
+- **8b, Mycelium.** A Drop is hardly brighter than a beat, because macOS's detector took a brighter one out of the
+  dark coil for a flash (`MyceliumGrowth.send`). With Reduce Motion the knot stays large and doesn't wind up. The
+  canvas host tells it to deal its beginnings, and tests and `make visualizers` always get the first
+  (`MyceliumVisualizer.dealsNets`).
 - **9.** After a no, the badge stops offering that Player. The menus and Settings still do. Settings has
   a new section for it, because there was no place to disconnect one.
 - **9.** Whoever comes from 1.4 with Spotify connected gets its covers in a local build only after turning

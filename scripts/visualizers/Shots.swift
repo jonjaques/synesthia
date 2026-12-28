@@ -116,7 +116,7 @@ enum Thumbnail {
     static let width = 640
     static let height = 400
     /// Seconds into the house. Where nothing is said, it is the usual one.
-    static let moments = ["nebula": 22.05]
+    static let moments = ["mycelium": 16.4, "nebula": 22.05]
     static let usual = 38.4
 
     static func url(for id: String) -> URL {

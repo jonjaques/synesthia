@@ -1,6 +1,7 @@
 import MetalKit
 import QuartzCore
 import SwiftUI
+import Synchronization
 
 /// The process-wide Metal objects every visualizer needs.
 ///
@@ -143,6 +144,8 @@ struct MetalVisualizerView: NSViewRepresentable {
             self.appState = appState
             self.context = context
             super.init()
+            // Not under the tests, which compare pictures.
+            MyceliumVisualizer.dealsNets.store(!AppState.hostsTests, ordering: .relaxed)
         }
 
         /// Wires up the notifications that govern pausing. Frame *rate* is
