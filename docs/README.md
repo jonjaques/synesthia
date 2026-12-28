@@ -199,6 +199,8 @@ Synesthia/
     ├── FerrofluidVisualizer.swift
     │                             A pool of black liquid over a magnet, which the music pulls up into spikes
     ├── FerroPool.swift           The magnet under Ferrofluid's pool, the lamps around it and where its camera is
+    ├── MedusaVisualizer.swift    Glass jellyfish in the deep, each with a part of the sound of its own
+    ├── MedusaSmack.swift         Where Medusa's jellyfish are, when each takes a stroke, and where their edges were in the last 17 seconds
     ├── InkVisualizer.swift       Watercolor on wet paper
     └── InkHand.swift             What its brushes do, and what pushes the water
 

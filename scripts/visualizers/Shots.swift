@@ -131,6 +131,7 @@ enum Thumbnail {
         "ferrofluid": 22.05,
         "fireworks": 40.2,
         "lissajous": 14.6,
+        "medusa": 12,
         "mycelium": 16.4,
         "nebula": 22.05,
         "pulsar": 15.5,

@@ -4,7 +4,7 @@ The state of [the run](../09-synesthia-2.md#the-run) that builds 2.0. Whoever wo
 true with every commit, so that the next session can go on from here.
 
 **Now:** packages 0 to 7, 9, 10, 12 to 15 and 17 are done, and of the visualizers Night Drive, Event Horizon,
-Silk, Cymatics, Fireworks, Mycelium, Ink, Pulsar, Lissajous, Laser Show and Ferrofluid. Kaleido, Medusa, Marbling,
+Silk, Cymatics, Fireworks, Mycelium, Ink, Pulsar, Lissajous, Laser Show, Ferrofluid and Medusa. Kaleido, Marbling,
 Murmuration, Cathedral and Rain are being built or reviewed, each on a local branch `2.0/<id>` on the mini, and so are the
 five of 1.4, anew. The first half of package 18, which needs no finished visualizers, is under way on
 `synesthia-2-release`.
@@ -223,6 +223,7 @@ All of them are measured once more at the end, with nothing else running.
 | Silk          | about 2.3 ms, estimated            | 75 MB  | 0.46, 14 ms         | 7.8, 9.4, 10.9 and 15.6%                  | 7.5, 4.5 and 4.3%    |
 | Laser Show    | about 1.7 ms, estimated            | 56 MB  | 0.65, 0 ms          | 3.1, 7.8, 12.5 and 15.6%                  | 6.6, 4.4 and 5.1%    |
 | Ferrofluid    | about 2.4 ms, estimated            | 73 MB  | 0.77, 0 ms          | 10.9, 10.0, 12.5 and 15.6%                | 6.6, 12.4 and 8.9%   |
+| Medusa        | about 2.1 ms, estimated            | 71 MB  | 0.53, 28 ms         | 7.8, 4.7, 4.7 and 6.2%                    | 17.3, 7.4 and 4.7%   |
 
 **Ink** is watercolor on wet paper, on simulated water, and the first bright picture in the app. On a
 Drop it throws a flower of paint. In drum and bass a beat still moves less than half as much of the page as in
@@ -278,6 +279,11 @@ behind the camera that gives the spikes a body. There is no texture of heights. 
 spikes around it are, so the mirror has no texels. A Build gathers the liquid into one of three figures, and the Drop
 sends all spikes up in a wave of light. In very wide windows macOS's detector says 0 in most runs of the same pictures
 and can say 16 in another, so there it was asked six to ten times.
+
+**Medusa** has glass jellyfish, and nothing that hangs from them is simulated: every point of a tentacle is where the edge
+of the bell was a moment ago. On every beat some of them take a stroke. A Build puts out the light from above, and on the
+Drop all of them take one stroke together, the light comes down through the water and sixty small ones rise. What could
+flash here is edges and not light. The tightest passage has the camera below them in the waltz, 14.1%.
 
 ### 9. Player Control
 
@@ -509,6 +515,9 @@ What was decided along the way, and where it is in the code.
 - **11, Ferrofluid.** Lamps and colors change in one step with every Section, because a fade flashed and went through gray
   (`isCut` in `FerroPool.swift`). By the Hits a Section counts only when the last change is 45 seconds ago, and a bass
   that comes back is 0.7 of a Drop. Lamps above 1 leaves the light of a Drop as it is.
+- **11, Medusa.** Three seconds without sound count as a stopped song (`pause` in `MedusaSmack.swift`), so that a silent bar
+  before a Drop stays dark. By the Hits a new Section only turns the view, and where the bass never goes away 24 small
+  ones come eight seconds after it. In Palettes other than Own what is far away has the color of the Palette's water.
 - **12.** The line about the silent tap is about "Only Music and Spotify". With "Everything" the rule of
   1.4 stays, or somebody who only plays a browser would never see the permission card. For the Players
   their word isn't enough. One of them also has to have the speakers of this Mac, because Spotify may

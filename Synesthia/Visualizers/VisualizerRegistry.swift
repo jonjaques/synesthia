@@ -23,6 +23,7 @@ struct VisualizerRegistry {
         FerrofluidVisualizer.descriptor,
         PulsarVisualizer.descriptor,
         LaserShowVisualizer.descriptor,
+        MedusaVisualizer.descriptor,
         LissajousVisualizer.descriptor,
     ])
 

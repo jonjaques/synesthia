@@ -80,6 +80,7 @@ classDiagram
     SilkVisualizer --> SilkCloth : folds and turns by
     LaserShowVisualizer --> LaserDesk : is run by
     FerrofluidVisualizer --> FerroPool : rises over
+    MedusaVisualizer --> MedusaSmack : swims by
     Visualizer <|.. NebulaVisualizer
     Visualizer <|.. TunnelVisualizer
     Visualizer <|.. AuroraVisualizer
@@ -96,6 +97,7 @@ classDiagram
     Visualizer <|.. SilkVisualizer
     Visualizer <|.. LaserShowVisualizer
     Visualizer <|.. FerrofluidVisualizer
+    Visualizer <|.. MedusaVisualizer
     Visualizer <|.. FullscreenShaderVisualizer
     VisualizerSettings ..> VisualizerDescriptor : persists per id
 ```
@@ -1833,6 +1835,121 @@ arms and phones up. Every bar has another cue, as if somebody ran the show, and 
 Options: **Beams** is how many each laser has, **Fog** how much light hangs in the air (at 0 only the beams are left,
 and the stage still lights the crowd), **Wall** how bright the LEDs are, and **Crowd** how many came. At 0 one sees
 the stage.
+
+### Medusa (`MedusaVisualizer` + `MedusaSmack` + the `medusa…` shaders)
+
+Jellyfish in the deep, as in a film about the sea: a large one, a few more around it, and small blue ones far behind
+them, out of focus. Their bells are glass with a bright rim, with ribs and organs that shine through, frilled arms, and
+long tentacles that follow late. Shafts of light come down from the surface, and fine snow drifts in the water. Every
+beat is a stroke of some of them.
+
+1. **The deep** is the water with its shafts of light, at a quarter of the width and height. The far jellyfish are drawn
+   into it, and a blur puts them out of focus. One that is too close to the camera gets a small picture of its own,
+   which is blurred more.
+2. **The world** is one pass with 4× MSAA: the deep, the snow behind, the jellyfish from the farthest to the closest,
+   the snow in front, and what is too close. Each jellyfish is drawn from its back to its front: the tentacles behind
+   it, the far side of both skins, organs, arms, the near side, and the tentacles in front.
+3. **`HDRFinish`** makes it glow and brings it to the canvas.
+
+- **Nothing that hangs from a bell is simulated.** Every point of a tentacle or an arm is where the edge of the bell was
+  a moment ago, as with a rope that is towed. `MedusaSmack` writes down 60 times a second where each of them was, how
+  far it was closed and how loud its bands were, and keeps 17 seconds of that. So a tentacle has the same shape at any
+  frame rate, and 13 seconds are made up before the first frame, or they would all hang there as stumps. Frames don't
+  come with those steps, so everything is measured from where a bell is at the moment of the frame (`Picture.knots`). It
+  was the place of the last step once, and at any rate but 60 Hz all tentacles shook by up to a dozen pixels.
+- **A stroke runs down a tentacle as a wave**, much faster than the water goes by. When every point simply had the width
+  that the bell had back then, there was a sharp kink wherever the edge had moved in faster than the bell had got on.
+  Further down it is the softer `slack` that counts. At its root a tentacle is exactly as late as the skin is there
+  (`kMedusaLate`). It was two thousandths of a second off once, and on every stroke the ends stood in the water beside
+  the bell. Look at the first quarter of a second of a Drop after touching this.
+- **Everything is clear, so there is no depth buffer.** The passes above depend on the order in which
+  `MedusaSmack.picture` sorts them, and on front and back faces within a bell. A new part of a jellyfish has to find its
+  place in that order.
+- **An arm is a veil and has no thickness.** Where its way bends sharply, one side of it folded over the other, and it
+  looked like broken glass. So its middle is smoothed over three points, its sides are carried along by the shortest
+  turn, and it is narrower in a bend than the bend is wide. How much light the eye gathers along its edge has a limit as
+  well, or the tips ended in white dashes.
+- **What the shaders pass on is `centroid_perspective`.** The frills of the arms have triangles that are thinner than a
+  pixel. With 4× MSAA the middle of the pixel is outside of those, and there the light came out below zero. It took away
+  light from what was behind it, as single black pixels.
+- **Beat: on every one of them some take a stroke**, the large one on the odd ones, the next two on the even ones, and
+  the small ones on each. A stroke closes the bell in 0.13 seconds, whatever the tempo is, and opens it for most of the
+  time until the next one. The light in the bell follows it, and rises in 20 ms, because light that is there in a single
+  frame counts as a flash. Three beats don't go by twos. So in a waltz the large one takes a stroke on every beat, half
+  as deep, and the next two on the second and the third.
+- **Each has a band of its own**, from bass for the large one to treble for the smallest. It glows with that, and what
+  was loud runs down its tentacles as rings of light. Most bands never get quiet, and a tentacle was equally bright from
+  one end to the other. So what runs down is where the band is between its loudest and its quietest of the last seconds.
+  The large one glows with the bass and nothing else, also with Count at 1, and lets go sooner than the others. Take the
+  bass away and it is a pale outline. Treble also glitters in the speckles of the glass and in part of the snow.
+- **In a Build the light from above goes out.** They sink, come together, dim, and take shallower strokes. If it is
+  known when the Drop comes, they hold their breath for the last two beats, wide open. A song that somebody stops there
+  doesn't leave them like that: after three seconds of silence they let go. After half a second they did it in every
+  song that is silent for a bar before its Drop, and the light had nothing left to do.
+- **On the Drop they all take one deep stroke together, and the light comes back from above** and moves down through the
+  water (`medusaLight`), which takes a second. It begins just above what one can see, and that depends on how far up the
+  camera looks. From below, all of it was there in a single frame. For 1.6 beats nobody takes another stroke. When the
+  next beats came right after it, the edge of the large bell crossed the same places three times and flashed.
+- **Sixty small ones rise with that.** There are four formations: a carpet, a fountain, two flocks from the sides, and a
+  ring that turns. Which one it is follows from the bar that the Drop is in, and it is never the same twice in a row.
+  After two and a half seconds they part, each to a place of its own (`homes`) with water around it, and from the
+  seventh second on one after the other gets lost in the distance. As long as they stayed in formation there were piles
+  and columns of them, and when all of them stayed for as long, they looked like confetti. Behind a large bell one can't
+  see them, or they were bubbles in its glass.
+- **Every Section looks from another place.** There are five arrangements (`poses`), each of them also in a mirror, and
+  the camera looks up, down or straight ahead. After a Drop the old view stays for two beats, so that everybody sees who
+  takes that stroke. Then `turn` picks the picture or its mirror image, whichever has fewer of them pass the large one
+  on their way. Those that still would, three at the most, vanish where they are and come back in their new place.
+  Without that they swam right through its bell in front of everybody. The view turns at the same pace after a Drop as
+  at any other time. Twice as fast, while all of them stroke, their edges flashed on a quarter of the field.
+- **From below they swim against the light.** Where it falls in, one sees the surface, broken by its waves, and all
+  around it the water gets dark. With light water in all of the picture it looked like a wall. Looking up also shows
+  more light than looking down, so `picture` evens that out.
+- **With only the Hits** nobody says when a Drop is, or a Build. A quiet part takes over some of what a Build does
+  (`night`): it is darker there, and they are closer together. When the bass comes back after one (`Rise`, as in Event
+  Horizon), that is the Drop, with a bloom of 36 and another view. The music gets louder in the bars before a Drop, and
+  a new Section often begins there. So neither may bring the light: the night only goes away slowly by itself, and a
+  Section turns the view and nothing else. It did bring a bloom once, three seconds before the Drop. In a song where the
+  bass never goes away, 24 small ones come eight seconds after a Section, and no light with them. They stroke on the
+  Hits, the three largest at most every 0.8 seconds. A roll of the snare had them go to and fro three times a second,
+  and their edges flashed on a fifth of a 10° field. Where no Hit comes for two seconds or so, one after the other goes
+  at its own pace, sooner while its bands are loud.
+- **Whoever comes or goes does it by the haze** (`Body.haze`), which takes the daylight on the glass along. By their own
+  light alone there was still a pale bell left, and that was gone from one frame to the next.
+- **What is far away is blue**, in Own, because water takes the other colors first (`MedusaDyes.far`). In every Palette
+  it is the color of the light that falls into the water.
+- **The water takes its color from the darkest part of the Palette**, and the large one the hue that is least like the
+  water (`MedusaDyes`). Nearly white and nearly black places of the Palette count for little there. In Ember the large
+  one was as white as a bone, and it still was when the average of two good places, a gold and a magenta, went right
+  through white. Water that isn't blue is darker, because the same amount of a red or a gray is a wall and no depth.
+- **What flashes here is edges and not light.** The rim of a large bell that goes to and fro over the same place counts
+  the same as a lamp. The tightest passage is an ordinary one: the waltz with a clock, 20 seconds in, seen from below,
+  where it is 14% of a 10° field in a window of 1920 × 1080. The report only sees each song in the views of its own
+  Sections. So after any change to strokes, `poses` or tentacles set `view` to each of the five and measure that
+  passage, and a snare roll by the Hits. Three limits hold because somebody measured what is beyond them, and each has a
+  test: how fast the view turns after a Drop, how large anybody gets with Depth, and how large in a wide window. In a
+  window that isn't wide all of them are smaller for the same reason, and in a very wide one the large one is no larger
+  than at 16:10.
+- **Cost.** About one and a half times as much as Night Drive, so 2.0 to 2.2 ms at 2880 × 1800 on an M6, and 71 MB. That
+  is an estimate from a Mac that was busy. Drawn in turns with Night Drive right after a Drop, the cheapest frames took
+  2.07 to 2.18 ms and those of Night Drive 1.38 to 1.44. Most of it is the glow and the glass of the large one. Who gets
+  the fine mesh goes by who it is, the three largest, and not by how large it is at the moment. When it did, a bell
+  changed its lines while everybody looked at it. The far ones and the small ones of a bloom are all drawn at once, with
+  eight tentacles each.
+- **With Reduce Motion** they stay where they are, with the camera straight ahead in every Section. Their strokes are
+  half as deep and take twice as long. The large ones take one in a bar and the small ones one in two beats. After a
+  Drop the small ones don't rise. They come into sight where they are, and the light comes down half as fast and half as
+  bright.
+- **It can run all night.** Whatever moves evenly starts over where every multiple of it that the shaders use is whole
+  (`MedusaSmack.circles`): `drift` after 640, the way of the camera after 64, `sway` after twenty turns. The shaders get
+  positions from there and never the time. A new factor in `medusaLayers`, `medusaRoof`, `medusaSway` or `medusaFloat`
+  has to fit into that, and a test asks each of them at both ends of the circle.
+- **Options.** Count is how many of them there are, in any window, and one alone is always the large one. A wide window
+  has more of the far ones instead. Tentacles is how long the tentacles are, and the arms get half of that. Light is how
+  much comes from above, and at 0 they only have their own. Depth is how much smaller the far ones are than the near
+  ones, how much haze lies between them and how many there are in the distance. At 0 the water is clear, and nothing is
+  too close to the camera. Above 1 the far ones shrink and the large one keeps its size, because its edge flashed when
+  it grew as well. The small ones of a bloom don't get larger toward 0 for the same reason.
 
 ### Lissajous (`LissajousVisualizer` + `Oscilloscope` + `Intervals` + the `scope…` shaders)
 

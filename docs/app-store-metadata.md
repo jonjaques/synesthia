@@ -103,6 +103,9 @@ fog, and on the drop all of them open at once.
 Ferrofluid — a mirror-black liquid that stands up in spikes over a magnet. Bass
 lifts the middle, treble the rim, and the drop sends all of them up in a wave.
 
+Medusa — glass jellyfish in the deep that swim to the beat. A build puts out the
+light from above, and on the drop it comes back with sixty small ones.
+
 Each one has its own palette, sensitivity, speed, and shape controls, and
 remembers them separately.
 
