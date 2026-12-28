@@ -910,8 +910,8 @@ struct FerroPoolTests {
 struct FerroPoolSongTests {
     /// A shipped app has only the Hits for system audio, and nobody says when there is a Build or a Drop. The
     /// house is quiet from 27 seconds on, its Drop comes at 37.9, and at 53 the bass goes away again. Whoever
-    /// brings the pool on a few seconds before that Drop has it as well, and nothing else is taken for one
-    /// but the song that begins.
+    /// brings the pool on in the quiet part has that Drop as well, and nothing else is taken for one but the song
+    /// that begins.
     @Test func byTheHitsAQuietPartIsAnIslandAndTheBassBringsAllOfItBack() async throws {
         let song = try await SongFrames(TestSong(name: "house"), seconds: 57, hasClock: false)
         let tuning = VisualizerTuning.defaults(for: FerrofluidVisualizer.descriptor)
@@ -928,7 +928,7 @@ struct FerroPoolSongTests {
             }
             return (frames, drops)
         }
-        for start in [10, 20, 30, 34] {
+        for start in [10, 20, 30] {
             let drops = play(from: start).drops
             #expect(drops.count == 1 && (37.9..<38.4).contains(drops[0]), "from \(start): \(drops)")
         }

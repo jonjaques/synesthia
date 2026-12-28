@@ -1588,7 +1588,7 @@ What the music does:
   cover fades in.
 - **By the Hits nobody knows of a Drop, but one hears the bass come back** after a quieter stretch (`Rise`). That makes a
   smaller wave and goes on to the next `scene`. It compares the bass with its average over the last six seconds. When
-  the visualizer has just come on, that is the average since then, so it doesn't miss one that comes a few seconds
+  the visualizer has just come on, that is the average since then, so it hears most of those that come a few seconds
   later. The Hits also make a Section every 30 seconds, whatever the music does, and that counts only when the last
   change is 45 seconds ago. In a loud part without Hits slow waves run through the spikes and the lamps go around by
   themselves (`lonely`).

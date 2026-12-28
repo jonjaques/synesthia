@@ -21,8 +21,10 @@ nonisolated struct Rise {
     private var quiet: Float = 0
 
     /// Whether it comes in this frame, which is 0.1 to 0.3 s after the first kick. In the three test songs that is at
-    /// every Drop, and nowhere else but where a song begins. A canvas that came up shortly before a Drop hears it too,
-    /// if it has heard at least 1.5 s of the quieter part.
+    /// every Drop, and nowhere else but where a song begins. A canvas that came up shortly before a Drop hears it too
+    /// if it has heard at least 1.5 s of a part with much less bass. In the house that is some seconds of a Build that
+    /// has nearly as much. With 0.15 in place of 0.17 it hears that one as well, but also a swell of the bass two
+    /// seconds before a Drop in the drum and bass, and then the Drop comes too soon after it.
     mutating func comes(_ u: VizUniforms, _ dt: Float) -> Bool {
         // The average begins with what is playing. With nothing in it, whatever plays sounded like the bass coming back.
         if age == 0 { bass = (u.bass, u.bass) }
