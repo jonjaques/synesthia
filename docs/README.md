@@ -180,6 +180,9 @@ Synesthia/
     ├── EventHorizonVisualizer.swift
     │                             A black hole with a disk of burning gas, and light bent as it is
     ├── HorizonFlight.swift       Where the camera of Event Horizon is, its rings, and a Drop that nobody announced
+    ├── CymaticsVisualizer.swift  Sand on a metal plate that the music makes ring
+    ├── SandPlate.swift           When the plate of Cymatics is struck, and by what
+    ├── SandFigure.swift          …and the figures that it rings in
     ├── InkVisualizer.swift       Watercolor on wet paper
     └── InkHand.swift             What its brushes do, and what pushes the water
 

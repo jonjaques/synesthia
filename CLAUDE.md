@@ -214,6 +214,8 @@ Synesthia/
     ├── MyceliumGrowth.swift      What Mycelium's threads do in each step, and its rings
     ├── FireworkShow.swift        Which shells go up in Fireworks, when they open, and what lights the smoke
     ├── HorizonFlight.swift       Where the camera of Event Horizon is, its rings, and a Drop that nobody announced
+    ├── SandPlate.swift           When the plate of Cymatics is struck, and by what
+    ├── SandFigure.swift          …and the figures that it rings in
     ├── InkHand.swift             What Ink's five brushes do, and what pushes its water
     └── <Name>Visualizer.swift    …and the class of each: NebulaVisualizer, InkVisualizer, …
 

@@ -85,6 +85,9 @@ hangs rockets in the sky, and the drop opens them all.
 Event Horizon — a black hole with a disk of burning gas, and light bent the
 way it really is. Every beat sends a ring out through it.
 
+Cymatics — sand on a metal plate that the music makes ring. Every bar has
+another figure, and two hundred thousand grains travel there.
+
 Each one has its own palette, sensitivity, speed, and shape controls, and
 remembers them separately.
 

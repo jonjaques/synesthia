@@ -4,7 +4,7 @@ The state of [the run](../09-synesthia-2.md#the-run) that builds 2.0. Whoever wo
 true with every commit, so that the next session can go on from here.
 
 **Now:** packages 0 to 7, 9, 10, 12 to 15 and 17 are done, and of the visualizers Night Drive, Event Horizon,
-Fireworks, Mycelium and Ink. Silk, Cymatics, Ferrofluid, Kaleido, Pulsar, Laser Show, Medusa and Lissajous are being built or
+Cymatics, Fireworks, Mycelium and Ink. Silk, Ferrofluid, Kaleido, Pulsar, Laser Show, Medusa and Lissajous are being built or
 reviewed, each on a local branch `2.0/<id>` on the mini. The other visualizers follow, then the five of 1.4 anew,
 then package 18.
 
@@ -29,7 +29,7 @@ plan, the lines under "Done when" and people's stored settings stay.
 |       6 | In time with the ear                                 | done        | see below              |
 |       7 | The song                                             | done        | see below              |
 |      8a | Night Drive                                          | done        | see below              |
-|      8b | Event Horizon, Silk, Cymatics, Fireworks, Mycelium   | in work     | 3 are in, see below    |
+|      8b | Event Horizon, Silk, Cymatics, Fireworks, Mycelium   | in work     | 4 are in, see below    |
 |      8c | Nebula, Spectrum Tunnel, Aurora, Bars, Holidays anew | not started |                        |
 |       9 | Player Control                                       | done        | see below              |
 |      10 | Naming songs                                         | done        | see below              |
@@ -220,7 +220,8 @@ All of them are measured once more at the end, with nothing else running.
 | Ink           | at most 1.9 and 2.7 ms             | 142 MB | 0.72, 14 ms         | 3.1, 6.2, 9.4 and 14.1%                   | 7.0, 5.0 and 5.3%    |
 | Mycelium      | 2.6 to 3.2 ms for the first        | 153 MB | 0.86, 20 ms         | 7.8, 17.2, 18.8 and 18.8%                 | 16.2, 13.4 and 13.8% |
 | Fireworks     | about 1.7 ms, estimated            | 121 MB | 0.70, 14 ms         | 0.0, 2.0, 2.0 and 6.0%                    | 6.5, 5.2 and 4.2%    |
-| Event Horizon | at least 2.1 and 5.8 ms            | 112 MB | 0.66, 14 ms         | 6.0, 3.1, 7.8 and 18.8%                   | 10.7, 7.4 and 4.0%   |
+| Event Horizon | at least 2.1 and 5.8 ms            | 112 MB | 0.66, 14 ms         | 15.6, 4.7, 7.8 and 18.8%                  | 10.7, 7.4 and 4.0%   |
+| Cymatics      | about 2.1 ms, estimated            | 127 MB | 0.68, 0 ms          | 15.6, 8.0, 10.9 and 12.5%                 | 4.6, 6.0 and 4.3%    |
 
 **Ink** is watercolor on wet paper, on simulated water, and the first bright picture in the app. On a
 Drop it throws a flower of paint. In drum and bass a beat still moves less than half as much of the page as in
@@ -240,6 +241,11 @@ macOS's detector took sixteen white bursts for a flash.
 makes again in every frame. Every beat sends a ring out through the disk. It also hears a Drop when nobody runs
 a clock: where the bass comes back after a quieter stretch, the camera falls toward the hole. Tilt at 2 and Speed at
 3 together are at 25.0% after the house's Drop, so just on the limit.
+
+**Cymatics** is sand on a metal plate that rings. A figure is a sum of standing waves, every bar brings another one,
+and some 210,000 grains get up and go there. In a Build the figures climb to more and more folds, and a Drop
+blows the sand into one of three that nothing else has. On a first play the long parts without bass have a beat
+share of 0.37 to 0.55, which the tool doesn't look at.
 
 ### 9. Player Control
 
@@ -431,6 +437,9 @@ What was decided along the way, and where it is in the code.
   a weaker wave (`Rise` in `HorizonFlight.swift`). The camera goes through the plane of the disk between two
   Sections. What is dim is never white or blue, and the coldest gas is sienna. In a wide window the camera is lower,
   closer and more level.
+- **8b, Cymatics.** On a first play a stretch without bass counts as a Build for at most 16 bars, and then as a quiet part
+  (`SandPlate.isRising`). The figure changes with the bar and not with every beat. In another Palette the lamps look for
+  colors of their own (`SandColors`). In a small window fewer grains jump, or they flash.
 - **9.** After a no, the badge stops offering that Player. The menus and Settings still do. Settings has
   a new section for it, because there was no place to disconnect one.
 - **9.** Whoever comes from 1.4 with Spotify connected gets its covers in a local build only after turning

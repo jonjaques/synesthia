@@ -74,6 +74,7 @@ classDiagram
     MyceliumVisualizer --> MyceliumGrowth : grows by
     FireworksVisualizer --> FireworkShow : fires by
     EventHorizonVisualizer --> HorizonFlight : flies by
+    CymaticsVisualizer --> SandPlate : strikes
     Visualizer <|.. NebulaVisualizer
     Visualizer <|.. TunnelVisualizer
     Visualizer <|.. AuroraVisualizer
@@ -84,6 +85,7 @@ classDiagram
     Visualizer <|.. MyceliumVisualizer
     Visualizer <|.. FireworksVisualizer
     Visualizer <|.. EventHorizonVisualizer
+    Visualizer <|.. CymaticsVisualizer
     Visualizer <|.. FullscreenShaderVisualizer
     VisualizerSettings ..> VisualizerDescriptor : persists per id
 ```
@@ -884,6 +886,122 @@ the GPU so little time that they are made again in each frame.
   fills the picture. Those are the quickest frames of hundreds on a Mac that had other work to do, so they say what it
   can't be less than. 112 MB with the canvas at 2880 × 1800, most of it in `HDRFinish`, and 17 MB of it for the sky.
   It keeps no picture from one frame to the next.
+
+### Cymatics (`CymaticsVisualizer` + `SandPlate` + `SandFigure` + the `cymatics…` shaders)
+
+Sand on a dark metal plate that the music makes ring, as Ernst Chladni showed it around 1787 with a violin
+bow. Where the plate moves, the sand is thrown off, so it gathers where it stands still. Every bar has another
+figure. Nothing fades from one to the next: some 210,000 grains get up and go there. This is the one to read
+for a simulation whose picture is made of solid things and not of light added up.
+
+1. **The figure** is drawn into a texture of 384 rows (`cymaticsFieldFragment`), and only when there is
+   another one. It says how high the wave is at a place, its slope, and how high the overtone is.
+2. **A kernel** moves every grain (`cymaticsStep`), in steps of a sixtieth of a second at the most.
+3. **The sand is added up**, small and soft, in a texture a third as wide and as tall as the picture. Every
+   other grain is enough for that. Then it is blurred, and from both comes the relief: which way the pile
+   slopes, and how much of the light gets there past the sand next to it.
+4. **The world** is one pass with a depth buffer and four samples per pixel: the grains as opaque stones with
+   corners, then the plate where there is no sand.
+5. **`HDRFinish`** makes it glow and brings it to the canvas.
+
+- **A figure is a sum of standing waves** with the folds of a flower (`SandFigure`), and the shader adds it up
+  from 80 plane waves. The orders in the table are picked by eye out of a few hundred, because most sums look
+  like nothing. A good one has something large, a field around the middle where the plate hardly moves, with
+  open cells around it. `waves` adds the orders that begin beside the picture. Without those a window of 32:9
+  has nothing but arcs on both sides.
+- **Every grain has a height of the wave that it puts up with** (`cymaticsEase`) and stays where the wave is
+  lower. Where the wave is steep that is a thin line, and where it is nearly flat it is a wide field, so one
+  figure has both. In the first version each grain had a seat at its own distance from the line. All lines
+  were as wide as each other then, and the picture was a net without a middle. A grain that flies far looks
+  for its new place at random (`cymaticsFind`). If each only went to the line next to it, a field would have
+  no more sand than a line, and after a minute there would be lines without any.
+- **Bass and energy say how many folds the next figure has** (three to ten), **and the middle how fine it
+  is.** The bass alone can't, because the automatic gain makes a quiet passage as loud as a Drop. That only
+  counts when a figure changes, so each third also has something that answers at once. **Bass makes the plate
+  glow** on the hills of the wave. **The middle makes the lines wider** and pushes them a little to the side,
+  by an overtone 2.6 times as fine. More of that than now, and the lines had kinks. **Treble** has the dust
+  hop higher and farther, the louder the more. It lights the dust, too, and a hi-hat runs through every heap
+  from the middle outward.
+- **One grain in eight is dust.** It is so light that the air carries it to where the plate moves most, which
+  Faraday found in 1831. So there is something in the middle of every cell as well, in the color that the
+  plate has there, only lighter. Dust that is thrown far lands anywhere. It once only ever went to the next
+  hill, and because every figure has one in the middle, more than a fifth of all the dust lay there after a
+  quarter of an hour.
+- **Every beat throws up to three grains out of four off their line**, and they are back a quarter of a second
+  later. On the first beat of a bar the figure is another one, and more than half of those look for a place
+  farther away.
+- **Sand lies still between two beats**, because what a grain puts up with comes from its number. A random
+  spread in each step looks the same in a picture, and as if the sand were boiling in motion.
+- **`SandPlate` strikes it.** A figure stays one bar, or two where a bar is shorter than 1.7 seconds, and the
+  next one comes on the first beat of a bar and not so many beats after the last one. If no bar comes for one
+  and a half times as long as that, and for five seconds at least, the next beat brings another one, and two
+  seconds later it comes without a beat. A steady song would always ask for the same folds, so their number
+  walks up and down around what the song says.
+- **By the Hits a bar is four Pulses.** The Count takes up to 50 ms to get to a beat that a Hit has called
+  for, and whoever asked it for the beat of the bar had two figures in a row. Songs can be loud for half a
+  minute without a Hit, and the sand lay still for all that time. Now a soft blow runs over the plate then,
+  with a hi-hat about every half second, or every three quarters without one.
+- **During a Build somebody turns up the pitch.** Every figure has more folds than the one before, and they
+  come faster: after four bars, then two, then one. The plate shakes so hard that the sand floats and the
+  lines swell to a haze, but the middle stays open until shortly before the Drop. Every beat runs outward
+  through the haze as a swell. That is only a slope in the relief, so it has a bright side and a dark one and
+  makes the picture no brighter. In the first version the figure stayed and the lamp went down, so that the
+  Drop would have more to give. For half a minute before every Drop there was nothing but brown fog.
+- **On a first play a stretch without bass is a Build until it turns out not to be.** `build` has only got to
+  about 0.4 when the Drop comes, so how long it takes counts as well. After 16 bars, the longest that a Song
+  Map has, it is a quiet part of the song, and the sand comes down. It also does when the music stops, although
+  the clock goes on for ten seconds.
+- **On the Drop** a blow runs from the middle to the corners in 0.2 seconds and pushes the sand outward, also
+  what is in the air, and it falls into a figure with twelve folds, which nothing else has. There are three of
+  those, and they take turns. It stays for four bars. The Drop sends a swell as well, but the beats after it
+  don't, and in a Build faster than 133 beats a minute only every other beat does: with three of them in a
+  second, a quarter of a 10° field flashed. Of the light that a Drop adds, half comes at once and the rest
+  within a few frames.
+- **A pile is lit as a pile.** The slope comes from the blurred sand, and each lamp shines on one side of it.
+  Without the blur the slope showed where there happened to be more splats, and every line had ribs like
+  something knitted. And a round grain catches a little of both lamps wherever it lies, so with those alone a
+  pile was the same mixture of gold and blue from one side to the other. Now they are dunes.
+- **Another Section is another lamp**: blue, violet or rose, low and from the other side. It shines on the
+  side of the sand where the first lamp doesn't, and on the plate, which glows hottest in the middle of a
+  cell. The first lamp has the grooves of the plate shine like bronze. As a white wedge it was a gray veil.
+- **In another Palette the sand has its first color, and the lamps look for theirs** (`SandColors`): of 24
+  places the three with the most color that are farthest from the sand and from each other, and rather not
+  yellow or green. Taken from places that are the same in all of them, they were gray in one Palette and olive
+  on salmon in the next.
+- **Both lamps stand right beside the picture** (`cymaticsReach`), so one corner is gold and the one across
+  has the color of the second lamp. With lamps far away every line was as bright as every other, and the eye
+  had nowhere to go. In the nearest corner their light levels off.
+- **Between the grains of a thick layer there is more sand**, drawn with the plate. Without it a field was a
+  net of black gaps.
+- **It must not flash in a small window.** There a grain can't be smaller than 1.7 pixels on average, so it is
+  a larger part of the picture, and when many jump at once the meters see each of them. `coarse` tells the
+  shaders: they make the grains more alike, and the sand between them begins with thinner layers. And fewer of
+  them jump, by the height of the window: a quarter as many at 480 pixels, and all of them from 1,000 on. That
+  goes on far beyond the height where the grains are as large as they should be (640). A window that is 640
+  pixels high flashed more than one of 480 when it ended there, and the tool only looks at 480. A new figure
+  gets more of them than a beat, and all of those go far, or its lines would have gaps.
+- **The stones aren't blended.** Each says which of the four samples of a pixel it covers (`[[sample_mask]]`),
+  so their edges are smooth, the nearest is in front, and nothing is sorted. They are drawn before the plate,
+  which then only fills what is left. Those deep down in a pile are left out.
+- **It costs about 2.1 ms at 2880 × 1800 and 127 MB.** The time is an estimate from a Mac that was busy: 1.2 to
+  1.9 times what Night Drive took in the same minutes, mostly 1.6. More than half of it goes by the number of
+  grains, and that by their size, because together they always cover the same share of the plate. With grains
+  half as large there would be four times as many. Drawing one is cheap as it is: a fragment function
+  without the roots and without the `discard` was no faster.
+- **With Reduce Motion** a figure lasts four bars, also in a Build. A beat throws the sand up half as fast, so
+  a quarter as high, and a Build lifts it 0.6 times as far. The dust hops less than half as often and a little
+  lower, because `FrameComposer` leaves only some of the treble and its beats. The light of a Drop comes over
+  almost half a second, with a quarter of the flash on top.
+- **It can run all night.** What a grain keeps comes from its number and `scatter`, and the rest is the state
+  of the grains, which has no time in it. The lamps go around once in three and a half minutes and start over,
+  three times as fast while nothing plays. When a window gets larger, the kernel gives the grains that weren't
+  needed before a place in the figure that is there (`known`).
+
+**Its Options.** Grains is how much sand there is and how wide its lines are. In a window of 32:9 there is no
+more of it from 1.3 on. Shake is how high it jumps, on a beat and for the dust. Plate is how much the plate
+glows, and at 0 it is dark metal. Symmetry adds folds or takes some away. Speed says how long a figure stays,
+from one bar to four, and how fast the sand gets to its place. The figure of a Drop stays four bars whatever
+it says.
 
 ### Fireworks (`FireworksVisualizer` + `FireworkShow` + the `fireworks…` shaders)
 
