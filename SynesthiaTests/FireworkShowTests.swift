@@ -1,4 +1,5 @@
 import Foundation
+import Metal
 import Testing
 import simd
 
@@ -308,11 +309,15 @@ struct FireworkShowTests {
     @Test func withReduceMotionThereIsOneInABar() {
         var (calm, usual) = (Night(), Night())
         calm.isCalm = true
-        for _ in 0..<(4 * 64) { (calm.go(), usual.go()) }
+        for _ in 0..<(4 * 64) {
+            calm.go()
+            usual.go()
+        }
         var (opened, sizes): ([Int], [Float]) = ([], [])
         for _ in 0..<(8 * 4 * 32) {
             let (before, other) = (calm, usual)
-            (calm.go(), usual.go())
+            calm.go()
+            usual.go()
             if !calm.opened(since: before).isEmpty { opened.append(calm.moment.beatInBar) }
             sizes += calm.opened(since: before).map(\.order.size)
             #expect(usual.opened(since: other).count <= 2)
@@ -323,7 +328,8 @@ struct FireworkShowTests {
         let (slow, fast) = (
             calm.show.shells.first { $0.age != nil }!, usual.show.shells.first { $0.age != nil }!
         )
-        (calm.go(), usual.go())
+        calm.go()
+        usual.go()
         let passed = (
             calm.show.shells.first { $0.order == slow.order }!.age! - slow.age!,
             usual.show.shells.first { $0.order == fast.order }!.age! - fast.age!
@@ -439,21 +445,130 @@ struct FireworkShowTests {
         #expect(Set(large.map(\.kind)).count >= 3)
     }
 
-    /// Sixteen at once out of the dark would be a flash if each were as hot as the one or two of any other beat.
-    @Test func aDropSwellsOutOfTheDark() {
+    /// Sixteen at once out of the dark would be a flash if each were as hot as the one or two of any other beat. Without
+    /// a Song Map it doesn't get quite as dark before, and a quarter of that heat was a flash in Violet.
+    @Test(arguments: [true, false])
+    func aDropSwellsOutOfTheDark(isForeseen: Bool) {
         var night = Night()
-        night.drop = 40
+        (night.drop, night.isForeseen) = (40, isForeseen)
         var opened: [(beat: Int, shell: FireworkShow.Shell)] = []
+        var mines: [FireworkShow.Shell] = []
         while night.moment.beats < 48.5 {
             let before = night
             night.go()
             opened += night.opened(since: before).map { (Int(night.moment.beats), $0) }
+            if night.moment.sinceDrop < 1 { mines += night.mines.filter { $0.age! < 0.1 && mines.isEmpty } }
         }
         let withDrop = opened.filter { $0.beat == 40 }.map(\.shell)
-        #expect(withDrop.count >= FireworkShow.mostHeld && withDrop.allSatisfy { $0.burst < 0.1 })
-        #expect(night.mines.allSatisfy { $0.burst < 0.1 })
+        #expect(withDrop.count >= (isForeseen ? FireworkShow.mostHeld : 9))
+        #expect(withDrop.allSatisfy { $0.burst < 0.1 })
+        #expect(mines.count == 6 && mines.allSatisfy { $0.burst < 0.1 })
         #expect(opened.contains { $0.beat < 20 } && opened.contains { $0.beat > 42 })
         #expect(opened.filter { $0.beat < 20 || $0.beat > 42 }.allSatisfy { $0.shell.burst > 0.9 })
+    }
+
+    /// What such shells throw on the smoke, the houses and the water swells with their stars. It used to be there within
+    /// three frames, all sixteen at once.
+    @Test(arguments: [true, false])
+    func theLightOfADropSwellsAsWell(isForeseen: Bool) {
+        var night = Night()
+        (night.drop, night.isForeseen) = (40, isForeseen)
+        while night.moment.sinceDrop > 1 { night.go() }
+        func light() -> Float { night.show.lights.map(\.strength).reduce(0, +) }
+        var seen: [Float] = [light()]
+        for _ in 0..<20 {
+            night.go()
+            seen.append(light())
+        }
+        #expect(seen[0] < 0.3 * seen.max()!, "\(seen)")
+        #expect(zip(seen.dropFirst(), seen).map { $0 - $1 }.max()! < 0.2 * seen.max()!, "\(seen)")
+    }
+
+    /// The flares went out in the frame in which their shells opened, and those are small and dim at first. So right on
+    /// the Drop everything over the city was gone for a frame.
+    @Test(arguments: [true, false])
+    func aFlareBurnsOnUntilItsShellCanBeSeen(isForeseen: Bool) {
+        var night = Night()
+        (night.drop, night.isForeseen) = (40, isForeseen)
+        func flares() -> Float { night.show.shells.map(\.flare).reduce(0, +) }
+        var hung: Float = 0
+        while night.moment.sinceDrop > 1 {
+            hung = flares()
+            night.go()
+        }
+        #expect(hung > 6 && night.show.shells.allSatisfy { !$0.isHeld })
+        #expect(abs(flares() - hung) < 0.05 * hung)
+        // It takes the stars a third of a second.
+        for _ in 0..<6 { night.go() }
+        #expect((0.2...0.6).contains(flares() / hung))
+        for _ in 0..<26 { night.go() }
+        #expect(flares() < 0.02 * hung)
+        // A rocket that didn't hang there is none.
+        #expect(night.rockets.count > 2 && night.rockets.allSatisfy { $0.flare == 0 })
+    }
+
+    /// At three times the Speed stars fly and burn faster. When they swelled faster as well, a Drop was closer to a flash
+    /// than at the usual Speed.
+    @Test func aDropSwellsNoFasterAtAHighSpeed() {
+        /// How much of their light the stars have, and the flares, a tenth of a second into the Drop.
+        func afterATenth(_ speed: Double) -> (stars: Float, flares: Float) {
+            var night = Night()
+            (night.drop, night.isForeseen, night.speed) = (40, false, speed)
+            while night.moment.sinceDrop > 1 { night.go() }
+            for _ in 0..<6 { night.go() }
+            let opened = night.show.shells.filter { $0.flare > 0 }
+            #expect(opened.count > 6 && opened.allSatisfy { $0.age != nil && $0.burst < 0.1 })
+            return (opened.map(\.swell).max()!, opened.map(\.flare).max()!)
+        }
+        let (usual, fast) = (afterATenth(1), afterATenth(3))
+        #expect((0.1...0.7).contains(usual.stars) && (0.1...0.7).contains(usual.flares), "\(usual)")
+        #expect(
+            abs(fast.stars - usual.stars) < 0.05 && abs(fast.flares - usual.flares) < 0.05, "\(usual) \(fast)"
+        )
+    }
+
+    /// The same in pictures. Nobody knew of the Drop, so the flares have had their Pulse when it comes, and the shells
+    /// have only just opened. The sky got bright, went dark and came back within a tenth of a second, and macOS's
+    /// detector took that for a flash.
+    @Test func nothingGoesDarkWhenADropOpensTheFlares() throws {
+        let context = try #require(MetalRenderContext.shared)
+        let (width, height) = (320, 200)
+        let visualizer = try FireworksVisualizer.descriptor
+            .make(context.device, context.library, .bgra8Unorm)
+            .prepare(device: context.device, width: width, height: height)
+        let size = MTLTextureDescriptor.texture2DDescriptor(
+            pixelFormat: .bgra8Unorm, width: width, height: height, mipmapped: false)
+        (size.usage, size.storageMode) = (.renderTarget, .shared)
+        let canvas = try #require(context.device.makeTexture(descriptor: size))
+        let music = try MusicTextures(device: context.device)
+        var night = Night()
+        night.resolution = SIMD2(Float(width), Float(height))
+        (night.moment.beats, night.moment.build) = (28, 0.35)
+        var bytes = [UInt8](repeating: 0, count: width * height * 4)
+        var light: [Double] = []
+        while night.moment.beats < 40.7 {
+            if night.moment.beats > 40.1 {
+                night.moment.sinceDrop = night.moment.build < 0.35 ? night.moment.sinceDrop + 1.0 / 32 : 0
+                night.moment.build *= 0.8
+            }
+            night.go(night.moment.beats < 39.9 ? 1.0 / 32 : 1.0 / 64)
+            let commands = try #require(context.queue.makeCommandBuffer())
+            visualizer.draw(
+                VisualizerFrame(
+                    target: FrameTarget(canvas), commandBuffer: commands, uniforms: night.u,
+                    snapshot: night.snapshot, music: music))
+            commands.commit()
+            commands.waitUntilCompleted()
+            try #require(commands.status == .completed)
+            guard night.moment.beats >= 40 else { continue }
+            canvas.getBytes(
+                &bytes, bytesPerRow: width * 4, from: MTLRegionMake2D(0, 0, width, height), mipmapLevel: 0)
+            // Green has most of the light, and its square is about what a display makes of it.
+            let green = stride(from: 1, to: bytes.count, by: 4).map { Double(bytes[$0]) }
+            light.append(green.reduce(0) { $0 + $1 * $1 } / 1e6)
+        }
+        #expect(light.count > 16 && light.last! > 2 * light[0], "\(light)")
+        #expect(zip(light.dropFirst(), light).allSatisfy { $0 > 0.96 * $1 }, "\(light)")
     }
 
     /// With Reduce Motion one large rocket hangs there alone, and the Drop opens that and nothing else. Where nobody

@@ -55,7 +55,9 @@ struct FireworksShell {
     float pace;      // … and how much of it goes by in a second
     float seed;
     float size, kind, life, stars;
-    float burst;     // how hot its first moment is, 0 to 1
+    float burst;     // how hot its first moment is, 0 to 1 …
+    float swell;     // … and if it isn't, how much of its light it has by now
+    float flare;     // how much it burns as one that hangs there, 0 to 1
     float4 first;    // its color, and how much it crackles
     float4 second;   // the color it burns out in, and its light
 };
@@ -846,7 +848,7 @@ vertex FireworksSpark fireworksStarVertex(uint vid [[vertex_id]], uint iid [[ins
     // It is hottest when it bursts, because that is the beat, and small then, so that this is no flash. But
     // sixteen at once out of a dark sky are one, and then they swell.
     float hot = (1.0 + 0.9 * exp(-9.0 * s.age)) * mix(0.5, 1.0, smoothstep(0.0, 0.05, s.age));
-    light *= mix(0.25 + 0.75 * smoothstep(0.0, 0.30, s.age), hot, s.burst);
+    light *= mix(0.25 + 0.75 * s.swell, hot, s.burst);
     // Embers spread, and any other tail runs to a point.
     float half_ = star.half_ * (isGolden ? 1.0 + 1.1 * min(old, 1.0) : mix(1.0, 0.45, along));
     half_ *= mix(1.0, f.air.fit, 0.7) * (0.85 + 0.3 * mine);
@@ -911,7 +913,8 @@ static float2 fireworksClimb(FireworksShell s, float rise) {
 
 // A rocket on its way: the bright head with its tail, and the embers that rain from it. One that has to wait
 // for the Drop hangs from its parachute, burns and drips. All of those swell with the Pulse, which is all
-// that is left of the beat in a Build.
+// that is left of the beat in a Build. When its shell has opened it shrinks and burns out, or there would be a
+// white bead in the middle of the stars.
 vertex FireworksSpark fireworksRocketVertex(uint vid [[vertex_id]], uint i [[instance_id]],
                                             constant VizUniforms& u [[buffer(0)]],
                                             constant FireworksFrame& f [[buffer(3)]],
@@ -922,19 +925,23 @@ vertex FireworksSpark fireworksRocketVertex(uint vid [[vertex_id]], uint i [[ins
     float end = k < 0 ? 1.0 : k > 6 ? -1.0 : 0.0, along = float(clamp(k, 0, 6)) / 6.0;
     float size = mix(1.0, f.air.fit, 0.6);
     float faint = 0.35 + 0.65 * smoothstep(0.0, 0.12, s.rise);
-    float waits = s.age < -1.5 ? 1.0 : 0.0, flare = waits * smoothstep(0.80, 1.0, s.rise);
+    // One that has opened is here only if it has hung there.
+    bool isOpen = s.age >= 0.0;
+    float waits = isOpen || s.age < -1.5 ? 1.0 : 0.0, flare = isOpen ? 1.0 : s.flare;
+    if (isOpen) faint *= s.flare;
     if (i == 0u) {
         float trail = 0.30 * (1.0 - 0.8 * flare), ago = trail * along;
         float there = max(s.rise - s.pace * ago, 0.0);
         float2 p = fireworksClimb(s, there);
         float2 ahead = float2(way.x, way.y * 2.0 * (1.02 - there));
         float head = mix(0.0021, 0.0050 + 0.0030 * u.beat, flare) * size;
+        if (isOpen) head *= mix(0.3, 1.0, s.flare);
         // One that all but stands has no tail, and all places of the strip are the same. With the light of a
         // tail only the half of it that is ahead was there, like a small moon.
         float2 foot = fireworksClimb(s, max(s.rise - s.pace * trail, 0.0));
         float moves = distance(fireworksClimb(s, s.rise), foot);
         float tail = smoothstep(head, 6.0 * head, moves);
-        float light = mix(1.0, exp(-2.6 * along) * (1.0 - along), tail) * faint * s.second.a;
+        float light = mix(1.0, exp(-2.6 * along) * (1.0 - along), tail) * faint;
         float3 hot = mix(f.spark.rgb, float3(1.0, 0.9, 0.75), 0.45 * (1.0 - along) + 0.3 * flare);
         float swells = 1.0 + flare * (2.6 + 5.0 * u.beat);
         return fireworksEdge(u, p, ahead, head * mix(1.0, 0.5, along * tail), side, end,
@@ -954,7 +961,7 @@ vertex FireworksSpark fireworksRocketVertex(uint vid [[vertex_id]], uint i [[ins
     float falls = mix(0.10, 0.045, flare);
     p += push * old + float2(f.air.wind * 0.03 * old, -falls * old * old);
     float2 ahead = push + float2(0.0, -2.0 * falls * old);
-    float light = (1.0 - old / lasts) * (0.4 + 0.6 * scatter(key + 3u)) * faint * s.second.a;
+    float light = (1.0 - old / lasts) * (0.4 + 0.6 * scatter(key + 3u)) * faint;
     p -= ahead * 0.030 * (1.0 + flare) * along;
     return fireworksEdge(u, p, ahead, 0.0012 * size, side, end,
                          f.spark.rgb * light * (1.5 + 2.0 * flare) * (1.0 - 0.7 * along));

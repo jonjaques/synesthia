@@ -66,19 +66,22 @@ final class FireworksVisualizer: Visualizer {
         var life: Float
         var stars: Float
         var burst: Float
+        var swell: Float
+        var flare: Float
         var first: SIMD4<Float>
         var second: SIMD4<Float>
 
         init(_ shell: FireworkShow.Shell, _ colors: FireworkColors) {
             let order = shell.order
-            // Of a rocket the shader wants to know where it is going to, because its tail is on the way there.
+            // Of a rocket the shader wants to know where it is going to, because its tail is on the way there. One
+            // that has opened is there.
             at = shell.age == nil ? order.apex + (shell.at - shell.risen) : shell.place
             from = order.from
             age = shell.age ?? (shell.isHeld ? -2 : -1)
-            (rise, pace) = (shell.rise, shell.waited > 0 ? 0 : shell.pace)
+            (rise, pace) = shell.age == nil ? (shell.rise, shell.waited > 0 ? 0 : shell.pace) : (1, 0)
             seed = Float(order.number % 4096)
             (size, kind, life) = (order.size, Float(order.kind.rawValue), order.life)
-            (stars, burst) = (Float(order.stars), shell.burst)
+            (stars, burst, swell, flare) = (Float(order.stars), shell.burst, shell.swell, shell.flare)
             first = SIMD4(colors.color(order.first), order.crackle)
             second = SIMD4(colors.color(order.second), shell.light)
         }
@@ -410,11 +413,11 @@ final class FireworksVisualizer: Visualizer {
     private func sparks(_ encoder: any MTLRenderCommandEncoder, _ u: VizUniforms, _ colors: FireworkColors) {
         let shells = show.shells.map { ($0, Shell($0, colors)) }
         func draw(
-            _ pipeline: any MTLRenderPipelineState, isOpen: Bool, vertices: (FireworkShow.Order) -> Int,
-            _ count: (FireworkShow.Order) -> Int
+            _ pipeline: any MTLRenderPipelineState, _ isIn: (FireworkShow.Shell) -> Bool = { $0.age != nil },
+            vertices: (FireworkShow.Order) -> Int, _ count: (FireworkShow.Order) -> Int
         ) {
             encoder.setRenderPipelineState(pipeline)
-            for (shell, bytes) in shells where (shell.age != nil) == isOpen && count(shell.order) > 0 {
+            for (shell, bytes) in shells where isIn(shell) && count(shell.order) > 0 {
                 encoder.setVertexBytes(of: bytes, index: Binding.list)
                 encoder.setVertexBytes(of: UInt32(shell.order.kind.steps), index: Binding.detail)
                 encoder.drawPrimitives(
@@ -423,10 +426,10 @@ final class FireworksVisualizer: Visualizer {
             }
         }
         let strip = { (order: FireworkShow.Order) in 2 * (order.kind.steps + 2) }
-        draw(pipelines.star, isOpen: true, vertices: strip) { $0.kind.isGolden ? 0 : $0.stars }
-        draw(pipelines.golden, isOpen: true, vertices: strip) { $0.kind.isGolden ? $0.stars : 0 }
-        draw(pipelines.bang, isOpen: true, vertices: { _ in 4 }, \.bangs)
-        draw(pipelines.rocket, isOpen: false, vertices: { _ in 18 }, { _ in 16 })
+        draw(pipelines.star, vertices: strip) { $0.kind.isGolden ? 0 : $0.stars }
+        draw(pipelines.golden, vertices: strip) { $0.kind.isGolden ? $0.stars : 0 }
+        draw(pipelines.bang, vertices: { _ in 4 }, \.bangs)
+        draw(pipelines.rocket, { $0.age == nil || $0.flare > 0.01 }, vertices: { _ in 18 }, { _ in 16 })
 
         encoder.setRenderPipelineState(pipelines.fountain)
         let half = 0.5 * u.resolution.x / u.resolution.y

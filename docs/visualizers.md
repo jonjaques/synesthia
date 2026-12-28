@@ -1065,9 +1065,20 @@ of it is there once more on the waves, long and broken.
   an arch, a flight of stairs, and a valley that is open in the middle. The large shell in each is of another kind than
   the last one and in another place, and there is as much light in all of them. An odd rocket and an even one always
   go up together, so a formation is whole however many there are.
-- **Out of the dark of a Build shells swell** in a third of a second instead of bursting white hot (`burst`). Sixteen that
-  are as hot as the two of any other beat, in a sky that was dark until then, were a flash for macOS's detector in a
-  small window, most of all with Shells at 2. It said 40 of 100, and 10 is the limit.
+- **Out of the dark of a Build shells swell** in a third of a second instead of bursting white hot (`burst`), and so does
+  the light that they throw on the smoke, the houses and the water. Sixteen that are as hot as the two of any other
+  beat, in a sky that was dark until then, were a flash for macOS's detector in a small window, most of all with Shells
+  at 2. It said 40 of 100, and 10 is the limit. Without a Song Map a Build can take as little as three quarters of the light
+  away. When a quarter of the heat was left for that, and the light on the smoke came at once, the waltz still got 12 at
+  480 × 480 and 14 at 1920 × 1200, both in Violet. It takes a third of a second at Speed 3 too. When that made the
+  stars swell as fast as they fly, the same Drop got 7.
+- **What counts there is how dark it was before.** Violet has less light than Own at every moment of that Drop. But its
+  night is a third darker and the shell in front of it is blue, so the same white and gold made it eight times as
+  bright as it had been, against six times in Own. Look at Violet first after a change to a Build or a Drop.
+- **The flares burn out in the shells that open from them** (`flare`). The stars are small and dim in their first frames.
+  When the flares went out at once, everything over the city was gone for one frame. On a first play that came right
+  after the Pulse had lit them, so the sky got bright, dark and bright again within a tenth of a second. They shrink as
+  they go, because at full size they were white beads in the middle of the stars.
 - **Where only the Hits lead**, rockets go up one after the other, by seconds and not by the Count, and a Hit opens all
   that are up there, six at most. After 1.2 seconds without one, or if no rocket is ready, it fires two mines as
   well. While it isn't loud nothing else opens, except for a rocket that has waited at the top for 0.9 seconds. Hits

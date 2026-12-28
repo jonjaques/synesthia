@@ -88,6 +88,10 @@ nonisolated struct FireworkShow {
         var waited: Float = 0
         /// It hangs from a parachute, for the Drop or for the beat that it gets if none comes.
         var isHeld = false
+        /// How much of the flare burns that it is while it hangs there, 0 to 1. The shell opens out of that, and in the
+        /// first frames its stars are still small and dim. When the flare went out at once, all that hung over the
+        /// city was gone for one frame, right after the Pulse and on the Drop. Then it was a flash.
+        var flare: Float = 0
         /// Seconds since it opened.
         var age: Float?
         /// Where that was.
@@ -96,6 +100,10 @@ nonisolated struct FireworkShow {
         var light: Float = 1
         /// How hot its first moment is, 0 to 1. Out of the dark of a Build it swells instead.
         var burst: Float = 1
+        /// How long that takes, in seconds of its `age`.
+        var swelling: Float = 0.30
+        /// How far it has come with that, 0 to 1.
+        var swell: Float { simd_smoothstep(0, swelling, age ?? 0) }
 
         /// Where it is. A rocket is fast at first and all but stands at the top. If it has to wait there, it
         /// begins to fall.
@@ -224,6 +232,8 @@ nonisolated struct FireworkShow {
     private var middle: Float = 0
     private var treble: Float = 0
     private var energy: Float = 0
+    /// What a shell that opens now gets.
+    private var swelling: Float = 0.30
     /// Which of the `formations` the next Drop has.
     private var formation = 0
 
@@ -234,6 +244,8 @@ nonisolated struct FireworkShow {
         self.wishes = wishes
         let dt = min(max(u.dt, 0), 0.1)
         let step = dt * Self.pace(u)
+        // A third of a second at a high Speed as well, or a Drop is close to a flash there.
+        swelling = 0.30 * max(Self.pace(u), 1)
         listen(u, dt)
         guard hasBegun else {
             begin(u)
@@ -294,6 +306,7 @@ nonisolated struct FireworkShow {
         for index in shells.indices {
             if let age = shells[index].age {
                 shells[index].age = age + step
+                shells[index].flare *= exp(-14 * min(step, dt))
                 continue
             }
             var shell = shells[index]
@@ -307,7 +320,11 @@ nonisolated struct FireworkShow {
                 shell.pace += (wanted - shell.pace) * (1 - exp(-dt / 0.09))
             }
             shell.rise = min(shell.rise + shell.pace * dt, 1)
-            if shell.rise > 0.97, !shell.isHeld { shell.waited += dt }
+            if shell.isHeld {
+                shell.flare = simd_smoothstep(0.80, 1, shell.rise)
+            } else if shell.rise > 0.97 {
+                shell.waited += dt
+            }
             shells[index] = shell
         }
         shells.removeAll(where: \.isOut)
@@ -411,8 +428,9 @@ nonisolated struct FireworkShow {
         }
     }
 
-    /// Sixteen white hot ones at once out of a dark sky would be a flash, for macOS's detector as well.
-    private var burst: Float { 1 - air.dark }
+    /// Sixteen white hot ones at once out of a dark sky would be a flash, for macOS's detector as well. Without a Song
+    /// Map a Build takes away as little as three quarters of the light, and a quarter of the heat was too much then.
+    private var burst: Float { 1 - simd_smoothstep(0, 0.6, air.dark) }
 
     /// How much of its flash a shell gets on a beat.
     private static func light(_ u: VizUniforms) -> Float { 0.1 + 0.9 * max(u.beat, u.beatStrength) }
@@ -422,7 +440,7 @@ nonisolated struct FireworkShow {
         shell.place = shell.at
         let hasHung = shell.isHeld
         (shell.age, shell.light, shell.isHeld) = (age, light, false)
-        shell.burst = burst
+        (shell.burst, shell.swelling) = (burst, swelling)
         shells[index] = shell
         sinceOpening = 0
         // Whatever has hung there for a while came up through smoke that is wide and torn by now.
@@ -825,7 +843,9 @@ nonisolated struct FireworkShow {
             number: launched, kind: .mine, from: at, apex: at, size: size,
             stars: Self.stars(.mine, 0.2, middle), first: Self.pick(launched, of: act(u).colors).0, second: 0,
             crackle: treble, life: Kind.mine.life)
-        let shell = Shell(order: order, rise: 1, pace: 0, age: age, place: at, light: light, burst: burst)
+        let shell = Shell(
+            order: order, rise: 1, pace: 0, age: age, place: at, light: light, burst: burst,
+            swelling: swelling)
         shells.append(shell)
         sinceOpening = 0
         smoke(shell)
@@ -925,9 +945,11 @@ nonisolated struct FireworkShow {
             let order = shell.order
             let left = max(1 - age / order.life, 0)
             // It takes three frames to get bright, and most of the light stays for as long as the stars burn. When
-            // all of it came at once and went again, a small window was close to flashing after a Drop.
-            let flash = 0.5 * exp(-9 * age) * (1 - exp(-28 * (age + 0.005))) * shell.light
-            let burns = 0.36 * left * left * (1 - exp(-12 * age))
+            // all of it came at once and went again, a small window was close to flashing after a Drop. Out of the
+            // dark of a Build it swells with the stars.
+            let swells = simd_mix(shell.swell, 1, shell.burst)
+            let flash = 0.5 * exp(-9 * age) * (1 - exp(-28 * (age + 0.005))) * shell.light * swells
+            let burns = 0.36 * left * left * (1 - exp(-12 * age)) * swells
             let size = order.size / 0.24
             return Light(
                 at: shell.place + SIMD2(0, order.kind == .mine ? 0.3 * order.size : -0.02 * age),

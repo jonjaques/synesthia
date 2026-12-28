@@ -9,9 +9,8 @@ reviewed, each on a local branch `2.0/<id>` on the mini. The other visualizers f
 then package 18.
 
 **Open:** the stricter checks of package 5 look at a Build and a Drop that nobody announced, with every Pulse at full
-strength. Mycelium misses the limit of 25% there (35.9% on a whole canvas and 53.1% at 480 × 480, in the waltz at 51 s).
-In Fireworks the same passage is at 3.1%, but macOS's detector gives it 12 to 14 of 100 in Violet, where 10 is the
-limit. Both are being changed. Ink missed it too and is settled.
+strength. Mycelium misses the limit of 25% there (35.9% on a whole canvas and 53.1% at 480 × 480, in the waltz at 51 s)
+and is being changed. Ink and Fireworks missed something there too and are settled.
 
 On December 27, 2026, Jon wrote: "Keep in mind that you are smarter and better than those who
 implemented 1.4 and its priors. Pay no mind to them, evolve the product as you see fit." So the five
