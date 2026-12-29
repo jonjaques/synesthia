@@ -14,6 +14,10 @@ nonisolated struct Timeline {
         case map
         /// The same with every Pulse as strong as any can get.
         case strongestWithMap
+        /// The same as `strongest`, and no Drop has a Build before it. None of the test songs has such a Drop, but any
+        /// whose bass first comes in after a while does, as long as nobody has a map of it: a Build is the bass staying
+        /// away, and what was never there can't.
+        case strongestWithoutBuild
         /// The app's own `SongClock` as a shipped build has it for system audio, where only the Hits lead.
         case hits
     }
@@ -61,6 +65,15 @@ nonisolated struct Timeline {
                 var step = step
                 if step.strength > 0 { step.strength = 1 }
                 if step.pulseStrength > 0 { step.pulseStrength = 1 }
+                return step
+            })
+    }
+
+    var withoutBuilds: Timeline {
+        Timeline(
+            steps: steps.map { step in
+                var step = step
+                step.build = 0
                 return step
             })
     }

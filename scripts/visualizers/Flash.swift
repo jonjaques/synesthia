@@ -273,13 +273,13 @@ nonisolated struct FlashMeter {
 ///
 /// While nothing else uses the GPU it says the same about the same frames every time, to the last digit. If anything
 /// does, it says too little or too much: anything from 0 to 32 of 100 about frames that are a 0, and 0 to 18 about an
-/// 18. How busy the CPU is doesn't matter. So there are two that take turns, and only if they agree they are right.
-/// More of them, or two at the same moment, disturb each other.
+/// 18. How busy the CPU is doesn't matter. So there are two that take turns, and if they don't agree, something has
+/// disturbed them. More of them, or two at the same moment, disturb each other.
 nonisolated final class MacDetector {
     /// The strongest flashing that either has seen so far, from 0 to 100.
     var strongest: Float { max(seen.0, seen.1) }
-    /// Whether nothing has disturbed them.
-    var isSure: Bool { abs(seen.0 - seen.1) < 0.1 }
+    /// The same, or nil if they don't agree. That they do is no proof: both can be wrong alike, above all with a 0.
+    var answer: Float? { abs(seen.0 - seen.1) < 0.1 ? strongest : nil }
     private var seen: (Float, Float) = (0, 0)
     private let processors = (MAFlashingLightsProcessor(), MAFlashingLightsProcessor())
     private let input: IOSurface

@@ -91,6 +91,11 @@ struct Run {
         where !report.notChecked.contains(gap) {
             report.notChecked.append(gap)
         }
+        if command.isDraft, MachineLock.isTaken() {
+            Voice.say(
+                "Another run is measuring on this Mac. This draft falsifies its GPU time and macOS's detector."
+            )
+        }
         var isToldToWait = false
         for descriptor in command.visualizers {
             if !command.isDraft, !isToldToWait, MachineLock.isTaken() {

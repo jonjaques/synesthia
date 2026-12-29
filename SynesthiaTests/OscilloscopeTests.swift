@@ -673,6 +673,25 @@ struct OscilloscopeTests {
         #expect(tube.frame.twin < 0.01)
     }
 
+    /// On a first play a song whose bass begins after a while has a Drop and no Build before it. Nothing has closed
+    /// the figures to rings then, so its light comes up as slowly.
+    @Test(arguments: [false, true])
+    func aDropWithoutABuildTakesAMoment(hasBuild: Bool) {
+        var tube = Tube()
+        (tube.hasMap, tube.drop) = (false, hasBuild ? 24 : nil)
+        while tube.moment.beats < 24.1 { tube.go() }
+        #expect(tube.frame.twin < 0.01)
+        var lit: [Float] = []
+        for step in 0..<40 {
+            if !hasBuild { tube.moment.sinceDrop = 0.14 + Double(step) / 32 }
+            tube.go()
+            if tube.frame.twin > 0.9 { lit.append(tube.frame.light.w) }
+        }
+        let most = lit.max()!
+        #expect(lit.count > 20 && most > 0.7)
+        #expect(hasBuild ? lit[0] > 0.9 * most : lit[0] < 0.2 * most && lit[2] < 0.5 * most, "\(lit)")
+    }
+
     /// Whoever listens knows better whether there was one.
     @Test func whereSomebodyListensItIsNone() {
         var tube = Tube()

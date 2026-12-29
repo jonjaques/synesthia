@@ -400,6 +400,28 @@ struct KaleidoScopeTests {
         #expect(abs(share - 1) < 0.02 && show.frame.petalEnd < 0.06, "\(share)")
     }
 
+    /// A song whose bass begins after a while has a Drop and no Build before it. Nothing has drawn the figures
+    /// together then, and they leave light all over the canvas on their way out. So they go no farther and no
+    /// faster than where the bass comes back by the Hits.
+    @Test(arguments: [false, true])
+    func aDropWithoutABuildIsSlower(hasBuild: Bool) {
+        var (show, usual) = (Show(), Show())
+        if hasBuild { show.drop = 16 }
+        _ = (Self.growth(&show, beats: 16 - 1.0 / 32), Self.growth(&usual, beats: 16 - 1.0 / 32))
+        show.drop = 16
+        var (way, fastest) = (Float(0), Float(0))
+        for _ in 0..<30 {
+            show.go()
+            usual.go()
+            let more = show.frame.growth - usual.frame.growth
+            (way, fastest) = (way + more, max(fastest, more))
+        }
+        let steps = Double(way) / KaleidoScope.step
+        let most = Double(fastest) / KaleidoScope.step
+        #expect(hasBuild ? steps > 3 : abs(steps - KaleidoScope.smallBurst) < 0.1, "\(steps)")
+        #expect(hasBuild ? most > 0.5 : most < 0.3, "\(most) of a step in a frame")
+    }
+
     /// While it falls inward it is full to the edge. That much light all at once would be a flash.
     @Test func whatFallsHasLessLight() {
         var (show, usual) = (Show(), Show())

@@ -411,8 +411,16 @@ struct MeterBridgeTests {
         }
         while machine.moment.beats < 11.9 { machine.go() }
         #expect(try top() == 0)
-        while machine.moment.beats < 13 { machine.go() }
-        #expect(try top() > 0.5)
+        // It comes up in a tenth of a bar and never goes back meanwhile.
+        var seen: [(beat: Double, light: Float)] = []
+        while machine.moment.beats < 13 {
+            machine.go()
+            if machine.moment.beats >= 12 { seen.append((machine.moment.beats, try top())) }
+        }
+        let last = seen.last!.light
+        #expect(last > 0.5 && seen[0].light < 0.2 * last, "\(seen)")
+        #expect(zip(seen, seen.dropFirst()).allSatisfy { $0.light <= $1.light + 1e-4 }, "\(seen)")
+        #expect(seen.first { $0.light > 0.99 * last }!.beat < 12.9)
         while machine.moment.beats < 17 { machine.go() }
         #expect(try top() == 0)
     }

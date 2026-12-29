@@ -1228,9 +1228,10 @@ the GPU so little time that they are made again in each frame.
   only, and at the views of the first round of a song. After changing any of this, look at 1920 × 1200 with Tilt and
   Speed at their ends, at the other views, and at 2560 × 720. For that one, put black above and below it until it is
   16:10. The count takes the width for a 16:10 screen's, and without that it says 90% where there is nothing.
-- **The smallest disk is all next to the hole**, where the blaze and the wave of a Drop begin. So the whole of it came on
-  within a few frames, out of the darkest moment of the Build, and macOS's detector gave that 43 of 100 in Mono, where 10 is
-  the limit. Below 1, Disk Size takes up to half of the darkness and half of the wave away (`held`). The detector says 5 now.
+- **The smallest disk is all next to the hole**, where the blaze and the wave of a Drop begin. So the whole of it came
+  on within a few frames, out of the darkest moment of the Build, and macOS's detector gave that 43 of 100 in Mono,
+  where 10 is the limit. Below 1, Disk Size takes up to half of the darkness and half of the wave away (`held`). The
+  detector says 4 now.
 - **What is less bright is also colder**, down to amber and at any time. White or blue gas that is dim is gray: next to
   the hole it looked like ash, and the comets like chalk. So a comet has a white head and an amber tail. The coldest gas
   is sienna, with more green than blue in it. It was crimson once, and with the blue of the sky behind it that made
@@ -1965,9 +1966,9 @@ What keeps it from flashing:
 - **A Drop begins dark.** It comes out of a Build that has drawn the light in, and the camera takes the lamps and their
   images through the picture. So the lamps behind the pool begin at 0.4 and need two seconds (`behind`), the light in
   the wave needs 0.3 (`shine`), and a beat pushes the lamps less for a second and a half (`sweep`). With a brighter
-  start and no ramp macOS's detector saw flashes in a 32:9 window, up to 16 of 100, and 10 is the limit. It did in some
-  runs and not in others, so ask it several times about a wide window. Without `sweep` a square window flashes on 12%
-  of a field in place of 8%.
+  start and no ramp macOS's detector saw flashes in a 32:9 window, up to 16 of 100, and 10 is the limit.
+  `make visualizers` doesn't ask it about a window that wide, so after a change here do that yourself, while nothing
+  else uses the GPU. Without `sweep` a square window flashes on 12% of a field in place of 8%.
 - **The ripples of a beat stay small when Pool goes up**, and get smaller at a low Speed. They bend the image of a lamp
   on the open pool, and it blinked near the camera, above all when the lamp hardly moved on.
 - **Lamps above 1 leaves the cloth and the light of a Drop as they are.** The spikes at the rim rise in front of the
@@ -2150,8 +2151,9 @@ in it.
   or Zoom than without. A Drop throws the picture three and a half steps outward in two tenths of a second, and for the
   next four bars it falls inward. The treble is then drawn on the outside, or its light would be gone before anybody
   sees it. Another Section has another number of folds, other waves and other colors, and they spread from the middle.
-  Without a Drop they take a seventh of a second to the edge of a square canvas (`usualFront`). At three times that pace
-  it was a flash with four folds. It takes thirty Sections until one comes back.
+  With neither a Drop nor a Rise they take a seventh of a second to the edge of a square canvas (`usualFront`). At three
+  times that pace it was a flash with four folds. With those two they are there after 0.04 s, together with the throw.
+  It takes thirty Sections until one comes back.
 - **A Drop has to be brighter than its Build**, and with a Song Map it was the darkest moment. Three things are there
   for that. The throw goes far enough to get what the Build has drawn together out to the edges. For six beats the
   petals have more light and stay bright to their ends (`surge`), and the throw begins a new ring, because on a first
@@ -2181,9 +2183,10 @@ in it.
 - **Silence is not quiet music.** What the figures don't hear is made up for by light of their own, or a canvas without
   music would be nearly black.
 - **There is no Drop by the Hits.** Where the bass comes back after a quiet part (`u.riseHit`), the picture is thrown
-  two steps outward, into the next look. It goes slower than after a Drop (`risePace`), because the figures aren't drawn
-  together then and leave light all over the canvas. The first Hit after a break begins a Section, and the Rise follows a moment
-  later, so whichever comes second within twelve seconds brings no other look.
+  two steps outward, into the next look. The throw goes slower than after a Build (`risePace`), because the figures are
+  drawn together less and leave light all over the canvas. The same goes for a Drop without a Build, which a song has on
+  a first play whose bass first comes in after a while. The first Hit after a break begins a Section, and the Rise
+  follows a moment later, so whichever comes second within twelve seconds brings no other look.
 - **Nothing large may go past too often.** What flashes here is not a light that goes on and off but petals that move
   past, and the waltz at 140 beats a minute is the worst. So a beat never makes the picture larger by more than
   `longestStep`, what Speed has above 1 counts for half and in the growth for a quarter, and the larger the steps, the
@@ -2917,9 +2920,12 @@ gets darker and deeper. The only one that hears left and right.
   beat of the Drop lights up nothing until the picture changes.
 - **By the Hits there is a Drop too.** Where nobody listens (`clockConfidence` 0) there is no `sinceDrop`, and
   `Comeback` takes its place: the bass that is back after four seconds without any. In the test songs it finds every
-  Drop within 20 ms. It also finds where the bass first comes in, and that may stay. There is no Build before it whose
-  rings the twin and the ring could take the place of, so all of their light was added to the figures in one frame, and
-  macOS's detector gave that 14 of 100, and 41 in Mono. So here it comes up over 0.15 s (`surprise`).
+  Drop within 20 ms. It also finds where the bass first comes in, and that may stay.
+- **Without a Build the light of a Drop takes a moment.** Then there are no rings that the twin and the ring could take
+  the place of, so all of it was added to the figures in one frame, and macOS's detector gave that 14 of 100, and 41 in
+  Mono. The twin is still there at once. But the ring, and what it adds to the beams, the glass and the rim, comes up
+  over 0.15 s then (`surprise`). It is always so by the Hits, and also on a first play when the bass of a song first
+  comes in after a while.
 - **Every Section has another tube**: green, amber, blue. All of their colors are about as bright as each other for
   the eye, also in the Palettes. There, a tube is three places next to each other, and the table in `scopeColor` says
   where they begin, because every Palette has places that are gray or nearly black. One Section in three used to be a
@@ -3296,33 +3302,34 @@ make visualizers ARGS=--help
   without the bass, the middle and the treble. The last row has a Build, the moment before its Drop, the Drop
   and the break in a song that has a Song Map. `options.jpg` has Sensitivity, Speed and every option
   at both ends and every Palette, with a made-up cover for Cover.
-- **Then read `report.md`.** Each number stands next to its limit: whether the picture follows the
-  beat, whether it flashes, what it does with each third of the spectrum, what it costs, and
-  whether it holds up at 30 and 120 frames a second, in silence and after ten minutes.
-  [When one is done](plans/09-synesthia-2/visualizers.md#when-one-is-done) explains the limits.
-  The first five built-ins are older than those. They pass everything about flashing and the beat, but most
-  change too little without the treble. For flashing that means every Palette with the sliders where they
-  start, and every end of a slider in the visualizer's own Palette and in Mono. "Not
-  checked", above the table, is what you have to see to yourself.
+- **Then read `report.md`.** Each number stands next to its limit: whether the picture follows the beat, whether it
+  flashes, what it does with each third of the spectrum, what it costs, and whether it holds up at 30 and 120 frames a
+  second, in silence and after ten minutes. [When one is done](plans/09-synesthia-2/visualizers.md#when-one-is-done)
+  explains the limits. Every built-in passes all of them. For flashing that means every Palette with the sliders where
+  they start, every end of a slider in the visualizer's own Palette and in Mono, and three places on the way to each end
+  in its own. "Not checked", above the table, is what you have to see to yourself.
 - **What it draws to is what the app would know.** The test songs are played through the app's own Beat
   Clock and `SongFollower`, a buffer of sound at a time, with Readings that were stored once. Nothing
   in it goes by the time of day, so the same code always gets the same song.
 - **Beat and flashing are measured twice**, with the Beat Clock and by the Hits alone ("by Hits"). For
   flashing every Pulse is as strong as it can get ("strongest"), because the next song may have that
   much energy all the way through.
-- **Flashing is also looked for in the last six seconds of three Builds and the Drops after them**, and there once
-  more "with a map". Only with a Song Map does `build` get to 1, and only then does `toDrop` say anything.
+- **Flashing is also looked for in the last six seconds of three Builds and the Drops after them**, and there once more
+  "with a map". Only with a Song Map does `build` get to 1, and only then does `toDrop` say anything. And once more
+  "without a Build", at 480 × 480. That is a song on its first play whose bass first comes in after a while: there is a
+  Drop, and `build` has been 0 all the time. None of the test songs has one, so the tool takes the Build away from those
+  that they have.
 - **Red counts by two definitions**, whichever finds more. WCAG 2.2 goes by how far a color moves in
   the CIE diagram, and WCAG 2.0 by how much red comes and goes. Each finds a strobe that the other one
   misses ([Red close to black](plans/09-synesthia-2/measurements.md#red-close-to-black)).
-- **Flashing is also measured in every other Palette**, at 480 × 480. In a large window those were looked
-  at once, for the first five built-ins, and none of them did worse there.
+- **Flashing is also measured in every other Palette**, at 480 × 480. In a large window nobody looks
+  at those.
 - **And with each slider and each option at its ends**, one at a time and at that size, in the visualizer's
-  own Palette and in Mono, the lightest, there only in the Builds. With two sliders at once, or with one in some
-  other Palette, it can still flash.
+  own Palette and in Mono, the lightest, there only in the Builds. With two sliders at once, with one in some
+  other Palette or with one in a large window, it can still flash.
 - **And with each slider in between**, at a quarter, half and three quarters of the way to each end, in the Builds and
   their Drops. Both ends can pass when what is between them doesn't: macOS's detector gave Bars 26 of 100 at a
-  Sensitivity of 0.4 and 8 at 0.2, and Spectrum Tunnel 15 at a Speed of 0.4 and nothing at 0.3 or 1. If a visualizer gets
+  Sensitivity of 0.4 and 8 at 0.2, and Spectrum Tunnel 15 at a Speed of 0.4 and nothing at 0.2 or 1. If a visualizer gets
   a high number there, go through that slider in small steps.
 - **The passages come at different times after launch**, from none to fifty minutes, because what
   drifts looks different then.
@@ -3332,10 +3339,11 @@ make visualizers ARGS=--help
   roll, and Event Horizon's camera dived into its disk by the Hits as it does on a Drop. Both had passed
   everything else.
 - **macOS's detector is only right while nothing else uses the GPU.** Then it says the same about the same frames every
-  time, to the last digit. Next to other measurements it said anything from 0 to 32 of 100 about frames that are a 0, and
-  0 to 18 about an 18, so there neither a miss nor a pass counts. How busy the CPU is doesn't matter. The tool asks two
-  that take turns with every frame. If they don't agree, it draws the passage again, up to four times. 100 of 100 means
-  that they never did: quit whatever else draws.
+  time, to the last digit. Next to other measurements it said anything from 0 to 32 of 100 about frames that are a 0,
+  and 0 to 18 about an 18, so there neither a miss nor a pass counts. How busy the CPU is doesn't matter. The tool asks
+  two that take turns with every frame. If they don't agree, it draws the passage again, up to four times, until they
+  have said the same twice in a row. If they never do, that is a 100 of 100, and the log says that something else used
+  the GPU: quit whatever draws. A 100 without that is a flash, or a picture that macOS can't judge.
 - **`flashes.jpg` shows where it flashes**, for the second of each passage in which it flashes most, and
   for only the worst passage of each Palette and slider. Red is too often. The remedy is under
   [Showing the beat](#showing-the-beat).
@@ -3352,8 +3360,9 @@ make visualizers ARGS=--help
   it. With `--strict` a picture that only one of the two runs has counts as a difference.
 
 - **`--draft` is for working on one.** It leaves out GPU time, which is too high while others draw, and macOS's
-  detector, which is wrong then. So it needn't wait until other checkouts have measured, and several can run at
-  once. All the other numbers are the same. The last run has to be a whole one.
+  detector, which is wrong then. So it needn't wait until other checkouts have measured, and several can run at once.
+  But it disturbs a whole run on the same Mac, so start none while one is measuring. All the other numbers are the same.
+  The last run has to be a whole one.
 
 Everything lands in `build/visualizers/runs/`, a folder per run and about 55 MB per visualizer.
 `build/visualizers/latest` is the last one. Costs only compare on one Mac, and while it has nothing

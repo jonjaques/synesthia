@@ -116,16 +116,17 @@ nonisolated struct KaleidoScope {
     /// Steps that a Drop throws the picture outward, all at once. It is more where the figures are drawn
     /// together, or what comes out of them doesn't get to the edges.
     static let burst = 3.5
-    /// The same where the music comes back and only the Hits lead.
+    /// The same where no Build has drawn them together: a song whose bass begins only then, or where the music
+    /// comes back and only the Hits lead.
     static let smallBurst = 2.0
     /// How much of that has happened after so many seconds, 0 to 1. It takes a moment to get going. When the
     /// first frame was the one that went farthest, a Drop with a Song Map was a flash of one frame.
     static func thrown(after time: Double, pace: Double = 0.03) -> Double {
         1 - (1 + time / pace) * exp(-time / pace)
     }
-    /// What `pace` is where the music comes back. There the figures are still far apart and leave more light
-    /// on the way than after a Build. At the pace of a Drop the canvas was twice as bright three frames later,
-    /// which is a flash in Mono with little Sensitivity.
+    /// What `pace` is there. The figures are still far apart then and leave more light on the way. At the pace
+    /// of other Drops the canvas was twice as bright three frames later, which is a flash in Mono with little
+    /// Sensitivity.
     static let risePace = 0.05
     /// Seconds in which one Look turns into the next with Reduce Motion.
     static let blendTime: Float = 1.8
@@ -270,8 +271,9 @@ nonisolated struct KaleidoScope {
 
         if isDrop || isRise {
             let burst = max(Self.burst, Double(0.55 + 0.5 * tight.value) / Self.step)
-            (thrown, burstLight, sinceThrow) = isDrop ? (burst, 1, 0) : (Self.smallBurst, 0.6, 0)
-            throwPace = isDrop ? 0.03 : Self.risePace
+            let hasBuild = isDrop && tight.value > 0.25
+            (thrown, throwPace) = hasBuild ? (burst, 0.03) : (Self.smallBurst, Self.risePace)
+            (burstLight, sinceThrow) = (isDrop ? 1 : 0.6, 0)
         }
         let surge = light(ofBurst: u, isCalm: isCalm)
 

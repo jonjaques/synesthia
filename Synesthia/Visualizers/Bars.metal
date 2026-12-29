@@ -355,6 +355,9 @@ static float3 barsSegment(constant VizUniforms& u, constant BarsFrame& f, float4
     float rows = f.matrix.y, row = at.y;
     float value = column.x, peak = column.y;
     bool hasPeak = u.p[kBarsPeaks] > 0.01;
+    // With a Drop all peaks are at the top in the next frame. As a cut to other bars in other colors that was 26 of
+    // 100 for macOS's detector at a low Sensitivity, so the line up there comes up within a tenth of a bar.
+    float up = 1.0 - smoothstep(0.8, 1.0, f.hue.w);
     if (layout > 1.5) {
         // The past goes up from the bottom, a row at a time: all of a row is what was loudest in its half
         // beat. If it glided, every row would be a mix of two moments and nothing in it would have an edge.
@@ -366,7 +369,7 @@ static float3 barsSegment(constant VizUniforms& u, constant BarsFrame& f, float4
         float3 light = barsInk(u, set, v)
             * (1.8 * pow(smoothstep(0.15, 0.95, v), 1.6) * mix(0.07, 1.0, struck) * old);
         // The line of the peaks belongs to a Drop here and says nothing about how loud it was.
-        float top = row > rows - 1.5 && hasPeak ? f.row.w : 0.0;
+        float top = row > rows - 1.5 && hasPeak ? f.row.w * up : 0.0;
         return max(light, barsInk(u, set, 1.0) * (1.15 * top));
     }
     float from = row, high = rows;
@@ -386,9 +389,6 @@ static float3 barsSegment(constant VizUniforms& u, constant BarsFrame& f, float4
         // The peak is at the upper edge of the segment that it lights. One higher, and every column would
         // read one segment too much for as long as its peak rests on it.
         float cap = barsCover(from, clamp(peak * high - 0.5, 0.5, high - 0.5)) * smoothstep(0.01, 0.04, peak);
-        // With a Drop all of them are at the top in the next frame. As a cut to other bars in other colors that
-        // was 26 of 100 for macOS's detector at a low Sensitivity, so the line comes up within a tenth of a bar.
-        float up = 1.0 - smoothstep(0.8, 1.0, f.hue.w);
         light = max(light, 1.25 * cap * up);
     }
     return ink * light;

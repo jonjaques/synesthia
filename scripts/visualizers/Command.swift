@@ -13,7 +13,7 @@ enum Kind: String, CaseIterable {
         case .beat:
             "1, 2, 6  beat, flashing and brightness at 1920 × 1200, in five passages and three Builds, "
                 + "with a clock and without, and in the Builds with a map"
-        case .small: "2  flashing in all of those, at 480 × 480"
+        case .small: "2  flashing in all of those, at 480 × 480, and in the Drops with no Build before them"
         case .palettes: "2  flashing in all of those at that size, in every other Palette"
         case .sliders:
             "2  flashing in nearly all of those at that size, with every slider at either end, and in the "
@@ -46,14 +46,16 @@ enum Kind: String, CaseIterable {
         case .sliders:
             [
                 "flashing with a map outside of the Builds",
+                "flashing with a slider moved in a large window",
                 "flashing with several sliders moved",
                 "flashing with a slider moved in other Palettes than its own and Mono",
                 "flashing with a slider moved in the Builds, with a clock and no map, in other Palettes than Mono",
             ]
         case .between:
             [
-                "flashing with a slider in between its ends outside of the Builds, or in another Palette than its "
-                    + "own"
+                "flashing with a slider moved in a large window",
+                "flashing with a slider in between its ends outside of the Builds, in another Palette than its own, or "
+                    + "in a Drop with no Build before it",
             ]
         case .evening: ["what macOS's detector says about a whole evening"]
         case .entry: ["whether the CPU half has tests, if there is one"]
@@ -134,6 +136,7 @@ struct Command {
                       compared with. A visualizer that breaks fails the run without it too.
         --draft       leaves out GPU time and macOS's detector, which are off while the Mac is busy. So it
                       doesn't wait for other runs, and is the one to work with. The last run is a whole one.
+                      It disturbs a whole run on the same Mac, so start none while one is measuring.
         --self-test   checks the checks, with strobes that have to fail and pulses that have to pass
 
         The kinds, with their points in "When one is done" (docs/plans/09-synesthia-2/visualizers.md):
