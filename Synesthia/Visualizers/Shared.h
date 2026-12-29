@@ -31,8 +31,8 @@
 #include <metal_stdlib>
 using namespace metal;
 
-// Layout must match VizUniforms in VisualizerCore.swift exactly (76 floats /
-// 304 bytes). The CPU fills that Swift struct each frame and copies its raw
+// Layout must match VizUniforms in VisualizerCore.swift exactly (78 floats /
+// 312 bytes). The CPU fills that Swift struct each frame and copies its raw
 // bytes here; see VisualizerCore.swift for what each field means.
 //
 // `p` is the visualizer's own options, each in the slot its descriptor names —
@@ -91,13 +91,15 @@ struct VizUniforms {
     float kick;           // the bass itself: the Analyzer's Envelope …
     float kickHit;        // … and 1 on the frame of every Hit
     float cover[12];      // four colors, see `coverColor`
+    float riseHit;        // 1 on the frame in which the bass comes back, where nobody knows of a Drop
+    float sinceRise;      // … and the seconds since then
 };
 
-// The one invariant that used to be uncheckable: both structs are 76 floats,
+// The one invariant that used to be uncheckable: both structs are 78 floats,
 // and the Swift side is pinned by VizUniformsTests. Editing one without the
 // other now fails the build here or the test suite there, instead of silently
 // reading every field one slot over.
-static_assert(sizeof(VizUniforms) == 304,
+static_assert(sizeof(VizUniforms) == 312,
               "VizUniforms must stay byte-identical to the Swift struct in VisualizerCore.swift");
 
 struct FSQuadOut {
@@ -251,7 +253,7 @@ static inline float bandAt(constant float* bands, float x) {
 
 // Samples the 256-point waveform at x in 0...1, averaged with its neighbors
 // to soften single-sample spikes. It snaps to whole samples, which shows as
-// steps in anything drawn along x; `waveLerp` in Bars.metal doesn't.
+// steps in anything drawn along x. `sampleAt` doesn't.
 static inline float waveAt(constant float* wave, float x) {
     int i = int(clamp(x, 0.0, 0.9999) * 255.0);
     int a = max(i - 1, 0), b = min(i + 1, 255);
@@ -343,6 +345,33 @@ static inline uint scramble(uint v) {
 }
 static inline float scatter(uint v) { return float(scramble(v)) / 4294967295.0; }
 static inline float scatter(int2 p) { return scatter(uint(p.x) * 1597334677u ^ uint(p.y) * 3812015801u); }
+
+// Gradient noise that repeats after `period` cells (K. Perlin, 2002), about -0.7 to 0.7. For a texture that is drawn
+// once and has no edge where it begins again.
+static inline float tileNoise(float2 p, int period, int seed) {
+    int2 i = int2(floor(p));
+    float2 f = p - floor(p);
+    float corner[4];
+    for (int k = 0; k < 4; k++) {
+        int2 o = int2(k & 1, k >> 1);
+        int2 c = (i + o) % period;
+        float a = 6.2831853 * scatter(c + int2(seed * 131, seed * 57));
+        corner[k] = dot(float2(cos(a), sin(a)), f - float2(o));
+    }
+    float2 s = f * f * f * (f * (f * 6.0 - 15.0) + 10.0);
+    return mix(mix(corner[0], corner[1], s.x), mix(corner[2], corner[3], s.x), s.y);
+}
+
+// Clouds in such a tile, `uv` 0 to 1: six layers of it, each twice as fine as the last and `keeps` times as strong.
+static inline float tileClouds(float2 uv, int cells, int seed, float keeps) {
+    float sum = 0.0, share = 0.5;
+    for (int i = 0; i < 6; i++) {
+        sum += share * tileNoise(uv * float(cells), cells, seed + i);
+        cells *= 2;
+        share *= keeps;
+    }
+    return sum;
+}
 
 // 2D rotation by angle a.
 static inline float2 rot2(float2 p, float a) {

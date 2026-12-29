@@ -13,10 +13,7 @@ struct AppCommands: Commands {
             CheckForUpdatesCommand()
         }
 
-        CommandGroup(after: .newItem) {
-            Button("Open Audio File…") { appState.openFilePanel() }
-                .keyboardShortcut("o")
-        }
+        CommandGroup(after: .newItem) { OpenFileCommand(appState: appState, openWindow: openCanvas) }
 
         CommandMenu("Playback") { PlaybackCommands(appState: appState) }
 
@@ -35,7 +32,7 @@ struct AppCommands: Commands {
                 if let window = appState.frontCanvas?.window {
                     window.makeKeyAndOrderFront(nil)
                 } else {
-                    openWindow(id: SynesthiaApp.mainWindowID)
+                    openCanvas()
                 }
             }
             .keyboardShortcut("0", modifiers: .command)
@@ -46,7 +43,7 @@ struct AppCommands: Commands {
         // expected to offer a support affordance, and this is where the
         // Support URL belongs.
         CommandGroup(replacing: .help) {
-            Button("Welcome to Synesthia") { appState.showWelcome() }
+            WelcomeCommand(appState: appState, openWindow: openCanvas)
             Divider()
             Button("Synesthia Website") { openExternal("https://synesthia.app") }
             Button("Synesthia Support") { openExternal("https://synesthia.app/support") }
@@ -62,7 +59,36 @@ struct AppCommands: Commands {
 
     /// Over the canvas in front, or over a new one if there is none.
     private func show(_ panel: CanvasChrome.Panel) {
-        oncePerPress { if !appState.toggle(panel) { openWindow(id: SynesthiaApp.mainWindowID) } }
+        oncePerPress { if !appState.toggle(panel) { openCanvas() } }
+    }
+
+    private func openCanvas() { openWindow(id: SynesthiaApp.mainWindowID) }
+}
+
+/// Asks for a file. Whatever comes of it is to be seen, the canvas or why there is no sound, so it opens a window if
+/// there is none.
+struct OpenFileCommand: View {
+    let appState: AppState
+    let openWindow: () -> Void
+
+    var body: some View {
+        Button("Open Audio File…") {
+            Task {
+                if await appState.openFile() != .canceled, appState.frontCanvas == nil { openWindow() }
+            }
+        }
+        .keyboardShortcut("o")
+        .disabled(appState.firstRunDemoPending)
+    }
+}
+
+/// Opens the welcome sheet again, with a window for it if there is none.
+struct WelcomeCommand: View {
+    let appState: AppState
+    let openWindow: () -> Void
+
+    var body: some View {
+        Button("Welcome to Synesthia") { if !appState.showWelcome() { openWindow() } }
     }
 }
 
@@ -73,10 +99,16 @@ func oncePerPress(_ action: () -> Void) {
     action()
 }
 
-private struct PlaybackCommands: View {
+/// The Playback menu. None of its items is there to be chosen if it can't do anything with the Source that is on.
+struct PlaybackCommands: View {
     let appState: AppState
 
     var body: some View {
+        // Nothing plays before the welcome sheet of the first launch is answered, and its button says what will.
+        Group { items }.disabled(appState.firstRunDemoPending)
+    }
+
+    @ViewBuilder private var items: some View {
         // What the app only listens to can't be played or paused. That is what "Stop Listening" is for.
         let plays = appState.showsTransport || !appState.sourceKind.isListenedTo
         Button(appState.isPlaying && plays ? "Pause" : "Play") { oncePerPress(appState.togglePlay) }
@@ -90,33 +122,34 @@ private struct PlaybackCommands: View {
             oncePerPress(appState.previousTrack)
         }
         .keyboardShortcut(.leftArrow, modifiers: .command)
-        .disabled(!plays)
+        .disabled(!appState.canStartOver)
 
         Divider()
 
-        // Not disabled without a timeline: whether there is one, nobody tells the menu. They beep then.
-        Button("Next Drop") { go(.nextDrop) }
-            .keyboardShortcut("d")
-        Button("Next Section") { go(.next) }
-            .keyboardShortcut(.rightArrow, modifiers: [.command, .option])
-        Button("Previous Section") { go(.previous) }
-            .keyboardShortcut(.leftArrow, modifiers: [.command, .option])
-        Button("Skip Forward 5 Seconds") { go(.forward) }
-            .keyboardShortcut(.rightArrow, modifiers: [.command, .shift])
-        Button("Skip Back 5 Seconds") { go(.back) }
-            .keyboardShortcut(.leftArrow, modifiers: [.command, .shift])
+        step("Next Drop", .nextDrop, "d", .command)
+        step("Next Section", .next, .rightArrow, [.command, .option])
+        step("Previous Section", .previous, .leftArrow, [.command, .option])
+        step("Skip Forward 5 Seconds", .forward, .rightArrow, [.command, .shift])
+        step("Skip Back 5 Seconds", .back, .leftArrow, [.command, .shift])
 
         Divider()
 
         SourceMenuItems(appState: appState, hasShortcuts: true)
     }
 
-    private func go(_ step: SongTimeline.Step) {
-        oncePerPress { if !appState.go(step) { NSSound.beep() } }
+    /// Nobody tells the menu where in the song the music is. So one of them can still have nowhere to go, as after the
+    /// last Section, and beeps then.
+    private func step(
+        _ title: LocalizedStringKey, _ step: SongTimeline.Step, _ key: KeyEquivalent,
+        _ modifiers: EventModifiers
+    ) -> some View {
+        Button(title) { oncePerPress { if !appState.go(step) { NSSound.beep() } } }
+            .keyboardShortcut(key, modifiers: modifiers)
+            .disabled(!appState.canGo(step))
     }
 }
 
-private struct VisualizerCommands: View {
+struct VisualizerCommands: View {
     let appState: AppState
     let show: (CanvasChrome.Panel) -> Void
 
@@ -158,6 +191,7 @@ private struct VisualizerCommands: View {
             }
             Button("Reset \(current.name)") { appState.settings.reset(current) }
                 .keyboardShortcut("r", modifiers: [.command, .shift])
+                .disabled(appState.settings.isDefault(current))
             Toggle(
                 "\(current.name) Is a Favorite",
                 isOn: Binding(

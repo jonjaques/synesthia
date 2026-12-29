@@ -67,6 +67,7 @@ Synesthia/
 │   ├── GalleryView.swift         …and what that looks like
 │   ├── Thumbnails.swift          Their pictures
 │   ├── OptionsPanel.swift        The sliders, made from a descriptor
+│   ├── Announcement.swift        What VoiceOver says when nobody has asked
 │   ├── ArtworkTile.swift         The cover, or a gradient in its place
 │   └── PermissionCard.swift      What is missing, and where to allow it
 ├── WelcomeView.swift             First-run explainer: sources and permissions
@@ -79,6 +80,7 @@ Synesthia/
 │   ├── AudioAnalyzer.swift       FFT analysis; produces AudioSnapshot
 │   ├── AudioSources.swift        The audio capture/playback engines
 │   ├── FileTags.swift            What a file says about itself
+│   ├── LastFile.swift            The file from last time, and whether it is still there
 │   ├── FileDeck.swift            What plays a file, through whatever the Mac plays to
 │   ├── ListeningUnit.swift       …and shows its sound to the analyzer on the way
 │   ├── SoundHardware.swift       Which devices the Mac has, without waiting for the answer
@@ -160,7 +162,7 @@ Synesthia/
     ├── MusicTextures.swift       The last 32 beats, for pictures that show more than this moment
     ├── HDRFinish.swift, .metal   Glow, film curve and sRGB, for pictures that are made of light
     ├── Spring.swift              A value on a spring, the same at any frame rate
-    ├── Rise.swift                Hears the bass come back, which is a Drop where nobody knows of one
+    ├── Rise.swift                Hears the bass come back, which is a Drop where nobody knows of one: `riseHit`
     ├── FullscreenShaderVisualizer.swift
     │                             One fragment shader, nothing else — where a
     │                             new visualizer starts
@@ -168,7 +170,10 @@ Synesthia/
     ├── NebulaCloud.swift         Which of its particles differ from one another
     ├── TunnelVisualizer.swift    Spectrum-tunnel visualizer
     ├── AuroraVisualizer.swift    One ribbon per register, under a night sky
-    ├── BarsVisualizer.swift      Studio-console visualizer
+    ├── BarsVisualizer.swift      A hi-fi spectrum analyzer at night, with two needles and a stereo scope
+    ├── MeterBridge.swift         What Bars' columns, needles and lamps show, and where its light and camera are
+    ├── Faceplate.swift           …where everything is on its front, in a window of any shape
+    ├── Engraving.swift           …and the letters on it
     ├── HolidaysVisualizer.swift  Yule-log visualizer
     ├── NightDriveVisualizer.swift
     │                             A road at night, through hills made of the last beats
@@ -196,6 +201,26 @@ Synesthia/
     ├── LaserShowVisualizer.swift
     │                             A club, seen from the crowd: lasers in fog, a wall of LEDs, and people
     ├── LaserDesk.swift           Runs the lasers of Laser Show: a cue for every bar, and a step on every beat
+    ├── FerrofluidVisualizer.swift
+    │                             A pool of black liquid over a magnet, which the music pulls up into spikes
+    ├── FerroPool.swift           The magnet under Ferrofluid's pool, the lamps around it and where its camera is
+    ├── MedusaVisualizer.swift    Glass jellyfish in the deep, each with a part of the sound of its own
+    ├── MedusaSmack.swift         Where Medusa's jellyfish are, when each takes a stroke, and where their edges were in the last 17 seconds
+    ├── MarblingVisualizer.swift  Paint on water that drops and combs turn into marbled paper
+    ├── MarblingBath.swift        What falls on Marbling's water and which combs go through it, as a list that the shaders undo
+    ├── RainVisualizer.swift      A street at night behind a wet window
+    ├── RainNight.swift           What happens in the street of Rain: the beat that runs down it, the gust of a Drop, the hours and the cars
+    ├── RainPane.swift            …the water on the glass
+    ├── RainStreet.swift          …where every light, house and shop of it is
+    ├── RainEvening.swift         …and which of five streets it is tonight
+    ├── MurmurationVisualizer.swift
+    │                             A hundred thousand starlings over a winter pond at dusk
+    ├── StarlingFlight.swift      Where the flock of Murmuration flies, and what each beat, Build and Drop does to it
+    ├── WinterDusk.swift          …the light of its evening
+    ├── WinterShore.swift         …its trees, reeds and pond, and how each visit begins
+    ├── KaleidoVisualizer.swift   A mandala that grows another ring of petals on every beat
+    ├── KaleidoScope.swift        How far Kaleido's picture grows in every frame, and which of thirty looks it has
+    ├── KaleidoColors.swift       …and its five colors in every Palette, all sets of them about as bright
     ├── InkVisualizer.swift       Watercolor on wet paper
     └── InkHand.swift             What its brushes do, and what pushes the water
 

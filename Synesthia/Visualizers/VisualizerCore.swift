@@ -2,11 +2,12 @@ import Foundation
 import Metal
 import Observation
 import SwiftUI
+import Synchronization
 import simd
 
 // MARK: - Shared uniforms
 // Layout must match `VizUniforms` in Shared.h exactly
-// (currently 76 floats / 304 bytes). Both sides now assert it: the test
+// (currently 78 floats / 312 bytes). Both sides now assert it: the test
 // `VizUniformsTests` pins the Swift layout and a `static_assert` in
 // Shared.h pins the MSL one, so a one-sided edit fails the build or the
 // test suite instead of silently shifting every field into the wrong shader
@@ -161,8 +162,12 @@ struct VizUniforms {
     var cover9: Float = 0
     var cover10: Float = 0
     var cover11: Float = 0
+    /// Where nobody knows of a Drop, the bass that comes back after a quieter part has to do (`Rise`). 1 on that frame,
+    /// and the seconds since then. It never comes while there is a beat to go by.
+    var riseHit: Float = 0
+    var sinceRise: Float = Self.farAway
 
-    /// What `sinceDrop` and `toDrop` read while nobody knows of one.
+    /// What `sinceDrop`, `toDrop` and `sinceRise` read while nobody knows of one.
     static let farAway: Float = 1000
     /// What `clockConfidence` reads at least while there is a beat to go by.
     static let leastConfidence: Float = 0.1
@@ -172,7 +177,7 @@ struct VizUniforms {
         \.cover6, \.cover7, \.cover8, \.cover9, \.cover10, \.cover11,
     ]
 
-    /// The four colors in the last twelve floats, or black without a cover. Where the palette
+    /// The four colors in those twelve floats, or black without a cover. Where the palette
     /// is Own they are four of the visualizer's, and that palette runs through them.
     var cover: CoverColors {
         get {
@@ -513,15 +518,28 @@ final class VisualizerSettings {
     /// screenshots pipeline working: it injects state through the argument
     /// domain (`open -a … --args -visualizerID nebula`), and `NSArgumentDomain`
     /// exists only on `.standard`. Don't move the app onto a named suite.
-    init(defaults: UserDefaults = .standard) {
+    ///
+    /// Up to 1.4 the first palette was stored along with every slider that somebody moved, and by Reset. So it says
+    /// nothing about what they like, and the first launch of 2.0, `isFirstLaunch`, puts the one in its place that the
+    /// visualizer starts with now. Any other was picked and stays, and so does the first one from then on.
+    init(
+        defaults: UserDefaults = .standard, registry: VisualizerRegistry = .shared,
+        isFirstLaunch: Bool = false
+    ) {
         self.defaults = defaults
-        if let data = defaults.data(forKey: Self.storageKey),
-            let decoded = try? JSONDecoder().decode([String: VisualizerTuning].self, from: data)
-        {
-            tunings = decoded
-        } else {
-            tunings = Self.migratedLegacyTunings(from: defaults)
+        var stored =
+            defaults.data(forKey: Self.storageKey).flatMap {
+                try? JSONDecoder().decode([String: VisualizerTuning].self, from: $0)
+            } ?? Self.migratedLegacyTunings(from: defaults, registry: registry)
+        let isTakenOver = isFirstLaunch && !stored.isEmpty
+        if isTakenOver {
+            for descriptor in registry.all where stored[descriptor.id]?.paletteIndex == 0 {
+                stored[descriptor.id]?.paletteIndex = descriptor.palette
+            }
         }
+        tunings = stored
+        // The next launch isn't the first any more.
+        if isTakenOver { save() }
     }
 
     /// What the user has set, or what the descriptor says as long as that is nothing.
@@ -596,11 +614,13 @@ final class VisualizerSettings {
     /// receives the carry-over. Harmless while everything registers up front;
     /// the fix is to migrate lazily in `tuning(for:)`, which is a behavior
     /// change and belongs with the external-plugin roadmap item.
-    private static func migratedLegacyTunings(from defaults: UserDefaults) -> [String: VisualizerTuning] {
+    private static func migratedLegacyTunings(
+        from defaults: UserDefaults, registry: VisualizerRegistry
+    ) -> [String: VisualizerTuning] {
         guard let stored = defaults.dictionary(forKey: legacyKey) else { return [:] }
         let legacyOptions = stored["options"] as? [String: Double] ?? [:]
         var result: [String: VisualizerTuning] = [:]
-        for descriptor in VisualizerRegistry.shared.all {
+        for descriptor in registry.all {
             var tuning = VisualizerTuning(
                 sensitivity: stored["sensitivity"] as? Double ?? 1.0,
                 speed: stored["speed"] as? Double ?? 1.0,
@@ -618,6 +638,13 @@ final class VisualizerSettings {
 }
 
 // MARK: - Pipeline helpers
+
+/// Whether a visualizer may begin with another picture each time, one of several that were all looked at and
+/// measured. The canvas of the app turns this on. Tests and `make visualizers` compare pictures, so there it is always
+/// the first one.
+nonisolated enum Dealing {
+    static let isOn = Atomic(false)
+}
 
 /// What building a visualizer can fail with. Every case names the thing that
 /// was missing, because the canvas just keeps the old visualizer and the

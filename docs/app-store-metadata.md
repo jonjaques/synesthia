@@ -62,8 +62,8 @@ spectrum, loud frequencies pushing the walls inward.
 Aurora — layered ribbons, one for each register of the music, which runs along
 them as waves and light.
 
-Bars — a studio console: LED columns with peak holds, VU needles, a waveform
-scope, and a desk of faders riding the mix.
+Bars — a hi-fi spectrum analyzer at night: LED columns with peak holds, two VU
+needles for left and right, and a stereo scope, on a desk that mirrors them.
 
 Holidays — a Yule log in a brick fireplace. Kicks climb the flames and throw
 sparks. Burn it natural, or in red and green, blue and silver, green, or violet.
@@ -97,6 +97,14 @@ beat runs along its threads, and a build wrings it into a rope.
 
 Laser Show — a club seen from the crowd. Lasers cut fans and tunnels into the
 fog, and on the drop all of them open at once.
+
+Ferrofluid — a mirror-black liquid that stands up in spikes over a magnet. Bass
+lifts the middle, treble the rim, and the drop sends all of them up in a wave.
+
+Medusa — glass jellyfish in the deep that swim to the beat. A build puts out the
+light from above, and on the drop it comes back with sixty small ones.
+
+Marbling — paint on water that combs pull into hearts, feathers and waves.
 
 Each one has its own palette, sensitivity, speed, and shape controls, and
 remembers them separately.

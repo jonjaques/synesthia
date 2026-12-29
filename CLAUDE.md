@@ -28,7 +28,8 @@ Synesthia/
 ├── PlaybackPolicy.swift          The decisions AppState makes, as a pure value: how a failed
 │                                 start reads, what launch starts, how the welcome sheet ends
 ├── TransportPresentation.swift   What the menu and chrome *say* about the current source, plus
-│                                 the one availability rule; pure, so it is assertable
+│                                 the one availability rule and which steps along the timeline this
+│                                 Source has; pure, so it is assertable
 ├── PlayerIntegration.swift       The one place that knows whether this is a local build with
 │                                 `PLAYER_INTEGRATION` (see Build configurations)
 ├── ContentView.swift             A window: the canvas, and CanvasControls over it
@@ -49,14 +50,15 @@ Synesthia/
 │   ├── GalleryView.swift         …and what it looks like
 │   ├── Thumbnails.swift          The pictures of the visualizers, decoded off the main thread
 │   ├── OptionsPanel.swift        The popover with the palette, the sliders and the switches
+│   ├── Announcement.swift        What VoiceOver says by itself: every banner, the card, the gallery's keys
 │   ├── ArtworkTile.swift         The cover, or a gradient in its place
 │   └── PermissionCard.swift      Over a canvas that hears nothing for want of a permission
 ├── SettingsView.swift            App-wide Settings window: Normalize Loudness, Change with the
 │                                 Music, the delay of the picture for the current output, the way to
 │                                 the gallery, a switch for each Player and, with
 │                                 `PLAYER_INTEGRATION`, those for Shazam and song memory
-├── DirectorSettings.swift        Whether the Director is on, hidden visualizers and favorites, and
-│                                 what the first launch makes of 1.4's settings
+├── DirectorSettings.swift        Whether the Director is on, hidden visualizers and favorites, who is on
+│                                 when the app opens, and what the first launch makes of 1.4's settings
 ├── WelcomeView.swift             First-run explainer: sources, permissions, System Settings links
 ├── Updater.swift                 Sparkle glue, `#if canImport(Sparkle)`; direct build only
 ├── Icon.icon                     App icon (Icon Composer); Release + Direct. `make app-icon` writes it
@@ -80,6 +82,8 @@ Synesthia/
 │   ├── AudioSources.swift        AudioSourceKind, PrivacyPermission, the AudioSource interface,
 │   │                             InputDeviceCapture, FileSource
 │   ├── FileTags.swift            What a file says about itself: title, artist, album, cover
+│   ├── LastFile.swift            The file from last time and its bookmark, looked for only when somebody
+│   │                             wants it, off the main thread and without mounting anything
 │   ├── FileDeck.swift            The engine behind a FileSource, on a queue of its own: starts it,
 │   │                             replaces it when the Mac gets another output, and knows where in
 │   │                             the file it is (`Playhead`)
@@ -195,7 +199,8 @@ Synesthia/
     │                             4,096 of both channels, for shaders. One for each canvas, whatever
     │                             draws on it
     ├── Spring.swift              A value on a spring, exact at any frame rate
-    ├── Rise.swift                Hears the bass come back, which is a Drop where nobody knows of one
+    ├── Rise.swift                Hears the bass come back, which is a Drop where nobody knows of one. FrameComposer has it
+    │                             and says so in `riseHit`
     ├── RenderScaleLadder.swift   The adaptive-resolution decision, from lost refreshes and
     │                             late frames, never GPU time; and what happens to it while two
     │                             visualizers draw
@@ -225,6 +230,21 @@ Synesthia/
     ├── Intervals.swift           …and which two notes are the strongest in each third of both channels
     ├── SilkCloth.swift           Which figure the cloth of Silk is, how far it is wrung, and where its camera is
     ├── LaserDesk.swift           Runs the lasers of Laser Show: a cue for every bar, and a step on every beat
+    ├── FerroPool.swift           The magnet under Ferrofluid's pool, the lamps around it and where its camera is
+    ├── MedusaSmack.swift         Where Medusa's jellyfish are, when each takes a stroke, and where their edges were in the last 17 seconds
+    ├── MarblingBath.swift        What falls on Marbling's water and which combs go through it, as a list that the shaders undo
+    ├── RainNight.swift           What happens in the street of Rain: the beat that runs down it, the gust of a Drop, the hours and the cars
+    ├── RainPane.swift            …the water on the glass
+    ├── RainStreet.swift          …where every light, house and shop of it is
+    ├── RainEvening.swift         …and which of five streets it is tonight
+    ├── StarlingFlight.swift      Where the flock of Murmuration flies, and what each beat, Build and Drop does to it
+    ├── WinterDusk.swift          …the light of its evening
+    ├── WinterShore.swift         …its trees, reeds and pond, and how each visit begins
+    ├── KaleidoScope.swift        How far Kaleido's picture grows in every frame, and which of thirty looks it has
+    ├── KaleidoColors.swift       …and its five colors in every Palette, all sets of them about as bright
+    ├── MeterBridge.swift         What Bars' columns, needles and lamps show, and where its light and camera are
+    ├── Faceplate.swift           …where everything is on its front, in a window of any shape
+    ├── Engraving.swift           …and the letters on it
     ├── InkHand.swift             What Ink's five brushes do, and what pushes its water
     └── <Name>Visualizer.swift    …and the class of each: NebulaVisualizer, InkVisualizer, …
 
@@ -249,16 +269,23 @@ SynesthiaTests/                   Swift Testing bundle; AudioAnalyzer DSP, VizUn
                                   each visualizer (NebulaCloud, NightRide, InkHand and the others),
                                   MusicTextures, HDRFinish, Gallery, GalleryLayout, SongTimeline, ChromeIdle, Thumbnails and FileTags.
                                   ChoosingTests press the keys in a window that nobody sees and read it as
-                                  VoiceOver does (ChromeStage.swift), and TimelineJumpTests go to every mark
-                                  of whole songs, in files and with made-up Players.
+                                  VoiceOver does (ChromeStage.swift), PlaybackMenuTests read the menus as
+                                  macOS shows them, and TimelineJumpTests go to every mark
+                                  of whole songs, in files and with made-up Players. LaunchTests, From14Tests,
+                                  OpeningMicrophoneTests, SaidAloudTests and AnyOrderTests are about the whole
+                                  app: windows, the preferences of 1.4, a device that changes at any moment, what
+                                  VoiceOver is told, and everything at once in random order. AppStage.swift is
+                                  their app. No test has preferences on disk (OwnDefaults.swift).
                                   FrameClockTests play songs up to the floats that visualizers get
                                   (SongFrames.swift), SharedShaderTests run the functions of
                                   Shared.h on the GPU (SharedShader.swift, which can also take
                                   those of a visualizer's own .metal file), MildRedTests the one in
                                   MildRed.h, and CoverPictureTests draw every visualizer under two
                                   covers. Whatever waits for another thread does so with `eventually`
-                                  (Eventually.swift), and whatever plays songs on the main actor
-                                  `takesTurns` (TurnTaking.swift), or it fails on CI
+                                  (Eventually.swift), and whatever plays songs or follows a visualizer for
+                                  long on the main actor `takesTurns` (TurnTaking.swift), or
+                                  others fail on CI. No made-up engine goes by the real clock
+                                  (`MadeUpSpeakers.intake`), or its Source gives up on a busy Mac
 SynesthiaTests/Songs/             House, drum and bass and a waltz whose every beat is known, as AAC,
                                   each with its truth, Readings, First Play and what Music
                                   Understanding says about all of it. Their two channels are the
@@ -305,11 +332,12 @@ Data flow: audio threads → `SoundIntake.take` → `AudioAnalyzer.append` (NSLo
 **Only the Pulse (`u.beat`) may light up something large.** It comes three times a second at the most. The bands, the levels, `kick` and `trebleBeat` come far more often, and a picture that follows them flashes, however dim it is. Large things follow an `Afterglow` or travel; small ones can follow anything. "Showing the beat" in `docs/visualizers.md` has the ways to do it.
 
 `VizUniforms` in VisualizerCore.swift and the struct in Shared.h must stay
-byte-identical (currently 76 floats / 304 bytes). **Both sides now assert it** —
-`static_assert(sizeof(VizUniforms) == 304)` in Shared.h and
+byte-identical (currently 78 floats / 312 bytes). **Both sides now assert it** —
+`static_assert(sizeof(VizUniforms) == 312)` in Shared.h and
 `VizUniformsTests` on the Swift side — so a one-sided edit fails the build or the
 test suite instead of silently shifting every later field into the wrong shader
-variable. Append new fields at the end, as plain floats; the option block is the
+variable. Append new fields at the end, as plain floats and two at a time, because the
+struct is as long as a whole number of `float2`s; the option block is the
 exception, and must stay contiguous because MSL declares it as `float p[16]` and
 indexes it.
 There are `VizUniforms.parameterCount` (16) slots, and each visualizer
@@ -416,6 +444,8 @@ Two things the runner needs that a developer's machine already has:
 - **No signing identity.** `CODE_SIGN_STYLE=Automatic` + `DEVELOPMENT_TEAM` fails on a runner with no certificate or profile, so the Makefile appends `$(SIGNING)` — ad-hoc signing (`CODE_SIGN_IDENTITY=-`) — to `build`, `build-direct` and `test` whenever `CI` is set, which Actions does. Ad-hoc is enough for the sandbox to launch the test host; it disables the hardened runtime, which is why the real releases still go through `scripts/build-direct.sh` on a machine with the certificates.
 - **The Metal toolchain**, since the shaders compile at build time. The workflow runs `xcodebuild -downloadComponent MetalToolchain` before building, and `make healthcheck` opens with a `metal-toolchain` preflight that asserts `xcodebuild -showComponent MetalToolchain` reports `Status: installed`, so a missing toolchain fails first and names its cause, on CI and locally alike, instead of surfacing later as an error in a shader; drop the download step if the runner images start shipping it.
 
+And one thing it does differently: with `CI` set, `make test` compiles the app with the optimizer (`$(OPTIMIZED)` in the Makefile), because the tests that follow a visualizer through minutes of music took the runner a quarter of an hour without it. `assert` still counts. A test that fails only there may fail only in optimized code: `CI=true make test` runs the same here.
+
 ### Checking visualizers
 
 **After any change to a visualizer or a shader, run `make visualizers ARGS=<id>` and look at `build/visualizers/latest/<id>/sheet.jpg`.** The tool compiles the app's own sources, draws three test songs frame by frame and puts every number next to its limit in `report.md`. It is deterministic: `--compare previous` proves that a change meant to be invisible is. Beat and flashing are measured with the Beat Clock and by the Hits alone, flashing also into the Drops of songs with a Song Map, and `flashes.jpg` shows where in the picture it flashes. The numbers depend on the Mac, so CI only compiles it (`make healthcheck`). One visualizer at a time is measured on the whole Mac, so runs from several checkouts take turns and each takes longer. `--draft` doesn't wait: it leaves out GPU time and macOS's detector and is the one to iterate with. A run measures what was compiled when it began, so go on editing meanwhile. `docs/visualizers.md` explains how to read it. Things to know before changing it:
@@ -445,7 +475,17 @@ Two things the runner needs that a developer's machine already has:
 
 **Scene order in the `App` body decides what launch opens — `Settings` must never be first.** SwiftUI treats the first scene as the app's primary one: it is what a cold launch shows, what a Dock click reopens, and what "open untitled" resolves to. `Settings` was declared before the `WindowGroup`, so an app quit while the canvas window happened to be closed relaunched showing **only the settings window**, and clicking the Dock icon opened a _second_ settings window rather than the canvas — leaving File ▸ New Window as the only way back into the app. It is sticky and it survives a reinstall, because nothing is persisted for it to recover from; the app is simply reopening its primary scene. Reproduce in three steps: launch, ⌘, then ⌘W the canvas, ⌘Q, relaunch. Verified on macOS 26.5. `WindowGroup(id: SynesthiaApp.mainWindowID)` is now first and `Settings` last, and Window ▸ Synesthia (⌘0) exists as a named way back if a user ever ends up windowless again.
 
-**Nothing plays until the welcome sheet is answered.** `AppState.onAppear` returns early while `showsWelcome` is true, and `completeWelcome()` starts the demo only when `firstRunDemoPending` is still set — i.e. only when the user clicked "Play the Demo Track" without choosing a source. So the App Review path ("grants nothing, must still see it work") is that button, not launch; `docs/app-store-metadata.md` says so and must stay in step. `WelcomeView.SourceRow` therefore calls `selectSource` **before** `completeWelcome`: the reverse order starts the demo and then immediately tears it down to switch sources.
+**Every window calls `AppState.onAppear`, and only the first one is the launch.** Whatever a launch starts or asks belongs in `AppState.launch()` or behind its answer. It once ran for each window, so a click on the Dock icon played a Demo Track again that somebody had paused.
+
+**What a button means is decided when it is pressed, and by what it says.** `toggleSource`, `togglePlay` and whatever else starts a Source go into a `Task.immediate`, and a press stops something only while `isLive`, which is what the button goes by. A microphone could open between the press on Listen and its first step, or run already while the button still said Listen, and was stopped by somebody who wanted to hear it. Start Over went on after a Pause that came later. `AnyOrderTests` and `OpeningMicrophoneTests` found these.
+
+**A test keeps its settings in memory, with `OwnDefaults`.** `UserDefaults(suiteName:)` with a name of its own for each test left a file behind for every one of them, tens of thousands in the container of the Debug app, also after `removePersistentDomain`. And with `-test-iterations 60` on the suites that make a whole app for each case, `cfprefsd` ran out of file handles: 507 of its 512 were on that folder, and it kept them after the tests had ended. From then on no app of that user could store a setting, until `cfprefsd` was started again. `Couldn't write values for keys` with `Path not accessible` in the log of a test run is the sign. The one test that needs a real suite looks for a song's title in the file (`SongNamesTests`).
+
+**Nothing plays until the welcome sheet is answered.** `AppState.launch` starts nothing while `showsWelcome` is true, and `completeWelcome()` starts the demo only when `firstRunDemoPending` is still set — i.e. only when the user clicked "Play the Demo Track" without choosing a source. The sheet lies over one window only, so until then the Playback menu, File ▸ Open Audio File… and the pod with the sound in every other window are off, or something would start behind it. So the App Review path ("grants nothing, must still see it work") is that button, not launch; `docs/app-store-metadata.md` says so and must stay in step. `AppState.answerWelcome` therefore calls `selectSource` **before** `completeWelcome`: the reverse order starts the demo and then immediately tears it down to switch sources. And it asks for a file before anything else changes, so that whoever cancels keeps their music and the sheet. It says what is wrong with a file in the sheet's own row, because the sheet lies over the banner.
+
+**Whatever waits for a file has to ask afterwards whether it is still wanted.** Looking for the last file can take ten seconds, and the open panel as long as the user likes. `AppState.choices` counts what somebody chooses, and whoever comes back from waiting and finds another number changes nothing. For the last file `AppState.fileToPlay` does all of that, so ask it and not `LastFile`. An Audio File from the welcome sheet once took the place of the microphone that had been chosen in the meantime, and Play did the same after that had been repaired.
+
+**Whatever somebody presses starts through `AppState.startActiveSource`.** It notes that they want to hear something, and a Source change that is still under way asks for that when it is done. A file opened after a Pause stayed silent because `chooseFile` started the Source itself.
 
 **Shaders compile at build time.** The Metal Toolchain is a separate download **per Xcode release** — it was installed for 26.6 in 2026-07 and had to be fetched again for 27.1 and for 27.3 (`xcodebuild -downloadComponent MetalToolchain`; `-showComponent MetalToolchain` reports `Status: uninstalled` until then, and the build fails on the `.metal` files with nothing else wrong). Once it is present, they build normally. All shader source lives in `Synesthia/Visualizers/`, a file per visualizer plus `Shared.h`, `MildRed.h` and `Shared.metal`, compiled into the app's default library and loaded via `device.makeDefaultLibrary()`. (Historical: the toolchain used to be missing, so shaders lived in a `ShaderSource.swift` string compiled at launch — don't resurrect that for built-ins; `makeLibrary(source:)` remains the intended path only for future external plugin bundles.)
 

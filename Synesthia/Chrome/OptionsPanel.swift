@@ -16,6 +16,7 @@ struct OptionsPanel: View {
                 OptionSection("Palette") {
                     PalettePicker(
                         descriptor: descriptor, cover: appState.coverColors,
+                        playersWithCovers: appState.playersWithCovers,
                         selection: settings.paletteBinding(descriptor))
                 }
 
@@ -116,6 +117,8 @@ struct OptionSection<Content: View>: View {
 struct PalettePicker: View {
     let descriptor: VisualizerDescriptor
     let cover: CoverColors?
+    /// By name (see `AppState.playersWithCovers`).
+    let playersWithCovers: [String]
     @Binding var selection: Int
 
     var body: some View {
@@ -173,10 +176,18 @@ struct PalettePicker: View {
     private func help(for palette: Int) -> LocalizedStringResource {
         switch palette {
         case Palettes.own: "The colors \(descriptor.name) was designed with"
-        case Palettes.cover where isWaiting(palette): "The colors of the cover, as soon as one is showing"
+        case Palettes.cover where isWaiting(palette):
+            Self.whereCoversComeFrom(players: playersWithCovers)
         case Palettes.cover: "The colors of the cover"
         default: "\(Palettes.names[palette])"
         }
+    }
+
+    /// For somebody who has picked the palette and sees no cover. Only a file that is open has one in every build.
+    static func whereCoversComeFrom(players: [String]) -> LocalizedStringResource {
+        players.isEmpty
+            ? "The colors of the cover in your file"
+            : "The colors of the cover in your file, or from \(players.formatted(.list(type: .or))) once it is connected"
     }
 }
 

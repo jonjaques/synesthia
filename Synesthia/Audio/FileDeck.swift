@@ -110,7 +110,7 @@ nonisolated final class FileDeck: @unchecked Sendable {
             (isWanted, failures) = (true, 0)
             do { try begin() } catch {
                 isWanted = false
-                throw error
+                throw AudioSourceError.output(error)
             }
         } late: { [self] in
             // It got there in the end, but nobody is waiting for the sound any more.

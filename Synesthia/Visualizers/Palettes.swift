@@ -33,7 +33,7 @@ nonisolated enum Palettes {
     ]
 
     /// The CPU's `paletteWave`, for the palette swatches in the options UI, the artwork
-    /// tile and the light that Bars' columns throw on the desk. A test runs the
+    /// tile and every color that a visualizer works out before it draws. A test runs the
     /// shader's and compares.
     ///
     /// `four` are the colors of the last two palettes, the visualizer's own or the cover's.

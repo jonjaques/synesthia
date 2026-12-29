@@ -44,21 +44,62 @@ struct TransportPresentation {
 
     /// What is going on where nothing says what is playing, and what to do about it. The pod says it in
     /// place of a title. While the card for a permission is up, that one says what to do, and this only why.
+    ///
+    /// `isHeard` is whether system audio brings anything but silence. Without it the pod would ask for music while
+    /// the canvas moves to some: a browser never says what it plays, and a Player only when the next song begins.
+    /// `missingFile` is the name of a file that isn't where it was, and `awaitedFile` of one that somebody waits for,
+    /// which counts more than whatever the Source is.
     func situation(
-        scope: SystemAudioScope, device: String?, blocked: PrivacyPermission?
+        scope: SystemAudioScope, device: String?, blocked: PrivacyPermission?, isHeard: Bool,
+        missingFile: String?, awaitedFile: String?
     ) -> LocalizedStringResource {
-        switch blocked {
-        case .systemAudio: return "Can't hear your Mac"
-        case .microphone: return "No microphone access"
-        case nil: break
-        }
+        if let awaitedFile { return Self.looking(for: awaitedFile) }
+        if let blocked { return blocked.situation }
         return switch (sourceKind, isLive) {
         case (.systemAudio, true):
-            scope == .players ? "Play something in Music or Spotify" : "Play something on your Mac"
+            switch (scope, isHeard) {
+            case (.everything, true): "Listening to your Mac"
+            case (.players, true): "Listening to Music and Spotify"
+            case (.everything, false): "Play something on your Mac"
+            case (.players, false): "Play something in Music or Spotify"
+            }
         case (.inputDevice, true): device.map { "Listening to \($0)" } ?? "Listening"
         case (.systemAudio, false), (.inputDevice, false): "Not listening"
-        case (.audioFile, _): "No file chosen"
+        case (.audioFile, _): missingFile.map { "Can't find \($0)" } ?? "No file chosen"
         case (.demo, _): "Paused"
+        }
+    }
+
+    static func looking(for file: String) -> LocalizedStringResource { "Looking for \(file)…" }
+
+    // MARK: - Along the timeline
+
+    /// The file of the Source that is on, as far as somebody could go along it.
+    enum OpenFile {
+        /// Not opened yet, or there is none.
+        case closed
+        /// One without a Song Map: it isn't analyzed yet, it is too long for that, or there is no sound in it.
+        case open
+        case mapped(SongMap)
+    }
+
+    /// Whether a step along the timeline can go anywhere with this Source in this build. The menu bar goes by it.
+    ///
+    /// Nobody can go anywhere in what a microphone hears. In system audio only a connected Player can be sent
+    /// somewhere, and only an app that remembers songs knows where in one that is. Whether it knows this song nobody tells
+    /// a menu, so there it can still come to nothing.
+    func canGo(
+        _ step: SongTimeline.Step, in file: OpenFile, remembersSongs: Bool, isConnected: Bool
+    ) -> Bool {
+        switch sourceKind {
+        case .inputDevice: return false
+        case .systemAudio: return remembersSongs && isConnected
+        case .demo, .audioFile: break
+        }
+        return switch file {
+        case .closed: false
+        case .open: step == .forward || step == .back
+        case .mapped(let map): SongTimeline(map).has(step)
         }
     }
 

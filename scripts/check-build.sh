@@ -195,6 +195,34 @@ case "$sentence" in
 	*) bad "the dialog about system audio doesn't say what a $CONFIGURATION build keeps: \"$sentence\"" ;;
 esac
 
+# The microphone's sound is listened to for the beat in every build, so the dialog says how much of it
+# there is at any time. macOS asks once per Mac.
+sentence=$(plutil -extract NSMicrophoneUsageDescription raw -o - "$APP/Contents/Info.plist" 2>/dev/null || true)
+case "$sentence" in
+	*"last 16 seconds"*"never saved or sent anywhere.") good "the dialog about the microphone says what is kept" ;;
+	*) bad "the dialog about the microphone doesn't say what is kept: \"$sentence\"" ;;
+esac
+
+# What the app reads out of its own bundle. The tests run in one of the two targets only, so
+# nothing else would notice that a file is missing from the other: the button that plays the
+# Demo Track would do nothing on a new Mac, and the gallery would be empty tiles.
+VISUALIZERS=$("$(dirname "$0")/take-screenshots.sh" --list)
+if [[ -z "$VISUALIZERS" ]]; then
+	echo "error: take-screenshots.sh --list names no visualizers" >&2
+	exit 2
+fi
+MISSING=""
+RESOURCES=0
+for file in DemoLoop.m4a DemoLoop.songmap PrivacyInfo.xcprivacy $(sed 's/$/.jpg/' <<<"$VISUALIZERS"); do
+	RESOURCES=$((RESOURCES + 1))
+	[[ -s "$APP/Contents/Resources/$file" ]] || MISSING+=" $file"
+done
+if [[ -z "$MISSING" ]]; then
+	good "the Demo Track, the privacy manifest and a picture of every visualizer: $RESOURCES files"
+else
+	bad "missing from Contents/Resources, or empty:$MISSING"
+fi
+
 # Apple Events need the same Players named in three more places, which nothing in the
 # build compares: the way macOS lets this build reach them, and the sentence in its
 # dialog. A Player missing from an entitlement refuses every command with an error that

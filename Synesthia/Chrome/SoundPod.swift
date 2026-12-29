@@ -17,12 +17,16 @@ struct SoundPod: View {
     var body: some View {
         HStack(spacing: 10) {
             HeardSong(
-                info: info, palette: palette, showsAlbum: !isCompact && info.offer == nil,
+                given: info, palette: palette, showsAlbum: !isCompact && info.offer == nil,
                 // The button for the Source says it already, unless the pod is compact.
                 showsSource: isCompact, timelineWidth: isCompact ? .infinity : timelineWidth,
                 isVisible: isVisible
             )
             .frame(maxWidth: isCompact ? .infinity : nil, alignment: .leading)
+            if appState.awaitedFile != nil {
+                // The words next to it say what for.
+                ProgressView().controlSize(.small).accessibilityHidden(true)
+            }
             buttons.layoutPriority(1)
             PodDivider()
             SourceButton(isCompact: isCompact).layoutPriority(1)
@@ -63,11 +67,16 @@ struct SoundPod: View {
                 .help("Next track (⌘→)")
                 .accessibilityLabel("Next track")
             }
-        } else if appState.sourceKind == .audioFile, appState.fileURL == nil {
-            Button("Choose…") { appState.openFilePanel() }
+        } else if appState.sourceKind == .audioFile, !appState.hasFile || appState.awaitedFile != nil {
+            // This looks for the last file once more, whose drive may be connected by now, and asks for another if it is
+            // still gone. While it looks, a second press asks at once.
+            let isLooking = appState.awaitedFile != nil
+            Button("Choose…") { if isLooking { appState.openFilePanel() } else { appState.togglePlay() } }
                 .font(.callout.weight(.medium))
                 .buttonStyle(ChromeLabelButtonStyle())
-                .help("Choose an audio file (⌘O)")
+                .help(
+                    appState.missingFile == nil || isLooking
+                        ? "Choose an audio file (⌘O)" : "Look for the file again, or choose another")
         } else if !appState.sourceKind.isListenedTo {
             PlayButton()
         } else if let offer = info.offer {
@@ -133,6 +142,7 @@ private struct ConnectPlayerButton: View {
 /// the one that macOS shows in the menu bar then.
 private struct SourceButton: View {
     @Environment(AppState.self) private var appState
+    @Environment(\.isEnabled) private var isEnabled
     let isCompact: Bool
     @State private var hovering = false
 
@@ -165,6 +175,8 @@ private struct SourceButton: View {
             .fixedSize()
             .padding(.horizontal, 6)
             .frame(height: 36)
+            // White on glass doesn't dim by itself.
+            .opacity(isEnabled ? 1 : 0.45)
             .background(.wash(hovering ? 0.1 : 0), in: .rect(cornerRadius: PodShape.buttonCorner))
             .contentShape(.rect)
             // In here and not on the menu, or VoiceOver gets a menu for every part of the label.

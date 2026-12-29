@@ -4,9 +4,10 @@ The state of [the run](../09-synesthia-2.md#the-run) that builds 2.0. Whoever wo
 true with every commit, so that the next session can go on from here.
 
 **Now:** packages 0 to 7, 9, 10, 12 to 15 and 17 are done, and of the visualizers Night Drive, Event Horizon,
-Silk, Cymatics, Fireworks, Mycelium, Ink, Pulsar, Lissajous and Laser Show. Ferrofluid, Kaleido, Medusa, Marbling,
-Murmuration, Cathedral and Rain are being built or reviewed, each on a local branch `2.0/<id>` on the mini, and so are a
-new Nebula, a new Spectrum Tunnel and a new Aurora. The other two of 1.4 follow anew, then package 18.
+Silk, Cymatics, Fireworks, Mycelium, Ink, Pulsar, Lissajous, Laser Show, Ferrofluid, Medusa, Marbling, Murmuration,
+Rain, Kaleido and Bars anew. Cathedral is being reviewed on a local branch `2.0/cathedral` on the mini, and so are the other
+four of 1.4, anew. The first half of package 18, which needs no finished visualizers, is in draft PR #93 on
+`synesthia-2-release`. What a review of the whole app found between the packages is settled.
 
 On December 27, 2026, Jon wrote: "Keep in mind that you are smarter and better than those who
 implemented 1.4 and its priors. Pay no mind to them, evolve the product as you see fit." So the five
@@ -14,29 +15,29 @@ visualizers of 1.4 get made new after Night Drive (row 8c), by the same nine poi
 package 15 looks at everything around the canvas and not only at the gallery. What Jon decided in the
 plan, the lines under "Done when" and people's stored settings stay.
 
-| Package | What                                                 | State       | Commit, numbers, notes |
-| ------: | ---------------------------------------------------- | ----------- | ---------------------- |
-|       1 | The floor and the flag                               | done        | see below              |
-|       2 | `make visualizers`                                   | done        | see below              |
-|       3 | Room                                                 | done        | see below              |
-|       4 | The Beat Clock                                       | done        | see below              |
-|       5 | The frame                                            | done        | see below              |
-|       6 | In time with the ear                                 | done        | see below              |
-|       7 | The song                                             | done        | see below              |
-|      8a | Night Drive                                          | done        | see below              |
-|      8b | Event Horizon, Silk, Cymatics, Fireworks, Mycelium   | done        | see below              |
-|      8c | Nebula, Spectrum Tunnel, Aurora, Bars, Holidays anew | in work     |                        |
-|       9 | Player Control                                       | done        | see below              |
-|      10 | Naming songs                                         | done        | see below              |
-|      11 | Ink, Ferrofluid, Pulsar, Kaleido, Laser Show, Medusa | in work     | 3 are in, see below    |
-|      12 | Hearing only the Players                             | done        | see below              |
-|      13 | Song memory                                          | done        | see below              |
-|      14 | The Director                                         | done        | see below              |
-|      15 | Choosing                                             | done        | see below              |
-|      16 | Marbling, Murmuration, Cathedral, Lissajous, Rain    | in work     | 1 is in, see below     |
-|      17 | Demo Track                                           | done        | see below              |
-|       0 | Probes                                               | done        | see below              |
-|      18 | Get ready, on `synesthia-2-release`                  | not started |                        |
+| Package | What                                                 | State   | Commit, numbers, notes |
+| ------: | ---------------------------------------------------- | ------- | ---------------------- |
+|       1 | The floor and the flag                               | done    | see below              |
+|       2 | `make visualizers`                                   | done    | see below              |
+|       3 | Room                                                 | done    | see below              |
+|       4 | The Beat Clock                                       | done    | see below              |
+|       5 | The frame                                            | done    | see below              |
+|       6 | In time with the ear                                 | done    | see below              |
+|       7 | The song                                             | done    | see below              |
+|      8a | Night Drive                                          | done    | see below              |
+|      8b | Event Horizon, Silk, Cymatics, Fireworks, Mycelium   | done    | see below              |
+|      8c | Nebula, Spectrum Tunnel, Aurora, Bars, Holidays anew | in work | Bars is in, see below  |
+|       9 | Player Control                                       | done    | see below              |
+|      10 | Naming songs                                         | done    | see below              |
+|      11 | Ink, Ferrofluid, Pulsar, Kaleido, Laser Show, Medusa | done    | see below              |
+|      12 | Hearing only the Players                             | done    | see below              |
+|      13 | Song memory                                          | done    | see below              |
+|      14 | The Director                                         | done    | see below              |
+|      15 | Choosing                                             | done    | see below              |
+|      16 | Marbling, Murmuration, Cathedral, Lissajous, Rain    | in work | 4 are in, see below    |
+|      17 | Demo Track                                           | done    | see below              |
+|       0 | Probes                                               | done    | see below              |
+|      18 | Get ready, on `synesthia-2-release`                  | in work | texts and site first   |
 
 ## What was built
 
@@ -109,7 +110,7 @@ hasn't been watched on a display, and it hasn't heard real songs.
 
 ### 5. The frame
 
-`VizUniforms` has 76 floats, 304 bytes. `beat`, `beatHit` and `beatCount` are the Pulse, `kick` and
+`VizUniforms` has 78 floats, 312 bytes. `beat`, `beatHit` and `beatCount` are the Pulse, `kick` and
 `kickHit` the bass drum, and the song's values come from the same `SongMoment`. A visualizer gets one
 `VisualizerFrame`. The Palettes Own and Cover are in, and `CoverColors` takes four colors from a cover.
 Descriptors name a default Palette, swatches, energy and brightness. `Shared.h` has the helpers of the
@@ -221,6 +222,13 @@ All of them are measured once more at the end, with nothing else running.
 | Lissajous     | about 1.1 ms, estimated            | 105 MB | 0.78, 0 ms          | 4.7, 7.8, 10.9 and 10.9%                  | 7.7, 10.5 and 7.6%   |
 | Silk          | about 2.3 ms, estimated            | 75 MB  | 0.46, 14 ms         | 7.8, 9.4, 10.9 and 15.6%                  | 7.5, 4.5 and 4.3%    |
 | Laser Show    | about 1.7 ms, estimated            | 56 MB  | 0.65, 0 ms          | 3.1, 7.8, 12.5 and 15.6%                  | 6.6, 4.4 and 5.1%    |
+| Ferrofluid    | about 2.4 ms, estimated            | 73 MB  | 0.77, 0 ms          | 10.9, 10.0, 12.5 and 15.6%                | 6.6, 12.4 and 8.9%   |
+| Medusa        | about 2.1 ms, estimated            | 71 MB  | 0.53, 28 ms         | 7.8, 4.7, 4.7 and 6.2%                    | 17.3, 7.4 and 4.7%   |
+| Marbling      | about 2 ms, estimated              | 134 MB | 0.73, 20 ms         | 10.9, 7.8, 9.4 and 14.1%                  | 17.2, 20.6 and 20.9% |
+| Rain          | about 2.4 ms, estimated            | 106 MB | 0.69, 14 ms         | 6.2, 4.7, 9.4 and 15.6%                   | 9.2, 13.9 and 8.2%   |
+| Murmuration   | about 2.3 ms, estimated            | 79 MB  | 0.69, 0 ms          | 3.1, 3.1, 6.2 and 12.5%                   | 4.8, 6.7 and 5.0%    |
+| Kaleido       | 1.6 to 2 ms, estimated             | 139 MB | 0.68, 14 ms         | 7.8, 15.6, 15.6 and 18.8%                 | 8.2, 4.0 and 4.2%    |
+| Bars          | 1.5 to 2 ms, estimated             | 112 MB | 0.61, 0 ms          | 7.8, 6.2, 6.2 and 12.5%                   | 15.8, 30.5 and 16.6% |
 
 **Ink** is watercolor on wet paper, on simulated water, and the first bright picture in the app. On a
 Drop it throws a flower of paint. In drum and bass a beat still moves less than half as much of the page as in
@@ -268,7 +276,54 @@ shows other figures.
 Section has cues, colors and a clip on the LED wall of its own. A Build closes the beams to a few narrow bundles, and a
 Drop opens all of them at once. It dances the most of all, so it follows the Hits as well as it can (0.18 at worst).
 Its builder also found that `Rise`, which hears a Drop where nobody knows of one, could go off by itself early in a
-song, and mended that for Event Horizon and Silk as well.
+song. With what Ferrofluid's builder found out it now hears every Drop of the three test songs. Rain's found that with Reduce
+Motion nobody ever heard one, because the bass is smoothed then. So each visualizer no longer has a `Rise` of its own: the
+canvas has one, takes the Analyzer's bass, and says so in `riseHit`.
+
+**Ferrofluid** is a black liquid, so all one sees of it is what it mirrors: two colored lamps, a cloth above, and a wall
+behind the camera that gives the spikes a body. There is no texture of heights. Every point works out how high the three
+spikes around it are, so the mirror has no texels. A Build gathers the liquid into one of three figures, and the Drop
+sends all spikes up in a wave of light. In very wide windows macOS's detector says 0 in most runs of the same pictures
+and can say 16 in another, so there it was asked six to ten times.
+
+**Medusa** has glass jellyfish, and nothing that hangs from them is simulated: every point of a tentacle is where the edge
+of the bell was a moment ago. On every beat some of them take a stroke. A Build puts out the light from above, and on the
+Drop all of them take one stroke together, the light comes down through the water and sixty small ones rise. What could
+flash here is edges and not light. The tightest passage has the camera below them in the waltz, 14.1%.
+
+**Marbling** is marbled paper while it is being made. Nothing moves paint around: the app keeps a list of every drop and comb,
+and every pixel goes back through it, so an edge is as sharp after ten combs as before the first. In a Build paint piles up
+in fine rings, and on the Drop one stroke goes through the whole page. Which paint falls where decides how much it flashes,
+so the app deals one of twelve beginnings, and each of those was looked at and measured: 3.9% on average and 23.4% at worst.
+
+**Rain** is a street at night behind a wet window. The eye is on the glass, so everything out there is a disk of light, and
+every drop on the pane shows the whole street upside down. A beat runs down the street from lamp to lamp. In a Build the
+glass mists up, and on the Drop a gust blows the water off and the street is in focus for six beats: shops with people at
+their tables, neon signs, cars at a crossing. Another Section is another hour and another chair, and every evening another
+one of five streets.
+
+**Murmuration** is an evening in winter over a pond, and 130,000 starlings in front of it. Every one of them flies by itself, with
+whoever is around it, and what a grid of the air says about that is all it knows. A beat is a surge and a wave that runs
+through them. A Build winds them up into a turning coil with the sky in its eye, and the Drop splits it in two, with a falcon
+in the gap. No visit begins like the one before it.
+
+**Kaleido** is a mandala made of video feedback. Every frame is the last one, a little larger, with the light of six wavy figures
+in it, and a beat makes one ring of petals. The picture is kept as angle by logarithm of the distance, so growing is a move
+along its rows and it stays sharp for as long as it is seen. A Build draws all of it together, a Drop throws it apart into
+another look and turns the way around for four bars. There are thirty looks before one comes back.
+
+### 8c. The five of 1.4, anew
+
+None of them has code or a picture from before, only its name, its id and the settings that people have stored.
+Their numbers are in the table above.
+
+**Bars** is a hi-fi spectrum analyzer on a desk at night. It is the one that people read as an instrument, so a column shows
+its bands exactly, and the hertz below it are right: a test plays tones to check them. Two needles show left and right, a
+scope shows the stereo picture, four lamps count the bar, and a row of lamps fills in a Build. Every Section brings another
+display or other colors, and a Drop another display at once. Columns, LED segments, Peak hold and Show desk panel keep their
+stored values. Glow, Desk, Channels and Meters are gone, and Display and Finish are new.
+While it was built it turned out that the 64 bands aren't as far apart as everything said: up to about 800 Hz each is one bin
+of the FFT. The docs say so now, and nothing about the bands has changed.
 
 ### 9. Player Control
 
@@ -365,6 +420,98 @@ finished AAC: 256 beats, 64 bar lines, 9 Sections and 2 Drops, at most 0.02 ms f
 down. `FileSource` reads it while it loads the song, so `toDrop` is known in the first frame with sound.
 `make demo-track` writes all of it, and `make demo-map` only the map.
 
+### Across the seams
+
+Five reviewers went through the whole app at the end, along the places where the packages meet: sources and
+windows, a night of frames, the update from 1.4, what ships, and hands without a mouse. They had 31 findings.
+One was refuted, one is left as it is, one was only a matter of words, and 28 are fixed. Each fix has a test
+that says which finding it is for, or a row in `check-build.sh`. 38 old faults were put back into a copy one at a time, and the tests caught
+all of them, two of them only after the tests had been sharpened.
+
+- **A launch is once per process.** Every window that opened ran the launch again, so a Demo Track that was
+  paused played aloud after ⌘N, and system audio that somebody had stopped listened again after a click on the
+  Dock. `AppState.onAppear` starts something once and never again.
+- **A press means what the button says at that moment.** Whoever picked another microphone while the first one
+  was opening ended up with none, and one that died as it came up was off without a word. Now the opening
+  checks whether its device is still the one that is wanted, and starts over if not. `OpeningMicrophoneTests`
+  does seven things in each of 17 moments of an opening. All 119 end with the right microphone listening or
+  with a sentence that says what is wrong.
+- **What launch opens** is asked of the cast like everything else. A hidden visualizer or one out of season came
+  up at launch, because nobody had asked. What somebody has picked by hand still comes on again, and whoever
+  turns "Change with the Music" off keeps the one that is on. A palette 0 stored by 1.4 no longer counts as
+  chosen, since 1.4 wrote one with every slider.
+- **The last file** (`LastFile`) is looked up when somebody wants it, off the main thread and without mounting
+  anything. Launch used to wait for the volume it was on, and forgot the file for good if that one was away. Now
+  its name stays, and the app says that the file isn't there. It looks again when a drive comes, when the
+  user comes back to the app, and on "Choose…". The file is opened off the main thread as well, and before
+  the Source changes, so whatever plays goes on until then. After 0.4 s the pod says what it is looking for.
+- **The welcome sheet** no longer starts the Demo Track over a Source from the menu bar: until it is answered, the
+  Sources, the Playback menu and the pod with the sound in every other window are off. "Audio File" in it changes nothing until a file is chosen, and Help ▸
+  Welcome to Synesthia opens one sheet, with a window if there was none. What is wrong with a file is in the sheet's
+  own row, since the sheet lies over the banner.
+- **The Playback menu** has nothing on that does nothing. Jumps are off where nobody knows the song, the one
+  to a Drop as well where it has none, and Start Over without a file. With system audio they need a connected
+  Player and Remember Songs. `PlaybackMenuTests` reads the menu that SwiftUI makes, for every Source, as a local
+  build and as a shipped one. Two items can still only beep: Next Section after the last one, and the steps with a
+  Player while a song plays that has no map. A menu isn't told where the music is.
+- **VoiceOver hears it** (`Announcement`). Every message, the card for a missing permission and the gallery's
+  cursor were only drawn. All 15 troubles that the tests can cause are now said aloud, and each says what to do
+  next. The pods stay for Switch Control as they do for VoiceOver. macOS tells no app that Voice Control is on.
+- **The Mac may sleep** while a microphone listens. It doesn't rest behind other windows as the tap does, because
+  that would make the orange dot come and go and lose the first moment of sound.
+- **Small ones.** A gallery that is forgotten closes under a pointer that lies on it, the pods go after a click on
+  full screen, the banner fades with Reduce Motion, the pod says that it hears something when it does, the
+  Palette Cover promises no covers that this build can't get, the microphone's dialog says what is kept, and
+  `check-build.sh` looks for the Demo Track, its map and the privacy manifest in both apps.
+
+`AnyOrderTests` is one reviewer's random test: Sources, buttons, devices, outputs, jumps, scopes, files and
+windows in any order, 40 at a time, for 12 evenings, in about 1.5 s. After each evening one press has to bring the
+Source up and another one has to stop it. This one and the one with the 17 moments found two more faults, which
+nobody had reported: Start Over went on after a Pause that came later, and a press on Listen in the very moment in
+which the microphone came up stopped it. After that 4,000 evenings went by without another, but all of its devices
+answered at once. With devices that take up to 12 ms for everything, evening 544 found one more: a tap that was
+still opening when somebody stopped it came up all the same. After that 6,000 went by
+as well, the last 2,000 with up to 30 ms.
+
+On a busy Mac the new tests failed at first, and took others with them. A banner stays for eight seconds of real time
+and was gone before a test had read it, and each failed expectation printed the whole `AppState`, which kept the main
+actor busy for half a minute. In tests a banner now stays for an hour, the pods don't fade, and an app prints
+its name. Later the gate ran beside another long test, and files that were read on another thread took more than the
+twelve seconds a user has to wait at most. Sources, files and Players in tests get far more time than that now.
+
+Three reviewers read all of that and had 22 findings, some of them the same. All were right and are fixed, but
+for one suggestion: `AppState` has grown, and moving the file's part out of it can wait for another day. What
+they found was mostly about time and about hands:
+
+- Whoever clicked "Audio File" in the welcome sheet and then something else, while the app looked for a file on a
+  server, got the file after all. Now whatever was chosen last counts, for each way in: launch, menu and sheet.
+- "Choose another input device" after one that couldn't be opened did nothing, because the first one had stopped being
+  wanted when it failed. One flag, `isWanted`, says that now, in place of two that disagreed.
+- The gallery closed after a minute under somebody who only scrolled or clicked, since neither moves the pointer.
+- "Connect the drive it is on" led nowhere. The drive came and nobody looked.
+- With macOS's keyboard navigation on, the focus ring stayed behind when the arrows moved on. It follows now.
+
+Three more read it again and had 11 findings, two pairs of them the same. All were right and are fixed:
+
+- A second window's pod played the Demo Track behind the sheet of the first launch. The menus were off, the pod wasn't.
+- Play waited for a file on a server and played it over whatever had been chosen in the meantime. Menu and
+  sheet had been repaired and Play hadn't. Now one function waits for the file for everybody (`fileToPlay`).
+- A file that was opened after a Pause, while the Source was still changing, stayed silent. Whatever somebody presses
+  goes through `startActiveSource` now, which notes that they want to hear something.
+- A file that was renamed or taken away between the launch and the first Play was "broken". Its bookmark is asked once more.
+- "Choose…" did nothing that anybody could see for up to ten seconds, and stood in line behind a look that hung.
+- With keyboard navigation VoiceOver would have said every picture in the gallery twice.
+- Every test with settings of its own left a preferences file behind for good, 68,000 of them on this Mac, and `cfprefsd`
+  ran out of file handles over them. Tests keep their settings in memory now (`OwnDefaults`).
+
+57 repairs of both rounds were taken back in a copy one at a time. The tests noticed 52 of them at first, and all 57
+after five tests had been sharpened. The gate passes with 1,569 tests in 109 suites.
+
+Left alone: `one-bad-tuning-loses-all` was refuted. `readings-of-a-quiet-room` is the pace the plan asks for, and
+anything that reads less often in a quiet room also hears a quiet song later. Nobody has looked at a real
+microphone's effect on sleep (`pmset -g assertions`), and nobody has heard VoiceOver say any of it. No test can turn
+macOS's keyboard navigation on, so the ring in the gallery was only looked at once, with a stand-in.
+
 ## Assumed without Jon
 
 What was decided along the way, and where it is in the code.
@@ -395,8 +542,9 @@ What was decided along the way, and where it is in the code.
 - **4.** While no canvas is visible, nothing is read (`SongListener.rest`).
 - **4.** Pulses are at half their strength until three Readings agree, and at a quarter when System Settings
   dims flashing lights (`SongClock`).
-- **4.** The welcome sheet, the cards and both usage descriptions say that the last 16 seconds are held in
-  memory and that nothing is saved.
+- **4.** The welcome sheet says that the last 16 seconds are held in memory and that nothing is saved. So do the
+  card for the microphone and the microphone's dialog. The card and the dialog for system audio only say that
+  nothing is saved.
 - **5.** Flashing is looked for with every Pulse at full strength, because the next song may have that much
   energy all the way through (`Timeline.swift`).
 - **5.** Sliders do less at their upper ends, so that no single one makes a picture flash. Two of them at
@@ -453,7 +601,7 @@ What was decided along the way, and where it is in the code.
 - **8b, Mycelium.** A Drop is hardly brighter than a beat, because macOS's detector took a brighter one out of the
   dark coil for a flash (`MyceliumGrowth.send`). With Reduce Motion the knot stays large and doesn't wind up. The
   canvas host tells it to deal its beginnings, and tests and `make visualizers` always get the first
-  (`MyceliumVisualizer.dealsNets`).
+  (`Dealing` in `VisualizerCore.swift`).
 - **8b, Fireworks.** Where only the Hits lead, the loud parts have the fewest Hits and had the emptiest sky, so shells
   also open by themselves there, softly. Palms and willows are golden with every Palette, because charcoal is.
 - **8b, Event Horizon.** Without a Beat Clock a bass that comes back counts as a Drop, at most once in ten seconds, with
@@ -466,6 +614,10 @@ What was decided along the way, and where it is in the code.
 - **8b, Silk.** Figures change with a bar, but for the beginning of a Build, music without a beat, and the Hits, where any
   Hit will do (`SilkCloth.change`). The upper half of Speed does half of what it says (`SilkCloth.pace`), and the middle
   ignores a Sensitivity above 1.75, because both flashed.
+- **8c, Bars.** The Pulse is in the bulbs behind the needles, the studio light and the lamps, never in the display. A quiet Section
+  scrolls, and a Drop never lands on that. On a first play the new display opens from the middle within a quarter of a beat,
+  because a cut in the middle of a kick flashes. By the Hits, where the bass comes back counts as a Drop. The letters are
+  drawn with two of macOS's fonts, and none is in the app.
 - **9.** After a no, the badge stops offering that Player. The menus and Settings still do. Settings has
   a new section for it, because there was no place to disconnect one.
 - **9.** Whoever comes from 1.4 with Spotify connected gets its covers in a local build only after turning
@@ -495,8 +647,26 @@ What was decided along the way, and where it is in the code.
   back after four seconds counts as a Drop, at most once in 32 beats (`Comeback`). Of a sound with more than two channels,
   stereo is the first two, and above 50 kHz it holds means of two or four samples (`StereoHistory`).
 - **11, Laser Show.** With Reduce Motion a Drop is a dissolve in two halves (`isDissolve` in `LaserDesk.swift`). For 16 beats
-  after a Drop the energy counts as 0.9 at the least. `Rise` hears no Drop in the first ten seconds of a canvas, and none
-  that doesn't come after 1.5 seconds without bass.
+  after a Drop the energy counts as 0.9 at the least. `Rise` hears
+  none that doesn't come after 1.5 seconds without bass.
+- **11, Ferrofluid.** Lamps and colors change in one step with every Section, because a fade flashed and went through gray
+  (`isCut` in `FerroPool.swift`). By the Hits a Section counts only when the last change is 45 seconds ago, and a bass
+  that comes back is 0.7 of a Drop. Lamps above 1 leaves the light of a Drop as it is.
+- **11, Medusa.** Three seconds without sound count as a stopped song (`pause` in `MedusaSmack.swift`), so that a silent bar
+  before a Drop stays dark. By the Hits a new Section only turns the view, and where the bass never goes away 24 small
+  ones come eight seconds after it. In Palettes other than Own what is far away has the color of the Palette's water.
+- **16, Marbling.** About a quarter of a page of paint falls in a second, because more flashes (`strike` in `MarblingBath.swift`). A
+  comb comes when enough paint has fallen and not with every bar, as the plan has it, or the page ends as threads (`Tool.needs`).
+  Another cover or Palette changes the page once its colors hold still (`MarblingTable`).
+- **16, Rain.** There are fifteen pictures of a street, three hours and five chairs. On a Drop the next one comes behind the
+  gust. Where only the Hits lead, half a minute can pass without a beat, and after 1.25 s it rains at times of its own. Violet
+  gets some white, or its lamps are darker than what they light up (`rainPaint`).
+- **16, Murmuration.** In a Build the flock is a coil and not the dark ball that the plan has, which was a black spot with nothing
+  to see in it (`mood.wound` in `StarlingFlight.swift`). Where no Hit comes for a second or two, the energy moves it on and
+  the bass sends the waves. Speed gets half of what its slider has above 1, or a small window flickers.
+- **11, Kaleido.** By the Hits there is no Drop: where the bass comes back the picture is thrown two steps and gets the next look,
+  but not within twelve seconds of the last one (`turnOver` in `KaleidoScope.swift`). Silence gets light of its own, a
+  little darker than a verse. The waveform isn't drawn. Less Sensitivity is less movement and not less light.
 - **12.** The line about the silent tap is about "Only Music and Spotify". With "Everything" the rule of
   1.4 stays, or somebody who only plays a browser would never see the permission card. For the Players
   their word isn't enough. One of them also has to have the speakers of this Mac, because Spotify may
@@ -532,8 +702,8 @@ What was decided along the way, and where it is in the code.
 - **15.** Two pods in place of three, with corners of 16 points in place of capsules. DESIGN.md had forbidden
   that and says something else now (`ChromeStyle.swift`). They lie side by side from 860 points of width on.
 - **15.** The gallery takes at most 64% of the window's height and stays open after a pick. Return, or a click
-  on the one that is on, closes it, and so do 60 seconds without a touch, but not under the pointer or with
-  VoiceOver (`GalleryView.swift`, `ChromeIdle.Patience`).
+  on the one that is on, picks that one for good and closes it. So do 60 seconds without a touch, also under
+  the pointer, but not with VoiceOver or Switch Control (`GalleryView.swift`, `ChromeIdle.Patience`).
 - **15.** A focus in the pods keeps them for 10 s after the last key and not for good, because with macOS's
   keyboard navigation it is there from the moment the window opens.
 - **15.** Shift with an arrow on the timeline, ⇧⌘→ and ⇧⌘← go 5 s. The Section before the first mark is
@@ -550,6 +720,17 @@ What was decided along the way, and where it is in the code.
 - **15.** In Settings, "Player Control" is "Music and Spotify" now, and "Audio" is "Sound".
 - **17.** The file is still called `DemoLoop.m4a`, because scripts and docs name it. The badge says
   "Synesthia Demo Track".
+
+- **Seams.** A microphone doesn't rest behind other windows, it only lets the Mac sleep. When the chosen one disappears, the
+  default one isn't started, because nobody asked for that. After one that couldn't be opened, choosing another starts it.
+- **Seams.** A launch looks for the last file and never plays it. One that isn't found within 10 s counts as missing, and
+  one that can't be opened within 12 s as gone, but an answer that comes later still counts (`LastFile`, `FileSource`).
+- **Seams.** A broken last file that somebody chooses from a menu or the sheet asks for another one at once. Play only says
+  what is wrong with it.
+- **Seams.** Until the first sheet is answered, everything that makes sound is off in every window. The visualizers aren't.
+- **Seams.** With macOS's keyboard navigation on, the gallery's moves aren't announced, because VoiceOver reads whatever
+  gets the focus. Where the gallery has to scroll, the focus ring goes, since the picture under the cursor may not exist yet.
+- **Seams.** Space plays and pauses, and ⌘L listens. In 1.4 Space did both. The release notes have to say so.
 
 ## Issues filed for Jon
 
@@ -673,7 +854,11 @@ What was decided along the way, and where it is in the code.
   `first_play.py` before `DropEar` and `FirstPlay`.
 - Suites run on the main actor by default, and a long one there holds up all others. On CI that made tests of
   the Players run into their time limit. Mark a suite `nonisolated struct` if it can be, and
-  `@Suite(.takesTurns)` if it plays songs on the main actor and never sleeps (`TurnTaking.swift`).
+  `@Suite(.takesTurns)` if it plays songs or computes for long on the main actor and never sleeps
+  (`TurnTaking.swift`). The suite of every visualizer does.
+- `onlyTheLastOfTwoChangesOfTheSourceCounts` failed once on CI and once here. Its made-up speakers had no clock of
+  their own, so the app took them for dead after half a minute and gave up. Hand every `FileSource` in a test
+  `speakers.intake(…)`.
 - Music Understanding finds beats in pure silence.
 - A visualizer needs nothing for the gallery but a Descriptor and a thumbnail. Its tagline has to fit next to the
   picture, and a test measures that.
@@ -728,5 +913,3 @@ Position` in seconds, and that nothing is posted after a seek. Not checked here.
   for another one, and the Director then let whoever had just come on go early. `SongMoment.isDrop` knows the difference.
 - `frame.music.beats` is how many beats of the spectrum have been taken in, and it isn't a whole number on a beat.
   What has to land on one goes by the Count, or like `LaserDesk.onTheBeat`.
-- `Rise` needs ten seconds of a song before it hears anything. The passages of `make visualizers` that go by the
-  Hits warm up for five, so there is never one in them. Tests have to look at it, or a whole song.

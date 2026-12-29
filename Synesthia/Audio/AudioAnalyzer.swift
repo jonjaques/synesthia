@@ -26,9 +26,10 @@ nonisolated struct AudioSnapshot: Sendable {
     private static let quiet = [SIMD2<Float>](repeating: .zero, count: stereoCount)
 
     /// The frequency spectrum, reduced to 64 bands covering ~30 Hz–16 kHz.
-    /// Bands are *log-spaced* (each octave spans the same number of bands)
-    /// because that matches how pitch is perceived — linear FFT bins would
-    /// cram all the musically interesting low end into the first few entries.
+    /// From about 800 Hz up they are *log-spaced* (each octave spans the same
+    /// number of bands), because that matches how pitch is perceived — linear FFT
+    /// bins would cram all the musically interesting low end into the first few
+    /// entries. Below that each band is one bin of the FFT, 23 Hz wide at 48 kHz.
     /// Values are smoothed and normalized to roughly 0...1.
     var bands = [Float](repeating: 0, count: AudioSnapshot.bandCount)
     /// Recent time-domain samples, -1...1 — the raw wiggle of the speaker
@@ -50,6 +51,8 @@ nonisolated struct AudioSnapshot: Sendable {
     var stereo = AudioSnapshot.quiet
     /// How many of `stereo` make a second.
     var stereoRate = 48_000.0
+    /// How many samples a second there were in the sound. Which hertz a band has depends on it.
+    var sampleRate = 48_000.0
     /// Overall loudness (RMS mapped through dB), 0...1. When loudness
     /// normalization is on (the default) the mapping slowly adapts to the
     /// source's program level, so "how loud the music feels" rather than
@@ -64,7 +67,8 @@ nonisolated struct AudioSnapshot: Sendable {
     var mid: Float = 0
     var treble: Float = 0
     /// Eight named sub-band energies, 0...1 each:
-    /// sub-bass, bass, low-mid, mid, high-mid, presence, treble, air.
+    /// sub-bass, bass, low-mid, mid, high-mid, presence, treble, air. At 48 kHz they
+    /// end at about 210, 420, 660, 1,150, 2,700, 6,000, 9,800 and 14,500 Hz.
     /// A finer-grained alternative to bass/mid/treble when a visualizer wants,
     /// say, hi-hats ("air") separately from vocals ("presence").
     var components = [Float](repeating: 0, count: AudioSnapshot.componentCount)
@@ -363,7 +367,8 @@ nonisolated final class AudioAnalyzer: @unchecked Sendable {
     /// The FFT produces linearly spaced bins (bin i = i × sampleRate/fftSize
     /// Hz), but hearing is logarithmic — the octave 60→120 Hz matters as much
     /// as 8k→16k Hz. So the 64 band edges are placed geometrically between
-    /// 30 Hz and 16 kHz: each band spans the same *ratio* of frequencies.
+    /// 30 Hz and 16 kHz: each band spans the same *ratio* of frequencies, unless
+    /// that is less than a bin. Up to about 800 Hz it is, and each band is one bin.
     /// `fMax` is capped just under the Nyquist limit (half the sample rate),
     /// above which the FFT contains no information.
     private func rebuildBandEdges() {
@@ -383,7 +388,8 @@ nonisolated final class AudioAnalyzer: @unchecked Sendable {
         }
         bandEdges = edges
 
-        // Map the eight named components onto the log-spaced band axis.
+        // Map the eight named components onto the band axis as if all of it were log-spaced. Its lower half isn't, so
+        // the first five cover higher frequencies than these. Every visualizer is tuned to them that way.
         let componentEdgesHz: [Double] = [30, 60, 150, 400, 1200, 3000, 6000, 10_000, 16_000]
         let bandIndex = { (f: Double) -> Int in
             let t = log(max(f, fMin) / fMin) / log(fMax / fMin)
@@ -541,6 +547,7 @@ nonisolated final class AudioAnalyzer: @unchecked Sendable {
             for i in 0..<AudioSnapshot.waveformCount { snapshot.waveform[i] = recent[start + i * stride] }
             for c in 0..<AudioSnapshot.componentCount { snapshot.components[c] = average(componentRanges[c]) }
             snapshot.stereoRate = sampleRate / Double(channels.share)
+            snapshot.sampleRate = sampleRate
             snapshot.level = level
             snapshot.loudness = levelDB
             snapshot.bass = bass

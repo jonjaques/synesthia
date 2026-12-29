@@ -8,6 +8,7 @@ import simd
 /// Tests for the part of Mycelium that knows the music, for the size of its field, and for what the shaders make of
 /// both: whether threads are there from the first frame on, run together, fly apart and get their light.
 @MainActor
+@Suite(.takesTurns)
 struct MyceliumGrowthTests {
     /// Uniforms of a song that is loud enough, with the Options at their defaults.
     private static func uniforms(

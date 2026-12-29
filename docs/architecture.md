@@ -192,6 +192,7 @@ sequenceDiagram
 
     App->>CV: WindowGroup shows ContentView
     CV->>AS: onAppear()
+    Note over AS: only the first window is the launch,<br>every other one ends here
     AS->>HW: devices() — the answer comes when it comes
     AS->>NP: start()
     Note over NP: registers for every known player's<br>distributed notifications — no permission,<br>regardless of the active source
@@ -200,6 +201,8 @@ sequenceDiagram
     else source == System audio
         AS->>SC: start()  (may trigger permission prompt)
         Note over AS: also asks the connected players what is on,<br>over Apple Events and off the main thread, because<br>a broadcast only fires on a transition
+    else source == Audio file
+        AS->>AS: looks for the file from last time, off the main thread,<br>and leaves playing it to the user
     end
     Note over CV: MetalVisualizerView is already drawing —<br>black/quiet until audio flows
 ```

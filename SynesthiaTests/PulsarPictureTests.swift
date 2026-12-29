@@ -8,6 +8,7 @@ import simd
 /// What Pulsar.metal makes of the paper and of the sound. `PulsarChartTests` ends where the shaders begin, and a line
 /// that doesn't rise with its band, or an option that is never read, would show in no number there.
 @MainActor
+@Suite(.takesTurns)
 struct PulsarPictureTests {
     private static let (width, height) = (320, 200)
 

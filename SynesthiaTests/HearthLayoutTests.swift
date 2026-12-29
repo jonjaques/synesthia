@@ -6,6 +6,7 @@ import Testing
 /// read them and the flames all take their edges from `HearthLayout`, so an edge
 /// that is a pixel off here is a seam in the picture.
 @MainActor
+@Suite(.takesTurns)
 struct HearthLayoutTests {
 
     /// The usual sizes, the extremes a window can reach, and odd ones, which

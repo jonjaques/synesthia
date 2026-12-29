@@ -103,15 +103,20 @@ What to know before changing it:
   once when a tap goes silent although there is something to hear, and `recheck` lets it try
   again when a canvas comes back into view, the app comes to the front, or a Player starts.
 - **The prompt holds up whoever reads the tap first**, for a minute if nobody answers. So
-  nothing may wait for `start()` that shouldn't happen a minute late.
+  nothing may wait for `start()` that shouldn't happen a minute late. A `stop()` in the meantime counts, as with the
+  other Sources: the tap is closed as soon as it is there, unless somebody has started it once more.
 - **The aggregate holds the tap alone**, without the speakers. A headset would bring its
   microphone along.
 - **The aggregate is set to 48 kHz.** The analyzer works in blocks of samples, so at
   96 kHz it would miss kicks.
-- **`kAudioHardwarePropertySleepingIsAllowed`** is on while the tap runs. Without it
-  reading any device keeps the Mac awake.
+- **`kAudioHardwarePropertySleepingIsAllowed`** is on while the tap runs, and while a microphone
+  does. Without it reading any device keeps the Mac awake. It is one switch for the whole
+  app, so `DevicesBeingRead` counts who is reading.
 - **The tap rests when no canvas is visible.** Nobody sees what the sound would do then,
-  and macOS shows its recording indicator for as long as a tap is read.
+  and macOS shows its recording indicator for as long as a tap is read. A microphone goes on:
+  it takes up to a second to open and a headset switches to its other profile for it, so
+  whoever comes back to the window would see it start each time, and macOS's orange dot
+  would come and go.
 - **The usage description can't be a build setting.** See
   [Info.plist](distribution.md#why-there-is-an-infoplist-file).
 
@@ -236,6 +241,11 @@ lets go of the last one, because one without any samples in it makes the player 
 exception too. A segment can have 2^32 frames at most, a day at 48 kHz, so `schedule` cuts a
 longer file into several.
 
+**A file is opened off the main thread when Play opens it**, because by then its disk can be asleep or its
+server gone, and that can take a minute. `play(url:)` waits `limit` for it at the most, and a Pause or another
+file in the meantime counts more. The file from last time is opened with `fetch(_:)`, before the Source changes, so
+that the old one plays until it is there. One that somebody has only just picked in the panel is opened at once.
+
 The time that comes with a block is right to a few microseconds here, because the mixer
 runs at the rate of the speakers. A tap on a mixer at another rate got times that ran
 away by 1.25 ms every second, as long as a resampler came after it. So don't fix the
@@ -301,7 +311,7 @@ flowchart TD
     IN["Mono samples and their time,<br>from the SoundIntake"] --> WIN["Sliding window:<br>last 2048 samples (~43 ms)"]
     WIN -- "every 1024 new samples" --> HANN["Hann window<br><i>fade chunk edges to avoid spectral leakage</i>"]
     HANN --> FFT["2048-point FFT (vDSP)<br>→ 1024 magnitude bins"]
-    FFT --> BANDS["64 log-spaced bands, 30 Hz–16 kHz<br><i>matches how pitch is perceived</i>"]
+    FFT --> BANDS["64 bands, 30 Hz–16 kHz, log-spaced from 800 Hz up<br><i>matches how pitch is perceived</i>"]
     BANDS --> DB["dB mapping → 0…1<br><i>matches how loudness is perceived</i>"]
     DB --> SMOOTH["Attack/release smoothing<br><i>rise fast, fall slow</i>"]
     SMOOTH --> FEAT["Derived features"]
@@ -321,6 +331,11 @@ what looks right on screen:
    8k→16k Hz. The 64 band edges are placed geometrically so each band spans
    an equal frequency _ratio_. Without this, the entire bass line would
    occupy two bins and the top half of the display would be hiss.
+
+   That is so from about 800 Hz up. Below it the bins are too far apart, and every band has one of its
+   own: at 48 kHz the first 34 bands are 23 Hz wide each, from 47 to 844 Hz, and at 96 kHz the first 43
+   are 47 Hz wide, up to 2 kHz. So whoever writes hertz below a picture has to count as `rebuildBandEdges` does, for
+   the `sampleRate` of the Snapshot. `MeterBridge.place(ofHertz:rate:)` does it for Bars.
 
 3. **Decibel mapping.** Loudness perception is also logarithmic. Raw
    magnitudes would make everything but the loudest peak invisibly small;
@@ -374,11 +389,17 @@ Everything below is computed from the band array and packed into
 | `stereoRate`              | How many of those samples make a second            | From the source, 50,000 at the most                  |
 | `level`                   | Overall loudness                                   | RMS of the window, dB-mapped (plus auto-gain)        |
 | `bass` / `mid` / `treble` | Coarse register energies                           | Averages over band ranges                            |
-| `components[8]`           | Finer named sub-bands (sub-bass … air)             | Averages over ranges mapped from fixed Hz edges      |
+| `components[8]`           | Finer named sub-bands (sub-bass … air)             | Averages over fixed ranges of the bands (see below)  |
+| `sampleRate`              | How many samples a second the sound has            | From the source                                      |
 | `beat`                    | Kick-drum envelope: 1 on a hit, exponential decay  | Bass energy vs. its own running average (see below)  |
 | `trebleBeat`              | Hi-hat/snare-snap envelope; decays faster          | Same scheme over the top bands                       |
 | `flux`                    | "How much _new_ energy just arrived" — any onset   | Sum of positive per-band changes between passes      |
 | `centroid`                | Spectral brightness (dark ↔ airy)                  | Energy-weighted mean band index                      |
+
+The edges of the eight sub-bands are given in hertz, 30, 60, 150, 400, 1,200, 3,000, 6,000, 10,000 and 16,000, as
+if all bands were log-spaced. Since those below 800 Hz aren't, the lower five are higher than that. At 48 kHz they
+end at about 210, 420, 660, 1,150 and 2,700 Hz, which puts the kick and the bass line into the first two. Every
+visualizer is tuned to them as they are.
 
 ### Beat detection
 

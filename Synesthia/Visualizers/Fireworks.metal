@@ -142,42 +142,17 @@ vertex FireworksQuad fireworksBandVertex(uint vid [[vertex_id]],
 
 // ---- A tile of noise
 
-// Gradient noise that repeats after `period` cells (K. Perlin, 2002), about -0.7 to 0.7.
-static float fireworksNoise(float2 p, int period, int seed) {
-    int2 i = int2(floor(p));
-    float2 f = p - floor(p);
-    float corner[4];
-    for (int k = 0; k < 4; k++) {
-        int2 o = int2(k & 1, k >> 1);
-        int2 c = (i + o) % period;
-        float a = kTurn * scatter(c + int2(seed * 131, seed * 57));
-        corner[k] = dot(float2(cos(a), sin(a)), f - float2(o));
-    }
-    float2 s = f * f * f * (f * (f * 6.0 - 15.0) + 10.0);
-    return mix(mix(corner[0], corner[1], s.x), mix(corner[2], corner[3], s.x), s.y);
-}
-
-static float fireworksClouds(float2 uv, int cells, int seed) {
-    float sum = 0.0, share = 0.5;
-    for (int i = 0; i < 6; i++) {
-        sum += share * fireworksNoise(uv * float(cells), cells, seed + i);
-        cells *= 2;
-        share *= 0.52;
-    }
-    return sum;
-}
-
 // Two kinds of clouds, and how steep a rough sea is in both directions.
 kernel void fireworksNoiseKernel(texture2d<float, access::write> clouds [[texture(0)]],
                                  texture2d<float, access::write> waves [[texture(1)]],
                                  uint2 at [[thread_position_in_grid]]) {
     float size = float(clouds.get_width());
     float2 uv = (float2(at) + 0.5) / size;
-    float a = fireworksClouds(uv, 4, 3), b = fireworksClouds(uv, 4, 17);
+    float a = tileClouds(uv, 4, 3, 0.52), b = tileClouds(uv, 4, 17, 0.52);
     float e = 1.0 / size;
     float2 slope;
-    slope.x = fireworksClouds(uv + float2(e, 0.0), 6, 31) - fireworksClouds(uv - float2(e, 0.0), 6, 31);
-    slope.y = fireworksClouds(uv + float2(0.0, e), 6, 31) - fireworksClouds(uv - float2(0.0, e), 6, 31);
+    slope.x = tileClouds(uv + float2(e, 0.0), 6, 31, 0.52) - tileClouds(uv - float2(e, 0.0), 6, 31, 0.52);
+    slope.y = tileClouds(uv + float2(0.0, e), 6, 31, 0.52) - tileClouds(uv - float2(0.0, e), 6, 31, 0.52);
     clouds.write(float4(saturate(0.5 + a * 1.15), saturate(0.5 + b * 1.15), 0.0, 0.0), at);
     waves.write(float4(clamp(slope * 0.5 / (e * 24.0), -1.0, 1.0), 0.0, 0.0), at);
 }

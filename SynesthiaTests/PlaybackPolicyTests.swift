@@ -137,7 +137,9 @@ struct PlaybackPolicyTests {
         #expect(policy(.demo).startupAction() == .start)
         #expect(policy(.systemAudio).startupAction() == .start)
         #expect(policy(.inputDevice).startupAction() == .doNothing)
-        #expect(policy(.audioFile, hasFile: true).startupAction() == .doNothing)
+        // Nor does a file play by itself. Whether it is still there somebody may know before they press Play.
+        #expect(policy(.audioFile, hasFile: true).startupAction() == .findFile)
+        #expect(policy(.audioFile).startupAction() == .doNothing)
     }
 
     // MARK: - Switching source
@@ -162,6 +164,21 @@ struct PlaybackPolicyTests {
     }
 
     // MARK: - The welcome sheet
+
+    /// ⌘O is off until the sheet of the first launch is answered, so nothing in it may tell anybody to press that.
+    @Test func theSheetNamesNoKeys() {
+        let words = [
+            PlaybackPolicy.words(for: AudioSourceError.emptyFile, about: "Song.flac"),
+            PlaybackPolicy.words(for: CocoaError(.fileReadCorruptFile), about: "Song.flac"),
+            PlaybackPolicy.words(forMissing: "Song.flac"),
+        ]
+        for words in words {
+            #expect(words.hasSuffix(" (⌘O)."))
+            let inTheSheet = PlaybackPolicy.inTheSheet(words)
+            #expect(
+                !inTheSheet.contains("⌘") && inTheSheet.hasSuffix(".") && inTheSheet.contains("“Song.flac”"))
+        }
+    }
 
     /// The App Review path: grants nothing, must still see it work.
     /// `docs/app-store-metadata.md` depends on this staying true.

@@ -1,4 +1,5 @@
 import AppKit
+import Combine
 import Observation
 
 /// When what is over the canvas goes away by itself. It is told everything, the time as well, and only decides.
@@ -10,20 +11,21 @@ nonisolated struct ChromeIdle: Sendable {
         /// The pods, after the last key, for whoever goes through them with Tab and stops to read. It can't be for good:
         /// with macOS's keyboard navigation the focus is in them from the moment the window opens.
         var fadesFromKeys = 10.0
-        /// The gallery, after the last movement or key. It covers half of the canvas and holds the Director back, so one
-        /// that somebody has forgotten would be there all evening.
+        /// The gallery, after the last movement, click, scroll or key. It covers half of the canvas and holds the
+        /// Director back, so one that somebody has forgotten would be there all evening.
         var closes = 60.0
     }
 
     var patience = Patience()
     var lastTouch: Double
-    /// The pointer rests on something, or somebody is reading it.
+    /// The pointer rests on one of the pods. That doesn't hold the gallery: after every click on a picture the pointer
+    /// is on it, and most people leave it there.
     var isHeld = false
     /// The keys go to something in the pods.
     var hasFocus = false
     var panel: CanvasChrome.Panel?
-    /// Whoever uses VoiceOver never moves the pointer, which is what would bring anything back.
-    var isSpoken = false
+    /// Somebody gets around without the pointer, whose movement is what would bring anything back.
+    var isAssisted = false
 
     enum End: Equatable, Sendable {
         case never
@@ -34,12 +36,25 @@ nonisolated struct ChromeIdle: Sendable {
     }
 
     var end: End {
-        guard !isHeld, !isSpoken else { return .never }
+        guard !isAssisted else { return .never }
         return switch panel {
+        case nil where isHeld: .never
         case nil: .fades(at: lastTouch + (hasFocus ? patience.fadesFromKeys : patience.fades))
         case .gallery: .closes(at: lastTouch + patience.closes)
         case .options: .never
         }
+    }
+
+    /// Who that is, as far as macOS says. VoiceOver and Switch Control go from one thing in the window to the next, so
+    /// what has faded isn't there for them. Voice Control would be another, but no app is told that it is on, and the menu
+    /// bar has everything for it.
+    static func isAssisted(voiceOver: Bool, switchControl: Bool) -> Bool { voiceOver || switchControl }
+
+    /// The same, now and whenever one of the two is turned on or off. Tests bring a `workspace` of their own.
+    static func assistance(by workspace: NSWorkspace) -> some Publisher<Bool, Never> {
+        workspace.publisher(for: \.isVoiceOverEnabled)
+            .combineLatest(workspace.publisher(for: \.isSwitchControlEnabled))
+            .map { isAssisted(voiceOver: $0, switchControl: $1) }
     }
 }
 
@@ -63,10 +78,15 @@ final class CanvasChrome {
         didSet { if panel != oldValue { touch() } }
     }
     private(set) var isFullScreen = false
-    /// Whether VoiceOver is on. Whoever turns it on once the pods have faded would find nothing to go to, and has no
-    /// reason to move the pointer.
-    @ObservationIgnored var isSpoken = NSWorkspace.shared.isVoiceOverEnabled {
-        didSet { if isSpoken != oldValue { touch() } }
+    /// Whether VoiceOver or Switch Control is on. Whoever turns one on once the pods have faded would find nothing to go
+    /// to, and has no reason to move the pointer.
+    @ObservationIgnored var isAssisted = CanvasChrome.isAssistedNow {
+        didSet { if isAssisted != oldValue { touch() } }
+    }
+    static var isAssistedNow: Bool {
+        ChromeIdle.isAssisted(
+            voiceOver: NSWorkspace.shared.isVoiceOverEnabled,
+            switchControl: NSWorkspace.shared.isSwitchControlEnabled)
     }
 
     @ObservationIgnored weak var window: NSWindow?
@@ -86,7 +106,7 @@ final class CanvasChrome {
     var idle: ChromeIdle {
         ChromeIdle(
             patience: patience, lastTouch: lastTouch, isHeld: !held.isEmpty, hasFocus: hasFocus, panel: panel,
-            isSpoken: isSpoken)
+            isAssisted: isAssisted)
     }
 
     func toggle(_ panel: Panel) { self.panel = self.panel == panel ? nil : panel }
@@ -131,15 +151,26 @@ final class CanvasChrome {
         }
     }
 
-    /// The window is closed.
+    /// The window is closed. SwiftUI can keep what was in it, and a timeline that is there goes on drawing. Whoever opens
+    /// the window again finds the pods, because `ContentView` touches it.
     func close() {
         panel = nil
         waiting?.cancel()
+        isVisible = false
     }
 
     // MARK: - Full screen
 
     func toggleFullScreen() { window?.toggleFullScreen(nil) }
 
-    func noteFullScreen() { isFullScreen = window?.styleMask.contains(.fullScreen) ?? false }
+    func noteFullScreen() { noteFullScreen(window?.styleMask.contains(.fullScreen) ?? false) }
+
+    /// The pods are somewhere else in the window now, and nobody reports that the pointer isn't on them any more until it
+    /// moves. They would be over the picture for as long as somebody leans back.
+    func noteFullScreen(_ isOn: Bool) {
+        guard isOn != isFullScreen else { return }
+        isFullScreen = isOn
+        held = []
+        touch()
+    }
 }

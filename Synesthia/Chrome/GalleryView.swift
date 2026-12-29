@@ -20,6 +20,8 @@ struct GalleryView: View {
     @State private var steps = 0
     private static let picturesPerStep = 3
     @FocusState private var isFocused: Bool
+    /// The picture that Tab has gone to, with macOS's keyboard navigation.
+    @FocusState private var focusedCell: String?
 
     /// Of the panel.
     private static let corner: CGFloat = 24
@@ -63,6 +65,20 @@ struct GalleryView: View {
         }
         .onExitCommand { chrome.panel = nil }
         .onAppear { isFocused = true }
+        // Or F and H would be about another one than the ring is around. Whoever gets there with Tab presses no key that
+        // this view hears of.
+        .onChange(of: focusedCell) {
+            guard let focusedCell else { return }
+            chrome.touch()
+            gallery.select(focusedCell)
+        }
+        // The other way round, for the arrows and the pointer. Where the pictures scroll, the next one may not be there
+        // yet, and when the last one goes, SwiftUI gives the focus to any other. So there the ring goes, and the plate
+        // alone says which one the keys are about.
+        .onChange(of: gallery.cursor) {
+            guard focusedCell != nil, focusedCell != gallery.selected else { return }
+            if grid.scrolls { isFocused = true } else { focusedCell = gallery.selected }
+        }
         .task { await fill() }
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Gallery")
@@ -174,6 +190,12 @@ struct GalleryView: View {
             .scrollIndicators(grid.scrolls ? .automatic : .never)
             // Or nobody would know that there are more.
             .scrollIndicatorsFlash(onAppear: grid.scrolls)
+            // Whoever scrolls with two fingers moves no pointer.
+            .onScrollGeometryChange(for: CGFloat.self) {
+                $0.contentOffset.y
+            } action: { _, _ in
+                chrome.touch()
+            }
             // The plate behind the one that the keys are about is a little larger than the picture, and would be cut off.
             .frame(height: grid.visibleHeight + 2 * GalleryCell.plate)
             .padding(-GalleryCell.plate)
@@ -199,11 +221,13 @@ struct GalleryView: View {
             pick: { act(gallery.pick(descriptor.id, on: appState.visualizerID)) },
             act: act
         )
+        .focused($focusedCell, equals: descriptor.id)
         .id(descriptor.id)
         .onContinuousHover { phase in
             guard case .active = phase else { return }
             let pointer = NSEvent.mouseLocation
             guard pointer != pointerAtKey else { return }
+            chrome.touch()
             pointerAtKey = nil
             gallery.select(descriptor.id)
         }
@@ -238,14 +262,36 @@ struct GalleryView: View {
         chrome.touch()
         pointerAtKey = NSEvent.mouseLocation
         gallery.columns = grid.columns
-        if let action = gallery.press(key, on: appState.visualizerID, isRepeat: isRepeat) { act(action) }
+        let before = gallery.cursor
+        let action = gallery.press(key, on: appState.visualizerID, isRepeat: isRepeat)
+        if let action { act(action) }
+        let movesFocus = focusedCell != nil && !grid.scrolls
+        if Gallery.hasToSay(moved: gallery.cursor != before, action, movesFocus: movesFocus) {
+            announceSelected()
+        }
         return .handled
     }
 
+    private func announceSelected() {
+        guard let selected else { return }
+        let director = appState.director
+        appState.announce(
+            .passing(
+                Gallery.announcement(
+                    name: selected.name, isOn: appState.visualizerID == selected.id,
+                    isFavorite: director.favorites.contains(selected.id),
+                    isHidden: director.hidden.contains(selected.id))))
+    }
+
     private func act(_ action: Gallery.Action) {
+        // A click needs no movement before it.
+        chrome.touch()
         let director = appState.director
         switch action {
         case .pick(let id): appState.chooseVisualizer(id)
+        case .keep(let id):
+            appState.chooseVisualizer(id)
+            chrome.panel = nil
         case .toggleFavorite(let id): director.setFavorite(id, !director.favorites.contains(id))
         case .toggleHidden(let id): director.setHidden(id, !director.hidden.contains(id))
         case .close: chrome.panel = nil
@@ -302,7 +348,7 @@ struct GalleryCell: View {
         .contextMenu { menu }
         .help(
             isOn
-                ? "\(descriptor.tagline).\nOn now. Click to close the gallery."
+                ? "\(descriptor.tagline).\nOn now. Click to keep it and close the gallery."
                 : "\(descriptor.tagline).\nClick to show it."
         )
         .accessibilityElement(children: .ignore)

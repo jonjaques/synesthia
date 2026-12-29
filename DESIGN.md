@@ -322,7 +322,7 @@ One 3pt line in the pod for the sound, where the artist is otherwise: a 9pt tick
 - **Do** keep every pod in the app's bottom band at exactly 56pt (`chromePodHeight`).
 - **Do** derive a nested radius as outer minus inset (pod: 16 − 6 = 10).
 - **Do** give every animated thing a stop: the film has a button, and with `prefers-reduced-motion` nothing on the site plays by itself. The app honors Reduce Motion by damping beat-driven flashing and smoothing brightness — a new visual with transient-driven luminance must too.
-- **Do** keep the app's chrome pinned when VoiceOver is running (`NSWorkspace.isVoiceOverEnabled`) — auto-hide on pointer idle is hostile to anyone who never moves a pointer.
+- **Do** keep the app's chrome pinned when VoiceOver or Switch Control is running (`CanvasChrome.isAssistedNow`) — auto-hide on pointer idle is hostile to anyone who never moves a pointer.
 - **Do** ship real alt text that describes what the visualizer looks like, not "screenshot of the app".
 - **Do** check `astro.config.mjs` before using a font weight; the display face ships one and the body face two.
 - **Do** close the tactile-vs-reticent gap named in Components, verified against a bright canvas frame.

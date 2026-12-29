@@ -12,20 +12,20 @@ import Testing
 /// crash: every field after the edit silently lands in the wrong shader
 /// variable, which looks like a visualizer that has gone subtly wrong for no
 /// reason. Nothing caught that before. Now the MSL side has a
-/// `static_assert(sizeof(VizUniforms) == 304)` and this file pins the Swift
+/// `static_assert(sizeof(VizUniforms) == 312)` and this file pins the Swift
 /// side to the same layout, so a one-sided edit fails the build or fails here.
 @MainActor
 struct VizUniformsTests {
 
     // MARK: - Layout
 
-    @Test func structIs76Floats() {
+    @Test func structIs78Floats() {
         // The number quoted in VisualizerCore.swift, Shared.h and
         // docs/rendering.md. `stride` is what gets copied to the GPU.
-        #expect(MemoryLayout<VizUniforms>.size == 304)
-        #expect(MemoryLayout<VizUniforms>.stride == 304)
+        #expect(MemoryLayout<VizUniforms>.size == 312)
+        #expect(MemoryLayout<VizUniforms>.stride == 312)
         #expect(MemoryLayout<VizUniforms>.stride % MemoryLayout<Float>.stride == 0)
-        #expect(MemoryLayout<VizUniforms>.stride / MemoryLayout<Float>.stride == 76)
+        #expect(MemoryLayout<VizUniforms>.stride / MemoryLayout<Float>.stride == 78)
     }
 
     /// Every field, in order, at the offset the MSL struct puts it. Spelled out
@@ -93,6 +93,8 @@ struct VizUniformsTests {
             ("cover9", \VizUniforms.cover9, 292),
             ("cover10", \VizUniforms.cover10, 296),
             ("cover11", \VizUniforms.cover11, 300),
+            ("riseHit", \VizUniforms.riseHit, 304),
+            ("sinceRise", \VizUniforms.sinceRise, 308),
         ]
         for (name, keyPath, offset) in expected {
             #expect(MemoryLayout<VizUniforms>.offset(of: keyPath) == offset, "\(name) moved")
@@ -118,7 +120,7 @@ struct VizUniformsTests {
                 if let slot = Int(name.dropFirst(field.count)) { names[index] = "\(array)[\(slot)]" }
             }
         }
-        #expect(names.count == 74)
+        #expect(names.count == 76)
         let choice = names.enumerated().reversed().reduce("-1.0") { rest, field in
             "(int(x) == \(field.offset) ? u.\(field.element) : \(rest))"
         }
@@ -220,8 +222,7 @@ struct VizUniformsTests {
                 "orbits": 5, "spread": 6, "halos": 7, "impact": 8, "form": 9,
             ],
             "bars": [
-                "columns": 0, "segments": 1, "peaks": 2, "glow": 3,
-                "deskPanel": 4, "desk": 5, "channels": 6, "meters": 7,
+                "columns": 0, "segments": 1, "peaks": 2, "display": 3, "deskPanel": 4, "finish": 5,
             ],
             "holidays": [
                 "flameColor": 0, "flameHeight": 1, "flicker": 2, "sparks": 3,
@@ -234,9 +235,15 @@ struct VizUniformsTests {
             "fireworks": ["shells": 0, "smoke": 1, "city": 2, "wind": 3],
             "mycelium": ["colonies": 0, "reach": 1, "wander": 2, "relief": 3],
             "ink": ["flow": 0, "pigment": 1, "paper": 2, "swirl": 3],
+            "ferrofluid": ["spikes": 0, "pool": 1, "lamps": 2, "film": 3],
             "pulsar": ["lines": 0, "height": 1, "tilt": 2, "color": 3],
+            "kaleido": ["folds": 0, "zoom": 1, "trails": 2, "spokes": 3],
             "laser-show": ["beams": 0, "fog": 1, "wall": 2, "crowd": 3],
+            "medusa": ["count": 0, "tentacles": 1, "light": 2, "depth": 3],
+            "marbling": ["drops": 0, "comb": 1, "grain": 2, "paper": 3],
+            "murmuration": ["birds": 0, "hour": 1, "falcon": 2],
             "lissajous": ["tube": 0, "afterglow": 1, "focus": 2, "grid": 3],
+            "rain": ["rain": 0, "mist": 1, "lights": 2, "wind": 3],
         ]
         #expect(Set(expected.keys) == Set(VisualizerRegistry.shared.all.map(\.id)), "a visualizer has no row")
         for (id, table) in expected {

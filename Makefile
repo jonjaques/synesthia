@@ -58,6 +58,13 @@ SIGNING := CODE_SIGN_STYLE=Manual CODE_SIGN_IDENTITY=- DEVELOPMENT_TEAM= PROVISI
 # xcodebuild hands the tests what begins like this, without the prefix. The one that asks
 # Music Understanding itself doesn't run there.
 export TEST_RUNNER_CI := $(CI)
+# Hundreds of tests follow a visualizer through minutes of music, frame by frame, which takes a
+# runner a quarter of an hour without the optimizer. `assert` counts all the same. Only the app is
+# compiled with it, because the tests themselves would take ten minutes that way and run no faster.
+# On a Mac where somebody works, a build has to be quick after a change to one file, and this one isn't.
+OPTIMIZED := SWIFT_OPTIMIZATION_LEVEL='$$(LEVEL_$$(TARGET_NAME))' LEVEL_Synesthia=-O LEVEL_SynesthiaTests=-Onone \
+	SWIFT_COMPILATION_MODE='$$(MODE_$$(TARGET_NAME))' MODE_Synesthia=wholemodule MODE_SynesthiaTests=singlefile \
+	OTHER_SWIFT_FLAGS='$$(inherited) -assert-config Debug'
 endif
 
 .PHONY: help build bump build-direct run test clean app-path \
@@ -94,7 +101,7 @@ run: build ## Build and launch the app
 	open "$(BUILT_PRODUCTS_DIR)/Synesthia.app"
 
 test: ## Run the SynesthiaTests suite
-	xcodebuild test -project $(PROJECT) -scheme $(SCHEME) -destination '$(DESTINATION)' $(SIGNING)
+	xcodebuild test -project $(PROJECT) -scheme $(SCHEME) -destination '$(DESTINATION)' $(SIGNING) $(OPTIMIZED)
 
 clean: ## Clean the Xcode build and everything in build/, the runs of `make visualizers` too
 	xcodebuild -project $(PROJECT) -scheme $(SCHEME) clean

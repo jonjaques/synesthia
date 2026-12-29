@@ -106,14 +106,12 @@ struct InTimeWithTheEarTests {
         return (time - Room.start - end).remainder(dividingBy: Double(rulerLength) / Room.rate)
     }
 
-    private let stores = Stores()
-
     // MARK: - One moment in every frame
 
     /// What the count, the Pulse and the Snapshot say in a frame is about the sound that is heard when it is seen.
     @Test(arguments: [0.2, 2])
     func everythingInAFrameIsAboutWhatIsHeard(way: Double) async throws {
-        let room = Room(way: way, store: stores.make(), sound: Self.ruler)
+        let room = Room(way: way, store: OwnDefaults(), sound: Self.ruler)
         _ = try await room.draw(seconds: 12 + way)
         var last = room.clock.moment
         for frame in try await room.draw(seconds: 6) {
@@ -141,7 +139,7 @@ struct InTimeWithTheEarTests {
     /// Without a way to the ear the sound that is heard when a frame is seen hasn't been played yet when it is drawn. The
     /// count knows when its beats will be. Of the Snapshots there is only the newest.
     @Test func withoutAnyDelayTheCountIsAheadOfTheSound() async throws {
-        let room = Room(way: 0, store: stores.make(), sound: Self.ruler)
+        let room = Room(way: 0, store: OwnDefaults(), sound: Self.ruler)
         _ = try await room.draw(seconds: 12)
         for frame in try await room.draw(seconds: 6) {
             let beat = (frame.seen / Metronome.period).rounded(.down)
@@ -160,7 +158,7 @@ struct InTimeWithTheEarTests {
         let song = TestSong(name: "house")
         let (sound, rate) = try song.sound()
         let (truth, map) = try (song.truth(), song.map())
-        let room = Room(StoredReadings(try song.readings()), way: way, store: stores.make()) {
+        let room = Room(StoredReadings(try song.readings()), way: way, store: OwnDefaults()) {
             let index = Int(Double($0) * rate / Room.rate)
             return index < sound.count ? sound[index] : 0
         }
@@ -207,7 +205,7 @@ struct InTimeWithTheEarTests {
         func play(_ way: Double) async throws -> [SongMoment] {
             // Who plays is only known since the last Reading, and two seconds later there has been another one.
             let reader = StoredReadings(readings, playing: .init(drum: 1))
-            let room = Room(reader, way: way, store: stores.make()) {
+            let room = Room(reader, way: way, store: OwnDefaults()) {
                 let index = Int(Double($0) * rate / Room.rate)
                 return index < sound.count ? sound[index] : 0
             }
@@ -230,7 +228,7 @@ struct InTimeWithTheEarTests {
     /// although the map would know when the last ones were, had there been any.
     @Test(arguments: [0.2, 2])
     func nothingBeatsBeforeTheFirstNote(way: Double) async throws {
-        let room = Room(source: .audioFile, way: way, store: stores.make(), sound: Self.ruler)
+        let room = Room(source: .audioFile, way: way, store: OwnDefaults(), sound: Self.ruler)
         room.clock.change(to: .audioFile, at: Room.start)
         room.clock.listener.know(
             try TestSong(name: "house").map(), at: SongPlace(position: 0, time: Room.start))
@@ -243,7 +241,7 @@ struct InTimeWithTheEarTests {
 
     /// Whoever plays in the room is heard at once, whatever the Mac plays to.
     @Test func aMicrophoneHasNoWayToTheEar() async throws {
-        let room = Room(source: .inputDevice, way: 2, store: stores.make(), sound: Self.ruler)
+        let room = Room(source: .inputDevice, way: 2, store: OwnDefaults(), sound: Self.ruler)
         room.ear.delay = 300
         _ = try await room.draw(seconds: 12)
         for frame in try await room.draw(seconds: 1) {
@@ -257,7 +255,7 @@ struct InTimeWithTheEarTests {
     /// Somebody turns on an AirPlay speaker and off again. The count never goes back, and a moment later the picture is
     /// where the sound is.
     @Test func neitherTheMomentNorTheCountGoesBack() async throws {
-        let room = Room(way: 0.01, store: stores.make(), sound: Self.ruler)
+        let room = Room(way: 0.01, store: OwnDefaults(), sound: Self.ruler)
         _ = try await room.draw(seconds: 12)
         var last = (moment: try #require(room.clock.frame).time, song: room.clock.moment, now: room.now)
         var standing = 0
@@ -294,7 +292,7 @@ struct InTimeWithTheEarTests {
     @Test(arguments: [-0.02, 0, 0.02, 0.1, 0.2])
     func aKickCountsOnceHoweverLongThePictureWaits(after: Double) async throws {
         // As the app ships, where the count goes by the kicks too.
-        let room = Room(way: 0.02, listens: false, store: stores.make()) {
+        let room = Room(way: 0.02, listens: false, store: OwnDefaults()) {
             let since = (Double($0) / Room.rate).truncatingRemainder(dividingBy: 0.5)
             return Float(0.6 * exp(-since / 0.05) * sin(2 * .pi * 60 * since))
         }
@@ -335,7 +333,7 @@ struct InTimeWithTheEarTests {
     /// picture is about the old one, with its beat.
     @Test func theOldSongIsHeardToItsEnd() async throws {
         // The next one is much quieter.
-        let room = Room(way: 2, store: stores.make()) { Self.ruler($0) * ($0 < 14 * 48_000 ? 1 : 0.02) }
+        let room = Room(way: 2, store: OwnDefaults()) { Self.ruler($0) * ($0 < 14 * 48_000 ? 1 : 0.02) }
         let before = try #require(try await room.draw(seconds: 14).last).song
         #expect(before.hasGrid && before.confidence == 1)
         let change = room.now
@@ -355,7 +353,7 @@ struct InTimeWithTheEarTests {
     /// A Player has gone somewhere else in its song, so song memory takes the map away. What is still on its way to the
     /// ear is from before that, and its frames go by the map to the end.
     @Test func whatWasHandedOverStillGoesByItsMap() async throws {
-        let room = Room(way: 2, store: stores.make(), sound: Self.ruler)
+        let room = Room(way: 2, store: OwnDefaults(), sound: Self.ruler)
         // Before its first Drop.
         let map = try TestSong(name: "house").map()
         let place = try #require(map.drops.first) - 12
@@ -375,7 +373,7 @@ struct InTimeWithTheEarTests {
     /// The source stops. The picture goes on for as long as there is something to hear, and then fades.
     @Test(arguments: [0, 2.0])
     func thePictureStopsWithTheSound(way: Double) async throws {
-        let room = Room(way: way, store: stores.make(), sound: Self.ruler)
+        let room = Room(way: way, store: OwnDefaults(), sound: Self.ruler)
         _ = try await room.draw(seconds: 6)
         room.end = Int((room.now - Room.start) * Room.rate)
         let stop = room.now
@@ -389,24 +387,9 @@ struct InTimeWithTheEarTests {
 
 }
 
-/// Stored settings for one test, which go with it. All the checkouts on a Mac run their tests in the same container.
-private final class Stores {
-    private var names: [String] = []
-
-    func make() -> UserDefaults {
-        let name = "SynesthiaTests.\(UUID().uuidString)"
-        names.append(name)
-        return UserDefaults(suiteName: name)!
-    }
-
-    isolated deinit { for name in names { UserDefaults.standard.removePersistentDomain(forName: name) } }
-}
-
 /// What the app does when the Mac gets other devices, or none that answer. These wait for things that happen on other
 /// threads, so they don't take turns.
 struct OtherDevicesTests {
-    private let stores = Stores()
-
     private func makeApp(
         _ hardware: MadeUpHardware, _ store: UserDefaults, speakers: MadeUpSpeakers = MadeUpSpeakers(),
         microphones: MadeUpMicrophones = MadeUpMicrophones(),
@@ -429,7 +412,8 @@ struct OtherDevicesTests {
                     intake: $0, limit: .seconds(3_600), isAllowed: { true }, openEar: microphones.open)
             },
             fileSource: {
-                FileSource(intake: $0, limit: .seconds(3_600), makeEngine: speakers.makeEngine)
+                FileSource(
+                    intake: speakers.intake($0), limit: .seconds(3_600), makeEngine: speakers.makeEngine)
             })
     }
 
@@ -452,7 +436,7 @@ struct OtherDevicesTests {
     /// The frames follow what Core Audio says about a device, and what the user adds for it. Every device gets its own
     /// back, also after the app was closed.
     @Test func theFramesFollowTheDeviceAndTheSlider() async {
-        let store = stores.make()
+        let store = OwnDefaults()
         let (desk, sofa) = (
             OutputDevice.madeUp("Desk", way: 0.05),
             OutputDevice.madeUp("Sofa", way: 1.8, rate: 44_100, isAirPlay: true)
@@ -504,7 +488,7 @@ struct OtherDevicesTests {
     /// Nobody can set more than the slider goes, and a device that says something impossible is believed for as long as
     /// anybody remembers what there was to hear.
     @Test func theWayHasItsLimits() {
-        let ear = WayToTheEar(defaults: stores.make())
+        let ear = WayToTheEar(defaults: OwnDefaults())
         ear.delay = 100
         #expect(ear.delay == 0 && ear.seconds(for: .systemAudio) == 0)
         ear.follow(.madeUp("Desk", way: 0))
@@ -526,7 +510,7 @@ struct OtherDevicesTests {
     /// is an answer after all, it takes that back.
     @Test func aFrozenCoreAudioCostsTheSoundAndNotTheApp() async {
         let hardware = MadeUpHardware()
-        let app = makeApp(hardware, stores.make())
+        let app = makeApp(hardware, OwnDefaults())
         app.followHardware(patience: .milliseconds(20))
         await eventually { app.statusMessage != nil }
         #expect(app.statusMessage == AudioSourceError.notAnswering.localizedDescription)
@@ -545,7 +529,7 @@ struct OtherDevicesTests {
     /// The Mac gets another output while the Demo Track plays, and its engine falls silent without a word. The app hears
     /// of it from the hardware and has another one made.
     @Test func theDemoTrackGoesOnWithAnotherDevice() async {
-        let (speakers, store) = (MadeUpSpeakers(), stores.make())
+        let (speakers, store) = (MadeUpSpeakers(), OwnDefaults())
         store.set(true, forKey: "hasSeenWelcome")
         let hardware = MadeUpHardware(SoundDevices(output: .madeUp("Desk", way: 0.01)))
         let app = makeApp(hardware, store, speakers: speakers)
@@ -573,7 +557,7 @@ struct OtherDevicesTests {
     /// Core Audio stops answering while system audio plays. Whoever chooses the Demo Track then doesn't wait for a tap
     /// that is never closed.
     @Test func aTapThatIsStuckHoldsNobodyUp() async {
-        let (speakers, store, gate) = (MadeUpSpeakers(), stores.make(), DispatchSemaphore(value: 0))
+        let (speakers, store, gate) = (MadeUpSpeakers(), OwnDefaults(), DispatchSemaphore(value: 0))
         store.set("systemAudio", forKey: "sourceKind")
         store.set(true, forKey: "hasSeenWelcome")
         let app = makeApp(MadeUpHardware(), store, speakers: speakers) { StuckTap($0, $1, until: gate) }
@@ -590,7 +574,7 @@ struct OtherDevicesTests {
     /// Two changes of the source right after one another, while the Demo Track takes its time to stop. On a busy Mac either
     /// of them can be through with that first. Whichever it is, the last one decides, and the other takes nothing away.
     @Test func onlyTheLastOfTwoChangesOfTheSourceCounts() async {
-        let (store, pauses, gate) = (stores.make(), DispatchSemaphore(value: 0), DispatchSemaphore(value: 0))
+        let (store, pauses, gate) = (OwnDefaults(), DispatchSemaphore(value: 0), DispatchSemaphore(value: 0))
         store.set(true, forKey: "hasSeenWelcome")
         let app = makeApp(MadeUpHardware(), store, speakers: MadeUpSpeakers(pauses: pauses)) {
             StuckTap($0, $1, until: gate)
@@ -606,10 +590,11 @@ struct OtherDevicesTests {
                 through += 1
             }
         }
-        // One of them is through with everything before the other goes on.
+        // One of them is through with everything before the other goes on. If the test had to wait for the main actor in
+        // between, it may find both of them through at once.
         for count in 1...2 {
             pauses.signal()
-            await eventually { through == count }
+            await eventually { through >= count }
         }
         // The tap has let the listener hear something at once, and it is still there.
         let (source, held) = (app.songClock.source, app.songClock.listener.held)
@@ -622,7 +607,7 @@ struct OtherDevicesTests {
     /// The interface that the user has chosen is unplugged. The app says that it has stopped, and doesn't go on with the
     /// microphone in the Mac.
     @Test func anUnpluggedInterfaceIsNotReplacedByTheMicrophone() async throws {
-        let (store, microphones) = (stores.make(), MadeUpMicrophones())
+        let (store, microphones) = (OwnDefaults(), MadeUpMicrophones())
         store.set("inputDevice", forKey: "sourceKind")
         let both = [
             AudioInputDevice(id: 7, name: "Interface"), AudioInputDevice(id: 1, name: "Microphone"),
@@ -651,7 +636,7 @@ struct OtherDevicesTests {
     /// Somebody chooses a headset, whose microphone takes seconds to open, and presses Stop Listening before it has. The
     /// button says so all that time, and nothing may listen afterwards.
     @Test func aMicrophoneThatIsStillOpeningCanBeStopped() async throws {
-        let (store, openings) = (stores.make(), DispatchSemaphore(value: 0))
+        let (store, openings) = (OwnDefaults(), DispatchSemaphore(value: 0))
         let microphones = MadeUpMicrophones(openings: openings)
         store.set("inputDevice", forKey: "sourceKind")
         let app = makeApp(MadeUpHardware(), store, microphones: microphones)

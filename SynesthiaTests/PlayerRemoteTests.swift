@@ -21,7 +21,7 @@ struct PlayerRemoteTests {
     // MARK: - Connecting
 
     @Test func connectingAsksOnceAndGetsTheButtons() async throws {
-        let defaults = defaults()
+        let defaults = OwnDefaults()
         let remote = remote(defaults)
         observer.ingest(.track(Self.song), from: .music)
         #expect(remote.connection(to: .music) == .open)
@@ -48,7 +48,7 @@ struct PlayerRemoteTests {
     }
 
     @Test func aRefusalLeavesTheBadgeAlone() async {
-        let defaults = defaults()
+        let defaults = OwnDefaults()
         let remote = remote(defaults)
         let connecting = Task { await remote.connect(.music) }
         await eventually { players.questions == 1 }
@@ -71,7 +71,7 @@ struct PlayerRemoteTests {
     @Test func aQuestionNobodyAnswersDoesNotKeepTheBadgeConnecting() async {
         var limits = Self.limits
         limits.question = .milliseconds(20)
-        let remote = remote(defaults(), limits: limits)
+        let remote = remote(OwnDefaults(), limits: limits)
         let connecting = Task { await remote.connect(.music) }
         await eventually { players.questions == 1 }
         await eventually { remote.connection(to: .music) == .open }
@@ -89,7 +89,7 @@ struct PlayerRemoteTests {
     @Test func aPlayerThatQuitsDuringTheQuestionLeavesNothingBehind() async {
         var limits = Self.limits
         limits.question = .milliseconds(20)
-        let remote = remote(defaults(), limits: limits)
+        let remote = remote(OwnDefaults(), limits: limits)
         let connecting = Task { await remote.connect(.music) }
         await eventually { players.questions == 1 }
 
@@ -113,7 +113,7 @@ struct PlayerRemoteTests {
 
     @Test func aPlayerThatIsNotRunningIsNotAskedAbout() async {
         players.change(.music) { $0.isRunning = false }
-        let remote = remote(defaults())
+        let remote = remote(OwnDefaults())
         #expect(await remote.connect(.music).error == .notRunning(.music))
         #expect(remote.connection(to: .music) == .open)
         #expect(players.questions == 0)
@@ -124,7 +124,7 @@ struct PlayerRemoteTests {
     @Test func aPermissionThatDoesNotWorkIsNotTheUsersNo() async {
         players.change(.music) { $0.permission = 0 }
         let remote = PlayerRemote(
-            observer: observer, line: Refusing(players: players), linkedCovers: nil, defaults: defaults(),
+            observer: observer, line: Refusing(players: players), linkedCovers: nil, defaults: OwnDefaults(),
             limits: Self.limits, isRunning: { [players] in players.isRunning($0) })
         #expect(await remote.connect(.music).error == .failed(.music, code: -1743))
         #expect(remote.connection(to: .music) == .open)
@@ -187,7 +187,7 @@ struct PlayerRemoteTests {
             $0.hangs = true
             $0.permission = 0
         }
-        let remote = remote(defaults(), limits: Self.impatient)
+        let remote = remote(OwnDefaults(), limits: Self.impatient)
         #expect(await remote.connect(.music).error == .notAnswering(.music))
         #expect(remote.connection(to: .music) == .connected, "macOS has said yes")
     }
@@ -222,7 +222,7 @@ struct PlayerRemoteTests {
     }
 
     @Test func turningItOffEndsIt() async {
-        let defaults = defaults()
+        let defaults = OwnDefaults()
         let remote = await connectedRemote(defaults)
         remote.disconnect(.music)
         #expect(remote.connection(to: .music) == .declined)
@@ -244,7 +244,7 @@ struct PlayerRemoteTests {
             $0.isRunning = false
             $0.permission = 0
         }
-        let defaults = defaults(["playerControlEnabled": true])
+        let defaults = OwnDefaults(["playerControlEnabled": true])
         let remote = remote(defaults)
         remote.look()
         await eventually { remote.connection(to: .music) == .connected }
@@ -264,7 +264,7 @@ struct PlayerRemoteTests {
     /// It was on, but macOS has a no for Music, and nobody ever connected Spotify.
     @Test func theOldSwitchConnectsNobodyElse() async {
         players.change(.music) { $0.permission = -1743 }
-        let remote = remote(defaults(["playerControlEnabled": true]))
+        let remote = remote(OwnDefaults(["playerControlEnabled": true]))
         remote.look()
         await eventually { remote.connection(to: .music) == .declined }
         remote.look()
@@ -277,7 +277,7 @@ struct PlayerRemoteTests {
         players.change(.music) { $0.permission = 0 }
         players.change(.spotify) { $0.permission = 0 }
         for stored in [[:], ["playerControlEnabled": false]] {
-            let remote = remote(defaults(stored))
+            let remote = remote(OwnDefaults(stored))
             remote.look()
             remote.askConnectedPlayers()
             observer.ingest(.track(Self.song), from: .music)
@@ -292,7 +292,7 @@ struct PlayerRemoteTests {
     /// Turned off in 2.0, with the old switch still there.
     @Test func aNewAnswerCountsForMoreThanTheOldSwitch() async throws {
         players.change(.music) { $0.permission = 0 }
-        let remote = remote(defaults(["playerControlEnabled": true, "playerControl.music": false]))
+        let remote = remote(OwnDefaults(["playerControlEnabled": true, "playerControl.music": false]))
         remote.look()
         try await Task.sleep(for: .milliseconds(50))
         #expect(remote.connection(to: .music) == .declined)
@@ -301,7 +301,7 @@ struct PlayerRemoteTests {
 
     /// The way `take-screenshots.sh` passes it. A value from the command line is a string.
     @Test func theCommandLineCanConnect() {
-        let remote = remote(defaults(["playerControl.music": "YES", "playerControl.spotify": "NO"]))
+        let remote = remote(OwnDefaults(["playerControl.music": "YES", "playerControl.spotify": "NO"]))
         #expect(remote.connection(to: .music) == .connected)
         #expect(remote.connection(to: .spotify) == .declined)
     }
@@ -314,7 +314,7 @@ struct PlayerRemoteTests {
         observer.evict(bundleID: MediaPlayer.music.bundleID)
         observer.evict(bundleID: MediaPlayer.spotify.bundleID)
 
-        let remote = remote(defaults(["playerControl.music": true, "playerControl.spotify": true]))
+        let remote = remote(OwnDefaults(["playerControl.music": true, "playerControl.spotify": true]))
         remote.askConnectedPlayers()
         await eventually { observer.current != nil }
         #expect(observer.current?.player == .music)
@@ -331,7 +331,7 @@ struct PlayerRemoteTests {
         }
         observer.ingest(.track(Self.song), from: .music)
         let silence = itQuits ? PlayerRemoteError.notRunning(.music) : .notAnswering(.music)
-        let defaults = defaults([:], "silence.\(event).\(itQuits)")
+        let defaults = OwnDefaults()
         #expect(await remote(defaults, limits: Self.impatient).connect(.music).error == silence)
         #expect(observer.current?.track == Self.song)
 
@@ -425,7 +425,7 @@ struct PlayerRemoteTests {
             fetched.withLock { $0.append(link) }
             return Self.picture
         }
-        let defaults = defaults(["playerControlEnabled": true])
+        let defaults = OwnDefaults(["playerControlEnabled": true])
         let remote = remote(defaults, covers: covers)
         #expect(remote.note(for: .spotify) == "from the web", "the button says it before anybody clicks")
         #expect(remote.hasCovers(.spotify))
@@ -470,7 +470,7 @@ struct PlayerRemoteTests {
             $0.state = "kPSP"
             $0.cover["get aUrl"] = .link("https://i.scdn.co/image/1")
         }
-        let remote = remote(defaults(), covers: .spotify(isOn: false))
+        let remote = remote(OwnDefaults(), covers: .spotify(isOn: false))
         #expect(remote.note(for: .spotify) == nil)
         #expect(!remote.hasCovers(.spotify))
         #expect(await remote.connect(.spotify).isSuccess)
@@ -557,7 +557,7 @@ struct PlayerRemoteTests {
 
     /// Longer than the app waits, because a busy Mac can take its time over a test. Nothing
     /// here measures one.
-    private static let limits: PlayerRemote.Limits = {
+    static let limits: PlayerRemote.Limits = {
         var limits = PlayerRemote.Limits()
         limits.command = .seconds(20)
         limits.read = .seconds(20)
@@ -593,14 +593,6 @@ struct PlayerRemoteTests {
             "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=="
     )!
 
-    private func defaults(_ stored: [String: Any] = [:], _ name: String = #function) -> UserDefaults {
-        let suite = "SynesthiaTests.\(name)"
-        UserDefaults.standard.removePersistentDomain(forName: suite)
-        let defaults = UserDefaults(suiteName: suite)!
-        for (key, value) in stored { defaults.set(value, forKey: key) }
-        return defaults
-    }
-
     private func remote(
         _ defaults: UserDefaults, limits: PlayerRemote.Limits = limits, covers: LinkedCovers? = nil
     ) -> PlayerRemote {
@@ -611,11 +603,11 @@ struct PlayerRemoteTests {
 
     /// Both Players allowed and connected.
     private func connectedRemote(
-        _ defaults: UserDefaults? = nil, limits: PlayerRemote.Limits = limits, _ name: String = #function
+        _ defaults: UserDefaults = OwnDefaults(), limits: PlayerRemote.Limits = limits
     ) async -> PlayerRemote {
         players.change(.music) { $0.permission = 0 }
         players.change(.spotify) { $0.permission = 0 }
-        let remote = remote(defaults ?? self.defaults([:], name), limits: limits)
+        let remote = remote(defaults, limits: limits)
         await eventually { await remote.connect(.music).isSuccess }
         await eventually { await remote.connect(.spotify).isSuccess }
         return remote

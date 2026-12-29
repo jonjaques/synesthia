@@ -1,4 +1,6 @@
 import AppKit
+import Combine
+import SwiftUI
 import Testing
 
 @testable import Synesthia
@@ -16,11 +18,42 @@ struct CanvasChromeTests {
         #expect(ChromeIdle(lastTouch: 10, panel: .options).end == .never)
     }
 
-    /// Nothing closes under somebody's hand, or while VoiceOver reads it.
+    /// Nothing goes away from somebody who gets around in it without the pointer.
     @Test(arguments: [nil, .gallery, .options] as [CanvasChrome.Panel?])
-    func nothingGoesWhileItIsInUse(panel: CanvasChrome.Panel?) {
-        #expect(ChromeIdle(lastTouch: 10, isHeld: true, panel: panel).end == .never)
-        #expect(ChromeIdle(lastTouch: 10, panel: panel, isSpoken: true).end == .never)
+    func nothingGoesFromUnderVoiceOver(panel: CanvasChrome.Panel?) {
+        for isHeld in [false, true] {
+            #expect(
+                ChromeIdle(lastTouch: 10, isHeld: isHeld, panel: panel, isAssisted: true).end == .never)
+        }
+        // Whoever uses Switch Control finds nothing that has faded either.
+        #expect(ChromeIdle.isAssisted(voiceOver: true, switchControl: false))
+        #expect(ChromeIdle.isAssisted(voiceOver: false, switchControl: true))
+        #expect(!ChromeIdle.isAssisted(voiceOver: false, switchControl: false))
+    }
+
+    /// A Mac on which somebody turns the two on and off.
+    private nonisolated final class MadeUpWorkspace: NSWorkspace, @unchecked Sendable {
+        var isOn = (voiceOver: false, switchControl: false)
+        override var isVoiceOverEnabled: Bool { isOn.voiceOver }
+        override var isSwitchControlEnabled: Bool { isOn.switchControl }
+
+        func change(_ key: String, _ body: () -> Void) {
+            willChangeValue(forKey: key)
+            body()
+            didChangeValue(forKey: key)
+        }
+    }
+
+    /// The window hears of it whichever it is (`pods-gone-for-switch-and-voice-control`).
+    @Test func eachOfTheTwoIsHeardOf() {
+        let workspace = MadeUpWorkspace()
+        var heard: [Bool] = []
+        let listening = ChromeIdle.assistance(by: workspace).sink { heard.append($0) }
+        defer { listening.cancel() }
+        workspace.change("switchControlEnabled") { workspace.isOn.switchControl = true }
+        workspace.change("switchControlEnabled") { workspace.isOn.switchControl = false }
+        workspace.change("voiceOverEnabled") { workspace.isOn.voiceOver = true }
+        #expect(heard == [false, true, false, true])
     }
 
     @Test func anythingBringsThePodsBack() {
@@ -36,17 +69,43 @@ struct CanvasChromeTests {
         #expect(chrome.panel == nil)
     }
 
-    /// The pointer rests on the gallery, and then it doesn't.
-    @Test func whatThePointerRestsOnStays() throws {
+    /// Somebody has clicked a picture and leans back. The pointer is still on the gallery then, and it closes all the same,
+    /// or it would hold the Director back all evening (`forgotten-gallery-after-a-click`).
+    @Test func aPointerThatIsLeftOnTheGalleryDoesntHoldIt() {
         let chrome = CanvasChrome()
         defer { chrome.close() }
         chrome.panel = .gallery
         chrome.pointer(isOn: .gallery, true)
-        #expect(chrome.idle.end == .never)
-        chrome.pointer(isOn: .gallery, false)
-        #expect(chrome.idle.end == .closes(at: chrome.idle.lastTouch + 60))
+        #expect(chrome.idle.isHeld && chrome.idle.end == .closes(at: chrome.idle.lastTouch + 60))
+        let last = chrome.idle.lastTouch
+        chrome.touch()
+        #expect(chrome.idle.lastTouch > last && chrome.idle.end == .closes(at: chrome.idle.lastTouch + 60))
+    }
+
+    /// The canvas goes full screen under the pointer, whose place in the window is another one then. Nobody says so
+    /// until it moves, and the pods go all the same (`pods-held-after-full-screen`).
+    @Test func thePodsGoAfterFullScreen() {
+        let chrome = CanvasChrome()
+        defer { chrome.close() }
+        for isOn in [true, false] {
+            chrome.pointer(isOn: .picture, true)
+            #expect(chrome.idle.end == .never)
+            chrome.noteFullScreen(isOn)
+            #expect(chrome.isFullScreen == isOn)
+            #expect(chrome.idle.end == .fades(at: chrome.idle.lastTouch + 3))
+            // macOS says it twice, and somebody may have found the button again in between.
+            chrome.pointer(isOn: .picture, true)
+            chrome.noteFullScreen(isOn)
+            #expect(chrome.idle.end == .never)
+            chrome.pointer(isOn: .picture, false)
+        }
+    }
+
+    /// The pointer rests on a pod, and then it doesn't.
+    @Test func whatThePointerRestsOnStays() throws {
+        let chrome = CanvasChrome()
+        defer { chrome.close() }
         // The two pods are next to one another, and the pointer goes from one to the other.
-        chrome.panel = nil
         for (place, isOn) in [(CanvasChrome.Place.sound, true), (.picture, true), (.sound, false)] {
             chrome.pointer(isOn: place, isOn)
         }
@@ -64,35 +123,68 @@ struct CanvasChromeTests {
         #expect(chrome.panel == nil && chrome.isVisible)
     }
 
-    /// The pods have faded, and there would be nothing for VoiceOver to go to.
+    /// The song's timeline draws for as long as the pods are there, and nobody would see it.
+    @Test func aClosedWindowDrawsNoTimeline() {
+        let chrome = CanvasChrome()
+        chrome.panel = .gallery
+        chrome.close()
+        #expect(chrome.panel == nil && !chrome.isVisible)
+        // SwiftUI can bring the same one back.
+        chrome.touch()
+        #expect(chrome.isVisible)
+        chrome.close()
+    }
+
+    /// The pods have faded, and there would be nothing for VoiceOver or Switch Control to go to
+    /// (`pods-gone-for-switch-and-voice-control`).
     @Test func turningOnVoiceOverBringsThePodsBack() async {
         let chrome = CanvasChrome(patience: .init(fades: 0.05))
         defer { chrome.close() }
-        chrome.isSpoken = false
+        chrome.isAssisted = false
         chrome.touch()
         await eventually { !chrome.isVisible }
-        chrome.isSpoken = true
+        chrome.isAssisted = true
         #expect(chrome.isVisible && chrome.idle.end == .never)
         // They go again when it is off.
-        chrome.isSpoken = false
+        chrome.isAssisted = false
         #expect(chrome.idle.end == .fades(at: chrome.idle.lastTouch + 0.05))
+    }
+
+    /// With Reduce Motion nothing travels over the canvas (`banner-slides-with-reduce-motion`).
+    @Test func nothingTravelsWithReduceMotion() {
+        for edge in [VerticalEdge.top, .bottom] { #expect(Arrival(from: edge, true) == .fades) }
+        #expect(Arrival(from: .top, false) == .slides && Arrival(from: .bottom, false) == .rises)
+    }
+
+    /// The palette Cover has nothing to show yet, and says where covers come from in this build
+    /// (`cover-palette-promises-spotify-covers-in-direct`).
+    @Test func thePaletteCoverPromisesNoMoreThanThereIs() {
+        func words(_ players: String...) -> String {
+            String(localized: PalettePicker.whereCoversComeFrom(players: players))
+        }
+        #expect(words() == "The colors of the cover in your file")
+        #expect(
+            words("Music") == "The colors of the cover in your file, or from Music once it is connected")
+        #expect(words("Music", "Spotify").hasSuffix("or from Music or Spotify once it is connected"))
+        // Spotify's come from the web, and only a local build gets those.
+        let store = OwnStore()
+        let app = AppState.madeUp(store.defaults)
+        #expect(app.playersWithCovers == (PlayerIntegration.isOn ? ["Music", "Spotify"] : ["Music"]))
+        app.remote = PlayerRemote(
+            observer: app.nowPlayingObserver, line: MadeUpPlayers(), linkedCovers: nil,
+            defaults: store.defaults)
+        #expect(app.playersWithCovers == ["Music"])
     }
 
     // MARK: - In the app
 
-    private func app() -> (app: AppState, clean: () -> Void) {
-        let name = "CanvasChromeTests.\(UUID().uuidString)"
-        let store = UserDefaults(suiteName: name)!
-        store.set("demo", forKey: "sourceKind")
-        return (AppState.madeUp(store), { UserDefaults.standard.removePersistentDomain(forName: name) })
-    }
+    private func app() -> AppState { AppState.madeUp(OwnDefaults(["sourceKind": "demo"])) }
 
     /// The Director leaves the canvas alone while somebody chooses, in whichever window. The render loop hands it this
     /// before every frame, and `DirectorTests` has what comes of it.
     @Test(arguments: [CanvasChrome.Panel.gallery, .options])
     func theDirectorWaitsWhileSomethingIsOpen(panel: CanvasChrome.Panel) {
-        let (app, clean) = app()
-        defer { clean() }
+        let app = app()
         let lineup = Lineup(find: VisualizerRegistry.shared.descriptor, make: { _, _, _ in nil })
         func isBusy(isInMenu: Bool = false) -> Bool {
             let canvas = app.directorsCanvas(lineup, isInMenu: isInMenu, silence: 3)
@@ -115,8 +207,7 @@ struct CanvasChromeTests {
 
     /// The menu bar and Settings open it over the canvas in front.
     @Test func theMenuIsAboutTheCanvasInFront() {
-        let (app, clean) = app()
-        defer { clean() }
+        let app = app()
         let (first, second) = (CanvasChrome(), CanvasChrome())
         for chrome in [first, second, first] { app.canvasIsInFront(chrome) }
         #expect(app.toggle(.gallery) && first.panel == .gallery && second.panel == nil)
@@ -130,8 +221,7 @@ struct CanvasChromeTests {
 
     /// The last window is closed. The next one opens with the gallery.
     @Test func withoutACanvasTheNextOneShowsIt() {
-        let (app, clean) = app()
-        defer { clean() }
+        let app = app()
         #expect(!app.toggle(.gallery))
         let (first, second) = (CanvasChrome(), CanvasChrome())
         app.canvasIsInFront(first)
@@ -144,8 +234,7 @@ struct CanvasChromeTests {
 
     /// Whoever looks in Settings for the checkboxes that 1.4 had finds out there which ones are hidden.
     @Test func settingsNamesTheHiddenOnesAndTheFavorites() {
-        let (app, clean) = app()
-        defer { clean() }
+        let app = app()
         func note() -> String {
             String(localized: VisualizersSection.note(on: app.director, of: VisualizerRegistry.shared.all))
         }

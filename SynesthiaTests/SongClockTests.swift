@@ -377,12 +377,6 @@ struct SongClockTests {
 
     // MARK: - In the app
 
-    private func makeStore(_ name: String = #function) -> UserDefaults {
-        let suite = "SynesthiaTests.\(name)"
-        UserDefaults.standard.removePersistentDomain(forName: suite)
-        return UserDefaults(suiteName: suite)!
-    }
-
     /// A tap that nothing comes out of. The real one would ask for a permission, on a Mac that nobody sits at.
     private static func deafTap(_ scope: SystemAudioScope, _ intake: SoundIntake) -> SystemAudioTap {
         SystemAudioTap(intake: intake, scope: scope, openTap: { _, _ in throw CancellationError() })
@@ -393,7 +387,7 @@ struct SongClockTests {
     @Test(arguments: [true, false])
     func onlyTheTapGoesUnheardWithoutTheFlag(playerIntegration: Bool) {
         let app = AppState(
-            defaults: makeStore(),
+            defaults: OwnDefaults(),
             songClock: { SongClock(source: $0, playerIntegration: playerIntegration) },
             systemCapture: Self.deafTap)
         for kind in AudioSourceKind.allCases {
@@ -418,14 +412,12 @@ struct SongClockTests {
 
     /// An app with the Metronome for an ear.
     private func makeApp(
-        _ source: AudioSourceKind, reader: any SoundReader = Metronome(), _ name: String = #function
+        _ source: AudioSourceKind, reader: any SoundReader = Metronome()
     )
         -> AppState
     {
-        let store = makeStore(name)
-        store.set(source.rawValue, forKey: "sourceKind")
-        return AppState(
-            defaults: store,
+        AppState(
+            defaults: OwnDefaults(["sourceKind": source.rawValue]),
             songClock: {
                 SongClock(source: $0, listener: SongListener(reader: reader), playerIntegration: true)
             },
@@ -497,7 +489,8 @@ struct SongClockTests {
         let (speakers, listener) = (MadeUpSpeakers(), SongListener(reader: Metronome()))
         let file = FileSource(
             intake: speakers.intake(SoundIntake(analyzer: AudioAnalyzer(), listener: listener)),
-            mapper: SongMapper(analyst: NobodyAsks()), makeEngine: speakers.makeEngine)
+            mapper: SongMapper(analyst: NobodyAsks()), limit: .seconds(3_600), makeEngine: speakers.makeEngine
+        )
         func render() async throws {
             for _ in 0..<30 { #expect(speakers.play() != nil) }
             // All of it, so that nothing comes in after the next song has begun.

@@ -7,6 +7,7 @@ import simd
 /// Tests for the paper that Pulsar's lines are drawn on: which moment of the music every line shows, and how it
 /// moves on. And for the structs that it hands to the shaders.
 @MainActor
+@Suite(.takesTurns)
 struct PulsarChartTests {
 
     /// A chart as the app has it: frame by frame, with the uniforms that `FrameComposer` makes and the beats that

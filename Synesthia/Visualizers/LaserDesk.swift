@@ -240,7 +240,6 @@ nonisolated struct LaserDesk {
     private var drift = SIMD3<Double>(0.3, 0.1, 0.7)
     private var driftFine = SIMD3<Double>(0.1, 0.6, 0.2)
     private var sinceDrop = Float(SongMoment.farAway)
-    private var rise = Rise()
     /// Beats since the last Drop, or since what `Rise` takes for one.
     private var sinceBlast = Float(SongMoment.farAway)
     /// How many there were. It begins somewhere else each time, or the first Drop after the visualizer comes on would
@@ -507,7 +506,7 @@ nonisolated struct LaserDesk {
         let isDrop = SongMoment.isDrop(u.sinceDrop, after: sinceDrop)
         sinceDrop = u.sinceDrop
         // Where only the Hits lead nobody knows of a Drop, but one hears the bass come back.
-        let isRise = rise.comes(u, dt) && u.clockConfidence == 0 && !isDrop
+        let isRise = u.riseHit > 0.5 && !isDrop
         sinceBlast = isDrop || isRise ? 0 : min(sinceBlast + dt * u.bpm / 60, Float(SongMoment.farAway))
         if states.isEmpty { blasts = max(Int(u.bar) + 3 * Int(u.section), 0) }
         if isDrop || isRise {

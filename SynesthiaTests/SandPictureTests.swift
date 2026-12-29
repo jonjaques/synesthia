@@ -7,6 +7,7 @@ import simd
 
 /// Tests for the grains of Cymatics, which only the GPU knows: where they are, and what they look like.
 @MainActor
+@Suite(.takesTurns)
 struct SandPictureTests {
 
     // MARK: - Where the grains are

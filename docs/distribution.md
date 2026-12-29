@@ -79,6 +79,12 @@ says whether it is what that configuration is meant to be:
   Info.plist keys, with a yes, no or any for each configuration
 - the sentence in macOS's dialog about system audio ends with "never saved or sent anywhere",
   and in `Debug` goes on with what is kept of a song
+- the one in its dialog about the microphone names the 16 seconds that are kept in memory in
+  every build, and ends in the same way
+- the Demo Track, its Song Map, the privacy manifest and a picture of every visualizer are in
+  `Contents/Resources`. The tests run in the `Synesthia` target only and wouldn't notice what
+  is missing from the other one. Without `DemoLoop.m4a` nothing plays without a permission, and
+  a reviewer sees a black canvas
 - the entitlements for Apple Events name exactly the Players with `isScriptable` in
   `MediaPlayer`, and in the way that configuration does it, and the sentence in macOS's
   dialog names them too. The script reads that table in the source, so there is no second
@@ -187,11 +193,6 @@ against the actual archive:
   the app calls nothing that sends an Apple Event and has no entitlement for it
 - `com.apple.security.get-task-allow` did not survive
 - **no Sparkle** — not the framework, not the link, not `SUFeedURL`
-- `PrivacyInfo.xcprivacy` is in `Contents/Resources`
-- `DemoLoop.m4a` is in `Contents/Resources` — without it the zero-permission
-  path is dead and a reviewer sees a black canvas
-- `DemoLoop.songmap` is next to it. Without it the app would analyze the Demo Track, and nobody
-  would notice
 - `ITSAppUsesNonExemptEncryption` is set, so uploads don't prompt
 
 Uploading needs an App Store Connect API key:

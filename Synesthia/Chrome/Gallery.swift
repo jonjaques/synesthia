@@ -45,9 +45,19 @@ nonisolated struct Gallery: Equatable, Sendable {
     enum Action: Equatable, Sendable {
         /// Put this one on the canvas. The gallery stays, so that somebody can try one after the other.
         case pick(String)
+        /// This one is on already, and is to stay. The gallery goes.
+        case keep(String)
         case toggleFavorite(String)
         case toggleHidden(String)
         case close
+
+        /// Whether the gallery is still there after it and says something else about a picture.
+        var changesPicture: Bool {
+            switch self {
+            case .pick, .toggleFavorite, .toggleHidden: true
+            case .keep, .close: false
+            }
+        }
     }
 
     /// What a key does. `current` is the visualizer on the canvas, and with `isRepeat` the key has been down for a while.
@@ -74,10 +84,18 @@ nonisolated struct Gallery: Equatable, Sendable {
     }
 
     /// Return or a click. The one that is on already is what somebody wanted, so the gallery goes. That makes Return
-    /// twice, or a double click, the way to pick one and be done.
-    func pick(_ id: String, on current: String) -> Action { id == current ? .close : .pick(id) }
+    /// twice, or a double click, the way to pick one and be done. It is a pick all the same: the Director may have
+    /// brought it on, and would take it away again.
+    func pick(_ id: String, on current: String) -> Action { id == current ? .keep(id) : .pick(id) }
 
     // MARK: - In words
+
+    /// Whether a key has done something that VoiceOver wouldn't say by itself. Its own cursor stays where it is when the
+    /// keys move this one, unless macOS's keyboard navigation is on. Then the focus is on a picture and goes along with the
+    /// keys (`movesFocus`), and VoiceOver reads whatever gets it.
+    static func hasToSay(moved: Bool, _ action: Action?, movesFocus: Bool) -> Bool {
+        action?.changesPicture == true || moved && !movesFocus
+    }
 
     /// What VoiceOver says after the name of one of them. Empty if there is nothing to say.
     static func words(isOn: Bool, isFavorite: Bool, isHidden: Bool) -> String {
@@ -85,6 +103,12 @@ nonisolated struct Gallery: Equatable, Sendable {
             isOn ? String(localized: "On") : nil, isFavorite ? String(localized: "Favorite") : nil,
             isHidden ? String(localized: "Hidden") : nil,
         ].compactMap(\.self).joined(separator: ", ")
+    }
+
+    /// The same with the name, for when a key has moved the cursor there or changed something about it.
+    static func announcement(name: String, isOn: Bool, isFavorite: Bool, isHidden: Bool) -> String {
+        [name, words(isOn: isOn, isFavorite: isFavorite, isHidden: isHidden)].filter { !$0.isEmpty }
+            .joined(separator: ", ")
     }
 
     /// What a visualizer is, and what is special about it at the moment. For the header, where it has one line.

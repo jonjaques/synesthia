@@ -5,6 +5,7 @@ import Testing
 /// Tests for the half of the aurora's stars that has a right answer: which
 /// ones there are and where. How bright they burn is the shader's business.
 @MainActor
+@Suite(.takesTurns)
 struct AuroraStarTests {
     private typealias Star = AuroraVisualizer.Star
 

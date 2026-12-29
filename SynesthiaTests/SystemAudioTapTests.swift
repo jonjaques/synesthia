@@ -214,6 +214,25 @@ struct SystemAudioTapTests {
         tap.stop()
     }
 
+    /// Somebody has stopped it before they have answered the prompt. The tap that comes of it then is only for whoever has
+    /// started it once more. In the app, one that had been opened for the Source before last came up after a press on Stop.
+    @Test(arguments: [false, true])
+    func aStopWhileThePromptIsUpStillCounts(startsAgain: Bool) async throws {
+        let audio = FakeAudio()
+        let tap = tap(.everything, with: audio)
+        audio.isPrompting.store(true, ordering: .relaxed)
+        let start = Task { try await tap.start() }
+        await eventually { audio.isAsking.load(ordering: .relaxed) }
+        tap.stop()
+        let again = startsAgain ? Task.immediate { try await tap.start() } : nil
+        audio.isPrompting.store(false, ordering: .relaxed)
+        try await start.value
+        try await again?.value
+        #expect(tap.isRunning == startsAgain)
+        if startsAgain { tap.stop() }
+        await eventually { audio.log == [.opened(everything), .closed(everything)] }
+    }
+
     /// The last choice wins, also while the tap is being replaced for another reason.
     /// There are never two taps, and none is made that nobody asked for any more: each is
     /// a gap in the sound.
@@ -306,19 +325,13 @@ struct SystemAudioTapTests {
         return app
     }
 
-    private func makeStore(_ name: String = #function) -> UserDefaults {
-        let suite = "SynesthiaTests.\(name)"
-        UserDefaults.standard.removePersistentDomain(forName: suite)
-        return UserDefaults(suiteName: suite)!
-    }
-
     private func stop(_ app: AppState) async {
         app.toggleSource()
         await eventually { !app.isLive }
     }
 
     @Test func theChoiceIsStoredAndReachesTheTap() async {
-        let (store, audio) = (makeStore(), FakeAudio())
+        let (store, audio) = (OwnDefaults(), FakeAudio())
         let app = await app(store, with: audio)
         #expect(app.systemAudioScope == .everything)
         app.systemAudioScope = .players
@@ -341,7 +354,7 @@ struct SystemAudioTapTests {
     /// The whole way of a missing permission. A Player's word and a Player at the speakers
     /// make the card, and neither does alone, whatever a browser does meanwhile.
     @Test func onlyAPlayerThatPlaysHereBringsUpTheCard() async {
-        let (store, audio) = (makeStore(), FakeAudio())
+        let (store, audio) = (OwnDefaults(), FakeAudio())
         store.set(SystemAudioScope.players.rawValue, forKey: "systemAudioScope")
         store.set(true, forKey: "hasHeardSystemAudio")
         audio.play("com.google.Chrome", "com.spotify.client")
@@ -369,18 +382,61 @@ struct SystemAudioTapTests {
         await stop(app)
     }
 
+    // MARK: - The Mac may sleep (`microphone-keeps-the-mac-awake`)
+
+    /// Whoever reads a device keeps the Mac awake, unless they say that it may sleep. That is said once for the whole app,
+    /// so the first one says it, and the last one takes it back.
+    @Test func theMacMaySleepWhileAnybodyListens() {
+        let said = Mutex<[Bool]>([])
+        let devices = DevicesBeingRead { maySleep in said.withLock { $0.append(maySleep) } }
+        var tap: DevicesBeingRead.Reading? = devices.begin()
+        #expect(said.withLock(\.self) == [true])
+        // The microphone comes before the tap has gone, as at a change of the Source.
+        var microphone: DevicesBeingRead.Reading? = devices.begin()
+        tap = nil
+        #expect(said.withLock(\.self) == [true] && tap == nil)
+        microphone = nil
+        #expect(said.withLock(\.self) == [true, false] && microphone == nil)
+        // One that couldn't start lets go of it at once.
+        _ = devices.begin()
+        #expect(said.withLock(\.self) == [true, false, true, false])
+    }
+
+    /// Nobody can ask macOS about it here. So this reads the source: whoever starts to read a device has said so in the
+    /// line before, and nobody else says anything about sleeping. The engine that plays files keeps the Mac awake on
+    /// purpose.
+    @Test func everybodyWhoReadsADeviceLetsTheMacSleep() throws {
+        var (places, starts) = (0, [String: Int]())
+        for source in try sources() where source.lastPathComponent != "FileDeck.swift" {
+            let lines = try String(contentsOf: source, encoding: .utf8).split(separator: "\n").map(
+                String.init)
+            places += lines.count { $0.contains(".setSleepingIsAllowed(") }
+            for (index, line) in lines.enumerated()
+            where line.contains("try check(AudioDeviceStart(") || line.contains("try engine.start()") {
+                let name = source.lastPathComponent
+                starts[name, default: 0] += 1
+                #expect(lines[index - 1].contains("DevicesBeingRead.shared.begin()"), "\(name): \(line)")
+            }
+        }
+        #expect(places == 1 && starts == ["SystemAudioTap.swift": 1, "AudioSources.swift": 1])
+    }
+
+    /// The app's own.
+    private func sources() throws -> [URL] {
+        let app = URL(filePath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+            .appending(path: "Synesthia")
+        let files = FileManager.default.enumerator(at: app, includingPropertiesForKeys: nil)
+        return try #require(files).compactMap { $0 as? URL }.filter { $0.pathExtension == "swift" }
+    }
+
     // MARK: - Never written to
 
     /// Writing a description back to a tap can freeze the sound of the whole Mac, and
     /// nothing at runtime would show that somebody has begun to. So this reads the
     /// source, for both of Core Audio's ways to do it.
     @Test func nothingWritesADescriptionBackToATap() throws {
-        let app = URL(filePath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
-            .appending(path: "Synesthia")
-        let files = FileManager.default.enumerator(at: app, includingPropertiesForKeys: nil)
-        let sources = try #require(files).compactMap { $0 as? URL }.filter { $0.pathExtension == "swift" }
         var makers: [String] = []
-        for source in sources {
+        for source in try sources() {
             let text = try String(contentsOf: source, encoding: .utf8)
             for forbidden in ["kAudioTapPropertyDescription", "setDescription(", "tdsc"] {
                 #expect(!text.contains(forbidden), "\(forbidden) in \(source.lastPathComponent)")

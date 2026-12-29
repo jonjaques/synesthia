@@ -9,6 +9,7 @@ import simd
 /// needs it, and that the pieces the wall is cut into fit together. How the
 /// rock looks is the shaders' business.
 @MainActor
+@Suite(.takesTurns)
 struct TunnelFlightTests {
 
     private func uniforms(

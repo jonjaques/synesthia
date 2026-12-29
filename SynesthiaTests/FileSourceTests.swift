@@ -37,7 +37,8 @@ struct FileSourceTests {
             clock = SongClock(source: .audioFile, listener: listener, dimsFlashing: { false })
             source = FileSource(
                 intake: speakers.intake(clock.intake(for: .audioFile, analyzer: analyzer)),
-                mapper: SongMapper(analyst: analyst), makeEngine: speakers.makeEngine)
+                mapper: SongMapper(analyst: analyst), limit: .seconds(3_600),
+                makeEngine: speakers.makeEngine)
             source.onStopped = { [weak self] in self?.deaths += 1 }
         }
 
@@ -438,6 +439,88 @@ struct FileSourceTests {
             return deck.deaths > 0
         }
         #expect(deck.deaths == 1 && deck.speakers.made == 6 && !deck.source.isPlaying)
+    }
+
+    /// Counts who opens a file, and lets nobody have it before the gate is open.
+    private nonisolated final class SlowDisk: Sendable {
+        let gate = DispatchSemaphore(value: 0)
+        private let state = Mutex((opened: 0, wasOnMain: false))
+        var opened: Int { state.withLock { $0.opened } }
+        var wasOnMain: Bool { state.withLock { $0.wasOnMain } }
+
+        func open(_ file: URL) throws -> AVAudioFile {
+            state.withLock {
+                $0.opened += 1
+                if Thread.isMainThread { $0.wasOnMain = true }
+            }
+            // There nobody would be left to open the gate.
+            if !Thread.isMainThread { gate.wait() }
+            return try AVAudioFile(forReading: file)
+        }
+    }
+
+    /// After a launch the first Play opens the file, whose disk may be asleep by then. The app goes on meanwhile, and
+    /// whoever presses Pause before it is there hears nothing of it.
+    @Test func aSlowDiskHoldsNobodyUp() async throws {
+        let (speakers, disk) = (MadeUpSpeakers(), SlowDisk())
+        let file = try ramp(10, rate: 48_000)
+        defer { try? FileManager.default.removeItem(at: file) }
+        func source(_ limit: Duration) -> FileSource {
+            FileSource(
+                intake: speakers.intake(SoundIntake(analyzer: AudioAnalyzer())),
+                mapper: SongMapper(analyst: Knowledge()), limit: limit, makeEngine: speakers.makeEngine,
+                open: { try disk.open($0) })
+        }
+        let patient = source(.seconds(600))
+        let playing = Task { try await patient.play(url: file) }
+        await eventually { disk.opened == 1 }
+        await patient.pause()
+        disk.gate.signal()
+        try await playing.value
+        #expect(!patient.isPlaying && patient.currentURL == nil && speakers.made == 0)
+        // Pressed twice, it plays once.
+        let presses = (0..<2).map { _ in Task { try await patient.play(url: file) } }
+        for _ in presses { disk.gate.signal() }
+        for press in presses { try await press.value }
+        #expect(patient.isPlaying && patient.currentURL == file && speakers.made == 1)
+        #expect(!disk.wasOnMain)
+        await patient.stop()
+
+        // A server that is gone. The words for speakers that don't answer would be about something else.
+        do {
+            try await source(.milliseconds(20)).play(url: file)
+            Issue.record("it plays")
+        } catch {
+            #expect(PlaybackPolicy.words(for: error, about: "Song.caf").hasPrefix("Synesthia can't play"))
+        }
+        disk.gate.signal()
+    }
+
+    /// The app opens a file before it goes over to it, and an earlier change of the Source may just be stopping every Source
+    /// there is. The file is there all the same. Another one that somebody opens meanwhile stays.
+    @Test func aFetchedFileIsThereWhateverStops() async throws {
+        let (speakers, disk) = (MadeUpSpeakers(), SlowDisk())
+        let (file, other) = (try ramp(10, rate: 48_000), try ramp(10, rate: 48_000))
+        defer { for file in [file, other] { try? FileManager.default.removeItem(at: file) } }
+        let source = FileSource(
+            intake: speakers.intake(SoundIntake(analyzer: AudioAnalyzer())),
+            mapper: SongMapper(analyst: Knowledge()), limit: .seconds(600), makeEngine: speakers.makeEngine,
+            open: { try disk.open($0) })
+        // Somebody has asked twice.
+        let fetches = (0..<2).map { _ in Task { try await source.fetch(file) } }
+        await eventually { disk.opened == 2 }
+        await source.stop()
+        for _ in fetches { disk.gate.signal() }
+        for fetch in fetches { #expect(try await fetch.value) }
+        #expect(source.currentURL == file && !source.isPlaying && !disk.wasOnMain)
+        // It is open already.
+        #expect(try await source.fetch(file) && disk.opened == 2)
+
+        let late = Task { try await source.fetch(other) }
+        await eventually { disk.opened == 3 }
+        try source.load(url: file)
+        disk.gate.signal()
+        #expect(try await !late.value && source.currentURL == file)
     }
 
     /// A source whose engines aren't there before the gate is open.

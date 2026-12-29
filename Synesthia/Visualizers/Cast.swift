@@ -17,6 +17,14 @@ struct Cast {
 
     func allows(_ id: String) -> Bool { all.contains { $0.id == id && allows($0) } }
 
+    /// Who is on when the app opens. `picked` is the last one that somebody has picked by hand, and comes on again, also
+    /// out of its season. Without one it is the first of those that may come on by themselves, or simply the first if
+    /// none may.
+    func opening(picked: String?) -> String {
+        if let picked, all.contains(where: { $0.id == picked }) { return picked }
+        return (all.first(where: allows) ?? all[0]).id
+    }
+
     /// The one that follows the visualizer `current`, or nil if there is nobody else.
     ///
     /// `recent` has those that were on before that one, the newest last. `energy` is how much goes on in the music,

@@ -7,6 +7,7 @@ import simd
 
 /// Tests for the part of Event Horizon that has a memory, and for what the shaders make of it.
 @MainActor
+@Suite(.takesTurns)
 struct HorizonFlightTests {
 
     /// A flight as the app has it: frame by frame, with the uniforms that `FrameComposer` makes.
@@ -436,12 +437,13 @@ struct HorizonFlightTests {
         #expect(weak.ringLight == strong.ringLight && abs(weak.away.w - strong.away.w) < 0.01)
     }
 
-    /// By the Hits alone, twelve seconds of a loud part, six of a quiet one and what comes after that.
+    /// By the Hits alone, twelve seconds of a loud part, six of a quiet one and what comes after that. `riseHit` is what
+    /// `FrameComposer` would say.
     private func rise(
         clock: Float = 0, energy: (quiet: Float, loud: Float) = (0.3, 0.8), again: Float? = nil,
         _ change: (inout VizUniforms) -> Void = { _ in }
     ) -> [(time: Float, frame: HorizonFlight.Frame)] {
-        var flight = HorizonFlight()
+        var (flight, ear) = (HorizonFlight(), Rise())
         return (0..<(26 * 60)).map { step in
             let time = Float(step) / 60,
                 isQuiet = 12..<18 ~= time || again.map { $0..<($0 + 3) ~= time } == true
@@ -449,6 +451,7 @@ struct HorizonFlightTests {
                 $0.clockConfidence = clock
                 ($0.energy, $0.bass) = isQuiet ? (energy.quiet, 0.05) : (energy.loud, 0.6)
                 $0.level = $0.energy
+                $0.riseHit = ear.comes($0.bass, energy: $0.energy, 1 / 60) && clock == 0 ? 1 : 0
                 change(&$0)
             }
             return (time, flight.advance(u))
@@ -460,7 +463,7 @@ struct HorizonFlightTests {
         zip(frames, frames.dropFirst()).filter { $1.frame.waveLight > $0.frame.waveLight }.map(\.1.time)
     }
 
-    /// Nobody knows of a Drop where only the Hits lead, so it hears the bass come back after a quieter stretch. The
+    /// Nobody knows of a Drop where only the Hits lead, so it goes by the bass that comes back after a quieter stretch. The
     /// camera falls in then, and a wave goes out through the disk. That isn't for songs with a clock, which knows
     /// better, and there are never two of them within ten seconds.
     @Test func itHearsTheBassComeBack() throws {

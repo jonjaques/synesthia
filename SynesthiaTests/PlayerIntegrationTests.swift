@@ -4,15 +4,10 @@ import Testing
 @testable import Synesthia
 
 struct PlayerIntegrationTests {
-    /// A throwaway suite per test. What is stored in it looks the same to the app as
-    /// what comes from the command line, where every value is a string too. The name is
-    /// spelled out, because it is what people type.
-    private func defaults(_ value: String?, _ name: String = #function) -> UserDefaults {
-        let suite = "SynesthiaTests.\(name)"
-        UserDefaults.standard.removePersistentDomain(forName: suite)
-        let defaults = UserDefaults(suiteName: suite)!
-        if let value { defaults.set(value, forKey: "playerIntegration") }
-        return defaults
+    /// What is stored looks the same to the app as what comes from the command line, where
+    /// every value is a string too. The name is spelled out, because it is what people type.
+    private func defaults(_ value: String?) -> UserDefaults {
+        OwnDefaults(value.map { ["playerIntegration": $0] } ?? [:])
     }
 
     @Test func aLocalBuildHasItOnUntilToldOtherwise() {

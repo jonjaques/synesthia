@@ -8,6 +8,7 @@ import Testing
 /// plausible, only not like the cloud `nebulaSeed` describes, so the bookkeeping
 /// is pinned here.
 @MainActor
+@Suite(.takesTurns)
 struct NebulaCloudTests {
     private let cloud = NebulaCloud()
 

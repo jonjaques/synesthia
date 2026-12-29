@@ -20,9 +20,15 @@ struct VisualizerRegistry {
         FireworksVisualizer.descriptor,
         MyceliumVisualizer.descriptor,
         InkVisualizer.descriptor,
+        FerrofluidVisualizer.descriptor,
         PulsarVisualizer.descriptor,
+        KaleidoVisualizer.descriptor,
         LaserShowVisualizer.descriptor,
+        MedusaVisualizer.descriptor,
+        MarblingVisualizer.descriptor,
+        MurmurationVisualizer.descriptor,
         LissajousVisualizer.descriptor,
+        RainVisualizer.descriptor,
     ])
 
     private(set) var all: [VisualizerDescriptor]

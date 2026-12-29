@@ -313,14 +313,13 @@ The same itch is better scratched by an in-app **ambient mode** (fullscreen
   enabled, so migration is mechanical. Blocks actual localization; nothing
   else.
 - **Visualizer test coverage** — the layout half of this shipped with the
-  compute work: `VizUniformsTests` pins the 304-byte contract field by field,
+  compute work: `VizUniformsTests` pins the 312-byte contract field by field,
   the contiguity of the option block, the parameter mapping, and that every
   registered descriptor fits the slot count (with a `static_assert` doing the
   same on the MSL side). The CPU half of every visualizer now has tests of its
   own: how many of Nebula's particles are alike, the tunnel's flight, its rock
-  and its mesh, Aurora's stars, when Bars has to redraw its console, Holidays' fire and
-  the layout of its room. What is left is Bars' fader-desk simulation. Rendering
-  itself stays untested; that's fine.
+  and its mesh, Aurora's stars, what Bars' columns and needles do, Holidays' fire and
+  the layout of its room, and what each of the new ones does.
 
 ## Sources (July 2026)
 

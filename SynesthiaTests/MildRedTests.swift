@@ -8,6 +8,7 @@ import simd
 /// What MildRed.h makes of a color. The visualizers that call it rely on no red being a pure one, whatever Palette
 /// or cover it comes from, so that is asked of the GPU for all kinds of colors and not of a few pictures.
 @MainActor
+@Suite(.takesTurns)
 struct MildRedTests {
     /// Each channel from black to full, in smaller steps where it is dark. There a square is furthest from what a
     /// display makes of a number.

@@ -237,7 +237,8 @@ nonisolated enum OKLab {
             simd_dot(cones, [-0.0041960863, -0.7034186147, 1.7076147010]))
     }
 
-    private static func linear(_ c: SIMD3<Float>) -> SIMD3<Float> {
+    /// How much light a color of the screen is, and the color for so much light.
+    static func linear(_ c: SIMD3<Float>) -> SIMD3<Float> {
         SIMD3(linear(c.x), linear(c.y), linear(c.z))
     }
 
@@ -245,7 +246,7 @@ nonisolated enum OKLab {
         x <= 0.04045 ? x / 12.92 : pow((x + 0.055) / 1.055, 2.4)
     }
 
-    private static func encoded(_ c: SIMD3<Float>) -> SIMD3<Float> {
+    static func encoded(_ c: SIMD3<Float>) -> SIMD3<Float> {
         SIMD3(encoded(c.x), encoded(c.y), encoded(c.z))
     }
 

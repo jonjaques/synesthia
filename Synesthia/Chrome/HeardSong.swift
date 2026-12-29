@@ -4,7 +4,8 @@ import SwiftUI
 /// Where nobody knows what is playing, it says what there is to do about that.
 struct HeardSong: View {
     @Environment(AppState.self) private var appState
-    let info: NowPlayingInfo
+    /// What the pod has been drawn with.
+    let given: NowPlayingInfo
     let palette: PaletteSwatch
     let showsAlbum: Bool
     /// Whether the Source is named below what there is to do.
@@ -20,11 +21,13 @@ struct HeardSong: View {
     private static let pace = 0.2
 
     var body: some View {
-        // It asks, like everything about sound. Nobody would tell it when a map is there or the music somewhere else.
+        // It asks, like everything about sound. Nobody would tell it when a map is there or the music somewhere else, nor
+        // whether system audio brings something or only silence.
         TimelineView(.animation(minimumInterval: Self.pace, paused: !isVisible)) { _ in
+            let info = given.isNamed ? given : appState.heard
             let song = appState.songOnTimeline(at: CACurrentMediaTime())
             let timeline = song.map { SongTimeline($0.map) }
-            link { content(hasTimeline: song != nil) }
+            link(info) { content(info, hasTimeline: song != nil) }
                 // Its name first, although the timeline is on top of it.
                 .accessibilitySortPriority(1)
                 .overlay(alignment: .bottomLeading) {
@@ -49,7 +52,7 @@ struct HeardSong: View {
         }
     }
 
-    private func content(hasTimeline: Bool) -> some View {
+    private func content(_ info: NowPlayingInfo, hasTimeline: Bool) -> some View {
         HStack(spacing: 10) {
             ArtworkTile(
                 info: info, palette: palette, size: PodShape.picture, cornerRadius: PodShape.pictureCorner)
@@ -75,7 +78,7 @@ struct HeardSong: View {
                     Color.clear.frame(maxWidth: timelineWidth).frame(height: SongTimelineView.height)
                 } else {
                     Text(info.title).font(.headline)
-                    if info.isNamed || showsSource { maker }
+                    if info.isNamed || showsSource { maker(info) }
                 }
             }
             .lineLimit(1)
@@ -87,7 +90,7 @@ struct HeardSong: View {
 
     /// Artist and album on one line, the album dimmer. An album that wouldn't fit stays away as a whole: what a long
     /// artist leaves of the line is often one cut letter. The tooltip has all of it.
-    private var maker: some View {
+    private func maker(_ info: NowPlayingInfo) -> some View {
         ViewThatFits(in: .horizontal) {
             if showsAlbum, !info.album.isEmpty, !info.artist.isEmpty {
                 HStack(spacing: 5) {
@@ -106,7 +109,9 @@ struct HeardSong: View {
     }
 
     /// A click on the song goes to the app that plays it, which is what one reaches for to change what is on.
-    @ViewBuilder private func link(@ViewBuilder _ label: () -> some View) -> some View {
+    @ViewBuilder private func link(
+        _ info: NowPlayingInfo, @ViewBuilder _ label: () -> some View
+    ) -> some View {
         let name =
             info.artist.isEmpty
             ? info.title : info.isNamed ? "\(info.title) by \(info.artist)" : "\(info.title). \(info.artist)"

@@ -150,24 +150,26 @@ struct WelcomeView: View {
 
 /// One clickable source row: symbol, name, what it buys, and what it asks
 /// for. Clicking selects the source and dismisses the sheet — for permission
-/// sources that is what fires the system prompt, right after the pitch.
+/// sources that is what fires the system prompt, right after the pitch. A file
+/// is asked for first, and without one the sheet stays and the row says why.
 private struct SourceRow: View {
     @Environment(AppState.self) private var appState
     let kind: AudioSourceKind
     let blurb: String
     let footnote: PermissionFootnote?
     @State private var hovering = false
+    /// It looks for the file from last time, or has asked for another.
+    @State private var isBusy = false
+    /// Why there is no file to play. The banner that says so on the canvas would be under the sheet.
+    @State private var trouble: String?
 
     var body: some View {
         Button {
-            // Source first: `completeWelcome` starts the demo when nothing was
-            // chosen, and this is the choice.
-            appState.selectSource(kind)
-            appState.completeWelcome()
-            if kind == .audioFile, appState.fileURL == nil {
-                // Give the sheet a beat to start dismissing before the modal
-                // open panel takes over the run loop.
-                Task { appState.openFilePanel() }
+            guard !isBusy else { return }
+            (isBusy, trouble) = (true, nil)
+            Task {
+                trouble = await appState.answerWelcome(with: kind)
+                isBusy = false
             }
         } label: {
             HStack(spacing: 14) {
@@ -183,24 +185,31 @@ private struct SourceRow: View {
                         .font(.subheadline)
                         .foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
-                    if let footnote {
-                        Label {
-                            Text(footnote.text)
-                        } icon: {
-                            Image(systemName: footnote.symbol)
-                                .foregroundStyle(
-                                    footnote.ready ? AnyShapeStyle(.green) : AnyShapeStyle(.tertiary))
-                        }
-                        .font(.caption)
+                    if let trouble {
+                        note(trouble, symbol: "exclamationmark.triangle.fill", color: AnyShapeStyle(.yellow))
+                            .foregroundStyle(.primary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    } else if let footnote {
+                        note(
+                            footnote.text, symbol: footnote.symbol,
+                            color: footnote.ready ? AnyShapeStyle(.green) : AnyShapeStyle(.tertiary)
+                        )
                         .foregroundStyle(.secondary)
-                        .padding(.top, 1)
                     }
                 }
                 Spacer(minLength: 8)
                 Image(systemName: "chevron.right")
                     .font(.footnote.weight(.semibold))
                     .foregroundStyle(.tertiary)
-                    .opacity(hovering ? 1 : 0.45)
+                    .opacity(isBusy ? 0 : hovering ? 1 : 0.45)
+                    .overlay {
+                        // Most files are found at once, and then nobody sees this. One on a server can take seconds.
+                        if isBusy {
+                            ProgressView()
+                                .controlSize(.small)
+                                .transition(.opacity.animation(.easeOut(duration: 0.15).delay(0.3)))
+                        }
+                    }
                     .accessibilityHidden(true)
             }
             .padding(.horizontal, 14)
@@ -210,6 +219,19 @@ private struct SourceRow: View {
         .buttonStyle(.plain)
         .background(.quaternary.opacity(hovering ? 0.55 : 0), in: .rect(cornerRadius: 12))
         .onHover { hovering = $0 }
-        .accessibilityHint("Switches to this source and closes the welcome window")
+        .accessibilityHint(
+            kind == .audioFile && !appState.hasFile
+                ? "Asks for a file, plays it and closes the welcome window"
+                : "Switches to this source and closes the welcome window")
+    }
+
+    private func note(_ words: String, symbol: String, color: AnyShapeStyle) -> some View {
+        Label {
+            Text(words)
+        } icon: {
+            Image(systemName: symbol).foregroundStyle(color)
+        }
+        .font(.caption)
+        .padding(.top, 1)
     }
 }

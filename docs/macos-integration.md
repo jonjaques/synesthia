@@ -380,9 +380,15 @@ is open over any canvas, `isTuning` holds the Director back.
 **When it goes away** is up to `ChromeIdle`, a value that is told the time. The pods fade after
 three seconds without a movement of the pointer (`onContinuousHover` only says something when it
 moves), and the pointer goes with them. Not while it rests on one of them, while the options are open
-or with VoiceOver, whose users never move a pointer. The gallery closes by itself after a minute, so that
-one that somebody has forgotten doesn't cover half of the canvas all evening. Never under a hand or
-with VoiceOver. Whoever turns VoiceOver on, or comes to the window with the keyboard, gets the pods back.
+or with VoiceOver or Switch Control, whose users never move a pointer. Whoever turns one of the two on, or
+comes to the window with the keyboard, gets the pods back. Voice Control tells no app that it is on, so for
+whoever uses that the menu bar has to do. When the canvas goes full screen or comes back from it, the
+pointer is somewhere else in the window and nobody says so until it moves. So nothing counts as resting then.
+
+The gallery closes by itself a minute after the last movement, click, scroll or key, so that one that somebody
+has forgotten doesn't cover half of the canvas all evening. Also when the pointer is on it: after a click on a
+picture it always is. Never with VoiceOver or Switch Control. Whoever only scrolls or clicks doesn't move the
+pointer, so `onContinuousHover` says nothing and the gallery has to say it itself (`CanvasChrome.touch`).
 
 Every key that reaches a pod counts as a movement, and while the focus is in one they stay for ten seconds. Not
 for good: with macOS's keyboard navigation the focus is in them from the moment the window opens. A jump by
@@ -391,6 +397,42 @@ key, from the menu bar or with VoiceOver brings them back too, so that somebody 
 **A menu item does what it is for once per press.** macOS sends a shortcut again and again while somebody holds
 it down, and ⌘G would open and close the gallery thirty times a second. So what toggles something or sends the
 music somewhere goes through `oncePerPress`.
+
+**A menu item that can do nothing is off.** `TransportPresentation.canGo` says for each step along the timeline
+whether this Source in this build has one: a file with a Song Map has all of them, but for Next Drop where the
+song has no Drop, and one without only the two that go five seconds. A microphone has none, and system audio
+only with a connected Player while Remember Songs is on. Nobody tells a menu where the music is, so Next
+Section after the last one still beeps. Before the welcome sheet of the first launch is answered, the whole
+Playback menu is off, or something would start behind the sheet. So is the pod with the sound, because the
+sheet lies over one window and there can be more. `PlaybackMenuTests` read the menus as macOS shows them.
+
+**VoiceOver says what comes up by itself.** `AppState.setStatus` puts up every banner and says it, and the card
+for a missing permission says its first line. A banner is gone after eight seconds, and nobody would find
+it by then. The welcome sheet lies over the banner, so what is wrong with a file chosen there is in its row, and
+said as well. `Announcement` is what is said, and tests read it in place of VoiceOver (`SaidAloudTests`).
+
+### One launch, any number of windows
+
+Every window that opens calls `AppState.onAppear`, and so does one that a click on the Dock icon brings back.
+Only the first one is the launch. The others start nothing, or the Demo Track would play again after somebody
+has paused it. The welcome sheet is over one canvas only, `AppState.welcomeCanvas`. If it went along with the
+window in front, SwiftUI would take it down on one window, and that counts as an answer to it.
+
+**The file from last time** is looked for when somebody wants it: at a launch with Audio File as the Source, on
+Play, and when they choose that Source. `LastFile` does that away from the main thread and waits for ten seconds
+at the most, because the bookmark can be about a server that doesn't answer. It mounts nothing. If the file
+isn't there, the user hears so, and the bookmark stays, because the drive may be plugged in again tomorrow.
+While it is missing and Audio File is the Source, the app looks again when a drive comes, when the user comes back
+to the app, and on "Choose…" in the pod, which asks for another file only if this one is still away. Whatever
+somebody chooses while one of these looks goes on counts more than what it finds. `AppState.fileToPlay` is the
+one place that waits for the file on somebody's behalf, and it compares `AppState.choices` afterwards.
+
+- **The file is opened before the Source changes**, away from the main thread as well (`FileSource.fetch`), so
+  whatever plays goes on until then. It may have been renamed or taken away since it was found, so one that
+  can't be opened is looked for once more by its bookmark.
+- **After 0.4 seconds the pod says "Looking for Song.caf…"**, and VoiceOver as well. "Choose…" asks for another
+  file at once while it says so, and also once a look has run into its ten seconds. That look may still be
+  going on, and another one would only stand in line behind it. If it finds the file after all, that counts.
 
 ### The gallery
 
@@ -406,8 +448,16 @@ visualizers, whatever the registry has, and in every size of window.
 - **The arrows come with modifiers** (`.function` and `.numericPad`), so a check for "no modifiers"
   throws them away. ⌘, ⌥ and ⌃ belong to the menu bar. Held down, only the arrows go on: F would mark
   and unmark a visualizer thirty times a second.
-- **It stays open after a pick**, and Return on the one that is on closes it, as Esc does, ⌘G, a
-  click on the canvas or on ✕.
+- **It stays open after a pick**, and Return on the one that is on keeps that one and closes it. That is a pick
+  like any other: the Director may have brought it on, and would take it away again. Esc, ⌘G, ✕ and a click on
+  the canvas only close it.
+- **The arrows move a cursor of its own**, which isn't VoiceOver's. So every key that moves it or changes
+  something says the name of the picture and what is special about it. Not where the arrow also moves the
+  focus, as in the next point, because VoiceOver reads whatever gets that (`Gallery.hasToSay`).
+- **With macOS's keyboard navigation on, Tab moves the focus as well**, and its ring would stay behind on another
+  picture while the arrows move the cursor. So the focus follows the cursor. Where the gallery scrolls, the
+  picture may not exist yet, and there the grid takes the focus and the ring goes. No test can turn keyboard
+  navigation on, so look at both after a change.
 
 ### The timeline
 

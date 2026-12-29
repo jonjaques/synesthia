@@ -302,6 +302,28 @@ struct FrameComposerTests {
         #expect(slowLevel < 0.95)
     }
 
+    /// Where nobody knows of a Drop, the bass that comes back stands for one. With Reduce Motion the bass in the uniforms
+    /// takes a second to come up, and in that no visualizer has ever heard it.
+    @Test(arguments: [false, true]) func theBassThatComesBackIsHeardOnce(reduceMotion: Bool) {
+        func rises(hasGrid: Bool) -> [VizUniforms] {
+            var (composer, moment) = (FrameComposer(), SongMoment())
+            moment.hasGrid = hasGrid
+            return (0..<900).map { frame in
+                moment.energy = frame < 600 ? 0.2 : 0.9
+                return compose(
+                    &composer, level: frame < 600 ? 0.1 : 0.8, moment: moment, reduceMotion: reduceMotion)
+            }
+        }
+        let frames = rises(hasGrid: false), hits = frames.indices.filter { frames[$0].riseHit > 0.5 }
+        #expect(hits.count == 1 && (600..<630).contains(hits.first ?? 0), "\(hits)")
+        #expect(frames[..<600].allSatisfy { $0.sinceRise == VizUniforms.farAway })
+        if let hit = hits.first {
+            #expect(frames[hit].sinceRise == 0)
+            #expect(abs(frames[hit + 120].sinceRise - 2) < 0.01, "in seconds")
+        }
+        #expect(rises(hasGrid: true).allSatisfy { $0.riseHit == 0 && $0.sinceRise == VizUniforms.farAway })
+    }
+
     /// The smoother follows the music even while nothing reads it, so turning
     /// Reduce Motion on in a loud passage doesn't black the picture out first.
     @Test func reduceMotionStartsFromTheLevelTheMusicIsAt() {
@@ -428,13 +450,12 @@ struct FrameComposerTests {
         }
     }
 
-    /// The colors of the next song's cover come in over most of a second, in all of the visualizers. Bars has drawn
-    /// its console in the old ones and has to do it again, on every step of the way and never after it.
-    @Test func whenOneCoverFollowsAnotherAllOfThemChange() throws {
+    /// The colors of the next song's cover come in over most of a second, in all of the visualizers, on every step of
+    /// the way and never after it.
+    @Test func whenOneCoverFollowsAnotherAllOfThemChange() {
         var composer = FrameComposer()
         _ = covered(&composer, Self.red)
         let before = covered(&composer, Self.red)
-        let bars = try #require(VisualizerRegistry.shared.all.firstIndex { $0.id == "bars" })
         var last = before
         let frames = Int(FrameComposer.coverDuration * 60)
         for frame in 0...frames + 2 {
@@ -444,8 +465,6 @@ struct FrameComposerTests {
                 for index in 0..<4 { #expect(simd_distance(one.cover[index], other.cover[index]) < 0.05) }
                 if frame > 1, frame < frames - 1 { #expect(one.paletteWave != other.paletteWave) }
             }
-            let isRedrawn = BarsVisualizer.Furniture(now[bars]) != BarsVisualizer.Furniture(last[bars])
-            if frame > 1, frame < frames - 1 { #expect(isRedrawn) }
             last = now
         }
         for (one, other) in zip(before, last) {
@@ -453,8 +472,9 @@ struct FrameComposerTests {
             #expect(one.paletteWave != other.paletteWave)
         }
         let rested = covered(&composer, Self.blue)
-        #expect(BarsVisualizer.Furniture(rested[bars]) == BarsVisualizer.Furniture(last[bars]))
-        #expect(BarsVisualizer.Furniture(rested[bars]) != BarsVisualizer.Furniture(before[bars]))
+        for (one, other) in zip(last, rested) {
+            #expect(one.cover == other.cover && one.paletteWave == other.paletteWave)
+        }
     }
 
     /// Somebody skips through an album. Each cover starts from the colors that are showing.
@@ -480,8 +500,9 @@ struct FrameComposerTests {
             tuning.options[option.id] = Double(index) + 1
         }
         let uniforms = compose(&composer, tuning: tuning)
-        for (index, option) in descriptor.options.enumerated() {
-            #expect(uniforms[parameter: option.slot] == Float(index) + 1, "\(option.id)")
+        for option in descriptor.options {
+            // A choice only has as many values as it has names.
+            #expect(uniforms[parameter: option.slot] == Float(tuning.value(for: option)), "\(option.id)")
         }
     }
 

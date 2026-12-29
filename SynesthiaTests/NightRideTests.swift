@@ -6,6 +6,7 @@ import Testing
 /// Tests for the part of Night Drive that has a memory, for what the shaders make of it, and for the spring it
 /// hangs the sun on.
 @MainActor
+@Suite(.takesTurns)
 struct NightRideTests {
 
     /// A drive as the app has it: frame by frame, with the uniforms that `FrameComposer` makes.

@@ -57,10 +57,7 @@ final class MyceliumVisualizer: Visualizer {
     /// GPU at a time, so that a visualizer on the canvas gets its turn in between.
     private nonisolated static let head = (steps: 120, atATime: 4)
 
-    /// Whether it begins with another net each time. The canvas of the app turns this on. Tests and
-    /// `make visualizers` compare pictures, so there it is always the same one.
-    nonisolated static let dealsNets = Atomic(false)
-    /// The ones it deals. How much a picture flashes depends on where the threads are, so these have been
+    /// The ones it can begin with (`Dealing`). How much a picture flashes depends on where the threads are, so these have been
     /// measured, one by one. There are as many as clearings, and each has other ones.
     nonisolated static let nets: Range<UInt32> = 0..<16
 
@@ -106,7 +103,7 @@ final class MyceliumVisualizer: Visualizer {
         }
 
         func prepare(device: any MTLDevice, width: Int, height: Int) throws -> any Visualizer {
-            let isDealt = MyceliumVisualizer.dealsNets.load(ordering: .relaxed)
+            let isDealt = Dealing.isOn.load(ordering: .relaxed)
             return try prepare(
                 net: isDealt ? .random(in: MyceliumVisualizer.nets) : 0, device: device, width: width,
                 height: height)

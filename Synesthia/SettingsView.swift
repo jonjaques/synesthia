@@ -200,7 +200,7 @@ struct DirectorToggle: View {
         // Unchecked under Reduce Motion, because then nothing switches.
         let isOn = Binding(
             get: { appState.director.directs(reduceMotion: appState.reduceMotion) },
-            set: { isOn in oncePerPress { appState.director.isOn = isOn } })
+            set: { isOn in oncePerPress { appState.letDirectorChoose(isOn) } })
         let note = Self.note(reduceMotion: appState.reduceMotion)
         Toggle(isOn: isOn) {
             Text("Change with the Music")

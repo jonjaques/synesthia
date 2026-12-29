@@ -253,7 +253,7 @@ LEAK` form fails _open_ — the `MUSIC_APP_SOURCE` leak assertion was silently
 ## 7. Deliberately deferred
 
 - [ ] **English only.** Fine for v1; the string-catalog migration is noted in `CLAUDE.md`
-- [ ] **Visualizer test coverage.** `AudioAnalyzer`, the `VizUniforms` contract and `FrameComposer` are covered; what is left is Bars' fader-desk state machine (see `docs/roadmap.md`), and rendering itself stays untested
+- [ ] **Visualizer test coverage.** `AudioAnalyzer`, the `VizUniforms` contract and `FrameComposer` are covered, and so is the CPU half of every visualizer (see `docs/roadmap.md`)
 
 ---
 

@@ -23,9 +23,9 @@ struct SongMemoryTests {
 
     /// An app that has heard these songs once, and in which nothing plays any more.
     private static func stage(
-        knowing songs: [StageSong], connected: [MediaPlayer] = [], _ name: String = #function
+        knowing songs: [StageSong], connected: [MediaPlayer] = []
     ) async -> MemoryStage {
-        let stage = await MemoryStage(connected: connected, test: name)
+        let stage = await MemoryStage(connected: connected)
         for song in songs { await stage.play(song) }
         stage.stop()
         await stage.settle()
@@ -39,7 +39,7 @@ struct SongMemoryTests {
     @Test(arguments: [false, true])
     func aPlaylistIsKnownTheSecondTimeAround(says: Bool) async throws {
         let songs = try TestSong.all.map(StageSong.init)
-        let stage = await MemoryStage(test: "\(#function).\(says)")
+        let stage = await MemoryStage()
         stage.onStep = { #expect(stage.known == nil) }
         for song in songs {
             await stage.play(song, says: says)
@@ -106,7 +106,7 @@ struct SongMemoryTests {
     /// Music as well.
     @Test(arguments: ["before", "in the middle of a Track"])
     func nothingIsLearnedWhileTheOtherPlayerPlaysOn(answers: String) async {
-        let stage = await MemoryStage(connected: [.spotify], test: "\(#function).\(answers)")
+        let stage = await MemoryStage(connected: [.spotify])
         stage.players.change(.spotify) { $0.state = "kPSP" }
         if answers == "before" {
             stage.app.remote.askConnectedPlayers()
@@ -209,8 +209,7 @@ struct SongMemoryTests {
             }
         let stage = await MemoryStage(
             kind, scope: reason == "system audio hears everything" ? .everything : .players,
-            isOn: reason != "nobody has said yes", playerIntegration: reason != "the flag is off",
-            test: "\(#function).\(reason).\(bySystemAudio)")
+            isOn: reason != "nobody has said yes", playerIntegration: reason != "the flag is off")
         stage.source = bySystemAudio ? .systemAudio : kind
         if reason == "system audio is stopped" {
             stage.app.toggleSource()
@@ -267,7 +266,7 @@ struct SongMemoryTests {
     @Test(arguments: mishaps)
     func aTrackIsNotLearned(if mishap: String) async {
         let stage = await MemoryStage(
-            connected: mishap.hasPrefix("somebody jumps") ? [.music] : [], test: "\(#function).\(mishap)")
+            connected: mishap.hasPrefix("somebody jumps") ? [.music] : [])
         await stage.play(Self.b)
         #expect(stage.files.isEmpty)
         stage.begin(Self.a)
@@ -448,7 +447,7 @@ struct SongMemoryTests {
     @Test(arguments: lies.dropLast().map(\.name), [true, false])
     func threeWrongAnswersInARowChangeNothing(_ name: String, playerSays: Bool) async throws {
         let stage = await Self.stage(
-            knowing: [Self.a, Self.twin, Self.long], "\(#function).\(name).\(playerSays)")
+            knowing: [Self.a, Self.twin, Self.long])
         try Self.lie(3, to: stage, #require(Self.lies.first { $0.name == name }).tell)
         let start = stage.time
         stage.onStep = {
@@ -469,7 +468,7 @@ struct SongMemoryTests {
     @Test(arguments: lies.map(\.name), [true, false])
     func neitherDoTheyWhenTheSongIsKnown(_ name: String, playerSays: Bool) async throws {
         let stage = await Self.stage(
-            knowing: [Self.a, Self.twin, Self.cut, Self.long], "\(#function).\(name).\(playerSays)")
+            knowing: [Self.a, Self.twin, Self.cut, Self.long])
         stage.begin(Self.long, by: playerSays ? .music : .spotify)
         await stage.go(on: 25)
         #expect(stage.isRight)
@@ -491,8 +490,7 @@ struct SongMemoryTests {
     @Test(arguments: jumps)
     func afterAJumpTheMapComesBackAtTheRightPlace(when: String, lookups: Int) async throws {
         let stage = await Self.stage(
-            knowing: [Self.long], connected: when == "the Player is connected" ? [.music] : [],
-            "\(#function).\(when)")
+            knowing: [Self.long], connected: when == "the Player is connected" ? [.music] : [])
         stage.begin(Self.long)
         await stage.go(on: 20)
         #expect(stage.isRight)
@@ -568,7 +566,7 @@ struct SongMemoryTests {
     /// notice that nobody wants it any more, and comes back with a result.
     @Test(arguments: ["the switch", "the button"], moments)
     func forgettingLeavesNothing(by way: String, while moment: String) async throws {
-        let stage = await Self.stage(knowing: [Self.long], "\(#function).\(way).\(moment)")
+        let stage = await Self.stage(knowing: [Self.long])
         let isAnalyzing = moment == "one is being analyzed"
         if isAnalyzing { stage.analyst.hold() }
         stage.begin(moment == "a map goes along" ? Self.long : Self.a)
@@ -599,7 +597,7 @@ struct SongMemoryTests {
         await stage.idle()
         expectNothing()
         #expect(stage.memory.isOn == (way == "the button"))
-        #expect(stage.settings.store.bool(forKey: "remembersSongs") == (way == "the button"))
+        #expect(stage.settings.bool(forKey: "remembersSongs") == (way == "the button"))
 
         // Whoever has only forgotten goes on with the next song, and has never heard any of them.
         let asked = stage.analyst.asked
@@ -654,7 +652,7 @@ struct SongMemoryTests {
             // The shortest sound that anybody would call one takes ten times as much.
             #expect(Double(data.count) < 400 * Self.long.length)
         }
-        #expect(!"\(stage.settings.store.dictionaryRepresentation())".contains("The title of"))
+        #expect(!"\(stage.settings.stored)".contains("The title of"))
         #expect(stage.recorder.held == 0 && stage.analyst.recording?.length == 0)
     }
 
@@ -747,7 +745,7 @@ struct SongMemoryTests {
     @Test(arguments: [-2, 0.1])
     func aDropThatNobodyCouldHearBreaksNoPromise(from start: Double) async throws {
         let song = try StageSong(TestSong(name: "house"))
-        let stage = await Self.stage(knowing: [song], "\(#function).\(start)")
+        let stage = await Self.stage(knowing: [song])
         let drop = try #require(try TestSong(name: "house").map().drops.first)
         stage.begin(song)
         await stage.go(on: drop + start)
@@ -827,7 +825,7 @@ struct SongMemoryTests {
     /// seen it.
     @Test(arguments: [true, false])
     func anOfferThatSomebodyHasSeenWasTheOnlyOne(isSeen: Bool) async {
-        let stage = await MemoryStage(scope: .everything, isOn: false, test: "\(#function).\(isSeen)")
+        let stage = await MemoryStage(scope: .everything, isOn: false)
         // Before there is one, there is nothing to see.
         stage.memory.offerIsSeen()
         await stage.play(Self.a)
@@ -858,7 +856,7 @@ struct SongMemoryTests {
     func nothingIsOffered(while reason: String) async {
         let stage = await MemoryStage(
             reason == "a file plays" ? .audioFile : .systemAudio, scope: .everything, isOn: false,
-            playerIntegration: reason != "the flag is off", test: "\(#function).\(reason)")
+            playerIntegration: reason != "the flag is off")
         if reason == "nobody can see the canvas" { stage.listener.rest(true) }
         for song in [Self.a, Self.b, Self.a] { await stage.play(song) }
         #expect(!stage.memory.isAsking)
@@ -898,7 +896,7 @@ struct SongMemoryTests {
     /// The app was stopped in the middle of forgetting, or it has songs from the last time and nobody is playing anything.
     @Test(arguments: [true, false])
     func itComesUpWithTheSongsThatItMayHave(isOn: Bool) async throws {
-        let stage = await MemoryStage(scope: .everything, isOn: isOn, test: "\(#function).\(isOn)")
+        let stage = await MemoryStage(scope: .everything, isOn: isOn)
         let before = SongStore(folder: stage.folder, finder: stage.finder)
         let map = try TestSong(name: "house").map()
         for name in ["a", "b"] {
