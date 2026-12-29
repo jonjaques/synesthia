@@ -894,7 +894,9 @@ flowchart LR
   1.2. When it fell along, each hit lit every place on the way twice, once as the top went up past it and
   once as it came back. At a Sensitivity of 3 a small window flashed on 27% of itself.
 - **A peak hangs for 0.85 s** and then falls faster and faster. After a Drop all of them hang at the top for
-  a bar, whatever the columns do below them.
+  a bar, whatever the columns do below them. They are up there in the next frame, and their light takes a tenth of a bar.
+  As a bright line that was suddenly there, together with other bars in other colors, macOS's detector gave it 26 of 100
+  in the waltz with Sensitivity at 0.4.
 - **The needles are VU meters**, one for each channel: a spring that takes 300 ms to 99% and gets 1.3% too
   far, as IEC 60268-17 has it. What Normalize Loudness adds counts for them too.
 - **The scope draws left against right**, turned by 45°, so mono is an upright line and a wide mix a cloud.
@@ -2911,7 +2913,9 @@ gets darker and deeper. The only one that hears left and right.
   beat of the Drop lights up nothing until the picture changes.
 - **By the Hits there is a Drop too.** Where nobody listens (`clockConfidence` 0) there is no `sinceDrop`, and
   `Comeback` takes its place: the bass that is back after four seconds without any. In the test songs it finds every
-  Drop within 20 ms. It also finds where the bass first comes in, and that may stay.
+  Drop within 20 ms. It also finds where the bass first comes in, and that may stay. There is no Build before it whose
+  rings the twin and the ring could take the place of, so all of their light was added to the figures in one frame, and
+  macOS's detector gave that 14 of 100, and 41 in Mono. So here it comes up over 0.15 s (`surprise`).
 - **Every Section has another tube**: green, amber, blue. All of their colors are about as bright as each other for
   the eye, also in the Palettes. There, a tube is three places next to each other, and the table in `scopeColor` says
   where they begin, because every Palette has places that are gray or nearly black. One Section in three used to be a
@@ -3318,9 +3322,11 @@ make visualizers ARGS=--help
   that is in Rain's picture in the second round of the house song lit up a third of a 10° field with every stroke of a
   roll, and Event Horizon's camera dived into its disk by the Hits as it does on a Drop. Both had passed
   everything else.
-- **Five of macOS's detectors look at the same frames, and the one that saw most counts.** On a Mac with nothing else to
-  do they agree to the last digit. On a busy one the detector leaves frames out and says less: 8 to 18 of 100 about
-  frames that are an 18, and now and then 0. It hardly ever says more. So a 0 from a busy Mac proves nothing by itself.
+- **macOS's detector is only right while nothing else uses the GPU.** Then it says the same about the same frames every
+  time, to the last digit. Next to other measurements it said anything from 0 to 32 of 100 about frames that are a 0, and
+  0 to 18 about an 18, so there neither a miss nor a pass counts. How busy the CPU is doesn't matter. The tool asks two
+  that take turns with every frame. If they don't agree, it draws the passage again, up to four times. 100 of 100 means
+  that they never did: quit whatever else draws.
 - **`flashes.jpg` shows where it flashes**, for the second of each passage in which it flashes most, and
   for only the worst passage of each Palette and slider. Red is too often. The remedy is under
   [Showing the beat](#showing-the-beat).
@@ -3336,8 +3342,8 @@ make visualizers ARGS=--help
   Two runs of the same code draw the same pixels. After a change that shouldn't be seen, that proves
   it. With `--strict` a picture that only one of the two runs has counts as a difference.
 
-- **`--draft` is for working on one.** It leaves out GPU time, which is too high while the Mac is busy, and macOS's
-  detector, which says too little then. So it needn't wait until other checkouts have measured, and several can run at
+- **`--draft` is for working on one.** It leaves out GPU time, which is too high while others draw, and macOS's
+  detector, which is wrong then. So it needn't wait until other checkouts have measured, and several can run at
   once. All the other numbers are the same. The last run has to be a whole one.
 
 Everything lands in `build/visualizers/runs/`, a folder per run and about 55 MB per visualizer.

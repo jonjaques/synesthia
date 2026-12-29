@@ -35,23 +35,19 @@ nonisolated private final class Meters: @unchecked Sendable {
     private(set) var flashes = FlashMeter()
     private(set) var beat = BeatMeter()
     private(set) var brightness: [Float] = []
-    private let detectors: [MacDetector]
-    /// Of 100, by the one of macOS's detectors that saw most.
-    var detected: Float { detectors.map(\.strongest).max() ?? 0 }
+    let detector: MacDetector?
 
     init(width: Int, height: Int, detects: Bool) {
-        detectors = (0..<(detects ? MacDetector.several : 0)).map { _ in
-            MacDetector(width: width, height: height)
-        }
+        detector = detects ? MacDetector(width: width, height: height) : nil
     }
 
     func add(_ bytes: [UInt8], width: Int, height: Int, beat now: Double, sinceDrop: Double) {
-        DispatchQueue.concurrentPerform(iterations: 3 + detectors.count) { meter in
+        DispatchQueue.concurrentPerform(iterations: 4) { meter in
             switch meter {
             case 0: flashes.add(bytes, width: width, height: height)
             case 1: beat.add(bytes, width: width, height: height, beat: now, sinceDrop: Float(sinceDrop))
             case 2: brightness.append(BeatMeter.brightness(bytes, width: width, height: height))
-            default: detectors[meter - 3].add(bytes)
+            default: detector?.add(bytes)
             }
         }
     }
@@ -346,19 +342,32 @@ final class Examiner {
         _ tune: (inout VisualizerTuning) -> Void = { _ in }
     ) throws -> Impression {
         let song = try song(passage.song)
-        let stage = try stage(width, height)
-        stage.cover = Shot.cover
-        tune(&stage.tuning)
+        /// Draws the passage and hands every frame of it to `look`.
+        func draw(_ look: ([UInt8], Double) -> Void) throws {
+            let stage = try stage(width, height)
+            stage.cover = Shot.cover
+            tune(&stage.tuning)
+            try stage.play(
+                song.hearing(), song.timeline(kind), from: passage.start - Passage.warmUp,
+                to: passage.start + Passage.length, after: passage.after
+            ) { time in
+                if time > passage.start - 0.001 { look(try stage.picture(), time) }
+            }
+        }
         let meters = Meters(width: width, height: height, detects: detects)
-        try stage.play(
-            song.hearing(), song.timeline(kind), from: passage.start - Passage.warmUp,
-            to: passage.start + Passage.length, after: passage.after
-        ) { time in
-            guard time > passage.start - 0.001 else { return }
+        try draw { bytes, time in
             meters.add(
-                try stage.picture(), width: width, height: height, beat: song.beat(at: time),
+                bytes, width: width, height: height, beat: song.beat(at: time),
                 sinceDrop: song.sinceDrop(at: time))
         }
+        // Something else used the GPU, so what macOS's detector has said means nothing. If that goes on, it hasn't
+        // passed.
+        var detector = meters.detector
+        for _ in 0..<4 where detector?.isSure == false {
+            detector = MacDetector(width: width, height: height)
+            try draw { bytes, _ in detector?.add(bytes) }
+        }
+        let detected = detector.map { $0.isSure ? Double($0.strongest) : 100 } ?? 0
         let (inStep, patches) = (meters.flashes.inStep(), meters.flashes.inPatches())
         let flashing: [FlashCount: Double] = [
             .inStep: Double(inStep.light), .inPatches: Double(patches.light),
@@ -367,7 +376,7 @@ final class Examiner {
         let share = meters.beat.share()
         return Impression(
             share: share.beat, wrongShare: share.wrong, lag: meters.beat.lag(period: song.period),
-            flashing: flashing, detected: Double(meters.detected),
+            flashing: flashing, detected: detected,
             brightness: Double(meters.brightness.reduce(0, +)) / Double(meters.brightness.count),
             flashes: patches.worst)
     }

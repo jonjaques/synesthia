@@ -386,7 +386,10 @@ static float3 barsSegment(constant VizUniforms& u, constant BarsFrame& f, float4
         // The peak is at the upper edge of the segment that it lights. One higher, and every column would
         // read one segment too much for as long as its peak rests on it.
         float cap = barsCover(from, clamp(peak * high - 0.5, 0.5, high - 0.5)) * smoothstep(0.01, 0.04, peak);
-        light = max(light, 1.25 * cap);
+        // With a Drop all of them are at the top in the next frame. As a cut to other bars in other colors that
+        // was 26 of 100 for macOS's detector at a low Sensitivity, so the line comes up within a tenth of a bar.
+        float up = 1.0 - smoothstep(0.8, 1.0, f.hue.w);
+        light = max(light, 1.25 * cap * up);
     }
     return ink * light;
 }

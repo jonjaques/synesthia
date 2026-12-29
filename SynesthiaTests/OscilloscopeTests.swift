@@ -653,8 +653,17 @@ struct OscilloscopeTests {
         let before = tube.frame.tube
         roll(6, bass: 0.03, decibels: -24)
         #expect(tube.frame.twin < 0.01 && tube.frame.tube == before)
-        roll(0.1, bass: 0.4, decibels: -10)
-        #expect(tube.frame.twin > 0.9 && tube.frame.light.w > 1 && tube.frame.tube != before)
+        // The figures are there at once, and what they are lit up with takes a moment, or it flashes.
+        var lit: [Float] = []
+        while tube.frame.tube == before { roll(1.0 / 64, bass: 0.4, decibels: -10) }
+        for _ in 0..<20 {
+            #expect(tube.frame.twin > 0.9)
+            lit.append(tube.frame.light.w)
+            roll(1.0 / 64, bass: 0.4, decibels: -10)
+        }
+        let most = lit.max()!
+        #expect(most > 0.7 && lit[0] < 0.2 * most && lit[2] < 0.5 * most, "\(lit)")
+        #expect(zip(lit, lit.dropFirst()).prefix(6).allSatisfy { $0 < $1 }, "\(lit)")
         // And not again as soon as it has been gone once more.
         roll(5, bass: 0.03, decibels: -24)
         let one = tube.frame.tube
