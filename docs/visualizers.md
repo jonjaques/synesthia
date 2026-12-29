@@ -67,7 +67,6 @@ classDiagram
     NebulaVisualizer --> NebulaCloud : counts its motes with
     TunnelVisualizer --> TunnelFlight : steers by
     TunnelVisualizer --> TunnelRock : carves what it asks for
-    HolidaysVisualizer --> HearthFire : burns
     NightDriveVisualizer --> NightRide : is driven by
     NightDriveVisualizer --> HDRFinish : ends with
     InkVisualizer --> InkHand : paints by
@@ -88,6 +87,9 @@ classDiagram
     BarsVisualizer --> MeterBridge : shows what it measures
     CathedralVisualizer --> CathedralWalk : flies
     AuroraVisualizer --> AuroraNight : hangs and folds the curtains
+    HolidaysVisualizer --> HearthFire : burns by
+    HolidaysVisualizer --> HearthGas : simulates in
+    HolidaysVisualizer --> HearthRoom : paints
     Visualizer <|.. NebulaVisualizer
     Visualizer <|.. TunnelVisualizer
     Visualizer <|.. AuroraVisualizer
@@ -332,8 +334,8 @@ whatever makes it brighter has to stop somewhere:
 - The faster the tunnel flies, the further ahead its lamp points and the smoother the rock is lit.
 - A mote of Nebula gets less of its light the more of it there is and the faster it goes
   (`nebulaSpot`).
-- Holidays lets its flames burn at 1.4 times the pace at most, whatever Speed says, and the faster they are, the
-  less they differ. Its sparks go by the slider. Above 1, Flicker does a third as much.
+- Speed counts with an exponent of 0.6 for the fire in Holidays. And each part of the flames is as bright as it was on
+  average over 70 ms (`holidaysEven`), because a flame crosses the same place many times a second.
 - Above 1, Sensitivity does a quarter as much in Aurora. Speed never moves its two largest folds faster, and does
   nothing at all while a storm opens.
 - The rows of Night Drive's road are bright lines that go by, and above Speed 1 a beat adds less light to them.
@@ -369,10 +371,11 @@ small red light, or a red that stays, doesn't need it.
   Nothing may add light after it or tone it once more, but for the dither, which always comes last. And it
   counts on colors as the display takes them, not on linear light.
 - **What orange is wrong for can get gray.** `kMildGray` in place of `light` keeps it a red. The haze in
-  Nebula gets that, and so do the bricks around the fire in Holidays: flames that lick over a dark, pure
-  red count, although they are orange themselves.
+  Nebula gets that.
+- **Flames over dark brick count**, although they are orange themselves: they go from black to red and back. So
+  Holidays gives everything in its firebox some green before the film curve.
 - **A picture whose reds should stay can have less of it.** `mildRed` takes a `strictness` for that, and `HDRFinish` a
-  `mildness`. Below 1 it promises nothing and has to be measured.
+  `mildness`. Holidays has 0.45, so its stockings and bulbs stay red. Below 1 it promises nothing and has to be measured.
 - **A second time changes nothing**, so a picture can be made in two steps with `mildRed` in both. Mixing its
   result with the old color doesn't have that, and draws an edge around whatever is added.
 
@@ -452,21 +455,21 @@ All built-ins follow the same philosophy — _different registers drive
 different elements_, so the picture decomposes the music rather than just
 pulsing with loudness:
 
-| Audio feature               | Nebula                               | Spectrum Tunnel                                      | Holidays                             |
-| --------------------------- | ------------------------------------ | ---------------------------------------------------- | ------------------------------------ |
-| the beat                    | core surges + a shockwave out of it  | a push forward + a ring of light down the tunnel     | flare, a shower of sparks            |
-| `bands[64]`                 | one band per particle (~1.4k each)   | how far the wall bulges in, and how bright, by angle | flame height by strip, string lights |
-| `waveform[256]`             | the oscilloscope ring                | rings around the bore                                | —                                    |
-| `level` (RMS)               | the oscilloscope ring's fade         | scene exposure                                       | firelight, coals                     |
-| `trebleBeat` (hi-hat)       | comets from the halo, dust lights up | glitter in the rock                                  | crackle, half the string lights      |
-| `flux` (any onset)          | turbulence opens up                  | —                                                    | —                                    |
-| `centroid` (brightness)     | hue shift                            | hue shift                                            | flame temperature                    |
-| sub-bands (`subBass`…`air`) | flicker, halos, haze, stars          | width of the bore, ridges, steam, ribs, glitter      | coals (`subBass`)                    |
+| Audio feature               | Nebula                               | Spectrum Tunnel                                      |
+| --------------------------- | ------------------------------------ | ---------------------------------------------------- |
+| the beat                    | core surges + a shockwave out of it  | a push forward + a ring of light down the tunnel     |
+| `bands[64]`                 | one band per particle (~1.4k each)   | how far the wall bulges in, and how bright, by angle |
+| `waveform[256]`             | the oscilloscope ring                | rings around the bore                                |
+| `level` (RMS)               | the oscilloscope ring's fade         | scene exposure                                       |
+| `trebleBeat` (hi-hat)       | comets from the halo, dust lights up | glitter in the rock                                  |
+| `flux` (any onset)          | turbulence opens up                  | —                                                    |
+| `centroid` (brightness)     | hue shift                            | hue shift                                            |
+| sub-bands (`subBass`…`air`) | flicker, halos, haze, stars          | width of the bore, ridges, steam, ribs, glitter      |
 
 Nebula and Spectrum Tunnel read the bands, the registers and the level from an
 [`Afterglow`](#showing-the-beat).
 
-Bars, Aurora, Night Drive and all that come after it are from after the Beat Clock and the Song Map. What drives them is less
+Bars, Aurora, Holidays, Night Drive and all that come after it are from after the Beat Clock and the Song Map. What drives them is less
 this moment than the last beats and the song, so they have no column here. Their sections say what they take
 from where.
 
@@ -862,56 +865,105 @@ off), **Display** (With the Song, or always one of the three layouts), **Finish*
 champagne) and **Show desk panel** (without the desk the machine fills the window). Speed is how fast the
 camera and the studio light wander, and at a low one a row of the scrolling display is a whole beat.
 
-### Holidays (`HolidaysVisualizer` + the `holidays…` shaders)
+### Holidays (`HolidaysVisualizer` + `HearthFire` + `HearthGas` + `HearthRoom` + the `holidays…` shaders)
 
-The Yule log: one fixed shot of a brick fireplace, where the only things that
-move are the fire and what the fire lights. So the picture is made in three
-stages:
+A living room on Christmas Eve, dark but for the fire: a stone fireplace with a garland and candles on the mantel,
+stockings, a tree with glass balls that mirror the flames, and snow outside the windows. The camera never moves. All
+that does is the fire, the lights in the garland, and what both of them throw into the room.
 
-1. **The room and the wood are baked** into textures when the canvas changes size
-   or the decorations are switched. They are signed-distance fields and brickwork;
-   the firebox is a real box, intersected by a ray per pixel so its walls converge.
-   What the bakes store is not how a pixel looks but what it does with light: how
-   much of it comes back, and how much of that is the fire's.
-2. **A compute kernel burns the fire** on a small grid: three sheets of flame,
-   behind, between and in front of the logs.
-3. **Meshes put the two together at full size.** Firelight changes slowly across
-   the room, so the vertices work it out and the pixels multiply it by the bake and
-   lay the flames over the result. Whatever moves by itself is blended on top:
-   stockings, candle flames, string lights, and the sparks, as instanced quads.
+1. **`HearthRoom` paints the room once** for the size of the canvas (HearthRoom.metal). It marches rays through signed
+   distances, three to sixteen for each pixel, the most for needles and edges. What it stores isn't how the room looks
+   but how much of each light gets there: from the left, the middle and the right of the fire, from the embers, from the
+   candles, from each of the four wires of the chain, and from the windows. In every frame a pixel adds those up, as
+   bright and in the color that they have now. So shadows and highlights move and cost next to nothing. A small texture
+   says where in the fire a glossy place looks.
+2. **`HearthGas` burns.** The gas in the firebox is a simulation: speed on a staggered grid of 80 × 72 × 36 cells, and
+   temperature and fuel on one twice as fine, in steps of 1/60 s. Logs, walls, floor and the stones above the arch are
+   in its way, hot gas rises, and Fedkiw's vorticity confinement keeps the small whirls. Every cell has a clock that
+   says how much is left to burn. It runs down by the same amount every second, so the tips of the flames stay sharp.
+3. **One ray per pixel through that gas** gives a picture of the flames, 720 × 500, whatever size the canvas has. What
+   glows is soot, and most of that is where the gas meets the air. So a flame is hollow, and one sees through it. At its
+   foot there is no soot yet, and against the dark one sees that it is blue. Most of the firebox is empty air, so a
+   coarse grid says where a ray needn't look. The picture is the same and takes less than half the time. At 120 frames a
+   second there is a step of the gas in every other one, and the frames in between show the last picture again.
+4. **The logs and the coals** are worked out in every frame, because they glow and because the logs move. How deep they
+   are is remembered in a picture as large as that of the flames, which is only made again while a log moves. So a pixel
+   finds them in a few steps. The cracks in the wood are never thinner than a pixel. Where they would be they are dimmer
+   instead, or they become dotted lines.
+5. **Sparks** go where the gas goes, a thousand of them at the most, and bounce off the stone. One in seven is a flake
+   of ash that turns gray and floats. Then come the candles and `HDRFinish`.
 
-- **The flame carries the music upward.** `HearthFire` (CPU, like the ballistics of Bars)
-  keeps the last 0.8 s of _fuel_, which is how loud a strip's slice of the spectrum
-  was, for sixteen strips across the fire. The shader reads further back in that
-  history the higher up the flame it is drawing. A kick is therefore a bulge that
-  leaves the logs and climbs, where scaling the whole flame at once reads as a bar
-  chart. The history is sampled on a fixed 60 Hz tick so it climbs at the same speed
-  on any display.
-- **Strips are dealt out from the middle.** Bass burns in the center and each
-  register up alternates sides, so the fire keeps a fire's silhouette without
-  the two halves mirroring each other.
-- **Beats and hi-hats throw sparks** from two separate rings of four showers.
-  In one ring a busy hi-hat would evict a beat whose sparks were still rising.
-  Each spark's path is a closed-form function of its age, so there is no
-  simulation buffer.
-- **Two color controls, two jobs.** Flame color is the fire (natural, or
-  red-and-green and friends); the shared Palette is the string lights, unless
-  Flame color is Match Palette. The room's light is taken from the flame's
-  color, so a two-tone fire lights each side of the firebox differently.
-- **The firebox is sooty.** Its bricks are a grayer red than the ones outside, because flames that come
-  and go over a pure red [count as flashing red](#showing-the-beat) (`hearthInside`). The fire in red and
-  green may be a pure red, so it burns more calmly.
-- **It never reads `u.time`.** Somebody will leave this one running all evening,
-  and `hash21` runs out of float precision after a few hours of scrolling. The
-  fire has its own clock, integrated from `dt` and `HearthFire.pace` and wrapped at 1024, over
-  a noise lattice that repeats every 256 cells. The wrap is seamless **only
-  while every scroll rate is a multiple of 0.25** — keep to that when tuning. (The
-  flames themselves read a baked tile that repeats every 32 cells, for which a
-  multiple of 1/32 is enough.) Integrating also means the Speed slider changes the
-  rate without jumping the fire to another frame.
+- **Each third has something of its own.** Bass is how the embers glow, with the cracks in the wood, the logs from below
+  and the slab in front of them. Without any they are nearly black. It also makes the fire a little larger. The middle,
+  from 250 Hz to 2 kHz, feeds the flames, its low bands at the left end of the logs and its high ones at the right.
+  Treble throws sparks, twinkles in the garland, every few centimeters another band, and has the candles burn higher.
+  They light much of the wall, so they follow slowly. A fire never burns twice alike, so the check of the thirds sees 3%
+  in it that aren't the music's. To be seen, a third needs as much again on top of that.
+- **The size of the fire is the Energy's.** The automatic gain makes every part of a song as loud as the next, so a fire
+  that went by the level was at full height all the time. Where only the Hits lead there is an Energy as well.
+- **The beat passes the light in the chain on.** Every fourth bulb is on the same wire, as in the real ones, so four
+  brightnesses are all that a chain can do. `HearthFire` has six patterns for them. A Section has four of those, a bar
+  each. A bulb that is off is only colored glass, because the eye goes by the bulbs and not by what they light. The gas
+  goes at half its pace between two beats and at nearly all of it on one, so the flames lick up with the beat.
+- **On the first beat of a bar a light runs along the garland**, from the middle to both ends in a third of a second and
+  then up the tree, and lights all four wires where it is. For eight beats after a Drop it does that on every one. The
+  rest of the chain holds back meanwhile. It once ran three times as fast over a chain that was as bright as ever, and
+  nobody saw it.
+- **A bulb is glass on a cord.** How much of a pixel it takes up is painted with the room, and so is how thick the glass
+  is, which makes the middle of a lit one pale and its rim deep. It is put together with what is behind it as both come
+  out of the film curve. Mixed as light, the edge of something that bright is a row of steps.
+- **A Build burns the fire down.** What is left are embers that glow more and more, while the chain runs twice and then
+  four times as fast. At that pace its light comes and goes less, or the garland would flash. On the Drop a log breaks:
+  the upper two tumble into another of four poses, some 200 sparks fly up, and the fire is higher than before. If the
+  music stops in the middle of a Build, the fire comes back after 1.5 seconds.
+- **Another Section** has other colors in the chain, other patterns, and other candles lit. One that begins while the
+  colors are still turning waits until they are there.
+- **Where only the Hits lead** a Hit passes the light on, and after 1.1 seconds without one the four wires glow up and
+  down in turn, which is what they do in silence too. A Drop comes from [`Rise`](../Synesthia/Visualizers/Rise.swift).
+  It breaks a log with as many sparks, and the flare after it is four fifths of the other one.
+- **The flames end at the logs that one sees**, with their bark and their broken ends. `holidaysFlames` once asked for
+  smooth ones with round ends, and flames were cut off beside a log as if with scissors. The step of the ray in which
+  the wood begins counts only as far as it is in front of the wood. In whole steps the flames in front of a round log
+  are terraces, like the lines on a map. So are the cells of the gas that are inside of the wood and have nothing in
+  them. For the last 16 mm in front of it a ray therefore takes the gas from before them.
+- **Between the logs the flames are clear.** Seven eighths of what burns under the upper two and behind the front one is
+  left out. Otherwise the gap between them is a flat cream plate with straight edges, the brightest thing in the fire.
+- **How bright the flames are is exposed for 70 ms, and the flames themselves aren't.** A flame crosses the same place
+  many times a second, and that flashes. A long exposure of the picture helps, but then the fire is fog. So
+  `holidaysEven` looks at the flames in 45 × 32 cells and makes each as bright as it was on average a moment ago, on the
+  display and not in the light, or it does too much where the film curve has flattened out already. The tongues stay
+  sharp. The check of the flashes finds up to 19% in a natural fire without it and 33% in a white one. With it that is
+  about 11% and 13%. It goes by `dt`, or the flames are brighter at another frame rate.
+- **High up the flames are dimmer**, at 60 cm by three quarters. There they come and go more than three times a second.
+- **Nothing that a flame crosses is a pure red.** Over dark brick it goes from black to red and back, and that counts
+  [long before an orange does](#showing-the-beat). So the shader gives everything in the firebox some green, before the
+  film curve, and more of it in the dark. The embers and the cracks have less of it where no flame is in front of them.
+  Their light comes and goes slowly, and with that much green they were gravel in mustard. In the rest of the room
+  `mildness` is only 0.45, and stockings and bulbs stay red.
+- **The room gets better while one looks at it.** All of its rays are a second and a half of work for the GPU. So
+  `prepare` paints it with one to four for each pixel, which takes 0.4 seconds of them, and `keepUp` adds the others to
+  what is there, needles first, with 2.5 ms of the GPU's time in every third frame. For 2880 × 1800 that goes on for
+  half a minute, and one has to look for the difference. Two rays at once are all that a tile full of needles gets, and
+  that takes up to 3 ms.
+- **Another window has its room at once.** `prepare` also paints a small one of 300,000 pixels, some six meters wide. If
+  the window shows more than there is, that one is on the canvas in the same frame. As soon as the window keeps its size
+  for 12 frames the real one is painted, which takes two or three seconds. Decorations need another small one first, and
+  `prepare` can't know that Option, so it has one without them ready for the first frame. Render Scale doesn't have
+  anything painted again: that would be more work whenever the GPU has too much of it. The tiles of a portion don't wait
+  for each other (`.concurrent`), or the GPU runs dry after each of them and takes three times as long. For the same
+  reason no tile may be in a portion twice: each adds its rays to what it reads.
+- **It is close to its limits.** In a moment in which nobody else draws, a frame of 2880 × 1800 takes 2.6 ms, and one
+  of Night Drive 1.4. The gas has half a millisecond of that, the picture of the flames a quarter of one, and the logs and
+  the coals, which are a twenty-fifth of the canvas, almost as much as the gas. Of its 246 MB 93 are the room, and while
+  another one is painted for the same shape of window there are two of those. A canvas of 5120 × 2880 has a room of 6
+  million pixels, and stretches it by half.
+- **Colors are never kept in the simulation**, only how hot it is, so another Palette or cover is there at once.
+- **With Reduce Motion** the wires fade into each other, no light runs along them, the gas is slower, and a Drop breaks
+  no log. The fire still burns down and comes up again.
 
-It finishes with an exposure curve rather than the S-curve, because it is a lit
-room and not a glow on black.
+The Options are Flame color (Natural, Red & Green, Blue & Silver, Green, Violet and Match Palette), Flame height,
+Sparks, Snow and Decorations. The Palette is that of the chain, and that of the fire only with Match Palette. Most
+Palettes are dark somewhere. There the fire and the bulbs take the color across from it, or Ember would burn violet.
 
 ### Night Drive (`NightDriveVisualizer` + `NightRide` + the `night…` shaders)
 

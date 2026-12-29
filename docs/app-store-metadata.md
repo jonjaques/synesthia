@@ -67,8 +67,8 @@ a drop breaks out of the quietest one as a storm.
 Bars — a hi-fi spectrum analyzer at night: LED columns with peak holds, two VU
 needles for left and right, and a stereo scope, on a desk that mirrors them.
 
-Holidays — a Yule log in a brick fireplace. Kicks climb the flames and throw
-sparks. Burn it natural, or in red and green, blue and silver, green, or violet.
+Holidays — a log fire on Christmas Eve, with lights that run to the beat. On a
+drop a log breaks and throws sparks. Burn it natural, or in red and green, blue and silver, green, or violet.
 
 Night Drive — a wet road toward a striped sun, through hills made of the last
 few bars you heard. Every beat lights up a line across the road.

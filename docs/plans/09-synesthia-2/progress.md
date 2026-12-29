@@ -5,7 +5,7 @@ true with every commit, so that the next session can go on from here.
 
 **Now:** packages 0 to 7, 9, 10, 12 to 15 and 17 are done, and of the visualizers Night Drive, Event Horizon,
 Silk, Cymatics, Fireworks, Mycelium, Ink, Pulsar, Lissajous, Laser Show, Ferrofluid, Medusa, Marbling, Murmuration,
-Rain, Kaleido, Cathedral, and Bars and Aurora anew. The other three of 1.4 are being reviewed on local branches on the mini, anew. The first half of package 18, which needs no finished visualizers, is in draft PR #93 on
+Rain, Kaleido, Cathedral, and Bars, Aurora and Holidays anew. The other two of 1.4 are being reviewed on local branches on the mini, anew. The first half of package 18, which needs no finished visualizers, is in draft PR #93 on
 `synesthia-2-release`. What a review of the whole app found between the packages is settled.
 
 On December 27, 2026, Jon wrote: "Keep in mind that you are smarter and better than those who
@@ -14,29 +14,29 @@ visualizers of 1.4 get made new after Night Drive (row 8c), by the same nine poi
 package 15 looks at everything around the canvas and not only at the gallery. What Jon decided in the
 plan, the lines under "Done when" and people's stored settings stay.
 
-| Package | What                                                 | State   | Commit, numbers, notes |
-| ------: | ---------------------------------------------------- | ------- | ---------------------- |
-|       1 | The floor and the flag                               | done    | see below              |
-|       2 | `make visualizers`                                   | done    | see below              |
-|       3 | Room                                                 | done    | see below              |
-|       4 | The Beat Clock                                       | done    | see below              |
-|       5 | The frame                                            | done    | see below              |
-|       6 | In time with the ear                                 | done    | see below              |
-|       7 | The song                                             | done    | see below              |
-|      8a | Night Drive                                          | done    | see below              |
-|      8b | Event Horizon, Silk, Cymatics, Fireworks, Mycelium   | done    | see below              |
-|      8c | Nebula, Spectrum Tunnel, Aurora, Bars, Holidays anew | in work | Bars and Aurora are in |
-|       9 | Player Control                                       | done    | see below              |
-|      10 | Naming songs                                         | done    | see below              |
-|      11 | Ink, Ferrofluid, Pulsar, Kaleido, Laser Show, Medusa | done    | see below              |
-|      12 | Hearing only the Players                             | done    | see below              |
-|      13 | Song memory                                          | done    | see below              |
-|      14 | The Director                                         | done    | see below              |
-|      15 | Choosing                                             | done    | see below              |
-|      16 | Marbling, Murmuration, Cathedral, Lissajous, Rain    | done    | see below              |
-|      17 | Demo Track                                           | done    | see below              |
-|       0 | Probes                                               | done    | see below              |
-|      18 | Get ready, on `synesthia-2-release`                  | in work | texts and site first   |
+| Package | What                                                 | State   | Commit, numbers, notes        |
+| ------: | ---------------------------------------------------- | ------- | ----------------------------- |
+|       1 | The floor and the flag                               | done    | see below                     |
+|       2 | `make visualizers`                                   | done    | see below                     |
+|       3 | Room                                                 | done    | see below                     |
+|       4 | The Beat Clock                                       | done    | see below                     |
+|       5 | The frame                                            | done    | see below                     |
+|       6 | In time with the ear                                 | done    | see below                     |
+|       7 | The song                                             | done    | see below                     |
+|      8a | Night Drive                                          | done    | see below                     |
+|      8b | Event Horizon, Silk, Cymatics, Fireworks, Mycelium   | done    | see below                     |
+|      8c | Nebula, Spectrum Tunnel, Aurora, Bars, Holidays anew | in work | all but Nebula and the Tunnel |
+|       9 | Player Control                                       | done    | see below                     |
+|      10 | Naming songs                                         | done    | see below                     |
+|      11 | Ink, Ferrofluid, Pulsar, Kaleido, Laser Show, Medusa | done    | see below                     |
+|      12 | Hearing only the Players                             | done    | see below                     |
+|      13 | Song memory                                          | done    | see below                     |
+|      14 | The Director                                         | done    | see below                     |
+|      15 | Choosing                                             | done    | see below                     |
+|      16 | Marbling, Murmuration, Cathedral, Lissajous, Rain    | done    | see below                     |
+|      17 | Demo Track                                           | done    | see below                     |
+|       0 | Probes                                               | done    | see below                     |
+|      18 | Get ready, on `synesthia-2-release`                  | in work | texts and site first          |
 
 ## What was built
 
@@ -265,6 +265,7 @@ All of them are measured once more at the end, with nothing else running.
 | Bars          | 1.5 to 2 ms, estimated             | 112 MB | 0.61, 0 ms          | 7.8, 6.2, 6.2 and 12.5%                   | 15.8, 30.5 and 16.6% |
 | Cathedral     | 2.5 ms, estimated                  | 120 MB | 0.75, 14 ms         | 1.6, 4.7, 10.9 and 9.4%                   | 6.6, 6.8 and 6.0%    |
 | Aurora        | about 2.4 and 7 ms, estimated      | 244 MB | 0.67, 29 ms         | 4.7, 15.6, 15.6 and 21.9%                 | 13.3, 5.0 and 5.7%   |
+| Holidays      | about 2.6 ms, estimated            | 246 MB | 0.51, 0 ms          | 6.2, 7.8, 9.4 and 10.9%                   | 7.0, 9.1 and 7.0%    |
 
 **Ink** is watercolor on wet paper, on simulated water, and the first bright picture in the app. On a
 Drop it throws a flower of paint. In drum and bass a beat still moves less than half as much of the page as in
@@ -373,6 +374,13 @@ together into one quiet arc while the stars come out, and a Drop breaks out of i
 is another of four places, through a bank of mist. Rays cost nothing by the pixel, because the curtains are drawn as spots
 into a map in which every ray is a column. How much a storm flashes depends on where every fold is at that moment, so 112 of
 them were measured: 16% at the most and 4% in the mean. Curtains, Height and Stars keep their stored values.
+
+**Holidays** is a living room on Christmas Eve, dark but for a stone fireplace. The room is painted once as shares of each of
+its lights, so every flicker of the fire and every bulb in the garland lights the stones, the stockings and the tree. The fire
+is a simulation of burning gas: bass glows in its embers, the middle feeds the flames from left to right, and treble throws
+sparks. The beat passes the light in the garland on. A Build burns the fire down, and on the Drop a log breaks. A fire never
+burns twice alike, and about 3 of the points in the last column are that and not the music. Flame color, Flame height, Sparks
+and Decorations keep their stored values. Flicker and Firelight are gone, and Snow is new.
 
 ### 9. Player Control
 
@@ -603,7 +611,7 @@ What was decided along the way, and where it is in the code.
 - **5.** Flashing is looked for with every Pulse at full strength, because the next song may have that much
   energy all the way through (`Timeline.swift`).
 - **5.** Sliders do less at their upper ends, so that no single one makes a picture flash. Two of them at
-  their ends together can still go over the limit: with Speed and Sensitivity at 3, Holidays gets 30%.
+  their ends together can still go over the limit. The tool moves one at a time.
 - **5.** In a light Palette there is less of the light that comes with a beat, down to half in Mono: the Tunnel's
   ring, Nebula's heavy motes, and what Impact above 1 adds to its ring
   (`paletteRoom` in `Shared.h`). With more Glow that ring doesn't get brighter (`nebulaSky`).
@@ -678,6 +686,10 @@ What was decided along the way, and where it is in the code.
   never makes the two largest folds faster, because whole curtains sweeping through the sky flash. By the Hits, where the bass
   comes back is six tenths of a storm, and beats are weaker in a quiet part and in a roll. A Section's new place waits until
   a storm has passed. `prepare` draws all four places at once.
+- **8c, Holidays.** How large the fire is goes mostly by the Energy, so a quiet passage has a low one even where the automatic
+  gain makes it loud (`HearthFire`). By the Hits, where the bass comes back is a Drop of four fifths. Flames in a pale color are
+  dimmed to where they don't flash. The room of a 5K window is painted with 6 million pixels and stretched by half. It gets
+  its last rays while one looks at it, in every third frame for half a minute, and those frames cost more (`HearthRoom.keepUp`).
 - **9.** After a no, the badge stops offering that Player. The menus and Settings still do. Settings has
   a new section for it, because there was no place to disconnect one.
 - **9.** Whoever comes from 1.4 with Spotify connected gets its covers in a local build only after turning

@@ -176,7 +176,10 @@ Synesthia/
     ├── MeterBridge.swift         What Bars' columns, needles and lamps show, and where its light and camera are
     ├── Faceplate.swift           …where everything is on its front, in a window of any shape
     ├── Engraving.swift           …and the letters on it
-    ├── HolidaysVisualizer.swift  Yule-log visualizer
+    ├── HolidaysVisualizer.swift  A living room on Christmas Eve, with a fire that is a simulation
+    ├── HearthFire.swift          What the fire of Holidays, its sparks, its logs and the chain of lights do
+    ├── HearthGas.swift           …the gas that burns in it, which is a simulation
+    ├── HearthRoom.swift          …and the room, painted once and lit in every frame. Hearth.h says where things stand
     ├── NightDriveVisualizer.swift
     │                             A road at night, through hills made of the last beats
     ├── NightRide.swift           Where its car, its sun and its camera are

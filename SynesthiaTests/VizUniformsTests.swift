@@ -225,8 +225,7 @@ struct VizUniformsTests {
                 "columns": 0, "segments": 1, "peaks": 2, "display": 3, "deskPanel": 4, "finish": 5,
             ],
             "holidays": [
-                "flameColor": 0, "flameHeight": 1, "flicker": 2, "sparks": 3,
-                "firelight": 4, "decorations": 5,
+                "flameColor": 0, "flameHeight": 1, "snow": 2, "sparks": 3, "decorations": 5,
             ],
             "night-drive": ["hills": 0, "sun": 1, "haze": 2, "grid": 3],
             "event-horizon": ["tilt": 0, "disk": 1, "stars": 2, "rings": 3],
