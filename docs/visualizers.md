@@ -2148,7 +2148,8 @@ in it.
   or Zoom than without. A Drop throws the picture three and a half steps outward in two tenths of a second, and for the
   next four bars it falls inward. The treble is then drawn on the outside, or its light would be gone before anybody
   sees it. Another Section has another number of folds, other waves and other colors, and they spread from the middle.
-  It takes thirty Sections until one comes back.
+  Without a Drop they take a seventh of a second to the edge of a square canvas (`usualFront`). At three times that pace
+  it was a flash with four folds. It takes thirty Sections until one comes back.
 - **A Drop has to be brighter than its Build**, and with a Song Map it was the darkest moment. Three things are there
   for that. The throw goes far enough to get what the Build has drawn together out to the edges. For six beats the
   petals have more light and stay bright to their ends (`surge`), and the throw begins a new ring, because on a first
@@ -2178,7 +2179,8 @@ in it.
 - **Silence is not quiet music.** What the figures don't hear is made up for by light of their own, or a canvas without
   music would be nearly black.
 - **There is no Drop by the Hits.** Where the bass comes back after a quiet part (`u.riseHit`), the picture is thrown
-  two steps outward, into the next look. The first Hit after a break begins a Section, and the Rise follows a moment
+  two steps outward, into the next look. It goes slower than after a Drop (`risePace`), because the figures aren't drawn
+  together then and leave light all over the canvas. The first Hit after a break begins a Section, and the Rise follows a moment
   later, so whichever comes second within twelve seconds brings no other look.
 - **Nothing large may go past too often.** What flashes here is not a light that goes on and off but petals that move
   past, and the waltz at 140 beats a minute is the worst. So a beat never makes the picture larger by more than

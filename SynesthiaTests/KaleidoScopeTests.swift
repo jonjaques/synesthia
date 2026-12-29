@@ -658,9 +658,12 @@ struct KaleidoScopeTests {
         show.go()
         #expect(show.frame.folds == 6 && show.frame.foldsBefore == 8 && show.frame.front < 1)
         #expect(show.frame.frontLight > 0.2 && show.scope.color != show.scope.colorBefore)
-        var front = show.frame.front
+        var (front, frames) = (show.frame.front, 0)
         while show.frame.front < 90 {
             show.go()
+            frames += 1
+            // Other colors all over a square canvas within five frames are a flash.
+            if frames < 6 { #expect(show.frame.front < 0.75, "after \(frames) frames") }
             #expect(show.frame.front > front && show.frame.foldsBefore == 8 && show.frame.blend == 1)
             // That is the corner of a window of 32:9.
             #expect(show.frame.front < 90 || front > 3.7)
@@ -788,8 +791,9 @@ struct KaleidoScopeTests {
     /// the picture is thrown out and gets another look, once.
     @Test func withoutAClockTheMusicComesBackWithABurst() {
         let back = 20 * 64 + 13
-        func grown(isBack: Bool) -> (looks: [Int], growth: Float, light: Float) {
+        func grown(isBack: Bool) -> (looks: [Int], growth: Float, light: Float, fastest: Float) {
             var (scope, looks, grown, light) = (KaleidoScope(), [Int](), Float(0), Float(0))
+            var fastest: Float = 0
             for step in 0..<(40 * 64) {
                 var u = Self.hits(step, energy: 0.6, level: 0.5)
                 u.riseHit = isBack && step == back ? 1 : 0
@@ -799,9 +803,10 @@ struct KaleidoScopeTests {
                 if looks.last != scope.color { looks.append(scope.color) }
                 if (back..<back + 64).contains(step) {
                     (grown, light) = (grown + frame.growth, scope.figures[1].line)
+                    fastest = max(fastest, frame.growth)
                 }
             }
-            return (looks, grown, light)
+            return (looks, grown, light, fastest)
         }
         let (rise, usual) = (grown(isBack: true), grown(isBack: false))
         #expect(rise.looks == [0, 2] && usual.looks == [0, 2])
@@ -809,6 +814,18 @@ struct KaleidoScopeTests {
             abs(Double(rise.growth - usual.growth) / KaleidoScope.step - KaleidoScope.smallBurst) < 0.05,
             "\(rise.growth) and \(usual.growth)")
         #expect(rise.light > 1.05 * usual.light)
+        // As fast as a Drop it was a flash.
+        let (slow, fast) = (KaleidoScope.risePace, 0.03)
+        let most = { (pace: Double) in
+            (0..<30).map {
+                KaleidoScope.thrown(after: Double($0 + 1) / 60, pace: pace)
+                    - KaleidoScope.thrown(after: Double($0) / 60, pace: pace)
+            }.max()!
+        }
+        #expect(most(slow) < 0.7 * most(fast))
+        #expect(
+            rise.fastest - usual.fastest
+                < Float(1.1 * most(slow) * KaleidoScope.smallBurst * KaleidoScope.step))
     }
 
     /// After a break the first Hit begins a Section, and a moment later the bass is back. That is one new
