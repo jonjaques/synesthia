@@ -84,6 +84,7 @@ classDiagram
     MarblingVisualizer --> MarblingBath : is made in
     RainVisualizer --> RainNight : asks
     MurmurationVisualizer --> StarlingFlight : follows
+    KaleidoVisualizer --> KaleidoScope : turns
     Visualizer <|.. NebulaVisualizer
     Visualizer <|.. TunnelVisualizer
     Visualizer <|.. AuroraVisualizer
@@ -104,6 +105,7 @@ classDiagram
     Visualizer <|.. MarblingVisualizer
     Visualizer <|.. RainVisualizer
     Visualizer <|.. MurmurationVisualizer
+    Visualizer <|.. KaleidoVisualizer
     Visualizer <|.. FullscreenShaderVisualizer
     VisualizerSettings ..> VisualizerDescriptor : persists per id
 ```
@@ -1730,6 +1732,147 @@ Its Options: **Lines**, how many there are, which show the same beats finer or c
 them, because a beat always takes whole lines. **Height** of the ridges; **Tilt**, from low over the lines, where they lie
 close together, to further up, where they are spread over more of the picture and the ridges are lower; and **Color**,
 from none at all over the first beat of every bar at 1 to all the peaks at 2.
+
+### Kaleido (`KaleidoVisualizer` + `KaleidoScope` + `KaleidoColors` + the `kaleido…` shaders)
+
+A mandala that grows by one ring of petals a beat. New light gets in at a few lines around the middle, and everything
+there already is moves outward. It is video feedback: every frame is the last one, a little larger, with a little more
+in it.
+
+1. **`kaleidoStepFragment`** makes the picture one frame later. It reads the last one a little farther in and adds the
+   light of six figures. A figure is a closed wavy line around the middle that stays about where it is while the picture
+   goes past it.
+2. **Its mipmaps**, because near the middle many of its rows share a pixel.
+3. **`kaleidoShowFragment`** folds it into a circle and gives it its colors, the heart in the middle and the light on
+   the spokes.
+4. **`HDRFinish`** makes it glow and brings it to the canvas.
+
+- **The picture is not kept the way it looks.** Its columns are the angle within half a fold and its rows the logarithm
+  of the distance from the middle, 384 × 5230 of them whatever the canvas has. Growing is a move along the rows there,
+  and turning is nothing at all, because only the third pass has to know. On the canvas both are another blur with every
+  frame, and after a second nothing sharp would be left.
+- **Rows and columns are equally far apart with eight folds and with no other number.** So the third pass reads the
+  picture with a gradient for each of the two. One mipmap for both left teeth on the edges of the petals with four folds
+  and made them soft with sixteen.
+- **Its channels are four lights and not three colors:** bass, middle, treble and what is around the heart. The Palette
+  comes in on the way to the canvas. So another one is there at once, in what is old as well, and so are the colors of
+  another Section.
+- **`KaleidoColors` has five colors for every Palette**, and a Section decides which light gets which. For Ember, Ocean,
+  Violet and Mono the places on the circle are picked by hand. Fifths of it always hit the beige or the gray stretch
+  that most of them have.
+- **Where there is little light the color is another one**, a darker and a cooler one, as in a painter's shadows. Gold
+  goes to a dark wine, magenta to plum and teal to deep blue (`dim`). With only less light in it gold is brown and teal
+  is gray, and that was a quarter of the first look. A Palette without hues only gets darker.
+- **Where two lights are on top of each other the stronger one decides** about the color, because the sum of gold and
+  blue is gray. It must not do so too sharply, or the border between two dim ones is as hard as torn paper.
+- **Each third of the spectrum is a figure.** The bass is the large petals, the middle the flower inside of them and
+  what the corners are made of, and the treble the filigree around the heart and the lace on the edges of the others.
+  The louder it is, the farther a figure swings and the brighter it is. Each turns its waves at a pace of its own. Paces
+  that have a common multiple brought the same picture back after thirty beats.
+- **One figure is on the edge of the canvas however wide that is.** It is there while the picture falls inward and in a
+  Build. Without it a window of 32:9 had nothing at its sides then, because nothing comes from the middle. In a Build
+  the lines in the corners are brighter as well. Both get dark again in the two beats before a Drop that a Song Map
+  knows of.
+- **A wide window needs four more things.** What has come far is old and has faded, so the light goes up with the
+  distance, more of it beyond the corners of a usual window. What falls in over the edge of the picture goes on like its
+  last row and gets darker, or every line there ends in a cut. While a Drop throws the picture outward, the figure on
+  the edge brings nothing and what is far out fades (`farFade`), or both sides of the window light up at once. macOS's
+  detector gave that a 40 out of 100. And a window more than about four times as wide as it is high shows all of it
+  smaller, because the picture ends there.
+- **A petal is what a figure leaves behind in one step.** `KaleidoScope` counts steps, one for each beat, and most of a
+  step happens in the first tenth of a second. What goes past a figure then is bright, and it gets darker toward the
+  next beat. So the edge of every petal is where a beat was.
+- **A ring can begin in the middle of a frame.** What crosses the figure before and what crosses it after that are two
+  amounts, each with its own level. With one level for both there was a black hairline around every petal.
+- **A line is drawn along the whole way that the picture moves in a frame**, as an integral and not as a dot at its end.
+  A beat moves the picture by forty rows in a frame and a Drop by some two hundred, and dots with gaps between them
+  flicker. It also makes the picture the same at 30 and at 120 frames a second.
+- **A figure fills in one direction only.** One that swings back would fill everything twice, with a second edge next to
+  the first. For the same reason the bass swings back slowly.
+- **What bends the picture on its way ends at the mirrors.** Whatever goes across one comes out as a row of boxes along
+  it.
+- **The song decides more than the beat does.** During a Build the picture nearly stops and the figures draw together.
+  If a Song Map says when the Drop comes, the last two beats pull everything into the middle, no deeper with more Speed
+  or Zoom than without. A Drop throws the picture three and a half steps outward in two tenths of a second, and for the
+  next four bars it falls inward. The treble is then drawn on the outside, or its light would be gone before anybody
+  sees it. Another Section has another number of folds, other waves and other colors, and they spread from the middle.
+  It takes thirty Sections until one comes back.
+- **A Drop has to be brighter than its Build**, and with a Song Map it was the darkest moment. Three things are there
+  for that. The throw goes far enough to get what the Build has drawn together out to the edges. For six beats the
+  petals have more light and stay bright to their ends (`surge`), and the throw begins a new ring, because on a first
+  play the Drop is known a tenth of a second late and the ring of that beat is halfway to its dark end by then. And the
+  light of a Build is about the same for every set of colors (`buildShare`), because nearly all of it is one of the
+  five, and teal and gold made it twice as bright as azure. In every Palette the Drops of the test songs now get to at
+  least one and a half times the light of their Builds.
+- **A Drop doesn't begin with its fastest frame** (`thrown`). It takes two frames to get going, or the Drop of the waltz
+  with a map is a flash of a single frame.
+- **All thirty have about as much light.** The six sets of waves fill more or less of the picture, and `Look.light`
+  makes up for that. The five sets of colors differ more: large petals in gold made a Section half as bright again as
+  blue ones, and the same song was 22% brighter after ten minutes. So `KaleidoColors.lights` weighs the five by how much
+  of the picture each has and gives every set as much as they have on the average. Whoever changes a color doesn't have
+  to do anything for that. Whoever changes a figure has to measure the shares again.
+- **With a clock the light fades by the way that the picture goes**, and hardly by the time. Most of the way is in the
+  first tenth of a second of a beat. When the light went on fading after that, all of the canvas got a third darker
+  between two beats.
+- **Where only the Hits lead**, the picture creeps on at the tempo and every Hit gives it a push. A ring begins with a
+  Hit unless the last one has only just begun. Hits less than half a second apart push less. With the whole push for
+  each, the snares before a Drop in the drum and bass had 28% of a 10° field flash in Mono.
+- **By the Hits the loudest part of a song can be the darkest**, because it often has the fewest of them. Three things
+  are there against that. After a second without a Hit the picture goes faster by itself. Its light lasts by the way
+  that it goes there as well. And `energy` leads: what is quiet draws together and gets darker, as in a Build.
+- **That is only so where nobody listens for the beat.** While somebody does and hasn't found it, the Energy is half at
+  the most, because nobody knows yet how loud the song gets. Every song began in the dark for that. `u.beatStrength` is
+  0 then, so nothing counts as quiet.
+- **Silence is not quiet music.** What the figures don't hear is made up for by light of their own, or a canvas without
+  music would be nearly black.
+- **There is no Drop by the Hits.** Where the bass comes back after a quiet part (`u.riseHit`), the picture is thrown
+  two steps outward, into the next look. The first Hit after a break begins a Section, and the Rise follows a moment
+  later, so whichever comes second within twelve seconds brings no other look.
+- **Nothing large may go past too often.** What flashes here is not a light that goes on and off but petals that move
+  past, and the waltz at 140 beats a minute is the worst. So a beat never makes the picture larger by more than
+  `longestStep`, what Speed has above 1 counts for half and in the growth for a quarter, and the larger the steps, the
+  Trails or the Sensitivity, the less light each petal has. A petal gets nearly dark toward its end, but with long steps
+  it doesn't, because then there is one petal on half of the canvas. Gold and teal are as dark as they are because of
+  it, and so is all of Mono. Before that, up to 42% of a 10° field flashed in Mono with long Trails. Now it is 19% at
+  most, over all sliders and Palettes.
+- **A Drop on top of a Build is where it flashes most.** The rings of the Build are thin and many, and all of them go
+  past the same places within a few frames, so they fade on their way out, more with long Trails and high Sensitivity.
+  Without that 37% of a 10° field flashed in Mono. In a Build the beat gets as dim as the picture, or the picture swings
+  by half with it. The light of a Build lasts equally long whatever Trails say, because the figures stand still: with
+  short ones it was nearly black after every beat, and with long ones brighter than the Drop. While the picture falls
+  inward every petal has a quarter less light, because there are more of them. And the breath before a Drop is no deeper
+  with more Speed or Zoom, or half of the canvas goes one way and then the other.
+- **macOS's detector goes by how dark it was before the Drop** and by how much of the Drop is in one frame. So whoever
+  changes the light of a Build or of a Drop has to ask it with every slider at its ends, with and without a Song Map, in
+  our own colors and in Mono, at 480 × 480 and in a large window. The hard cases were the waltz at 51 s with a map in
+  our own colors, with Speed 3, Trails 0 or Sensitivity 0.2 (17 to 73 of 100 at both sizes), the house at 32 s in Mono
+  with the least Sensitivity (37 at 1920 × 1200), and 2560 × 720 with a map and Zoom 2 (40). The 10° fields saw nothing
+  in any of them. Those are below 5 now. The highest of all is an 8, the house at 32 s in Mono at 480 × 480 with Spokes
+  2 on a first play.
+- **Less Sensitivity is less movement and not less light.** The figures are followed without it, and it comes in where
+  they are used. When it was in what is followed, turning it down made the picture twice as bright for seconds.
+- **The petals side by side are stripes**, and nothing measures
+  [that](plans/09-synesthia-2/measurements.md#not-measured). Counted in nine pictures with a small script, more than
+  five pairs that are about equally wide are next to each other over 1% to 15% of the picture. All of them are side by
+  side around the middle and next to none one behind the other. They flow one way.
+- **It begins with a whole mandala.** `begin` draws nine beats before the first picture, with the sound of that one.
+  Otherwise there would be a dot that takes seconds to get to the corners. They are spread over three frames, three
+  passes each, because this can happen while two other visualizers draw.
+- **With Reduce Motion** nothing grows, not on a Drop either. The picture dissolves into the one that is a step larger,
+  by the same share with every beat, and the circle and the waves of the figures turn slowly. The treble stays in the
+  middle after a Drop, because nothing falls inward to fill the hole. Another Section has no front that runs through the
+  picture. All of it turns into the next look within two seconds. The average of two such pictures is gray halfway, so
+  each place has the one that is brighter there.
+- **What it costs:** 97 MB at 2880 × 1800, and 43 of those are the two copies of the picture. The time is an estimate of
+  1.6 to 2 ms at 2880 × 1800 on an M6. Other runs were using the GPU, and in turns with Night Drive, which takes 1.33 ms
+  there, it took 1.2 to 1.5 times as long. At 5120 × 2880 the two took about the same. The first pass is always the
+  same, because its two million pixels don't go by the size of the canvas.
+- **It can run all night.** Steps start over at every ring and angles at every turn, and what goes by the beats is
+  counted in Doubles.
+
+Its Options are Folds (With the Song, or 4 to 16), Zoom, which is how far a beat goes, Trails, which is how long the
+light lasts, and Spokes, the light of a beat that runs out along the mirrors. Above 1 those are drawn as well. No shader
+reads their slots: `KaleidoScope` makes something else of each.
 
 ### Laser Show (`LaserShowVisualizer` + `LaserDesk` + the `laser…` shaders)
 

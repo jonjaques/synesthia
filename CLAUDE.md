@@ -240,6 +240,8 @@ Synesthia/
     ├── StarlingFlight.swift      Where the flock of Murmuration flies, and what each beat, Build and Drop does to it
     ├── WinterDusk.swift          …the light of its evening
     ├── WinterShore.swift         …its trees, reeds and pond, and how each visit begins
+    ├── KaleidoScope.swift        How far Kaleido's picture grows in every frame, and which of thirty looks it has
+    ├── KaleidoColors.swift       …and its five colors in every Palette, all sets of them about as bright
     ├── InkHand.swift             What Ink's five brushes do, and what pushes its water
     └── <Name>Visualizer.swift    …and the class of each: NebulaVisualizer, InkVisualizer, …
 

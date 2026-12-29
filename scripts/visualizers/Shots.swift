@@ -130,6 +130,7 @@ enum Thumbnail {
         "event-horizon": 15.05,
         "ferrofluid": 22.05,
         "fireworks": 40.2,
+        "kaleido": 39.1,
         "lissajous": 14.6,
         "marbling": 56.0,
         "medusa": 12,

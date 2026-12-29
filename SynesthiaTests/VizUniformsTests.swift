@@ -238,6 +238,7 @@ struct VizUniformsTests {
             "ink": ["flow": 0, "pigment": 1, "paper": 2, "swirl": 3],
             "ferrofluid": ["spikes": 0, "pool": 1, "lamps": 2, "film": 3],
             "pulsar": ["lines": 0, "height": 1, "tilt": 2, "color": 3],
+            "kaleido": ["folds": 0, "zoom": 1, "trails": 2, "spokes": 3],
             "laser-show": ["beams": 0, "fog": 1, "wall": 2, "crowd": 3],
             "medusa": ["count": 0, "tentacles": 1, "light": 2, "depth": 3],
             "marbling": ["drops": 0, "comb": 1, "grain": 2, "paper": 3],

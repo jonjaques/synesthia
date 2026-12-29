@@ -4,9 +4,9 @@ The state of [the run](../09-synesthia-2.md#the-run) that builds 2.0. Whoever wo
 true with every commit, so that the next session can go on from here.
 
 **Now:** packages 0 to 7, 9, 10, 12 to 15 and 17 are done, and of the visualizers Night Drive, Event Horizon,
-Silk, Cymatics, Fireworks, Mycelium, Ink, Pulsar, Lissajous, Laser Show, Ferrofluid, Medusa, Marbling, Murmuration and
-Rain. Kaleido and Cathedral are being built or reviewed, each on a local branch `2.0/<id>` on the mini, and so are the
-five of 1.4, anew. The first half of package 18, which needs no finished visualizers, is in draft PR #93 on
+Silk, Cymatics, Fireworks, Mycelium, Ink, Pulsar, Lissajous, Laser Show, Ferrofluid, Medusa, Marbling, Murmuration,
+Rain and Kaleido. Cathedral is being reviewed on a local branch `2.0/cathedral` on the mini, and so are the five of 1.4,
+anew. The first half of package 18, which needs no finished visualizers, is in draft PR #93 on
 `synesthia-2-release`. What a review of the whole app found between the packages is settled.
 
 On December 27, 2026, Jon wrote: "Keep in mind that you are smarter and better than those who
@@ -29,7 +29,7 @@ plan, the lines under "Done when" and people's stored settings stay.
 |      8c | Nebula, Spectrum Tunnel, Aurora, Bars, Holidays anew | in work |                        |
 |       9 | Player Control                                       | done    | see below              |
 |      10 | Naming songs                                         | done    | see below              |
-|      11 | Ink, Ferrofluid, Pulsar, Kaleido, Laser Show, Medusa | in work | 5 are in, see below    |
+|      11 | Ink, Ferrofluid, Pulsar, Kaleido, Laser Show, Medusa | done    | see below              |
 |      12 | Hearing only the Players                             | done    | see below              |
 |      13 | Song memory                                          | done    | see below              |
 |      14 | The Director                                         | done    | see below              |
@@ -227,6 +227,7 @@ All of them are measured once more at the end, with nothing else running.
 | Marbling      | about 2 ms, estimated              | 134 MB | 0.73, 20 ms         | 10.9, 7.8, 9.4 and 14.1%                  | 17.2, 20.6 and 20.9% |
 | Rain          | about 2.4 ms, estimated            | 106 MB | 0.69, 14 ms         | 6.2, 4.7, 9.4 and 15.6%                   | 9.2, 13.9 and 8.2%   |
 | Murmuration   | about 2.3 ms, estimated            | 79 MB  | 0.69, 0 ms          | 3.1, 3.1, 6.2 and 12.5%                   | 4.8, 6.7 and 5.0%    |
+| Kaleido       | 1.6 to 2 ms, estimated             | 139 MB | 0.68, 14 ms         | 7.8, 15.6, 15.6 and 18.8%                 | 8.2, 4.0 and 4.2%    |
 
 **Ink** is watercolor on wet paper, on simulated water, and the first bright picture in the app. On a
 Drop it throws a flower of paint. In drum and bass a beat still moves less than half as much of the page as in
@@ -304,6 +305,11 @@ one of five streets.
 whoever is around it, and what a grid of the air says about that is all it knows. A beat is a surge and a wave that runs
 through them. A Build winds them up into a turning coil with the sky in its eye, and the Drop splits it in two, with a falcon
 in the gap. No visit begins like the one before it.
+
+**Kaleido** is a mandala made of video feedback. Every frame is the last one, a little larger, with the light of six wavy figures
+in it, and a beat makes one ring of petals. The picture is kept as angle by logarithm of the distance, so growing is a move
+along its rows and it stays sharp for as long as it is seen. A Build draws all of it together, a Drop throws it apart into
+another look and turns the way around for four bars. There are thirty looks before one comes back.
 
 ### 9. Player Control
 
@@ -640,6 +646,9 @@ What was decided along the way, and where it is in the code.
 - **16, Murmuration.** In a Build the flock is a coil and not the dark ball that the plan has, which was a black spot with nothing
   to see in it (`mood.wound` in `StarlingFlight.swift`). Where no Hit comes for a second or two, the energy moves it on and
   the bass sends the waves. Speed gets half of what its slider has above 1, or a small window flickers.
+- **11, Kaleido.** By the Hits there is no Drop: where the bass comes back the picture is thrown two steps and gets the next look,
+  but not within twelve seconds of the last one (`turnOver` in `KaleidoScope.swift`). Silence gets light of its own, a
+  little darker than a verse. The waveform isn't drawn. Less Sensitivity is less movement and not less light.
 - **12.** The line about the silent tap is about "Only Music and Spotify". With "Everything" the rule of
   1.4 stays, or somebody who only plays a browser would never see the permission card. For the Players
   their word isn't enough. One of them also has to have the speakers of this Mac, because Spotify may

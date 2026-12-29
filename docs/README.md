@@ -215,6 +215,9 @@ Synesthia/
     ├── StarlingFlight.swift      Where the flock of Murmuration flies, and what each beat, Build and Drop does to it
     ├── WinterDusk.swift          …the light of its evening
     ├── WinterShore.swift         …its trees, reeds and pond, and how each visit begins
+    ├── KaleidoVisualizer.swift   A mandala that grows another ring of petals on every beat
+    ├── KaleidoScope.swift        How far Kaleido's picture grows in every frame, and which of thirty looks it has
+    ├── KaleidoColors.swift       …and its five colors in every Palette, all sets of them about as bright
     ├── InkVisualizer.swift       Watercolor on wet paper
     └── InkHand.swift             What its brushes do, and what pushes the water
 
