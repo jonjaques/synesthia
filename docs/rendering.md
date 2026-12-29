@@ -573,9 +573,11 @@ flowchart LR
   way down and needs none of its own.
 - **The film curve** (`filmed` in `Shared.h`) is K. Narkowicz's fit of ACES. Shadows get a little deeper, and what is
   far too bright turns white and not into a flat patch.
-- **sRGB**: the canvas is `bgra8Unorm`, so nobody else turns light into what a display expects. `displayed` does
-  it, and adds the dither. The five older visualizers add up light too, but their own tone curves go straight to the
-  bytes of the canvas, without this step. So a shader of theirs that is moved into `scene` comes out too bright.
+- **sRGB**: the canvas is `bgra8Unorm`, so nobody else turns light into what a display expects. `encoded` does
+  it, and `dithered` goes on last. Only Ink and Marbling have no `scene`, because what they draw is paper and not light,
+  which needs neither the glow nor the curve. They count in light all the same, and end with `encoded`, `mildRed` and
+  `dithered` in a fragment function of their own. Whoever moves one of them into `scene` has to take those three out, or
+  it goes through sRGB twice and comes out too bright.
 - **No red is a pure one**, because that flashes sooner than any other color. `mildRed` from `MildRed.h` turns one a
   little toward orange or pink, whichever it leans to, and `Look.mildness` switches it off.
 - **It costs** 48 MB at 2880 × 1800 and about two fifths of the 1.3 ms that the GPU needs for a frame of Night

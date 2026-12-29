@@ -55,7 +55,7 @@ files behind would be a surprise.
 
 One lookup proves nothing, because songs repeat. So a map waits for two that agree with each other,
 with the Player and with the beat that is heard, or for four. That takes 12 to 24 seconds, in which
-the Beat Clock does what it does with every other song. The plan wanted two and the Player's word. But
+the Beat Clock does what it does with every other song. Two and the Player's word would be sooner. But
 a Player that has just begun a Track is where every song begins, so its word alone can't keep out a
 wrong song of the same length.
 

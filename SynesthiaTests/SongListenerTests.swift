@@ -393,8 +393,8 @@ nonisolated struct SongListenerTests {
 
     // MARK: - Without the flag
 
-    /// What a shipped app does with system audio. The listener gets nothing, and the count goes by the Hits like
-    /// `followHits` in the sketches' `Song.swift`, which is what the visualizers were judged with.
+    /// What a shipped app does with system audio. The listener gets nothing, and the count goes by the Hits the way
+    /// `SongFollower` has it, which is what `make visualizers` judges the visualizers with.
     @Test(arguments: TestSong.all)
     func withoutTheFlagTheCountFollowsTheHits(song: TestSong) async throws {
         var clock: SongClock?
@@ -442,7 +442,8 @@ nonisolated struct SongListenerTests {
     // MARK: - Music Understanding itself
 
     /// All the others would pass if it stopped answering, or if the sandbox kept it from doing so. The first time
-    /// takes half a minute, because macOS prepares its models. A runner on CI would do that every time.
+    /// takes half a minute, because macOS prepares its models. A runner on CI would do that every time. It failed
+    /// once in about 25 runs, because now and then a Reading has fewer beats.
     @Test(.enabled(if: ProcessInfo.processInfo.environment["CI"] == nil))
     func musicUnderstandingFindsTheBeats() async throws {
         let song = TestSong(name: "house")

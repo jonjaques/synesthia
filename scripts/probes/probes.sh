@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 #
-# The probes of plan 9: a small app that finds out what nobody knows yet about the
+# The probes: a small app that finds out what only a person can answer about the
 # Players, the tap, the ear and the beat of released songs. README.md next to this
 # says in which order to go through them.
 #
@@ -9,7 +9,6 @@
 #   probes.sh build      only build the two copies
 #   probes.sh check      try everything that needs no person, no Player, no permission, and
 #                        fail if the probes themselves are broken
-#   probes.sh cost       what the seventeen sketches cost on this Mac (a few minutes)
 #   probes.sh score [f]  how the clock did, from the results on the clipboard or in <f>
 #
 # Everything it makes goes into build/. What stays on the Mac besides is what somebody
@@ -25,9 +24,6 @@ out=$root/build/probes
 
 # Where score.py, steady.py and songs.py are.
 CLOCK=${CLOCK:-$root/scripts/songs}
-# The sketches, for `cost`. They go with the plan, and `cost` with them. By then `make
-# visualizers` gives the GPU time of the real ones.
-SKETCHES=${SKETCHES:-$root/docs/plans/09-synesthia-2/sketches}
 
 ID=com.jonjaques.Synesthia.probes
 NAME="Synesthia Probes"
@@ -106,7 +102,6 @@ build() {
 		for song in $SONGS; do
 			[[ ! -f $out/songs/$song.m4a ]] || cp "$out/songs/$song.m4a" "$app/Contents/Resources/"
 		done
-		[[ ! -f $out/cost.json ]] || cp "$out/cost.json" "$app/Contents/Resources/"
 		entitlements="$out/$variant/Probes.entitlements"
 		cp "$here/Probes.entitlements" "$entitlements"
 		if [[ $variant == events ]]; then
@@ -229,12 +224,6 @@ score() {
 	python "$here/score_songs.py" "$CLOCK" "$results"
 }
 
-cost() {
-	[[ -d $SKETCHES ]] || fail "the sketches are gone. Use \`make visualizers\`, which measures the real ones."
-	"$SKETCHES/build.sh"
-	python "$here/cost.py" "$root/build/sketches" "$out/cost.json"
-}
-
 case ${1:-open} in
 	# Not `build && open`. Bash goes on after errors in a function in front of `&&`, and would
 	# open what the last build left.
@@ -248,7 +237,6 @@ case ${1:-open} in
 		;;
 	build) build ;;
 	check) check ;;
-	cost) mkdir -p "$out" && cost ;;
 	score) shift && score "$@" ;;
-	*) sed -n '3,14p' "$0" | cut -c3- && exit 2 ;;
+	*) sed -n '3,13p' "$0" | cut -c3- && exit 2 ;;
 esac

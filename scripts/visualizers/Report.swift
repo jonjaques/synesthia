@@ -75,7 +75,7 @@ nonisolated enum Limit: Codable {
 }
 
 /// One number next to its limit. `point` is its place in the list "When one is done" in
-/// docs/plans/09-synesthia-2/visualizers.md.
+/// docs/visualizers.md.
 nonisolated struct Check: Codable {
     let point: Int
     let what: String
@@ -263,7 +263,7 @@ nonisolated struct Report: Codable {
         }
         lines += [
             "The points are those of the list \"When one is done\" in "
-                + "`docs/plans/09-synesthia-2/visualizers.md`. Each number is the worst of all places it was "
+                + "`docs/visualizers.md`. Each number is the worst of all places it was "
                 + "measured in. To pass the flash checks is a good sign and no proof of conforming to WCAG.",
             "",
             "| Visualizer | Point | Check | Number | Limit | Verdict | Where | All |",

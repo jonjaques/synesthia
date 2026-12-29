@@ -105,7 +105,7 @@ struct Impression {
     }
 }
 
-/// Puts one visualizer through the list in docs/plans/09-synesthia-2/visualizers.md, "When one is done". Every
+/// Puts one visualizer through the list in docs/visualizers.md, "When one is done". Every
 /// number it finds goes to `found`.
 final class Examiner {
     nonisolated static let beatShare = 0.4

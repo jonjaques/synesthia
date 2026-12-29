@@ -233,9 +233,9 @@ app-icon: ## Make Icon.icon, IconDebug.icon and assets/Icon Exports (needs Node)
 screenshots: ## Capture every visualizer into web/src/assets/screenshots/<run>, incl. App Store sizes
 	./scripts/take-screenshots.sh $(ARGS)
 
-# ==== Plan 9
+# ==== What only a person can answer
 
-probes: ## Build and open the probes of plan 9 (ARGS=events|check|cost|score; scripts/probes/README.md)
+probes: ## Build and open the app that asks a person (ARGS=events|check|score; scripts/probes/README.md)
 	./scripts/probes/probes.sh $(ARGS)
 
 # ==== Release  (docs/distribution.md)

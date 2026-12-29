@@ -7,8 +7,8 @@ import MusicUnderstanding
 // analyze <song> <window> <every>     a Reading of the last <window> seconds, again and again every
 //                                     <every> seconds, the way the app would listen
 //
-// The sketches take the first kind, or what first_play.py makes of the second. The first run after an
-// install or a macOS update takes about 20 seconds longer, because macOS prepares the models then.
+// The first run after an install or a macOS update takes about 20 seconds longer, because macOS
+// prepares the models then.
 //
 // Music Understanding gets the sound from here, as it does from the app. Handed the file, it reads it with an
 // AVAssetReader that asks Core Audio for the speakers, and when those don't answer it waits for good.

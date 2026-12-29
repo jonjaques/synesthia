@@ -179,6 +179,9 @@ song is the exception: `PlayerRemote` reads it once a second, while something ne
 doesn't observe it. It asks where the music is five times a second, in a `TimelineView` that rests
 while nobody can see it, so only the pod for the sound is drawn again.
 
+`SongClock` isn't `@Observable`, because it is asked once a frame. So a view that reads from it has to read
+something observable first, as `AppState.namedSong` does, or it never hears of a change.
+
 ## Startup sequence
 
 ```mermaid

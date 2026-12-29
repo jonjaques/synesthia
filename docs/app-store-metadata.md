@@ -53,58 +53,27 @@ Metal. Bass moves differently from treble, and the drums hit when you hear them.
 
 THE VISUALIZERS
 
-Nebula — a particle cloud in orbit, every particle bound to one frequency band
-and flaring when its band hits.
-
-Spectrum Tunnel — flight through a tube whose angular slices are the live
-spectrum, loud frequencies pushing the walls inward.
-
-Aurora — layered ribbons, one for each register of the music, which runs along
-them as waves and light.
-
-Bars — a hi-fi spectrum analyzer at night: LED columns with peak holds, two VU
-needles for left and right, and a stereo scope, on a desk that mirrors them.
-
-Holidays — a Yule log in a brick fireplace. Kicks climb the flames and throw
-sparks. Burn it natural, or in red and green, blue and silver, green, or violet.
-
-Night Drive — a wet road toward a striped sun, through hills made of the last
-few bars you heard. Every beat lights up a line across the road.
-
-Ink — watercolor on wet paper. Five brushes each paint a part of the spectrum,
-and on every beat the water surges and carries the color off.
-
-Mycelium — three colonies of living threads, one each for bass, middle and
-treble. They find each other, draw into a knot, and burst apart on a drop.
-
-Fireworks — shells that open on the beat over a city by the water. A build
-hangs rockets in the sky, and the drop opens them all.
-
-Event Horizon — a black hole with a disk of burning gas, and light bent the
-way it really is. Every beat sends a ring out through it.
-
-Cymatics — sand on a metal plate that the music makes ring. Every bar has
-another figure, and two hundred thousand grains travel there.
-
-Pulsar — the last eighteen beats as fine lines on black, one behind the other.
-The music rises in front and travels away.
-
-Lissajous — an old oscilloscope with three beams, for bass, middle and treble.
-Each draws the two strongest notes against each other, and the phosphor glows on.
-
-Silk — a cloth made of light that folds over itself and turns in the dark. The
-beat runs along its threads, and a build wrings it into a rope.
-
-Laser Show — a club seen from the crowd. Lasers cut fans and tunnels into the
-fog, and on the drop all of them open at once.
-
-Ferrofluid — a mirror-black liquid that stands up in spikes over a magnet. Bass
-lifts the middle, treble the rim, and the drop sends all of them up in a wave.
-
-Medusa — glass jellyfish in the deep that swim to the beat. A build puts out the
-light from above, and on the drop it comes back with sixty small ones.
-
-Marbling — paint on water that combs pull into hearts, feathers and waves.
+Nebula — a particle cloud in orbit, every particle bound to one frequency band.
+Spectrum Tunnel — a flight through a cave that the music carves as you go.
+Aurora — ribbons of light, one for each register of the music.
+Bars — a hi-fi spectrum analyzer at night, with two VU needles and a stereo scope.
+Holidays — a Yule log in a brick fireplace. Kicks climb the flames and throw sparks.
+Night Drive — a wet road toward a striped sun, through hills made of the last few bars you heard.
+Event Horizon — a black hole with a disk of burning gas. Every beat sends a ring out through it.
+Silk — a cloth made of light that folds over itself. A build wrings it into a rope.
+Cymatics — sand on a metal plate. Two hundred thousand grains travel from figure to figure, in time with the bars.
+Fireworks — shells that open on the beat over a city by the water.
+Mycelium — three colonies of living threads. A build draws them into a knot, and the drop throws them apart.
+Ink — watercolor on wet paper, by five brushes that each paint a part of the spectrum.
+Ferrofluid — a mirror-black liquid. Bass pulls up the spikes in the middle, treble those at the rim.
+Pulsar — the last eighteen beats as fine lines on black. The music rises in front and travels away.
+Kaleido — a mandala that grows another ring of petals on every beat.
+Laser Show — a club seen from the crowd. On the drop all the lasers open at once.
+Medusa — glass jellyfish in the deep that swim to the beat, each with a sound of its own.
+Marbling — paint that falls on water with the beat, combed into hearts, feathers and waves.
+Murmuration — a flock of starlings that folds and pours over a winter sunset.
+Lissajous — an old oscilloscope that draws every interval as a figure.
+Rain — city lights through a wet window. Every beat runs down the street.
 
 Each one has its own palette, sensitivity, speed, and shape controls, and
 remembers them separately.
@@ -119,7 +88,7 @@ FOUR WAYS TO FEED IT
 • Demo track — two minutes of music bundled with the app. Works immediately,
   needs no permission of any kind.
 • System audio — anything your Mac plays: a browser tab, a streaming app,
-  Apple Music, a game. Or only your music apps, without the sound of messages.
+  Apple Music, a game. Or only Music and Spotify, without the sound of messages.
 • Audio input — a microphone, line-in, or audio interface.
 • Audio file — open any audio file from your Mac.
 

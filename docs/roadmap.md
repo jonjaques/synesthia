@@ -100,6 +100,10 @@ These matter with the flag off, too.
   takes 0.14 s. That should be little.
 - **Speakers and headphones.** They say how late their sound is, and the picture waits for that long.
   Nobody has checked with Bluetooth or AirPlay whether it is true.
+- **Hits after a Drop.** With system audio the picture goes by the Hits, and after the Drops of two of the test songs
+  there is hardly one. In the loud part of the drum and bass there is none for up to 24 seconds. Most visualizers go on
+  by themselves then, as their sections in [visualizers.md](visualizers.md) say. Nobody has looked into finding more
+  Hits there.
 
 ## Already shipped
 
@@ -240,6 +244,26 @@ have to change.
 What is left is the real work: an editor, a place to store what it makes, and a
 picker that isn't a fixed row of swatches any more.
 
+### A Palette that follows the key
+
+The colors would go with the key of the song, which suits an app of this name. The 16 seconds of a Reading
+aren't enough: 61% of them name the key that the whole song has. The analysis of a whole song knows better, but a Song Map
+doesn't keep the key yet. With it, and `SongMap.version` counted up, this would work in files, and nowhere else until
+the flag is lifted.
+
+### More visualizers
+
+Nobody has drawn these yet: a skyline equalizer, a lava lamp, a Tesla globe, hexagonal pillars, code rain, moiré,
+a soap film, light on the floor of a pool, coral, paper cutouts, a pendulum wave, clockwork, a warp starfield, a
+circuit board, a broken broadcast, storm clouds, magma. [visualizers.md](visualizers.md#when-one-is-done) says
+what one has to do.
+
+### Put off with 2.0
+
+MilkDrop presets, lyrics, HDR, a recording mode and an iPad version didn't get into 2.0. Two more won't get into any
+version as things are, because their terms say so: MusicKit, whose content "cannot be synchronized with any other content", and
+Spotify's Web API, which allows five users without a business agreement.
+
 ### Apple Events in the Mac App Store build
 
 **Not currently planned, recorded because it is the obvious next question.**
@@ -317,9 +341,7 @@ The same itch is better scratched by an in-app **ambient mode** (fullscreen
   the contiguity of the option block, the parameter mapping, and that every
   registered descriptor fits the slot count (with a `static_assert` doing the
   same on the MSL side). The CPU half of every visualizer now has tests of its
-  own: how many of Nebula's particles are alike, the tunnel's flight, its rock
-  and its mesh, Aurora's stars, what Bars' columns and needles do, Holidays' fire and
-  the layout of its room, and what each of the new ones does.
+  own, and `make visualizers` measures the pictures.
 
 ## Sources (July 2026)
 

@@ -22,9 +22,15 @@ the whole song first, so a drop comes in the picture at the moment it comes in t
 <img src="Synesthia/Resources/Thumbnails/fireworks.jpg" width="32%" alt="Fireworks">
 <img src="Synesthia/Resources/Thumbnails/mycelium.jpg" width="32%" alt="Mycelium">
 <img src="Synesthia/Resources/Thumbnails/ink.jpg" width="32%" alt="Ink">
+<img src="Synesthia/Resources/Thumbnails/ferrofluid.jpg" width="32%" alt="Ferrofluid">
 <img src="Synesthia/Resources/Thumbnails/pulsar.jpg" width="32%" alt="Pulsar">
+<img src="Synesthia/Resources/Thumbnails/kaleido.jpg" width="32%" alt="Kaleido">
 <img src="Synesthia/Resources/Thumbnails/laser-show.jpg" width="32%" alt="Laser Show">
+<img src="Synesthia/Resources/Thumbnails/medusa.jpg" width="32%" alt="Medusa">
+<img src="Synesthia/Resources/Thumbnails/marbling.jpg" width="32%" alt="Marbling">
+<img src="Synesthia/Resources/Thumbnails/murmuration.jpg" width="32%" alt="Murmuration">
 <img src="Synesthia/Resources/Thumbnails/lissajous.jpg" width="32%" alt="Lissajous">
+<img src="Synesthia/Resources/Thumbnails/rain.jpg" width="32%" alt="Rain">
 
 ## Install
 
@@ -90,7 +96,7 @@ over the cover. There are none from Spotify. macOS asks once for each.
 | **Nebula**          | A particle cloud orbiting a bass core, galaxy disc, and comet halo                                    |
 | **Spectrum Tunnel** | Fly through a winding cave the music carves as you go                                                 |
 | **Aurora**          | One ribbon per instrument, under a sky that twinkles with the drums                                   |
-| **Bars**            | A producer's console: a wall of LED meters, VU needles, and moving faders                             |
+| **Bars**            | A hi-fi spectrum analyzer at night, with LED columns, a needle for each channel and a stereo scope    |
 | **Holidays**        | A Yule log that burns on the music, in natural or festive colors. Comes on by itself in December only |
 | **Night Drive**     | An endless road into the sun, through hills the music raises                                          |
 | **Event Horizon**   | A black hole that bends the light of its burning disk                                                 |
@@ -99,13 +105,19 @@ over the cover. There are none from Spotify. macOS asks once for each.
 | **Fireworks**       | Fireworks on the beat over a city by the water                                                        |
 | **Mycelium**        | Living threads that branch, meet and feed on the music                                                |
 | **Ink**             | Watercolor that five brushes paint on wet paper                                                       |
+| **Ferrofluid**      | A mirror-black liquid that the music pulls up into spikes                                             |
 | **Pulsar**          | Fine lines on black, where the music rises and travels away                                           |
+| **Kaleido**         | A mandala that grows another ring of petals on every beat                                             |
 | **Laser Show**      | Lasers in the fog, seen from the crowd                                                                |
+| **Medusa**          | Glass jellyfish that swim to the beat, each with a sound of its own                                   |
+| **Marbling**        | Paint on water, dropped on the beat and combed                                                        |
+| **Murmuration**     | A flock of starlings that folds and pours over a winter sunset                                        |
 | **Lissajous**       | An old oscilloscope that draws every interval as a figure                                             |
+| **Rain**            | City lights through a wet window                                                                      |
 
-Each has a palette and up to ten options of its own, and Synesthia remembers them. There are five
+Each has a palette and up to six options of its own, and Synesthia remembers them. There are five
 fixed palettes. **Cover** takes four colors from the cover in your file, or from Music once it is
-connected. Most visualizers also have **Own**, the colors they were designed with.
+connected. And **Own** is the colors that each visualizer was designed with.
 
 **Change with the Music** goes on to another visualizer every half minute or so: when a new section
 begins, or with a cut on a drop. With a microphone or system audio it can't know when that will be, so

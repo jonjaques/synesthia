@@ -34,7 +34,6 @@ struct ProbesApp: App {
         case notifications = "Notifications"
         case ear = "Ear"
         case clock = "Clock"
-        case cost = "Cost"
         var id: Self { self }
         var symbol: String {
             switch self {
@@ -43,7 +42,6 @@ struct ProbesApp: App {
             case .notifications: "bell"
             case .ear: "ear"
             case .clock: "metronome"
-            case .cost: "gauge"
             }
         }
     }
@@ -60,7 +58,6 @@ struct ProbesApp: App {
                 case .notifications: NotificationsPage(probe: notifications)
                 case .ear: EarPage(probe: ear)
                 case .clock: ClockPage(probe: clock)
-                case .cost: CostPage()
                 }
             }
             .toolbar {

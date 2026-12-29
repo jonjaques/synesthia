@@ -128,7 +128,7 @@ struct Command {
         --list        prints what the app says about each of them, as JSON. Draw.swift, which does that, also
                       hands out frames, for the pictures of the site
 
-        The kinds, with their points in "When one is done" (docs/plans/09-synesthia-2/visualizers.md):
+        The kinds, with their points in "When one is done" (docs/visualizers.md):
 
         \(Kind.allCases.map { "  \($0.rawValue.padding(toLength: 9, withPad: " ", startingAt: 0))\($0.explanation)" }.joined(separator: "\n"))
 

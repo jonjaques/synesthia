@@ -57,8 +57,9 @@ Four claims a neighboring visualizer could not truthfully copy without doing the
 same work:
 
 - **Tone-reactive, not level-reactive.** Every visual is driven by the banded
-  spectrum, not one amplitude number. Nebula binds particles to individual
-  bands; Spectrum Tunnel's angular slices _are_ the spectrum.
+  spectrum, not one amplitude number. In Medusa each jellyfish has a register of
+  its own; Lissajous draws the two strongest notes in each third of the spectrum
+  against each other.
 - **Now-playing for zero permissions.** Title, artist, album, and player icon
   come from the distributed notifications Music and Spotify already broadcast
   system-wide — public API, no entitlement, no prompt, no library access, no
@@ -67,8 +68,8 @@ same work:
   click away on first launch; permissions are opt-in, per source, explained before they're
   requested. This is for review/testing purposes.
 - **Real GPU residency.** Compute kernels and device-private ping-pong buffers,
-  a particle cloud in Nebula simulated entirely on the GPU, occlusion pausing,
-  adaptive render scale.
+  the 210,000 grains of Cymatics and up to 490,000 growing tips of Mycelium simulated
+  entirely on the GPU, occlusion pausing, adaptive render scale.
 
 ## Operating Context
 
@@ -97,15 +98,14 @@ same work:
 
 **Confirmed app capabilities**
 
-- Twenty-one visualizers: **Nebula**, **Spectrum Tunnel**, **Aurora**, **Bars**,
+- Twenty-two visualizers: **Nebula**, **Spectrum Tunnel**, **Aurora**, **Bars**,
   **Holidays**, **Night Drive**, **Event Horizon**, **Silk**, **Cymatics**, **Fireworks**,
   **Mycelium**, **Ink**, **Ferrofluid**, **Pulsar**, **Kaleido**, **Laser Show**,
-  **Medusa**, **Marbling**, **Murmuration**, **Lissajous**, **Rain**.
-- Five palettes (Prism, Ember, Ocean, Violet, Mono), one of its own colors for a visualizer
-  that was designed with some, and one made of the colors of the cover that
-  is showing, which in the App Store build only a file can have; global Sensitivity and
-  Speed; per-visualizer options (at most 8, or 10 for Nebula) that persist per
-  visualizer.
+  **Medusa**, **Marbling**, **Murmuration**, **Cathedral**, **Lissajous**, **Rain**.
+- Five palettes (Prism, Ember, Ocean, Violet, Mono), one of the colors that a visualizer was
+  designed with, and one made of the colors of the cover that
+  is showing, which in the App Store build only a file can have. Each visualizer keeps a Palette,
+  Sensitivity, Speed and options (at most 8, or 10 for Nebula) of its own.
 - **The gallery** (⌘G) shows all visualizers at once over the lower part of the canvas. It stays open
   after a pick, so somebody can try one after another. It is also where a visualizer is marked as a
   favorite, which comes on twice as often, or hidden, so that it never comes on by itself. A hidden

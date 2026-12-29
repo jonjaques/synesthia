@@ -48,7 +48,8 @@
       "alt": "Eight glowing ribbons, from blue at the top to green at the bottom, across a starry sky."
     },
     "bars": {
-      "alt": "A mixing console with a wall of LED meters from green to red, two lamp-lit VU needles, a scope and a row of faders."
+      "at": 15.05,
+      "alt": "A black hi-fi on a wooden desk at night, with a wall of turquoise LED columns under two amber VU needles and a small round scope."
     },
     "holidays": {
       "alt": "A log fire in a brick fireplace, under a mantel with a garland, string lights, candles and two stockings."
@@ -82,17 +83,42 @@
     "ink": {
       "alt": "Watercolor on paper: five strokes in blue, pink, orange, yellow and green that burst from the middle."
     },
+    "ferrofluid": {
+      "at": 22.05,
+      "alt": "A pool of black liquid drawn up into sharp spikes, in which a blue and an orange lamp are mirrored."
+    },
     "pulsar": {
       "at": 15.5,
       "crf": 50,
       "alt": "Fine white and orange lines on black, one behind the other, that rise into peaks in the middle."
     },
+    "kaleido": {
+      "at": 39.1,
+      "crf": 48,
+      "alt": "A mandala with a turquoise heart, rings of pink petals around it and yellow rays outside."
+    },
     "laser-show": {
       "alt": "Lasers and jets of fog over a stage in magenta and gold, seen from a crowd with raised hands."
+    },
+    "medusa": {
+      "at": 12,
+      "alt": "Glass jellyfish in blue water with light falling in from above: a large pink one with long tentacles, five more, and many small ones."
+    },
+    "marbling": {
+      "at": 52.5,
+      "alt": "Paint in ochre, orange, green, blue and white, floating on water in rings and drawn out into hearts."
+    },
+    "murmuration": {
+      "at": 15.05,
+      "alt": "A flock of thousands of starlings before a pink and orange sunset, over a pond with reeds and bare trees."
     },
     "lissajous": {
       "at": 14.6,
       "alt": "Green and yellow loops on the round-cornered screen of an old oscilloscope."
+    },
+    "rain": {
+      "at": 20.2,
+      "alt": "Drops of rain on a window at night, and behind it the lights of a street as large soft disks of color."
     }
   }
 }

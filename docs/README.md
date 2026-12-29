@@ -35,7 +35,7 @@ shaders, Apple Events, sandboxing…) are introduced where they're used.
   above explain the current design; these explain why it isn't the obvious one.
 - **Plans** (`docs/plans/`) — proposed work not yet carried out, one file each.
   A carried-out plan is deleted rather than annotated, so this is always a list of
-  work still to do. Right now that is **[Synesthia 2.0](plans/09-synesthia-2.md)**.
+  work still to do. Right now there is none.
 
 ## Process
 
