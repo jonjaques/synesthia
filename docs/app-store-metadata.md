@@ -83,6 +83,8 @@ YOUR OWN SONGS
 
 Open a file, and Synesthia reads the whole song first. It knows the beats, the
 sections and the drops before they come. A timeline shows the sections and drops.
+With a microphone it finds the beat after some seconds. With system audio the
+picture follows the drums and the bass as they come.
 
 FOUR WAYS TO FEED IT
 
