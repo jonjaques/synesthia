@@ -94,8 +94,7 @@ nonisolated struct SongTimelineTests {
         #expect(timeline.place(.previous, from: 0.5) == 0 && timeline.place(.previous, from: 0) == nil)
     }
 
-    /// What the menu bar offers in a song, and that a file without a map can still be skipped through
-    /// (`timeline-commands-that-never-work`).
+    /// What the menu bar offers in a song, and that a file without a map can still be skipped through.
     @Test func aSongHasTheStepsThatLeadSomewhere() throws {
         let steps: [SongTimeline.Step] = [.next, .previous, .nextDrop, .forward, .back]
         let (all, none) = (try Self.timeline(), SongTimeline(try Self.map(drops: [])))
@@ -132,7 +131,7 @@ nonisolated struct SongTimelineTests {
     }
 
     /// The time next to the line has room for the longest that there can be, and no more.
-    @Test(arguments: [(599.0, 24.0), (600, 31), (3_599, 31), (3_600, 40)])
+    @MainActor @Test(arguments: [(599.0, 24.0), (600, 31), (3_599, 31), (3_600, 40)])
     func theLineGetsWhatTheTimeLeaves(length: Double, time: CGFloat) {
         #expect(SongTimelineView.timeWidth(length: length) == time)
         #expect(SongTimelineView.lineWidth(in: 360, length: length) == 352 - time)

@@ -457,10 +457,9 @@ struct StarlingFlightTests {
         #expect(simd_distance(end.place, SIMD2(0.3, 0.31)) < 0.08, "\(end.place)")
     }
 
-    /// Somebody who knows when the Drop comes holds his breath before it. That isn't for a Build whose end nobody
-    /// knows.
+    /// Somebody who knows when the Drop comes holds their breath before it.
     @Test func itHoldsStillRightBeforeTheDrop() {
-        func flown(_ beats: Range<Double>, isKnown: Bool = true) -> Float {
+        func flown(_ beats: Range<Double>) -> Float {
             var evening = StarlingEvening()
             evening.drop = 48
             var sum: Float = 0

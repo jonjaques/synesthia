@@ -46,9 +46,9 @@ final class HolidaysVisualizer: Visualizer {
         tagline: "A log fire on Christmas Eve, with lights that run to the beat",
         palette: Palettes.own, ownColors: bulbs, energy: 0...0.5, isBright: false, month: 12,
         options: [
-            .choice(id: "flameColor", name: "Flame color", choices: flameColors, slot: Slot.flameColor),
+            .choice(id: "flameColor", name: "Flame Color", choices: flameColors, slot: Slot.flameColor),
             VisualizerOption(
-                id: "flameHeight", name: "Flame height", range: 0.4...1.6, defaultValue: 1.0,
+                id: "flameHeight", name: "Flame Height", range: 0.4...1.6, defaultValue: 1.0,
                 slot: Slot.flameHeight),
             VisualizerOption(
                 id: "sparks", name: "Sparks", range: 0.0...2.0, defaultValue: 1.0, slot: Slot.sparks),
@@ -90,6 +90,10 @@ final class HolidaysVisualizer: Visualizer {
     private let room: HearthRoom
     private let gas: HearthGas
     private var fire = HearthFire()
+    /// Seconds, for the snow and whatever else drifts by itself. `u.time` goes on for as long as the window is open, and
+    /// after a day a Float moves the snow by whole pixels. This one starts over after five hours, and then the snow
+    /// jumps once. The colors of a fire in Match Palette don't, because by then they have gone around 216 times.
+    private var clock = 0.0
 
     private nonisolated init(_ pipelines: Pipelines, device: any MTLDevice, width: Int, height: Int) throws {
         self.pipelines = pipelines
@@ -112,10 +116,11 @@ final class HolidaysVisualizer: Visualizer {
         let colors = Self.colors(look, u)
         var wires = [4 of SIMD4<Float>](repeating: SIMD4(repeating: 0))
         for wire in 0..<4 { wires[wire] = SIMD4(colors[wire], look.wires[wire]) }
+        clock = (clock + Double(u.dt)).truncatingRemainder(dividingBy: 5 * 3600)
         let scenery = Frame(
             canvas: canvas, plate: room.shown.view, logs: look.logs, wires: wires,
             candles: isDecorated ? look.candles : SIMD4(repeating: 0), wave: look.wave, glow: look.glow,
-            swell: look.swell, time: u.time, pixel: canvas.size.y / Float(scene.height))
+            swell: look.swell, time: Float(clock), pixel: canvas.size.y / Float(scene.height))
         gas.look(scenery, u, hasBurned: !steps.isEmpty, commands)
 
         guard let encoder = commands.makeRenderCommandEncoder(descriptor: .offscreen([scene])) else { return }

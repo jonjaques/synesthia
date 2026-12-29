@@ -4,9 +4,7 @@ import Testing
 
 @testable import Synesthia
 
-/// The menu bar as macOS shows it: nothing in it can be chosen that does nothing. In the review of 2.0 these are
-/// `timeline-menu-items-can-only-beep-with-system-audio`, `timeline-commands-that-never-work`,
-/// `menu-items-with-nothing-to-do` and `first-run-choice-from-the-menu-bar`.
+/// The menu bar as macOS shows it: nothing in it can be chosen that does nothing.
 struct PlaybackMenuTests {
     private static let steps: [(String, SongTimeline.Step)] = [
         ("Next Drop", .nextDrop), ("Next Section", .next), ("Previous Section", .previous),
@@ -235,7 +233,7 @@ struct PlaybackMenuTests {
         menu.performActionForItem(at: try #require(menu.items.firstIndex { $0.title == title }))
     }
 
-    /// With all windows closed, what comes of these two needs one (`welcome-from-help-and-windows`). Whoever wants no file
+    /// With all windows closed, what comes of these two needs one. Whoever wants no file
     /// after all needs none.
     @Test func whatNeedsAWindowOpensOne() async throws {
         let store = OwnStore()

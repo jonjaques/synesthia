@@ -257,7 +257,7 @@ nonisolated struct InkHand {
         let louder = loud
         let isDrop = SongMoment.isDrop(u.sinceDrop, after: sinceDrop)
         sinceDrop = u.sinceDrop
-        if u.trebleHit > 0.5 { spatter(u) }
+        if u.trebleHit > 0.5 { spatter() }
 
         // The first frame has one in any case.
         ahead = pulse == nil ? 1 : ahead + dt / Self.stepLength
@@ -301,7 +301,7 @@ nonisolated struct InkHand {
             past.beatInBar = beats.rounded(.down).truncatingRemainder(dividingBy: 4)
             listen((0..<64).map { 0.42 + 0.22 * sin(time * 1.7 + Float($0) * 0.12) }, past, dt)
             if past.beatHit > 0.5 { strike(past, page, isDrop: false) }
-            if index % 9 == 4 { spatter(past) }
+            if index % 9 == 4 { spatter() }
             return turn(past, page, dt)
         }
     }
@@ -404,7 +404,7 @@ nonisolated struct InkHand {
     }
 
     /// A hi-hat: the brush for the treble is flicked.
-    private mutating func spatter(_ u: VizUniforms) {
+    private mutating func spatter() {
         guard let place = at[4] else { return }
         sprays += 1
         let toward = Self.chance(sprays, 0) * 6.283

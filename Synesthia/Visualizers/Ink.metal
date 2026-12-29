@@ -307,7 +307,6 @@ static inline float2 inkSwept(float2 p, float2 from, float2 to, float radius) {
 }
 
 fragment InkLayers inkMarkFragment(InkMarkOut in [[stage_in]],
-                                   constant InkStep& step [[buffer(0)]],
                                    constant InkMark* marks [[buffer(1)]]) {
     constant InkMark& m = marks[in.mark];
     float amount, stays;

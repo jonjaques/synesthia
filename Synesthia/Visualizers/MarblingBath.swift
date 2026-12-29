@@ -660,7 +660,7 @@ nonisolated struct MarblingBath {
     /// A drop and how it looks once it has opened: `rings` are how far from the middle each paint but the
     /// first begins.
     private func drop(
-        _ u: Moment, _ at: SIMD2<Float>, _ area: Float, _ paints: [Paint], _ rings: SIMD4<Float>,
+        _ at: SIMD2<Float>, _ area: Float, _ paints: [Paint], _ rings: SIMD4<Float>,
         _ opening: Opening
     ) -> Deed {
         let paints = (0..<5).map { Float(Self.number(paints[min($0, paints.count - 1)], bank)) }
@@ -701,7 +701,7 @@ nonisolated struct MarblingBath {
     /// One of the stones that a marbler would know, in paints that can be seen on what lies there: all of one
     /// paint, with a heart of paper or an eye in a ring of it, or paper itself, as ox gall makes them.
     private mutating func stone(
-        _ u: Moment, _ at: SIMD2<Float>, _ area: Float, _ opening: Opening
+        _ at: SIMD2<Float>, _ area: Float, _ opening: Opening
     ) -> Deed {
         let number = stones
         stones += 1
@@ -717,14 +717,14 @@ nonisolated struct MarblingBath {
         let kind = [0, 1, 3, 2, 0, 4, 1, 3, 5, 0, 2, 1][number % 12]
         if ground != .paper, kind == 3 || kind == 5 {
             return drop(
-                u, at, area, kind == 3 ? [.ink, .paper] : [.ink, .paper, other],
+                at, area, kind == 3 ? [.ink, .paper] : [.ink, .paper, other],
                 SIMD4(rim, kind == 3 ? 0 : 0.46, 0, 0), opening)
         }
         return switch kind {
-        case 1: drop(u, at, area, [edge, one, .paper], SIMD4(rim, 0.58, 0, 0), opening)
-        case 2: drop(u, at, area, [edge, one, .paper, other], SIMD4(rim, 0.66, 0.42, 0), opening)
-        case 4: drop(u, at, area, [edge, one, color(first + 1, on: one)], SIMD4(rim, 0.55, 0, 0), opening)
-        default: drop(u, at, area, [edge, one], SIMD4(rim, 0, 0, 0), opening)
+        case 1: drop(at, area, [edge, one, .paper], SIMD4(rim, 0.58, 0, 0), opening)
+        case 2: drop(at, area, [edge, one, .paper, other], SIMD4(rim, 0.66, 0.42, 0), opening)
+        case 4: drop(at, area, [edge, one, color(first + 1, on: one)], SIMD4(rim, 0.55, 0, 0), opening)
+        default: drop(at, area, [edge, one], SIMD4(rim, 0, 0, 0), opening)
         }
     }
 
@@ -756,7 +756,7 @@ nonisolated struct MarblingBath {
         for index in 0..<stones {
             let area = max(all * bass, least) / Float(stones) * (0.7 + 0.6 * Self.chance(event, index))
             let at = spot(index, isStone: true)
-            let stone = stone(u, at, area, opening)
+            let stone = stone(at, area, opening)
             add(stone)
             // One with three rings is full. More edges than that pass a place too often in a second.
             // And if every one had a heart the page would be full of eyes.
@@ -769,7 +769,7 @@ nonisolated struct MarblingBath {
             let at = index == 0 ? heart ?? spot(10) : spot(10 + index)
             // Always the same paint, which no stone has. So one sees at once what belongs to the middle.
             let edge: Paint = [.paper, .gold].contains(ground(at)) ? .ink : .paper
-            add(drop(u, at, area, [edge, .warm], SIMD4(line(area), 0, 0, 0), opening))
+            add(drop(at, area, [edge, .warm], SIMD4(line(area), 0, 0, 0), opening))
         }
     }
 
@@ -842,7 +842,7 @@ nonisolated struct MarblingBath {
             guard ground(at) == .paper else { continue }
             var opening = onBeat(u, now)
             opening.began -= opening.takes
-            add(stone(u, at, 0.2 + 0.2 * Self.chance(event, 50 + index), opening))
+            add(stone(at, 0.2 + 0.2 * Self.chance(event, 50 + index), opening))
         }
     }
 
@@ -897,7 +897,7 @@ nonisolated struct MarblingBath {
             let at = middle + off * 0.5 * (area / .pi).squareRoot()
             let ground = pair[index % 2], paint = lines[ground]![(piled + index) % 2]
             let rim = line(area, ground != .paper ? 0.013 : paint == .gold ? 0.007 : 0.005)
-            add(drop(u, at, area, [paint, ground], SIMD4(rim, 0, 0, 0), onBeat(u, began)))
+            add(drop(at, area, [paint, ground], SIMD4(rim, 0, 0, 0), onBeat(u, began)))
         }
         piled += 1
     }
@@ -924,7 +924,7 @@ nonisolated struct MarblingBath {
                 (u.isRise ? 0.22 : 0.36) * page * size * size / Float(stones)
                 * (0.5 + Self.chance(event, 60 + index))
             // All of them at once, and each squeezes what lies between it and the next.
-            add(stone(u, spot(20 + index), area, onBeat(u, began, slower: 1.4)))
+            add(stone(spot(20 + index), area, onBeat(u, began, slower: 1.4)))
         }
         drops = drops == 0 ? 1 + pick(u.bar, 23, of: 4) : drops + 1
         sweep(u, began)

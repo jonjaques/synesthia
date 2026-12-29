@@ -33,11 +33,11 @@ final class BarsVisualizer: Visualizer {
             VisualizerOption(
                 id: "columns", name: "Columns", range: 8...64, defaultValue: 40, slot: Opt.columns),
             VisualizerOption(
-                id: "segments", name: "LED segments", range: 0...40, defaultValue: 22, slot: Opt.segments),
-            VisualizerOption(id: "peaks", name: "Peak hold", range: 0...2, defaultValue: 1, slot: Opt.peaks),
+                id: "segments", name: "LED Segments", range: 0...40, defaultValue: 22, slot: Opt.segments),
+            VisualizerOption(id: "peaks", name: "Peak Hold", range: 0...2, defaultValue: 1, slot: Opt.peaks),
             .choice(id: "display", name: "Display", choices: MeterBridge.layouts, slot: Opt.display),
             .choice(id: "finish", name: "Finish", choices: MeterBridge.finishes, slot: Opt.finish),
-            .toggle(id: "deskPanel", name: "Show desk panel", defaultOn: true, slot: Opt.showDesk),
+            .toggle(id: "deskPanel", name: "Show Desk Panel", defaultOn: true, slot: Opt.showDesk),
         ],
         make: { try Pipelines(device: $0, library: $1, pixelFormat: $2) })
 

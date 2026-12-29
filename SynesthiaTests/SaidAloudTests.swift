@@ -5,8 +5,8 @@ import Testing
 @testable import Synesthia
 
 /// Whatever comes up without anybody going there is said to somebody who uses VoiceOver: every error, every banner and the
-/// card for a missing permission (`nothing-is-announced`), and in the gallery which picture the keys are about
-/// (`gallery-cursor-is-silent`). These read what the app hands to macOS.
+/// card for a missing permission, and in the gallery which picture the keys are about. These read what the app hands to
+/// macOS.
 struct SaidAloudTests {
     /// Everything that can go wrong, from what a user does until the words are there.
     enum Trouble: CaseIterable {
@@ -117,7 +117,7 @@ struct SaidAloudTests {
         } else {
             let message = try #require(app.statusMessage)
             #expect(stage.said == [.matters(message)])
-            // What went wrong, and what to do about it (`errors-without-a-next-step`).
+            // What went wrong, and what to do about it.
             #expect(message.split(separator: ". ").count >= 2 && message.hasSuffix("."), "\(message)")
         }
     }

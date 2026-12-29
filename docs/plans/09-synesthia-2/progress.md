@@ -5,9 +5,9 @@ true with every commit, so that the next session can go on from here.
 
 **Now:** packages 0 to 7, 9, 10, 12 to 15 and 17 are done, and of the visualizers Night Drive, Event Horizon,
 Silk, Cymatics, Fireworks, Mycelium, Ink, Pulsar, Lissajous, Laser Show, Ferrofluid, Medusa, Marbling, Murmuration,
-Rain, Kaleido and Cathedral, and Nebula, Spectrum Tunnel, Aurora, Bars and Holidays anew. That is all 22. The first half
-of package 18 is in draft PR #93 on
-`synesthia-2-release`. What a review of the whole app found between the packages is settled.
+Rain, Kaleido and Cathedral, and Nebula, Spectrum Tunnel, Aurora, Bars and Holidays anew. That is all 22. Package 18 is in draft PR #93 on
+`synesthia-2-release`: the website, the texts and the update feed's check. What reviews of the whole app found is
+settled.
 
 On December 27, 2026, Jon wrote: "Keep in mind that you are smarter and better than those who
 implemented 1.4 and its priors. Pay no mind to them, evolve the product as you see fit." So the five
@@ -64,7 +64,7 @@ why. The gate takes 25 s after a change and 13 s when nothing changed, against 1
 The tool is in `scripts/visualizers/`, the songs are in `SynesthiaTests/Songs/` and what wrote them in
 `scripts/songs/`. `make visualizers ARGS=--help` explains it. It takes every Swift file in
 `Synesthia/Visualizers` except the two that need the running app, so a new visualizer needs no line
-there. Every run gets a folder in `build/visualizers/runs`, of about 35 MB per visualizer.
+there. Every run gets a folder in `build/visualizers/runs`, of about 55 MB per visualizer.
 
 The five of 1.4, by Hits as they are now, on the M6 with macOS 27.2.1 (run 2026-12-27-015849):
 
@@ -84,10 +84,10 @@ slider and whole evenings are looked at too. A whole run takes ten to fifteen mi
 that line of the plan no longer holds.
 
 Since December 29 it also plays all three songs from beginning to end, twice in a row on the same stage
-(`--only evening`), because a passage always begins in the same place of a visualizer's world. Eighteen of the 22
-have been through it: 46 of 48 runs were at 25% at most. Rain had 32% where its second round drives past a neon
+(`--only evening`), because a passage always begins in the same place of a visualizer's world. All 22 have been
+through it. Of the 48 runs of the first eighteen, 46 were at 25% at most. Rain had 32% where its second round drives past a neon
 sign during a roll, and Event Horizon 30% where the bass comes back in a wide window. They have 8 and 17% now, and
-Night Drive, which was at 25, has 14.
+Night Drive, which was at 25, has 14. Of the last four, Spectrum Tunnel has 22%, Aurora 17, and Holidays and Nebula 11.
 
 ### 3. Room
 
@@ -131,7 +131,9 @@ four of the five did, by up to 100%. They were changed so that only the Pulse li
 whatever else is large goes through an `Afterglow`. `make visualizers` draws with the app's own composer
 now, and plays the songs through the app's own Beat Clock and `SongFollower`. It looks at every Palette, and at
 every slider in the visualizer's own Palette and in Mono, also in Builds with a Song Map and by the Hits, and
-lets the app have run for up to 50 minutes. The worst share of any 10° (limit 25%), at 480 × 480:
+lets the app have run for up to 50 minutes. The worst share of any 10° (limit 25%), at 480 × 480, is in this
+table. These are the numbers of December 27. Since then the five were made anew (8c) and Night Drive has changed. The
+numbers of the new ones are in the table under package 8.
 
 |                 | 1.4 | its own Palette | other Palettes | a slider at its end | macOS's detector |
 | --------------- | --: | --------------: | -------------: | ------------------: | ---------------: |
@@ -146,7 +148,7 @@ lets the app have run for up to 50 minutes. The worst share of any 10° (limit 2
 black](measurements.md#red-close-to-black)). By the second one, four of the five failed. `MildRed.h` takes the
 purity out of a red, and the Tunnel, Nebula, Holidays, Aurora and whatever ends with `HDRFinish` go through it.
 Builds with a map found five more failures, Builds by the Hits three and sliders in Mono nine, all of them changed
-in the visualizer. Holidays is the closest to the limit. With its fire in blue and silver it gets exactly 25% after
+in the visualizer. Holidays was the closest to the limit. With its fire in blue and silver it got exactly 25% after
 the Drop of the house in a song with a map, and that passage the tool only plays without one.
 
 **Not a whole run yet.** Since the last one (2026-12-27-152639), all but Bars and Night Drive have changed, and the
@@ -366,7 +368,7 @@ Their numbers are in the table above.
 **Bars** is a hi-fi spectrum analyzer on a desk at night. It is the one that people read as an instrument, so a column shows
 its bands exactly, and the hertz below it are right: a test plays tones to check them. Two needles show left and right, a
 scope shows the stereo picture, four lamps count the bar, and a row of lamps fills in a Build. Every Section brings another
-display or other colors, and a Drop another display at once. Columns, LED segments, Peak hold and Show desk panel keep their
+display or other colors, and a Drop another display at once. Columns, LED Segments, Peak Hold and Show Desk Panel keep their
 stored values. Glow, Desk, Channels and Meters are gone, and Display and Finish are new.
 While it was built it turned out that the 64 bands aren't as far apart as everything said: up to about 800 Hz each is one bin
 of the FFT. The docs say so now, and nothing about the bands has changed.
@@ -382,7 +384,7 @@ them were measured: 16% at the most and 4% in the mean. Curtains, Height and Sta
 its lights, so every flicker of the fire and every bulb in the garland lights the stones, the stockings and the tree. The fire
 is a simulation of burning gas: bass glows in its embers, the middle feeds the flames from left to right, and treble throws
 sparks. The beat passes the light in the garland on. A Build burns the fire down, and on the Drop a log breaks. A fire never
-burns twice alike, and about 3 of the points in the last column are that and not the music. Flame color, Flame height, Sparks
+burns twice alike, and about 3 of the points in the last column are that and not the music. Flame Color, Flame Height, Sparks
 and Decorations keep their stored values. Flicker and Firelight are gone, and Snow is new.
 
 **Nebula** is a cloud of gas and dust with young stars in it, as the great telescopes show them, and a camera that wanders
@@ -890,13 +892,12 @@ What was decided along the way, and where it is in the code.
   Add it up over `dt`. The Nebula of 1.4 flashed 100 s after launch for that reason.
 - While nobody knows the beat, `beatStrength` is 0. Use `underway(u)` together with `sinceBeat`.
 - After every change to a shader also run `make visualizers ARGS="<id> --only palettes,sliders"`.
-- A slider in a light Palette can flash where neither does by itself. `make visualizers` tries every end in Mono,
-  and `paletteRoom(u)` in `Shared.h` helps.
+- A slider in a light Palette can flash where neither does by itself. `make visualizers` tries every end in Mono.
 - A whole run took four to seven minutes per visualizer on a quiet Mac, and 55 MB. Since then the sliders, which
   are most of it, look at 22 passages for each end and not at 13, and there is the evening, so expect ten to
   fifteen.
-- By the Hits there is hardly a Pulse after the Drops of two test songs, and none for ten seconds in the drum and
-  bass. That is what a shipped build does with system audio, and nobody has looked into it.
+- By the Hits there is hardly a Pulse after the Drops of two test songs, and none for up to 24 seconds in the drum
+  and bass. That is what a shipped build does with system audio, and nobody has looked into it.
 - A cover from Shazam would reach the visualizers only through `AppState.artwork(for:)`.
 - A test that plays a song has to yield, or the timing tests next to it fail. Don't call
   `waitUntilCompleted` in an `async` test.

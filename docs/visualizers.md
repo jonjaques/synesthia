@@ -207,7 +207,7 @@ with a hi-hat and with anything that starts to sound, and fall again smoothly.
 | ----------------- | ----------------------------------------------------------------------------------- |
 | `beat`            | the Pulse: jumps to `beatStrength` on a beat and falls to a third within 0.16 s     |
 | `beatHit`         | 1 on the frame in which a Pulse starts, 0 otherwise                                 |
-| `beatCount`       | Pulses since launch, for anything that does something else each time                |
+| `beatCount`       | Pulses since the canvas was made, for anything that does something else each time   |
 | `beatStrength`    | how strong anything may be that a beat sets off, 0 while there is none to go by     |
 | `beats`           | the Count: beats so far, with the way to the next one behind the point              |
 | `beatPhase`       | that way alone, 0 to 1. It stays exact, and `beats` has steps of 1/1000 after hours |
@@ -276,8 +276,8 @@ something can change with it in any case, and what it shows is right as far as a
 | ------------------ | ----------------------------------------------------------------------------- |
 | `kick`, `kickHit`  | the bass drum itself, on the beat or not: its envelope, and 1 when one landed |
 | `trebleHit`        | 1 on the frame a hi-hat landed                                                |
-| `time`, `dt`       | seconds since launch and since the last frame                                 |
-| `frame`            | frames since launch, for per-frame hashes                                     |
+| `time`, `dt`       | seconds since the canvas was made and since the last frame                    |
+| `frame`            | frames since the canvas was made, for per-frame hashes                        |
 | `reduceMotion`     | 1 when the system setting is on (see the ground rules)                        |
 | `intro`            | 0 → 1 over 0.7 s at launch; 1 after a crossfade or a Cut                      |
 | `palette`, `cover` | see [Colors](#colors)                                                         |
@@ -660,7 +660,7 @@ is worked out from it:
   it set out more slowly, the picture changed most 78 to 154 ms after the beat. All Hits are equally strong, so where
   only they lead, the light goes by the Energy as well, and in a roll each of them gets half.
 - **Before a Drop they draw together into one quiet arc** low over the horizon. Nearly nothing moves in it, the beats
-  get dimmer, and the stars come out. On a first play, where `build` stops at about a half, it is a half of that.
+  get dimmer, and the stars come out. On a first play, where `build` stops at about a half, it is three quarters of that.
 - **A Drop is a storm.** At once a light breaks out in the middle of the arc and runs over it to both sides (`flare`).
   It gets to every ray by itself: the lower edge lights up first, and the ray shoots up behind it, red far up. As one
   straight front it was a trapezoid. Most of it is gone after a second, and by then the curtains run over the whole sky,
@@ -692,7 +692,7 @@ is worked out from it:
   passed, on the first beat of a bar. On a first play the Drop is heard a few hundredths of a second after its Section,
   and by the Hits a Section can come seconds after the bass is back. Mist that has just begun to rise draws back then
   (`turnsBack`), and if the mountains are gone already it lifts at twice the pace.
-- **The land is drawn once**, by the two kernels in [`AuroraLand.metal`](../Synesthia/Visualizers/AuroraLand.metal):
+- **The land is drawn once**, by the first two kernels in [`AuroraLand.metal`](../Synesthia/Visualizers/AuroraLand.metal):
   which way it faces, how much light it gives back, and how much air is before it. Whether a tree is there goes by where
   it stands and not by the pixel, or the far woods end in flat dashes. `prepare` draws all four places, the firs and the
   Milky Way, in nine pieces, so that whoever is on the canvas gets a turn in between. When the first frame drew the one
@@ -843,7 +843,7 @@ What it took, and what somebody who changes it should not undo:
   and of the lump is looked up only close to them. A ray also ends when it has a tenth of its light left, or
   after 24 steps. Then it sees what is behind the dust that it skims along. With 60 steps there are more
   crumbs in front of the gas and no better picture.
-- **Edges that are dim keep some green and blue** (`dull`), or [`mildRed`](#colors) makes olive of them.
+- **Edges that are dim keep some green and blue** (`dull`), or [`mildRed`](#showing-the-beat) makes olive of them.
 - **Nothing of a star's strip may be `[[flat]]`.** With that, the M6 left out stretches of strips.
 - **The volumes are most of the memory**: 33 MB for each part and 8 MB for the dust one is made from. So
   `nebulaLight` works out the gas a second time instead of reading it from another volume.
@@ -975,7 +975,7 @@ flowchart LR
   many shapes, because at 480 × 480 the old one overlapped itself.
 - **The letters are written once** (`Engraving`), with the fonts of the Mac, and the ones that would be too
   small to read in a window are left out. Each layout has a scale of its own. On black metal they are white
-  and always 2.6 times as bright as what is behind them, because a word right under the studio light went
+  and always at least 2.6 times as bright as what is behind them, because a word right under the studio light went
   missing. On silver and champagne they are black, and that metal gets more of the light in the room.
 - **With Reduce Motion** the columns and needles do the same as always, because they are the instrument.
   `FrameComposer` takes a quarter off the Sensitivity then, and `MeterBridge.exact` puts it back. The Pulse
@@ -986,9 +986,9 @@ flowchart LR
   MB. The front isn't shaded underneath what stands on it, which is more than half of its pixels. The lens
   takes one sample where the picture is sharp, and 7 to 20 elsewhere, by how large the disc is.
 
-Options: **Columns**, **LED segments** (0 makes tubes of the columns), **Peak hold** (0 turns the peaks
+Options: **Columns**, **LED Segments** (0 makes tubes of the columns), **Peak Hold** (0 turns the peaks
 off), **Display** (With the Song, or always one of the three layouts), **Finish** (black, silver or
-champagne) and **Show desk panel** (without the desk the machine fills the window). Speed is how fast the
+champagne) and **Show Desk Panel** (without the desk the machine fills the window). Speed is how fast the
 camera and the studio light wander, and at a low one a row of the scrolling display is a whole beat.
 
 ### Holidays (`HolidaysVisualizer` + `HearthFire` + `HearthGas` + `HearthRoom` + the `holidays…` shaders)
@@ -998,7 +998,7 @@ stockings, a tree with glass balls that mirror the flames, and snow outside the 
 that does is the fire, the lights in the garland, and what both of them throw into the room.
 
 1. **`HearthRoom` paints the room once** for the size of the canvas (HearthRoom.metal). It marches rays through signed
-   distances, three to sixteen for each pixel, the most for needles and edges. What it stores isn't how the room looks
+   distances, four to sixteen for each pixel, the most for needles and edges. What it stores isn't how the room looks
    but how much of each light gets there: from the left, the middle and the right of the fire, from the embers, from the
    candles, from each of the four wires of the chain, and from the windows. In every frame a pixel adds those up, as
    bright and in the color that they have now. So shadows and highlights move and cost next to nothing. A small texture
@@ -1087,7 +1087,7 @@ that does is the fire, the lights in the garland, and what both of them throw in
 - **With Reduce Motion** the wires fade into each other, no light runs along them, the gas is slower, and a Drop breaks
   no log. The fire still burns down and comes up again.
 
-The Options are Flame color (Natural, Red & Green, Blue & Silver, Green, Violet and Match Palette), Flame height,
+The Options are Flame Color (Natural, Red & Green, Blue & Silver, Green, Violet and Match Palette), Flame Height,
 Sparks, Snow and Decorations. The Palette is that of the chain, and that of the fire only with Match Palette. Most
 Palettes are dark somewhere. There the fire and the bulbs take the color across from it, or Ember would burn violet.
 
@@ -2768,9 +2768,9 @@ so the last four beats can be seen down the nave.
   own and is quick (`cathedralTurnedAt`). In windows so far away that no pane can be told from the next, the new
   color fills them from the sill up, and the great rose from the middle out. When all of a window went dark in
   between, every new Section took a third of the light away and the beat with it.
-- **A Build has two halves, because nobody may know how it ends.** On a first play `build` seldom gets above a
-  third. By then the light has gone down, the nave is straight and narrow, the camera has sunk and the ribs of the
-  vault have folded up. If a Song Map knows when the Drop comes, the second half follows: the windows go out from
+- **A Build has two halves, because nobody may know how it ends.** On a first play the Drop comes when `build` is
+  between a third and a half. At a third the light has gone down, the nave is straight and narrow, the camera has sunk
+  and the ribs of the vault have folded up. If a Song Map knows when the Drop comes, the second half follows: the windows go out from
   the far end on, and the lens narrows, until only the nearest ones and the great rose are left.
 - **A Drop** throws the camera half a bay ahead, and its light runs down the nave, seven bays a second, and is gone
   after some three seconds. The windows and the air can't get as bright as that, so the eye opens along with it
@@ -2892,7 +2892,7 @@ gets darker and deeper. The only one that hears left and right.
   the bar line on, or by the bar line alone in a waltz. By the Hits it is 0.4 s at the least. If it went by the time
   with a clock too, a frame more or less would decide at 150 BPM which beats count. Where nobody hears a beat it
   changes once a second. In silence the three make room for one slow figure, that of a fifth.
-- **A quiet passage is dimmer, thinner, slower and simpler than a loud one, and only a seventh smaller**, by `energy`,
+- **A quiet passage is dimmer, thinner, slower and simpler than a loud one, and only a fifth smaller**, by `energy`,
   because the bands say the same about both after the automatic gain. That is also what tells the parts of a song
   apart in a shipped app with system audio. Those parts once had figures of less than half the size, and most of the
   glass was empty for as long as they took. The bass is always at least half as wide as the window, and each figure is
@@ -3241,8 +3241,7 @@ textures, then the picture into `scene`, then the finish.
   for red lights that are small or stay on, and has to be measured in every Palette.
 - **A picture on paper**, with ink and not with light, needs neither glow nor curve. It works in light all
   the same, draws straight into `frame.target`, and ends its fragment function with
-  `return float4(displayed(color, in.position.xy), 1)`. Where much of it comes and goes in any color, take the
-  two halves of `displayed` apart, and put `mildRed` between `encoded` and `dithered`.
+  `encoded`, `mildRed` from `MildRed.h` and `dithered`, in this order, as Ink and Marbling do.
 - **For depths or several samples** make an `OffscreenTarget` with `format: .depth32Float` or
   `samples: 4`. Those stay in the GPU's tile memory and cost next to nothing. Resolve the samples into `scene`
   (`storeAction = .multisampleResolve`), and tell every pipeline of the pass the same `depthFormat` and
@@ -3326,7 +3325,7 @@ make visualizers ARGS=--help
   drifts looks different then.
 - **An evening is all three songs from beginning to end, and once more**, without a break. A visualizer that
   goes somewhere is somewhere else after some minutes, and every passage begins in the same place. The neon sign
-  that Rain drives past in its second round of the house song lit up a third of a 10° field with every stroke of a
+  that is in Rain's picture in the second round of the house song lit up a third of a 10° field with every stroke of a
   roll, and Event Horizon's camera dived into its disk by the Hits as it does on a Drop. Both had passed
   everything else.
 - **`flashes.jpg` shows where it flashes**, for the second of each passage in which it flashes most, and

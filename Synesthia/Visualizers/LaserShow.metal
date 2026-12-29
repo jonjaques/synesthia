@@ -280,7 +280,6 @@ struct LaserSheetOut {
     float4 position [[position]];
     float3 world;
     float3 normal;
-    float2 place;                                // along the figure, and how much of the way to the wall
     float3 light [[center_no_perspective]];
     float3 from [[center_no_perspective]];
     float2 kind [[center_no_perspective]];       // how round, and the number of the head
@@ -304,7 +303,6 @@ vertex LaserSheetOut laserSheetVertex(uint vid [[vertex_id]], uint iid [[instanc
     out.world = p;
     float3 up = cross(h.aim, h.across);
     out.normal = mix(up, cross(way, laserWay(h, s + 0.02, 0.0)) * 50.0, h.round);
-    out.place = float2(s, vid & 1 ? 1.0 : 0.0);
     out.position = laserProject(u, f, p);
     out.light = laserDeep(h.color) * h.sheetLight * h.glow * min(h.reach / 6.0, 1.0);
     out.from = h.place;
@@ -583,8 +581,8 @@ static float2 laserSteel(float2 p, float tall, float thick, float pixel) {
 
 // The truss, from one wall to the other, and the lasers that hang from it. `behind` is what it covers, and
 // most of the air is behind it as well.
-static float3 laserTruss(constant VizUniforms& u, constant LaserFrame& f, constant LaserHead* heads,
-                         float count, float3 behind, float3 air, float3 look, float3 eye, float pixel) {
+static float3 laserTruss(constant LaserHead* heads, float count, float3 behind, float3 air, float3 look,
+                         float3 eye, float pixel) {
     float3 c = behind;
     float2 front = eye.xy + look.xy * kLaserTruss - float2(0.0, kLaserTrussAt);
     if (front.y < -0.7 || front.y > 0.3) return c;
@@ -716,7 +714,7 @@ fragment float4 laserRoomFragment(FSQuadOut in [[stage_in]],
 
     c += air.rgb;
 
-    c = laserTruss(u, f, heads, count, c, air.rgb, look, eye, pixel);
+    c = laserTruss(heads, count, c, air.rgb, look, eye, pixel);
     c = laserStage(u, f, heard, heads, count, wave, haze, c, air.rgb, look, eye, pixel);
     return float4(c, 1.0);
 }

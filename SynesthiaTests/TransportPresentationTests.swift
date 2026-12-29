@@ -48,8 +48,7 @@ struct TransportPresentationTests {
         }
         #expect(words(.systemAudio, true) == "Play something on your Mac")
         #expect(words(.systemAudio, true, .players) == "Play something in Music or Spotify")
-        // A browser says nowhere what it plays, and nobody need be asked for music that the canvas already moves to
-        // (`pod-says-play-something-while-it-plays`).
+        // A browser says nowhere what it plays, and nobody need be asked for music that the canvas already moves to.
         #expect(words(.systemAudio, true, isHeard: true) == "Listening to your Mac")
         #expect(words(.systemAudio, true, .players, isHeard: true) == "Listening to Music and Spotify")
         #expect(words(.systemAudio, false, isHeard: true) == "Not listening")

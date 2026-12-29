@@ -79,7 +79,7 @@ struct From14Tests {
         #expect(stage.app.isLive == (kind == .demo || kind == .systemAudio) && stage.app.statusMessage == nil)
     }
 
-    // MARK: - The palette (`reset-in-1.4-counts-as-a-choice`)
+    // MARK: - The palette
 
     /// Two that nobody has seen in 1.4 the way they are now: one has colors of its own, one starts with another palette.
     private static func descriptor(_ id: String, palette: Int) -> VisualizerDescriptor {
@@ -145,7 +145,7 @@ struct From14Tests {
         #expect(next.settings.tuning(for: NebulaVisualizer.descriptor).paletteIndex == 0)
     }
 
-    // MARK: - Who is on (`hidden-opens-at-launch`)
+    // MARK: - Who is on
 
     /// Whoever took no part in the Automatic Switch is hidden in 2.0. The one that was picked by hand comes on all the same,
     /// because 1.4 let anybody pick one that takes no part.

@@ -131,7 +131,7 @@ struct DirectorSettingsTests {
         #expect(settings.isOn == isOn && store.written("director") as? Bool == isOn)
     }
 
-    // MARK: - Who is on at the start (`hidden-opens-at-launch`)
+    // MARK: - Who is on at the start
 
     private static func day(_ month: Int) throws -> Date {
         try Date("2026-\(month)-15T12:00:00Z", strategy: .iso8601)
@@ -182,7 +182,7 @@ struct DirectorSettingsTests {
     }
 
     /// Whoever turns "Change with the Music" off likes what is on. It stays, and it is there after the next launch, as is
-    /// the one that somebody clicks in the gallery although it is on already (`keep-the-one-that-is-on`).
+    /// the one that somebody clicks in the gallery although it is on already.
     @Test(arguments: [true, false])
     func turningItOffKeepsWhatIsOn(withTheSwitch: Bool) {
         let store = Store(["hasSeenWelcome": true, "sourceKind": "demo", "director": true])

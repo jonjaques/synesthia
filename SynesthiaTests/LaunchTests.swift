@@ -8,10 +8,9 @@ import Testing
 
 @testable import Synesthia
 
-/// What the app does with its Source when it opens, and that it does it only once. The names in parentheses are those of the
-/// findings in the review of 2.0.
+/// What the app does with its Source when it opens, and that it does it only once.
 struct LaunchTests {
-    // MARK: - Every window (`every-window-is-a-launch`)
+    // MARK: - Every window
 
     /// Somebody has stopped the Source, or has left it on, and opens another window, closes the first one, closes both and
     /// clicks the Dock icon. Every one of those windows says that it is there, and none of them changes anything.
@@ -64,7 +63,7 @@ struct LaunchTests {
     // MARK: - The welcome sheet
 
     /// Over one window, wherever the focus goes, and over the next one if that window goes away. It would count as an answer
-    /// if it came down (`welcome-from-help-and-windows`).
+    /// if it came down.
     @Test func theWelcomeSheetIsOverOneWindow() async {
         let stage = AppStage(OwnStore(.demo, ["hasSeenWelcome": false]))
         let app = stage.app
@@ -130,7 +129,7 @@ struct LaunchTests {
     }
 
     /// The music goes on while somebody looks for a file, and when they decide against it. The sheet stays, because they
-    /// haven't answered it (`welcome-file-cancel-stops-the-music`).
+    /// haven't answered it.
     @Test func whoeverWantsNoFileAfterAllKeepsTheMusic() async throws {
         let store = OwnStore(.systemAudio)
         let stage = AppStage(store, files: [nil, try store.brokenFile(), try store.file()])
@@ -209,7 +208,7 @@ struct LaunchTests {
     }
 
     /// The Demo Track is what the sheet of a new user ends with, unless they choose something. It doesn't play for a moment
-    /// before that either, and its Song Map isn't there for the file they have chosen (`demo-under-chosen-source`).
+    /// before that either, and its Song Map isn't there for the file they have chosen.
     @Test(arguments: AudioSourceKind.allCases)
     func whatANewUserChoosesIsAllThatPlays(kind: AudioSourceKind) async throws {
         let store = OwnStore(.demo, ["hasSeenWelcome": false])
@@ -229,8 +228,7 @@ struct LaunchTests {
     }
 
     /// The menu bar is there all the while. Nothing in its Playback menu can be chosen then (`PlaybackMenuTests`), and if a
-    /// source changes all the same, the sheet's button doesn't bring on the Demo Track over it
-    /// (`first-run-choice-from-the-menu-bar`).
+    /// source changes all the same, the sheet's button doesn't bring on the Demo Track over it.
     @Test func aChoiceBesideTheSheetCountsToo() async {
         let stage = AppStage(OwnStore(.demo, ["hasSeenWelcome": false]))
         let app = stage.app
@@ -244,7 +242,7 @@ struct LaunchTests {
         #expect(stage.isOn(.systemAudio) && stage.demo.made == 0 && !app.showsWelcome)
     }
 
-    // MARK: - A change of the Source (`source-change-waits-for-the-old-one`)
+    // MARK: - A change of the Source
 
     /// The old one takes a moment to fall silent. Whoever presses Stop meanwhile means the new one, which then doesn't
     /// begin. Whoever changes their mind once more gets it.
@@ -341,7 +339,7 @@ struct LaunchTests {
     }
 }
 
-/// The file that was open last time (`bookmark-on-the-main-thread` and `bookmark-forgotten`).
+/// The file that was open last time.
 struct LastFileTests {
     /// Opens a bookmark, or says that nothing is there, whenever the test lets it.
     private nonisolated final class Disk: Sendable {

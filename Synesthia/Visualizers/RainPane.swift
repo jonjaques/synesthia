@@ -350,7 +350,7 @@ nonisolated struct RainPane {
                 runner.at += SIMD2(-lean, -1) * step
                 absorb(&runner, wishes)
                 runner.untilBead -= step
-                if runner.untilBead < 0 { leaveBead(&runner, wishes) }
+                if runner.untilBead < 0 { leaveBead(&runner) }
                 note(runner.at, 0.78 * runner.size, in: runner.track)
             }
             if runner.at.y < -0.5 - 2 * runner.size { continue }
@@ -386,7 +386,7 @@ nonisolated struct RainPane {
         }
     }
 
-    private mutating func leaveBead(_ runner: inout Runner, _ wishes: Wishes) {
+    private mutating func leaveBead(_ runner: inout Runner) {
         let size = runner.size * dice.roll(0.14...0.34)
         runner.untilBead = runner.size * dice.roll(1.1...3.4)
         // Behind it, where it can't be taken in again.

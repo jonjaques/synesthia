@@ -789,7 +789,7 @@ struct LaserDeskTests {
     @Test func theLasersCloseInAnotherWayEachTime() {
         let aims = (0..<3).map { way in
             LaserDesk.closing(
-                way, isUpper: true, side: -0.5, place: SIMD3(-2.7, 6.9, 7.9), stage: 5.8, hop: 0, closed: 1
+                way, isUpper: true, place: SIMD3(-2.7, 6.9, 7.9), stage: 5.8, hop: 0, closed: 1
             ).axes.aim
         }
         for (a, b) in [(0, 1), (1, 2), (0, 2)] {

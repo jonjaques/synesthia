@@ -31,7 +31,8 @@ import simd
 struct VizUniforms {
     /// Drawable size in pixels; shaders use it to correct for aspect ratio.
     var resolution = SIMD2<Float>(0, 0)
-    /// Seconds since app launch — the animation clock.
+    /// Seconds since this canvas was made, also those in which nobody saw it. After a day a Float has steps
+    /// of 1/128 s left, so whatever scrolls needs a clock of its own that starts over.
     var time: Float = 0
     /// Seconds since the previous frame (clamped; see MetalVisualizerView).
     var dt: Float = 0
@@ -88,10 +89,10 @@ struct VizUniforms {
     // kernel has no memory of the previous frame's envelope).
     var beatHit: Float = 0
     var trebleHit: Float = 0
-    /// Pulses since launch, for anything that does something else each time. It says
+    /// Pulses since this canvas was made, for anything that does something else each time. It says
     /// nothing about the bar. That is what `beatInBar` is for.
     var beatCount: Float = 0
-    /// Frames rendered since launch, wrapped well inside float precision.
+    /// Frames rendered since this canvas was made, wrapped well inside float precision.
     /// Useful as a per-frame seed for hashes and temporal dithering.
     var frame: Float = 0
     /// 1 when the system Reduce Motion setting is on. The host already damps

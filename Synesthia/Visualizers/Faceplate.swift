@@ -55,8 +55,8 @@ nonisolated struct Faceplate {
     let scope: Disc?
     /// How loud it is, and which way the display shows it.
     let knobs: [Disc]
-    /// The four lamps of the bar, or the three of a waltz: the middle of them, how far apart they are, and
-    /// their radius.
+    /// The four lamps of the bar, of which a waltz lights three: the middle of them, how far apart they are,
+    /// and their radius.
     let lamps: (middle: SIMD2<Float>, pitch: Float, radius: Float)
     /// The small lamps that fill up in a Build: from the outer ends of this row to the lamps of the bar.
     let row: Box

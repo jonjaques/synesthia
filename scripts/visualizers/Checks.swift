@@ -96,7 +96,6 @@ struct Impression {
 
     var isOnBeat: Bool { share >= Examiner.beatShare }
     var isInTime: Bool { abs(lag) <= Examiner.lateness }
-    var isFlashing: Bool { worst.share > Examiner.flashing || detected > Examiner.detected }
 
     /// The count that is furthest up.
     var worst: (share: Double, count: FlashCount) {

@@ -8,7 +8,7 @@ import Synchronization
 /// of the last 60 frames, so that one that was late doesn't count. With another frame rate or canvas it is found out
 /// anew. Until then the last answer counts, or the picture would leap every time somebody goes to another app and
 /// back. On another display that one is worth nothing. What a television does to a picture after it has got it, no
-/// Mac knows. That is what the slider in Settings is for (see `PictureDelaySection`).
+/// Mac knows. That is what the slider in Settings is for (see `PictureDelayRow`).
 nonisolated final class WayToTheGlass: Sendable {
     /// How many frames count.
     static let window = 60

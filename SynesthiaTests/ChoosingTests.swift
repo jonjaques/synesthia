@@ -65,7 +65,7 @@ struct ChoosingTests {
     }
 
     /// The Director has brought one on that somebody likes. Return or a click on it in the gallery keeps it, now and at the
-    /// next launch, as the menu bar does (`keep-the-one-that-is-on`).
+    /// next launch, as the menu bar does.
     @Test(arguments: [false, true])
     func theOneThatIsOnCanBeKept(withTheKeys: Bool) async throws {
         let store = Store()
@@ -179,7 +179,7 @@ struct ChoosingTests {
         #expect(stage.chrome.panel == .gallery)
     }
 
-    /// As many as there will be, in the real view. They are where the keys say they are: a row further down is right below,
+    /// As many as there are, in the real view. They are where the keys say they are: a row further down is right below,
     /// and every one that the keys are on is on the screen, also where the pictures scroll.
     @Test(arguments: [CGSize(width: 480, height: 480), CGSize(width: 900, height: 600)])
     func theKeysGoWhereThePicturesAre(size: CGSize) async throws {
@@ -367,7 +367,7 @@ struct ChoosingTests {
     }
 
     /// A browser plays, and says nowhere what. The pod asks for music as long as it is quiet, and not while the canvas moves
-    /// to some. Nobody tells it when that changes (`pod-says-play-something-while-it-plays`).
+    /// to some. Nobody tells it when that changes.
     @Test func thePodSaysThatItHearsSomething() async throws {
         // Not for the first time. That one changes something that the pod is told about.
         let stage = AppStage(OwnStore(.systemAudio, ["hasHeardSystemAudio": true]))

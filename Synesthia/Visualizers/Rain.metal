@@ -1154,7 +1154,6 @@ static uint rainSoftest(texture2d<float> soft) {
 // The mist where nothing has wiped it, in a small texture, because all of it is soft: the light in it, and in
 // the alpha how thick it is.
 fragment float4 rainVeilFragment(FSQuadOut in [[stage_in]],
-                                 constant VizUniforms& u [[buffer(0)]],
                                  constant RainFrame& f [[buffer(3)]],
                                  constant RainView& view [[buffer(4)]],
                                  texture2d<float> soft [[texture(0)]]) {

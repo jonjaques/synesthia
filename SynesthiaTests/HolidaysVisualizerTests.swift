@@ -77,7 +77,7 @@ struct HolidaysVisualizerTests {
 
     /// Render Scale makes the canvas smaller when the GPU has too much to do. To paint the room then would only be
     /// more.
-    @Test(arguments: [(1920, 1200), (3021, 1733), (5120, 2880)])
+    @Test(arguments: [(1920, 1200), (3021, 1733), (5120, 2880), (5120, 2478)])
     func renderScaleLeavesTheRoomAlone(width: Int, height: Int) throws {
         let plate = try plate(width, height)
         for scale in RenderScaleLadder.scales {

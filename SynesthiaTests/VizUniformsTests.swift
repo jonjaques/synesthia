@@ -203,17 +203,14 @@ struct VizUniformsTests {
         }
     }
 
-    /// Pins the Swift side against the `constant int k…` tables in the
-    /// visualizers' `.metal` files. If a descriptor is reordered or a shader constant is
-    /// renumbered, exactly one of the two moves and this fails — which is the
-    /// whole point of the plan that added `VisualizerOption.slot`.
+    /// Pins the slots in the descriptors to what the shaders read. An option that gets another slot
+    /// fails here, because its `constant int k…` in the `.metal` file has to move as well.
     ///
-    /// **The table below is hand-transcribed from those files on purpose**
-    /// (`kNebula…`, `kBarsOpt…` and `kHolidays…`, near the top of each), or from
-    /// the Swift that reads the slots, as `RingFlight` does those of the tunnel
-    /// (`u.p0` to `u.p5`). Do not "simplify" it into
-    /// `descriptor.options.enumerated()` — that would restate the Swift side
-    /// against itself and assert nothing at all.
+    /// **The table below is hand-transcribed from those files on purpose** (`kNebula…`, `kNight…` and the
+    /// like), or from the Swift that reads the slots, as `RingFlight` does those of the tunnel (`u.p0` to
+    /// `u.p5`). So a constant that changes only in a shader goes unnoticed here. Do not "simplify" it into
+    /// `descriptor.options.enumerated()`, which would restate the Swift side against itself and assert
+    /// nothing at all.
     @Test func optionSlotsMatchTheShaderConstants() {
         let expected: [String: [String: Int]] = [
             "aurora": ["layers": 0, "height": 1, "stars": 2],
