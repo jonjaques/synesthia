@@ -328,7 +328,7 @@ while there is still time to react to them.
 Sparkle 2.9.4, linked to `Synesthia Direct` via SPM. `Synesthia/Updater.swift`
 is guarded on `#if canImport(Sparkle)`, so the same source file compiles to an
 empty `EmptyView()` in the App Store target and to a real updater in the direct
-one, with no `#if` at the call site in `SynesthiaApp.swift`.
+one, with no `#if` at the call site in `AppCommands.swift`.
 
 ### One-time setup
 
@@ -385,7 +385,8 @@ The app also holds `com.apple.security.network.client`, so Sparkle's optional
 network entitlement, and Sparkle warns against having both.
 
 If these disagree, the failure is silent in the worst way: the update downloads
-successfully and then nothing happens. `build-direct.sh` checks all of it.
+successfully and then nothing happens. `build-direct.sh` checks the last two. Nothing checks
+`SUEnableInstallerLauncherService`.
 
 ---
 
@@ -480,10 +481,9 @@ contrasts the two builds, which reads as a broken promise when only one exists.
 All four combinations render, including neither-enabled, which produces a page
 with no download button — the honest state before either channel exists.
 
-**`/download` answers 503 until `make publish-release` has put a DMG and a
-`latest.json` in the bucket.** The buttons are live now regardless, by choice;
-the 503 carries a plain-text explanation. Nothing else needs changing when the
-first release lands — that is the point of serving the artifacts from R2.
+**`/download` answers 503 while there is no `latest.json` in the bucket**, with an
+explanation in plain text. `make publish-release` puts it there. A new release needs no
+change to the site for this, which is the point of serving the artifacts from R2.
 
 ### Local testing
 
@@ -712,16 +712,16 @@ deliberate trade rather than an oversight.
 
 ### Before the first release
 
-- [ ] Developer ID Application certificate exists (§2 above)
-- [ ] `xcrun notarytool history --keychain-profile SYNESTHIA_NOTARY` works
-- [ ] `make sparkle-keys` run, public key pasted into `Synesthia-Direct-Info.plist`
+- [x] Developer ID Application certificate exists (§2 above)
+- [x] `xcrun notarytool history --keychain-profile SYNESTHIA_NOTARY` works
+- [x] `make sparkle-keys` run, public key pasted into `Synesthia-Direct-Info.plist`
 - [ ] private Sparkle key exported and backed up off this machine
 - [x] R2 bucket `synesthia-releases` created (2026-07-25)
 - [x] `name` in `web/wrangler.jsonc` matches the real Pages project (`synesthia`)
-- [ ] `MARKETING_VERSION` / `CURRENT_PROJECT_VERSION` bumped on **both** targets
+- [x] `MARKETING_VERSION` / `CURRENT_PROJECT_VERSION` bumped on **both** targets
 
 ### After the first successful publish
 
-- [ ] confirm `curl -sI https://synesthia.app/download` returns 302 (it 503s until then)
-- [ ] confirm `https://synesthia.app/appcast.xml` returns the signed feed
+- [x] confirm `curl -sI https://synesthia.app/download` returns 302 (it 503s until then)
+- [x] confirm `https://synesthia.app/appcast.xml` returns the signed feed
 - [ ] flip `APP_STORE_AVAILABLE` to `true` only once review has actually passed

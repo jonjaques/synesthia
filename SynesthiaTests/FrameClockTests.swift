@@ -31,14 +31,18 @@ struct FrameClockTests {
     }
 
     /// The beat is found, lost twice at no particular moment, and found again. Through all of that, a Pulse starts on a
-    /// beat of the Count and nowhere else while there is a beat to go by, and on a Hit while there is none.
+    /// beat of the Count and nowhere else while there is a beat to go by, and on a Hit while there is none. On a new grid
+    /// that begins with the first beat of the Count, and not before.
     @Test(arguments: TestSong.all)
     func aPulseStartsOnABeatOrElseOnAHit(song: TestSong) async throws {
         let played = try await played(song, hasClock: true)
         var (onBeats, onHits, passedOver) = ([] as [Double], [] as [Double], 0)
+        var hasBeatOnGrid = false
         for (last, now) in played.steps {
             let (before, u) = (last.uniforms, now.uniforms)
             let isBeat = u.beats.rounded(.down) > before.beats.rounded(.down)
+            hasBeatOnGrid = u.clockConfidence > 0 && (hasBeatOnGrid || isBeat)
+            if hasBeatOnGrid { #expect(u.beatStrength > 0, "nothing goes by the beat at \(now.time)") }
             guard u.beatHit == 1 else {
                 #expect(u.beat <= before.beat, "it grew at \(now.time)")
                 #expect(u.beatCount == before.beatCount)
@@ -162,7 +166,9 @@ struct FrameClockTests {
         let played = try await SongFrames(song, seconds: 72)
         var (questions, expected) = ([] as [(u: VizUniforms, x: Float)], [] as [(time: Double, place: Int)])
         var beats = 0
-        for (last, now) in played.steps where now.time > 16 {
+        // The clock needs some Readings to find out how long a bar is. It takes this one for four and for six beats at first,
+        // and the last beat with a wrong place is at 12.4 s.
+        for (last, now) in played.steps where now.time > 14 {
             let u = now.uniforms
             guard u.beats.rounded(.down) > last.uniforms.beats.rounded(.down) else { continue }
             let start = now.time - Double(u.beatPhase * 60 / u.bpm)

@@ -207,9 +207,11 @@ bar that it changes for.
 - **The light is mixed as light.** The shader squares both colors before it mixes them
   and takes the root afterward. Mixed as they are, two bright pictures sag into a
   muddy middle.
-- **It costs less than it sounds.** On an M6 at 1600 × 1000 the frames of a crossfade
-  take the GPU 0.6 to 0.8 ms, and the frames before it 0.04 to 0.23. Render Scale
-  doesn't move meanwhile, because the fade is over before a smaller canvas could help it.
+- **It costs both visualizers and one more pass.** With the five of 1.4 the frames of a
+  crossfade took the GPU of an M6 0.6 to 0.8 ms at 1600 × 1000, and the frames before it 0.04
+  to 0.23. Most of the newer ones take 1 to 3 ms each at 2880 × 1800, and nobody has measured
+  a crossfade between two of those. Render Scale doesn't move meanwhile, because the fade is
+  over before a smaller canvas could help it.
 
 ### The Director
 
@@ -288,9 +290,9 @@ it had been on for a while.
 - **Whatever somebody picks by hand comes in as soon as it is built.** They are waiting for it.
   If they pick the one that is drawing along, that is right away.
 - **It costs a second visualizer**, as a crossfade does, and one more canvas of memory. On a
-  Mac where that is too much, Render Scale steps down. Drawn at 2880 × 1800 without a
-  display, an M6 took 0.8 ms for a frame with the next one drawing along and 0.5 ms for
-  one without.
+  Mac where that is too much, Render Scale steps down. With the five of 1.4, drawn at
+  2880 × 1800 without a display, an M6 took 0.8 ms for a frame with the next one drawing
+  along and 0.5 ms for one without.
 - **It gets the same music and the same clock** as the one on the canvas, and `intro` is 1,
   because fading in is its entrance. After a Cut it has none.
 - `Lineup` goes by "this one, in about so many seconds" and doesn't know about beats.
@@ -298,7 +300,7 @@ it had been on for a while.
 ## Where shaders live
 
 Each visualizer has a **`.metal` file of its own** next to its Swift file, written in the
-Metal Shading Language (MSL — a C++ dialect). What they have in common is in three more:
+Metal Shading Language (MSL — a C++ dialect). What they have in common is in four more:
 
 - **`Shared.h`** has the uniforms, the palettes, the noise and what reads the spectrum and the
   waveform, for any of them to use, and whatever else more than one of them needs. Every file
@@ -438,12 +440,15 @@ the `MTLCommandBuffer` itself, so a compute pass is just one more encoder in the
 same frame; `makeComputePipeline` builds the pipeline exactly as
 `makeRenderPipeline` builds a render one. Spectrum Tunnel, Aurora and Holidays
 use one to fill textures that the drawing then reads. Nebula also **simulates**.
+Most of the visualizers after them have compute passes for the one or the other.
 
 `GPUParticleSystem` (`ParticleSystem.swift`) is the reusable half of a
 simulation: it owns the buffers, the ping-pong, the dispatch sizing and the
 binding convention, while the visualizer owns the state layout and the two
-kernels. A flocking or fluid visualizer would supply a different layout and
-different kernels and reuse the rest.
+kernels. Cymatics runs its sand on it as well. It is made for particles that know
+nothing of each other. Murmuration's birds look for their neighbors in a grid,
+Mycelium's threads follow what others have left, and Ink's water is textures, so these
+have kernels and memory of their own.
 
 ```mermaid
 flowchart LR
@@ -548,7 +553,7 @@ These are the graphics idioms you'll meet in the shaders, all standard:
   brightens the bright one) rolls it smoothly back into displayable range in
   Nebula, Spectrum Tunnel and Aurora; Holidays, which is a lit scene and not a
   glow on black, uses `1 - exp(-c)`, which leaves the dark end alone. All the others end with the
-  [finish](#the-finish).
+  [finish](#the-finish), except Ink and Marbling, which are paint on paper and draw straight into the canvas.
 - **Dither**: smooth gradients near black show their 8-bit steps. A little fixed
   noise, less than one step, hides them.
 

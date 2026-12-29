@@ -216,11 +216,16 @@ nonisolated struct SongFollowerTests {
         let alone = await SongRehearsal(
             Array(new.prefix(Int(30 * rate))), rate: rate, readings: readings.waltz)
         #expect(moments.count > 1_700)
+        // It begins a Section, and is in its first bar.
+        #expect(moments[0].section == before.section + 1 && moments[0].sectionPhase < 1 / 16.0)
         var (wrong, compared) = ([:] as [String: Int], 0)
         for (index, (moment, fresh)) in zip(moments, alone.moments).enumerated() {
             #expect(moment.section >= before.section + 1 && moment.beats > before.beats)
             #expect(moment.hasGrid == fresh.hasGrid && moment.confidence == fresh.confidence)
+            #expect(moment.beatsPerBar == fresh.beatsPerBar)
             #expect(moment.sinceDrop == SongMoment.farAway && moment.toDrop == SongMoment.farAway)
+            #expect(
+                moment.ahead.drop == nil && moment.ahead.sections.count == fresh.ahead.sections.count)
             // Without a beat of its own it has none.
             if !moment.hasGrid { #expect(moment.strength == 0) }
             // What is eased takes a third of a second to get there.
@@ -234,12 +239,18 @@ nonisolated struct SongFollowerTests {
             if index > 15 * 60 {
                 values["strength"] = (moment.strength, fresh.strength)
                 values["period"] = (moment.period, fresh.period)
+                values["beatInBar"] = (Double(moment.beatInBar), Double(fresh.beatInBar))
+                values["toBar"] = (moment.toBar, fresh.toBar)
                 compared += 1
             }
             for (name, value) in values where abs(value.0 - value.1) > 0.03 { wrong[name, default: 0] += 1 }
         }
         #expect(wrong.isEmpty, "\(wrong)")
         #expect(compared > 800 && moments.last?.hasGrid == true)
+        // How far through a Section it is can be a bar off, because the Count ran on at another tempo until the grid came. But
+        // there are as many.
+        let (last, fresh) = (moments[moments.count - 1], alone.moments[moments.count - 1])
+        #expect(last.section == before.section + 1 + fresh.section)
     }
 
     /// As long as nobody knows its beat, a Hit sets off a Pulse from the first frame of a new song on. So it does after
@@ -267,6 +278,50 @@ nonisolated struct SongFollowerTests {
         #expect(follower.moment.strength == 0)
         advance(to: 11.52, hit)
         #expect(follower.moment.pulses == before + 1 && follower.moment.pulseStrength == 1)
+    }
+
+    /// The map of a song is there from its first moment, and its first kick is on its first beat. The Count can be anywhere
+    /// by then, and gets to a beat of that song only later. The Hit sets off the Pulse until then, and no other after that.
+    @Test(arguments: [0, 0.2, 0.4, 0.6, 0.8])
+    func aKnownSongPulsesWithItsFirstKick(count: Double) throws {
+        let map = try TestSong(name: "house").map()
+        let period = map.beats[9] - map.beats[8]
+        var (state, follower) = (SongListener.State(), SongFollower())
+        func advance(to time: Double, isHit: Bool = false) -> SongMoment {
+            var snapshot = AudioSnapshot()
+            snapshot.beat = isHit ? 1 : 0
+            follower.advance(
+                to: time, hearing: snapshot, of: .init(state: state, levels: HeardLevels()), most: 1)
+            return follower.moment
+        }
+        // Two beats a second as long as there is no grid.
+        _ = advance(to: 1_000)
+        var last = advance(to: 1_002 + count / 2)
+        #expect(abs(last.beatPhase - count) < 1e-6 && last.pulses == 0)
+
+        let start = 1_002 + count / 2
+        state.song += 1
+        state.known = KnownSong(
+            map, number: 1, at: SongPlace(position: map.beats[8], time: start), repeats: false)
+        var (pulses, firstBeat) = ([Double](), nil as Double?)
+        for frame in 1...180 {
+            let time = Double(frame) / 60
+            // A kick is heard a moment after its beat, and here is another one between every two beats.
+            let kicks = [0.02, 1.5 * period, 2.5 * period, 3.5 * period]
+            let now = advance(to: start + time, isHit: kicks.contains { time - 1 / 60 < $0 && $0 <= time })
+            #expect(now.hasGrid)
+            let isBeat = Int(now.beats) > Int(last.beats)
+            if isBeat, firstBeat == nil { firstBeat = time }
+            if now.pulses > last.pulses {
+                pulses.append(time)
+                #expect(isBeat || firstBeat == nil, "a Hit at \(time)")
+            }
+            last = now
+        }
+        #expect(abs(try #require(pulses.first) - 0.02) < 1 / 60 + 0.001)
+        // At three quarters of the tempo.
+        #expect(try #require(firstBeat) < period / 0.75 + 1 / 60)
+        #expect(pulses.count >= 5)
     }
 
     // MARK: - How strong a Pulse may be

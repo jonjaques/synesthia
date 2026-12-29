@@ -70,6 +70,7 @@ Synesthia/
 │   ├── Announcement.swift        What VoiceOver says when nobody has asked
 │   ├── ArtworkTile.swift         The cover, or a gradient in its place
 │   └── PermissionCard.swift      What is missing, and where to allow it
+├── SettingsView.swift            The Settings window
 ├── WelcomeView.swift             First-run explainer: sources and permissions
 ├── WindowChrome.swift            Strips the title bar off the AppKit window
 ├── Updater.swift                 Sparkle glue; direct-download build only

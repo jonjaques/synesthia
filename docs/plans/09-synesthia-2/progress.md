@@ -78,6 +78,10 @@ The five of 1.4, by Hits as they are now, on the M6 with macOS 27.2.1 (run 2026-
 Bold misses a limit for the new ones. For these five only the flashing is a condition, in package 5.
 So three of the visualizers people have today flash more than they should.
 
+The five took 192 s in that run, within the ten minutes that the plan gives them. Since then every Palette, every
+slider and whole evenings are looked at too. A whole run takes ten to fifteen minutes for one visualizer now, so
+that line of the plan no longer holds.
+
 Since December 29 it also plays all three songs from beginning to end, twice in a row on the same stage
 (`--only evening`), because a passage always begins in the same place of a visualizer's world. Eighteen of the 22
 have been through it: 46 of 48 runs were at 25% at most. Rain had 32% where its second round drives past a neon
@@ -148,6 +152,20 @@ the Drop of the house in a song with a map, and that passage the tool only plays
 Builds by the Hits and the sliders in Mono have come in. All numbers here are from drafts after that. macOS's
 detector (limit 10 of 100), which drafts leave out, was asked by a copy of the tool. Other work was going on all
 the time, so no GPU time counts. The run of all visualizers at the end has to measure all of this again.
+
+**One line isn't met to the letter.** By the plan a Pulse starts on a Hit only without a grid. On a new grid the
+Hits go on setting them off, at full strength, until the Count's first beat there, a beat and a third at most.
+The rule as the plan has it was tried, and it takes the Pulse from the first kick of a song whose map is there from
+the start. In the Demo Track the first one then comes after 0.48 s, or, with the Count somewhere else, after 0.05 to
+0.40 s and up to 159 ms off the beat. A map that comes in the middle of a song would do better with that rule. Of
+1,500 places in each song it changes something at 412 to 795, and there the first Pulse would be 59 to 73 ms off
+the beat and not 90 to 121, as the median per song. But it would come up to 1.3 beats of the Count later, and
+everybody hears a beginning. So the Hits keep it (`SongFollower.follow`,
+`SongFollowerTests.aKnownSongPulsesWithItsFirstKick`).
+
+In the waltz `beatInBar` and `inBar` are right on every beat from 13 s on. Before that the Beat Clock still votes on
+how long a bar is, with four beats at first and then six, and the last wrong beat is at 12.4 s. The test looks from
+14 s on.
 
 ### 6. In time with the ear
 
@@ -567,6 +585,8 @@ What was decided along the way, and where it is in the code.
 - **5.** Aurora doesn't draw the waveform any more. Its ribbons follow the registers.
 - **5.** One cover turns into the next in 0.8 s, and its colors stay for 4 s after it has gone. The App
   Store build doesn't offer Cover, because it has none.
+- **5.** On a new grid the Hits still set off the Pulses until the Count's first beat there (`SongFollower`). The plan
+  has them only without a grid. The reason is under package 5.
 - **5.** What the Descriptors say about energy and brightness is a guess until somebody has watched them with
   music.
 - **6.** The way to the ear is what the device and its stream report, without the safety offset and the
@@ -698,6 +718,8 @@ What was decided along the way, and where it is in the code.
 - **13.** An analysis is given up after 60 s, or when the next Track is over (`SongMemory.patience`).
 - **13.** The end of the sentence in macOS's dialog is a build setting that only `Debug` has
   (`AUDIO_CAPTURE_NOTE`). So it is there with `-playerIntegration NO` as well.
+- **13.** The words of that sentence are "never saved or sent" and no longer "never recorded, stored or sent", because
+  the app holds sound in memory. `check-build.sh` looks for the new ones.
 - **13.** In a narrow window the badge is centered now, in every build.
 - **14.** The 20 seconds begin when a visualizer has the canvas to itself, and end when there is something to
   see of the next one. Before a known Drop a switch needs half a second more, because the tempo can bend.
@@ -746,6 +768,8 @@ What was decided along the way, and where it is in the code.
 - **Seams.** With macOS's keyboard navigation on, the gallery's moves aren't announced, because VoiceOver reads whatever
   gets the focus. Where the gallery has to scroll, the focus ring goes, since the picture under the cursor may not exist yet.
 - **Seams.** Space plays and pauses, and ⌘L listens. In 1.4 Space did both. The release notes have to say so.
+- **The icon** (#92) is on the site too: favicons, `img/icon-*.png` and the share card. They go live when `synesthia-2`
+  is merged into `main`, beside a download that is still 1.4, so merge and publish close together.
 
 ## Issues filed for Jon
 

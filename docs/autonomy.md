@@ -83,8 +83,9 @@ drift.
 Protected paths, and why each is there, are documented inline in `.github/risk-paths.txt`.
 The short version: code signing and entitlements (wrong here means a silent runtime denial
 that CI can't see, because CI ad-hoc signs), the Xcode project, everything release-related,
-the Sparkle serving path in `web/`, the `VizUniforms` ↔ MSL contract, and the rules
-themselves — an agent that can widen its own permissions has none.
+the Sparkle serving path in `web/`, the `VizUniforms` ↔ MSL contract, every shader and the list
+of visualizers (no test can say whether a picture is any good), and the rules themselves — an
+agent that can widen its own permissions has none.
 
 ```bash
 ./scripts/risk-check.sh                    # this branch vs origin/main

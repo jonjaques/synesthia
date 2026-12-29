@@ -116,7 +116,9 @@ nonisolated struct SongFollower: Sendable {
         } else {
             beat = followClock(heard, to: time, passed: passed, most: most)
         }
-        // Until the first beat that is known, and when there is none any more, the Hits set off the Pulses.
+        // While nobody knows the beat, the Hits set off the Pulses. On a new grid they go on doing so until the Count gets to
+        // its first beat there, a beat and a third at most. Without that a song whose map is there from its first moment
+        // begins with no Pulse on its first kick, and often with one between two beats instead.
         let start = moment.strength > 0 ? beat : hit ? 0 : nil
         pulse.step(passed: seen, start: start, strength: moment.strength > 0 ? moment.strength : most)
     }

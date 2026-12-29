@@ -93,8 +93,9 @@ should wait longest — the third-party screen saver story on macOS 26 is in bad
     (`ParticleSystem.swift`) owns the device-private ping-pong buffers, the
     seed/step dispatch, the fixed buffer-binding convention, and the instanced
     sprite draw; a visualizer supplies only its state layout and its two
-    kernels. A flocking or fluid visualizer starts from there — which is the
-    actual point of this item.
+    kernels. Cymatics starts from there with its sand — which is the actual
+    point of this item. The flock and the fluid that it was also meant for,
+    Murmuration and Ink, have kernels and memory of their own.
   - **Porting the math verbatim would have wasted it.** The kinematic CPU model
     (rotate a direction, ease a radius) ports cleanly and looks identical, which
     is no use at a hundred thousand particles. Nebula now integrates real

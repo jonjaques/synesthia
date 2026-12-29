@@ -59,8 +59,8 @@ a number, and neither does the picture. So the intake puts silence in place of t
 and of any sample more than 60 dB above full scale. `SongMapper` does the same with a file. The two
 channels are looked at by themselves, because in the mix of them two broken samples can cancel out.
 
-They also all answer to one interface. `AudioSource` is four methods —
-`isRunning`, `onStopped`, `start()`, `stop()` — and it exists because
+They also all answer to one interface. `AudioSource` has five members —
+`intake`, `isRunning`, `onStopped`, `start()`, `stop()` — and it exists because
 `AppState` needs nothing else from an engine, while the engines themselves
 have nothing else in common. `RestartableSource` refines it with `restart()`
 for the two sources the app plays itself; "previous track" means nothing to a

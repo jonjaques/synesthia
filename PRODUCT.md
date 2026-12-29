@@ -30,8 +30,8 @@ Three confirmed audiences, in priority order:
 2. **VJs and performers.** Live use: sets, streams, events. They care about
    control latency, reachable palette/parameter tuning, and not failing in front
    of an audience.
-3. **Audio-curious tinkerers.** They value that it is a real 64-band FFT running
-   on the GPU, read `docs/`, and may write a visualizer against the plugin
+3. **Audio-curious tinkerers.** They value that a real 64-band FFT drives
+   shaders on the GPU, read `docs/`, and may write a visualizer against the plugin
    contract. Fidelity and technical candor land with them; marketing gloss does
    not.
 
