@@ -1,10 +1,15 @@
 import Foundation
+import Synchronization
 
 // `make visualizers`. Draws the app's visualizers from its own sources, without the app, and measures them.
 // `--help` says how to use it, and docs/visualizers.md when.
 
 let arguments = Array(CommandLine.arguments.dropFirst())
 let isChild = arguments.first == "--child"
+// Nebula begins with its pillars here. With NEBULA_PART=1 to 5 it is another part of its cloud.
+if let part = ProcessInfo.processInfo.environment["NEBULA_PART"].flatMap(Int.init) {
+    NebulaVisualizer.firstPart.store(part, ordering: .relaxed)
+}
 do {
     if isChild {
         try Child(arguments).run()

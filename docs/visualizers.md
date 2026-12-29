@@ -53,18 +53,15 @@ classDiagram
     class GPUParticleSystem {
         +capacity: Int
         +step(on encoder, count, uniforms, snapshot)
-        +encodeSprites(into encoder, count)
     }
     class VisualizerSettings {
         +tuning(for descriptor) VisualizerTuning
     }
     VisualizerRegistry o-- VisualizerDescriptor
-    VisualizerDescriptor o-- "0..10" VisualizerOption
+    VisualizerDescriptor o-- "0..8" VisualizerOption
     VisualizerDescriptor ..> VisualizerPipelines : make() compiles
     VisualizerPipelines ..> Visualizer : prepare() creates
     Visualizer ..> VisualizerFrame : draws
-    NebulaVisualizer --> GPUParticleSystem : simulates on
-    NebulaVisualizer --> NebulaCloud : counts its motes with
     TunnelVisualizer --> TunnelFlight : steers by
     TunnelVisualizer --> TunnelRock : carves what it asks for
     NightDriveVisualizer --> NightRide : is driven by
@@ -90,6 +87,8 @@ classDiagram
     HolidaysVisualizer --> HearthFire : burns by
     HolidaysVisualizer --> HearthGas : simulates in
     HolidaysVisualizer --> HearthRoom : paints
+    CymaticsVisualizer --> GPUParticleSystem : simulates on
+    NebulaVisualizer --> StarNursery : wanders by
     Visualizer <|.. NebulaVisualizer
     Visualizer <|.. TunnelVisualizer
     Visualizer <|.. AuroraVisualizer
@@ -119,7 +118,7 @@ classDiagram
 Two pieces, deliberately separated:
 
 - **`VisualizerDescriptor`** — a cheap static _value_: identity, UI strings,
-  its [colors](#colors), at most eight options (Nebula has ten, and there are sixteen
+  its [colors](#colors), at most eight options (there are sixteen
   slots), and a factory closure. Descriptors for every visualizer exist all the time (the
   gallery and the menu are made of them). `energy` and `isBright` say when it is at its best: how much has to be
   going on in the music, from 0 to 1, and whether most of its picture is lit. `month` is for
@@ -179,12 +178,12 @@ which one it lands in**. Name the same numbers at the top of your shader file
 rather than indexing by hand:
 
 ```metal
-constant int kNebulaTurbulence = 3;   // …then u.p[kNebulaTurbulence]
+constant int kNebulaGlow = 1;   // …then u.p[kNebulaGlow]
 ```
 
 ```swift
-VisualizerOption(id: "turbulence", name: "Turbulence",
-                 range: 0.0...2.5, defaultValue: 1.0, slot: 3)
+VisualizerOption(id: "glow", name: "Glow",
+                 range: 0.4...2.5, defaultValue: 1.0, slot: 1)
 ```
 
 `slot` has no default, so a new option cannot silently collide with an existing
@@ -299,8 +298,8 @@ dull, and one that only follows the bands misses the beat.
   go by it. But where the kicks lead, it stands still until the next one, for up to two seconds, so
   whatever has to keep moving [needs more than that](#several-passes-light-and-the-past).
 - **Send something off.** `sinceBeat(u)`, `toBeat(u)` and `sinceBar(u)` are in seconds, so a
-  ring that travels by them takes as long at any tempo. Nebula's shockwave and the tunnel's
-  ring of light are made this way. Event Horizon and Aurora keep the last four on the CPU
+  ring that travels by them takes as long at any tempo. The tunnel's
+  ring of light is made this way. Nebula, Event Horizon and Aurora keep the last four on the CPU
   instead, so theirs can take longer. One in a shader has to
   be gone by the next beat, and earlier where the kicks lead. Nobody knows when the next one
   comes there, so `beatPhase` stops at 0.95 and waits, and a ring would stand still. Multiply
@@ -332,8 +331,8 @@ whatever makes it brighter has to stop somewhere:
   what is loud where it is. `uniforms.sensitivity` comes back as 1 at most, so multiply by it as
   always.
 - The faster the tunnel flies, the further ahead its lamp points and the smoother the rock is lit.
-- A mote of Nebula gets less of its light the more of it there is and the faster it goes
-  (`nebulaSpot`).
+- Gas in Nebula gets less of a beat's light the brighter it is already (`waves`), and Glow doesn't make the shell of
+  a Drop any brighter.
 - Speed counts with an exponent of 0.6 for the fire in Holidays. And each part of the flames is as bright as it was on
   average over 70 ms (`holidaysEven`), because a flame crosses the same place many times a second.
 - Above 1, Sensitivity does a quarter as much in Aurora. Speed never moves its two largest folds faster, and does
@@ -351,8 +350,8 @@ what a shipped build shows of system audio.
 **A light Palette flashes where a dark one doesn't.** The same beat makes a larger difference in it, and in Mono
 every light is a bright one, where Prism has blue ones between the yellow ones. A narrower ring helps, or less
 light. `paletteRoom(u)` in `Shared.h` is the share of a beat's light that the Palette leaves: 1 up to Prism, half
-in Mono, and in between for a light cover. The Tunnel's ring and the heavy motes
-of Nebula are multiplied by it. Without it they passed in Mono and passed with every slider, but not with both.
+in Mono, and in between for a light cover. The Tunnel's ring
+is multiplied by it. Without it that passed in Mono and passed with every slider, but not with both.
 
 **Red flashes sooner than anything else.** A sixteenth of full red is enough, where white takes a
 tenth, and red is a fifth as bright. What passes in green can have 60% in red. Taking the light
@@ -370,8 +369,6 @@ small red light, or a red that stays, doesn't need it.
 - **After it no pixel is a pure red**, so no Palette, no cover and no slider can make it flash in red.
   Nothing may add light after it or tone it once more, but for the dither, which always comes last. And it
   counts on colors as the display takes them, not on linear light.
-- **What orange is wrong for can get gray.** `kMildGray` in place of `light` keeps it a red. The haze in
-  Nebula gets that.
 - **Flames over dark brick count**, although they are orange themselves: they go from black to red and back. So
   Holidays gives everything in its firebox some green before the film curve.
 - **A picture whose reds should stay can have less of it.** `mildRed` takes a `strictness` for that, and `HDRFinish` a
@@ -451,27 +448,10 @@ float that you hand over yourself. `ago` is in beats, and between two rows it is
 
 ## How the audio maps to visuals
 
-All built-ins follow the same philosophy — _different registers drive
-different elements_, so the picture decomposes the music rather than just
-pulsing with loudness:
-
-| Audio feature               | Nebula                               | Spectrum Tunnel                                      |
-| --------------------------- | ------------------------------------ | ---------------------------------------------------- |
-| the beat                    | core surges + a shockwave out of it  | a push forward + a ring of light down the tunnel     |
-| `bands[64]`                 | one band per particle (~1.4k each)   | how far the wall bulges in, and how bright, by angle |
-| `waveform[256]`             | the oscilloscope ring                | rings around the bore                                |
-| `level` (RMS)               | the oscilloscope ring's fade         | scene exposure                                       |
-| `trebleBeat` (hi-hat)       | comets from the halo, dust lights up | glitter in the rock                                  |
-| `flux` (any onset)          | turbulence opens up                  | —                                                    |
-| `centroid` (brightness)     | hue shift                            | hue shift                                            |
-| sub-bands (`subBass`…`air`) | flicker, halos, haze, stars          | width of the bore, ridges, steam, ribs, glitter      |
-
-Nebula and Spectrum Tunnel read the bands, the registers and the level from an
+In all of them different registers drive different things, so the picture takes the music apart and doesn't just
+pulse with its loudness. What drives most of them is less this moment than the last beats and the song. The sections
+below say what each takes from where. Whatever is large in a picture goes by the Pulse or follows an
 [`Afterglow`](#showing-the-beat).
-
-Bars, Aurora, Holidays, Night Drive and all that come after it are from after the Beat Clock and the Song Map. What drives them is less
-this moment than the last beats and the song, so they have no column here. Their sections say what they take
-from where.
 
 ### Spectrum Tunnel (`TunnelVisualizer` + the `tunnel…` shaders)
 
@@ -641,96 +621,139 @@ is worked out from it:
 **Curtains** is how many there are in a storm, and fewer in proportion when less is going on. **Height** is how far
 their rays reach, and **Stars** how bright the stars and the Milky Way are.
 
-### Nebula (`NebulaVisualizer` + `NebulaCloud` + `GPUParticleSystem`)
+### Nebula (`NebulaVisualizer` + `StarNursery` + the `nebula…` shaders)
 
-The one that simulates on the GPU. The CPU encodes a dispatch and touches no
-particle data: the buffers are `.storageModePrivate`, so it _can't_.
+A cloud of gas and dust in deep space, as the great telescopes show them, lit from inside by four young stars.
+The nearest edges of the dust glow, everything behind them is dark, and the gas around the brightest star is
+hot. There are six parts of the cloud: three pillars, cliffs, a bowl, a veil, a ring and a curtain. The app
+begins with any of them, and tests and `make visualizers` with the pillars. `NEBULA_PART=3 make visualizers
+ARGS=nebula` begins with the veil, and so on from 0 to 5.
 
-Density asks for up to 131,072 particles, but **only 1,794 of them differ**. Where
-a particle starts comes from its band and a hash of its index, worked out in single
-precision, which can't tell large indices apart. So many start out alike, and those
-feel the same forces and never part. `NebulaCloud` finds the different ones, the
-_motes_, and counts how many particles each stands for at the current Density. A
-mote is simulated and drawn once, with the light of all of them. The pile-ups are
-the look, too: at the default density 64 motes, one per band, hold six in seven of
-the particles, and they are the glowing knots the picture is built around. A hash
-that told every particle apart would draw an even haze of dust.
+It really is a volume that a camera wanders through, slowly enough that only the parallax gives it away.
+[`StarNursery`](../Synesthia/Visualizers/StarNursery.swift) is the half on the CPU: which part is there, where
+the camera is, how far the light of the last four beats has got, and what a Drop has blown clear.
 
-```mermaid
-flowchart LR
-    subgraph SIM["compute, side by side"]
-        A[("state A")] --> STEP["nebulaStep<br>1 thread / mote:<br>orbit → target → forces → integrate<br>→ size, color → what the camera sees"]
-        STEP --> B[("state B")]
-        SKY["nebulaSky, 128 rows tall<br>smoke, halos, dust lane"]
-    end
-    STEP --> REC[("sprite records")]
-    subgraph HAZE["haze pass, a sixth as wide and as tall"]
-        GLOW["a soft glow around the motes and the scope"] --> UNDER["the sky behind them"] --> WIDE["sprites over 96 px wide"]
-    end
-    subgraph FINAL["final pass, full size, in tile memory"]
-        SHARP["stars, scope, the other sprites:<br>additive, float16"] --> TM["add the haze, tone-map, dither<br>→ drawable"]
-    end
-    REC --> GLOW
-    REC --> WIDE
-    REC --> SHARP
-    SKY --> UNDER
-    WIDE --> TM
-```
+1. **A part is made** by two kernels, once. `nebulaShape` says for 384 × 224 × 96 places where dust is, and
+   `nebulaLight` how much gas there is, how much of the first star's light gets there and how far the nearest
+   dust is. Far out everything has a little light, for wide windows. The volume is shaped like what the camera
+   sees, so a voxel twice as far away is twice as large. There are two of them. The other one is what comes
+   next, and it is made two slices per frame, in a second and a half.
+2. **`nebulaGas`** adds up the light of the gas on a grid of 288 × 180 × 40 that is shaped like the view too,
+   from the front to the back. Gas is soft, so that is enough, and it is new in every frame.
+3. **`nebulaMarch`** looks for the dust, for one pixel in four of a picture with at most 900 lines. It goes as
+   far as it can without missing any, and where it has gone into some it goes back to where that begins. So
+   the edges are as sharp as the finest noise, and they are in the same place in every frame. The noise has
+   smaller copies of itself, because what is finer than a pixel would be loose dots.
+4. **`nebulaResolve`** puts that together with the frames before, each looked for where the camera was then
+   and where the dust was before it fell in. How far away the dust is counts as much as there is of it.
+   Without that, stars and gas shone through halfway along every edge.
+5. **`nebulaColor`** gives the dust its color and puts it into the gas, with fine threads that the grid has no
+   room for, and it draws the shell that a Drop sends out.
+6. **`nebulaShow`** makes it as large as the canvas, 7,000 stars come on top, and then `HDRFinish`.
 
-The picture is put together in two passes. The haze pass is small and takes
-whatever has no sharp edge: the glows, the sky, and the sprites so wide that nobody
-can tell. The final pass draws the rest at full size, adds the haze and maps the sum
-to the screen.
+The beat and the bands are only in the gas, the colors and the stars. What the last frames are put together
+from has none of it, so nothing the music does is smeared.
 
-Each particle permanently listens to one of the 64 bands (dealt round-robin by
-index, so however many there are, they cover the spectrum evenly) and
-belongs to one of three bodies: bass bands form a tight pulsing core, mids a
-flattened galaxy disc with differential rotation, treble a spherical halo that
-throws comets on hi-hat transients.
+- **On every beat the gas around the star glows up**, within three frames, and light sets out from there. It
+  runs through the cloud and gets weaker, and the edges of the dust flare up one after the other as it comes
+  by. That is where one looks, so it is strongest there. The first beat of a bar is a little stronger. Faster
+  songs get less light per beat.
+- **Bass** is how deep the gas around the star glows. **The middle** comes in eight parts, which take turns
+  around the star, and the edges of the dust and the gas follow the one that they are in. **Treble** has the
+  stars: each has a band of its own, and so do the three smaller stars in the cloud. The gas around those
+  follows it slowly.
+- **A Build is gravity.** Everything falls toward the place where the next part has its star and is wound up
+  on the way (`nebulaSource`). A dark lump gathers there, and red light comes out of the cracks in it. Around
+  it everything gets darker, the stars go out one after the other, and the camera leans in. With a Song Map
+  half of all that is left for the last 14 beats (`late`): then the old star goes out, and the lump gets white
+  hot inside. On a first play nobody knows how long a Build takes, so there most of it comes early.
+- **A Drop is a star that is born there.** The lump goes up in smoke in its light, a torn shell runs out from
+  it, and with that goes the front of the new part, which takes the place of the old one. That stays dark
+  until the front is there. The star blows a cavity, which stays for the whole Section.
+- **Where only the Hits lead there is no Drop.** There [`Rise`](../Synesthia/Visualizers/Rise.swift) hears the
+  bass come back, and that brings a star too, with 0.7 of the light. Nothing falls together before it, so
+  whatever is quieter than what came before is darker instead.
+- **Another Section** is another part as well, but that comes without light, over four seconds: its hills grow
+  from their crests, and the old ones thin out. It waits while a Build is on, when a Song Map says that a Drop
+  is less than nine seconds away, and by the Hits in a quiet stretch for up to half a minute. The Drop takes
+  it along then. If a Section begins within four seconds after one, both are one change.
+- **With Reduce Motion** the first beat of a bar sends light and every other one after it, never two in a row.
+  The camera goes at an even pace and doesn't lean in. The front of a Drop takes six seconds, and no shell of
+  light runs ahead of it.
+- **In silence** the gas breathes and the stars twinkle a little.
+- **`Own` is real**: sulfur at the edges, hydrogen in most of it, oxygen close to the stars, as the telescopes
+  map them, and mixed differently in each of the six parts. In the other Palettes the three gases have places
+  that are picked by hand (`kNebulaPlaces`), and `nebulaTone` makes every color as bright as it has to be. The
+  stars get a hint of them.
 
-The simulation is **force-based**, which is the part that matters. The body's
-shape gives every particle a _target position_ from its band's energy; a spring
-pulls it there while three things push it off:
+What it took, and what somebody who changes it should not undo:
 
-- **Divergence-free turbulence**, opened up by the mids and any onset, faster with the treble — what
-  makes the cloud look alive between hits. See [rendering.md](rendering.md#drawing-techniques-used)
-  for why incompressibility is the requirement rather than a nicety.
-- **Comet impulses** on `trebleHit`, flung by a hashed ~30% of the halo's dust.
-- **The shockwave** that every beat sends off. Its front is worked out from the time
-  since that beat (`nebulaShockway`) rather than integrated, so it needs no state
-  _and_ is literally the same wave the background's ring draws. Those two used to be
-  separate constructions that merely resembled each other.
+- **Nothing draws lots.** An earlier version let every pixel choose which part it saw at a front, and moved
+  the first step of each ray a little. That was a screen door over the picture for a second after every Drop.
+  Now everybody finds the same edge.
+- **Dust has to gather behind a front.** When it only stopped there, one looked at the face of a block that
+  had been cut out of the next part, with the light of its star on it. Now it is thin at the front and gets as
+  dense as it is over a whole unit (`fresh`), the densest places first.
+- **`nebulaResolve` holds the last frames to what is seen now.** Where they are too far from it, all four
+  pixels change and not only the one whose turn it is. `nebulaNews` says where something is new or gone,
+  around a front and in a cavity that still grows, and there the last frames count for nothing. When they
+  still counted for half, the first frames of a Drop had a screen of dots and stairs over them.
+- **The near side of a hill is its dark side.** The first cliffs were a black third of the picture. Another
+  star in front of them didn't help, because its light got stuck in the dust as well. Now the hill leans back
+  and shows us its face, with every fold on it (`max(2.4 - q.z, 0.0)`).
+- **What falls together keeps a size.** `kNebulaDepth` is 2.6, so the middle comes 3.6 times as close, and
+  about five times where it is rough. When it had no limit, the end of a Build was a cone with rays around it,
+  like a zoom in a video.
+- **Detail that is pressed together is too small for the march.** One ray steps across it and the next one
+  doesn't, and that was a lump made of pixels, which broke into plus signs on the Drop. So the noise gets
+  coarser with it (`closer`), the lump swallows the rest, and its light goes by where the ray passes the
+  middle and not by how rough the dust is there.
+- **The stars around the first one belong to their part and not to their place in the buffer.** When a part
+  has arrived, it is drawn as the other one, and 44 stars changed places at once.
+- **What has fallen together stays there until the front has passed over it.** If it is let go at once, the
+  gas near the place comes back out of a single point, and there is no last picture of it to go by.
+- **Gas never follows a band as it is.** When the gas around the small stars did, a hi-hat made 47% of a small
+  window flash in the bowl.
+- **Light that only travels isn't a beat.** What gets brighter in one place gets darker in another, and with
+  that alone the beat share in the bowl was 0.2. So all of it has to swell first (`waveFlash`).
+- **Whoever changes the light measures all six parts.** `make visualizers` begins with the pillars, and it was
+  content with both of these mistakes, and with cliffs that were a fifth brighter ten minutes later than at
+  the start. `--draft --only beat,small,bands,long,sliders` with every `NEBULA_PART` finds them, all but what
+  macOS's detector says: the flare at little Density passed in the pillars and failed in the veil.
+- **Bright gas is large, so whatever is added to it gets weaker with it** (`waves`, and `much` in
+  `nebulaColor`). The edges of the dust are thin, so the beat may be nearly three times as strong there. In a
+  Build and on edges that are still coming it is much less (`still`), or 20 to 22% of a small window flashes
+  in the ring and in the bowl. More Glow doesn't make it stronger either, or that is 25%. The shell of a Drop
+  doesn't get brighter with Glow, or at 2.5 it flashes on 23% of the picture in Mono. With little Density it
+  is fainter, and so is the flare of the new star, or macOS's detector says 15 to 30 of 100. And the shell is
+  no brighter than what comes behind it: at one and a half times the light, the picture dipped once it was
+  gone, and the detector counted that when the veil gave way to the ring in Ocean.
+- **Before a Drop the picture is dark, and there the detector minds what it lets pass elsewhere.** After a
+  Build with a Song Map it said up to 87 of 100 in Ocean. The shell was still bright where it left the
+  picture, so its light came and went within a third of a second. Now it gets weaker on the way
+  (`frame.shock`), the old part comes back from the dark so slowly that the front is there first (`dark`), and
+  the beats right after a Drop have less light. The detector doesn't say the same twice about the same frames,
+  so ask it twenty times and look at how often it says more than 10.
+- **Noise is what the march takes its time for**, and fine noise most of all, because every look is somewhere
+  else in memory. A second look at a finer one was half of the march in the ring and in the bowl, and hardly
+  anybody saw it. So there is one, only where `edge` is over 0.42, and the uneven part of a front, of a cavity
+  and of the lump is looked up only close to them. A ray also ends when it has a tenth of its light left, or
+  after 24 steps. Then it sees what is behind the dust that it skims along. With 60 steps there are more
+  crumbs in front of the gas and no better picture.
+- **Edges that are dim keep some green and blue** (`dull`), or [`mildRed`](#colors) makes olive of them.
+- **Nothing of a star's strip may be `[[flat]]`.** With that, the M6 left out stretches of strips.
+- **The volumes are most of the memory**: 33 MB for each part and 8 MB for the dust one is made from. So
+  `nebulaLight` works out the gas a second time instead of reading it from another volume.
+- **A window that gets wider makes the part on the canvas again**, unseen, and then swaps. One that gets a
+  little narrower keeps what it has.
 
-So the shapes stay legible while the motion between them becomes weather. Color
-is layered the same way: hue comes from the particle's band (the spectrum laid
-out across the cloud), plus a per-body offset (so core, disc and halo read as
-three materials rather than one gradient), plus its own speed (motion as visible
-iridescence). Energy pushes _saturation and exposure_ up rather than mixing
-toward white — brightness belongs in the magnitude, and the HDR tonemap turns a
-hot enough color white by itself. Only `heat` (comet flares, the shockwave
-front) goes deliberately white-hot.
+The second after a Drop is the most expensive. At 2880 × 1800 the GPU needs 1.9 to 2.6 ms for it, depending on
+the part that goes and the one that comes, with the most for the ring and the bowl. Three seconds later it is
+1.6 to 2.2 ms. It takes 249 MB, the canvas included, so there is no room for another texture.
 
-Heavy motes cross all the time, and at the default Density each is worth over a
-thousand particles, so simply adding their light would flare at every crossing.
-`nebulaCrowd` makes a spot fill up instead: the more light the others already
-bring to it, the less each of them adds.
-
-For the same reason a heavy mote is slow. It follows its band through an `Afterglow`, and it
-doesn't answer the hi-hats, twinkle, or fly off as a comet. Dust does all of that. The halos
-behind the bodies breathe with their registers and leave the drums to the shockwave. And
-`nebulaSpot` holds every mote back that brings a lot of light to a spot and is gone again quickly.
-
-The turbulence scrolls faster with more treble. That used to be a factor of the time since launch, so
-a hi-hat threw the flow further the longer the app had been running. After 100 seconds Nebula
-flashed too much, with 28%, and a check of the first minute didn't show it. **Nothing that the music
-changes may be multiplied by `u.time`.** Add it up over `dt` instead, as `NebulaFlow` does now, and
-`TunnelFlight` and `HearthFire`.
-
-The kernel suggests depth in two ways, both from the perspective factor: far
-particles run cooler and dimmer (atmospheric perspective), while near ones grow
-_and dim_, because a defocused sprite spreads a fixed amount of light over a
-larger area. Without that second half, any particle swinging past the camera
-becomes a solid disc over a third of the frame.
+**Options.** Density is how much gas there is and how far the dust reaches. Glow is how bright all of it is,
+Swirl how fast the gas drifts and, above 1, how far it is wound around its star. Stars is how many of those in
+the sky are bright enough to be seen; the four in the cloud always stay.
 
 ### Bars (`BarsVisualizer` + `MeterBridge` + `Faceplate` + `Engraving` + the `bars…` shaders)
 
@@ -2956,7 +2979,7 @@ are the fastest frames of a Mac that others were drawing on, not a run that had 
    of your visualizer, and make helpers `static`, which keeps them in their file.
 
    For a simulation, write a `kernel` pair instead and read
-   `nebulaSeed`/`nebulaStep` first: `GPUParticleSystem` will run them for you,
+   `cymaticsSeed`/`cymaticsStep` first: `GPUParticleSystem` will run them for you,
    and the buffer indices it binds are fixed
    (see [rendering.md](rendering.md#gpu-compute-simulation-without-the-cpu)).
 
@@ -3229,7 +3252,7 @@ else to do.
 ### Ground rules
 
 - **At most eight options.** Nobody looks through more, and `VisualizerRegistryTests`
-  holds every visualizer to it, except for Nebula, which had ten before there was a limit.
+  holds every visualizer to it.
   `VizUniforms.parameterCount` slots (16) reach the shader, so a loaded plugin that
   declares more than that silently loses the extras.
 - **Every option names its `slot`, and no two share one.** Both are debug

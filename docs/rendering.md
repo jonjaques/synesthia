@@ -363,15 +363,15 @@ and leave holes, so even the four colors of the cover are twelve floats, which
 `coverColor` puts together again. The option block is the exception to appending — it has to stay contiguous,
 because MSL declares it as `float p[16]` and _indexes_ it:
 
-- Sixteen slots, although a visualizer has at most eight options. Nebula had ten
-  before there was a limit, and a plugin loaded at runtime isn't held to it.
+- Sixteen slots, although a visualizer has at most eight options. A plugin loaded at
+  runtime isn't held to that.
 - Indexable rather than named, because a generic host for data-only plugins
   (see [roadmap](roadmap.md)) has to map a manifest's declared options onto
   slots whose meaning it doesn't know. `VizUniforms.parameterCount` is the one
   number the host, the docs, and the tests all read.
 - Each visualizer names its own slots at the top of its shader file
-  (`constant int kNebulaTurbulence = 3;`), so shader bodies say
-  `u.p[kNebulaTurbulence]` instead of `u.p[3]` plus a comment.
+  (`constant int kNebulaGlow = 1;`), so shader bodies say
+  `u.p[kNebulaGlow]` instead of `u.p[1]` plus a comment.
 
 [What the uniforms know](visualizers.md#what-the-uniforms-know) goes through the fields.
 How they get there:
@@ -438,14 +438,15 @@ A compute pass is a shader that runs over a grid of threads instead of over
 triangles and pixels, reading and writing GPU memory. `Visualizer.draw` receives
 the `MTLCommandBuffer` itself, so a compute pass is just one more encoder in the
 same frame; `makeComputePipeline` builds the pipeline exactly as
-`makeRenderPipeline` builds a render one. Spectrum Tunnel and Aurora
-use one to fill textures that the drawing then reads. Nebula also **simulates**, and so does
-the fire in Holidays. Most of the others have compute passes for the one or the other.
+`makeRenderPipeline` builds a render one. Nebula, Spectrum Tunnel and Aurora
+use one to fill volumes and textures that the drawing then reads. Others also
+**simulate**: sand in Cymatics, threads in Mycelium, water in Ink, starlings in Murmuration
+and burning gas in Holidays.
 
 `GPUParticleSystem` (`ParticleSystem.swift`) is the reusable half of a
 simulation: it owns the buffers, the ping-pong, the dispatch sizing and the
 binding convention, while the visualizer owns the state layout and the two
-kernels. Cymatics runs its sand on it as well. It is made for particles that know
+kernels. Cymatics runs its sand on it. It is made for particles that know
 nothing of each other. Murmuration's birds look for their neighbors in a grid,
 Mycelium's threads follow what others have left, and Ink's water and the gas in Holidays are textures, so these
 have kernels and memory of their own.
@@ -460,8 +461,7 @@ flowchart LR
     end
     A[("state buffer A")] -- read --> STEP
     STEP -- write --> B[("state buffer B")]
-    STEP -- "write, if there are any" --> R[("sprite records")]
-    R -- "vertex stage reads" --> DRAW
+    B -- "vertex stage reads" --> DRAW
 ```
 
 What it buys, and why the CPU version couldn't:
@@ -474,22 +474,18 @@ What it buys, and why the CPU version couldn't:
   `.storageModePrivate`, memory that only the GPU can reach. The old ones were
   shared with the CPU, so there had to be three sets of them that took turns, or
   the CPU would have overwritten one the GPU was still reading.
-- **No CPU mirrors.** Nebula's body-orbit function used to exist in both Swift
-  and MSL with a "keep these in sync" comment. The simulation and the sky now
-  call the same MSL function.
 
 Two conventions worth knowing:
 
 - **Buffer indices are fixed**, so different visualizers' kernels read the same
   way and the scaffolding can bind the shared ones itself:
   `0` state in (read-only), `1` state out, `2` `VizUniforms`, `3` bands,
-  `4` waveform, `5` sprite records, `6`+ the visualizer's own. See
+  `4` waveform, `6`+ the visualizer's own. See
   `GPUParticleSystem.Binding`. Shaders outside a simulation find the uniforms at
   `0`, the bands at `1` and the waveform at `2` (`setInputs`, `setVertexInputs` and
   `setFragmentInputs` in `RenderPasses.swift`).
 - **The step kernel reads one buffer and writes the other**, then they swap.
-  Any kernel in which particles look at one another needs that (flocking, SPH,
-  and Nebula's heaviest particles), and it costs one extra buffer. Both are
+  Any kernel in which particles look at one another needs that (flocking, SPH), and it costs one extra buffer. Both are
   seeded over the full capacity on the first step, so every slot holds valid
   state even before a density control reaches it.
 
@@ -522,7 +518,7 @@ These are the graphics idioms you'll meet in the shaders, all standard:
   goes ahead by what it returns can't miss a wall.
 - **Instanced quads**: one draw call for many four-vertex quads, the corners
   generated from the vertex index and the place worked out from the instance
-  index — no vertex buffer, no draw call per quad. Nebula's particles
+  index — no vertex buffer, no draw call per quad. The stars in Nebula
   and the sparks in Holidays are drawn this way. Metal _can_
   rasterize a single vertex as a screen-aligned square (`point_size`, which
   the sand of Cymatics uses), but such a sprite is always axis-aligned. A quad can be
@@ -531,21 +527,10 @@ These are the graphics idioms you'll meet in the shaders, all standard:
 - **Blending** (`Blend`, passed to `makeRenderPipeline`): how a fragment is
   combined with what is already there. Added on (`.additive`), overlapping
   particles brighten like overlapping lights.
-- **Divergence-free flow** (Nebula's turbulence): each component of the field
-  depends only on the _other_ two axes, which makes its divergence exactly zero
-  (the Arnold–Beltrami–Childress family). Incompressibility is the point — a
-  field with sinks vacuums the whole cloud into a few knots within seconds,
-  while this one shears it into filaments and keeps them moving, for a dozen
-  sin/cos rather than the two dozen noise fetches a curl-of-noise field costs.
-- **Bloom without a blur** (Nebula): blurring the picture means storing it and
-  reading it back several times. But what gets blurred is fewer than two
-  thousand soft dots, and the blur of a dot is another, wider dot. So every mote
-  brings its own glow, a wide faint sprite with the profile the blur would have
-  given it, drawn into a texture a sixth as wide and as tall as the canvas.
 - **Tone mapping**: all that light can add up to more than 1.0. Reinhard
   (`c/(1+c)`) with an S-curve (a smoothstep, which darkens the dark half and
   brightens the bright one) rolls it smoothly back into displayable range in
-  Nebula and Spectrum Tunnel. All the others end with the
+  Spectrum Tunnel. All the others end with the
   [finish](#the-finish), except Ink and Marbling, which are paint on paper and draw straight into the canvas.
 - **Dither**: smooth gradients near black show their 8-bit steps. A little fixed
   noise, less than one step, hides them.
@@ -572,8 +557,8 @@ flowchart LR
 - **The film curve** (`filmed` in `Shared.h`) is K. Narkowicz's fit of ACES. Shadows get a little deeper, and what is
   far too bright turns white and not into a flat patch.
 - **sRGB**: the canvas is `bgra8Unorm`, so nobody else turns light into what a display expects. `displayed` does
-  it, and adds the dither. Nebula and Spectrum Tunnel add up light too, but their own tone curves go straight to the
-  bytes of the canvas, without this step. So a shader of theirs that is moved into `scene` comes out too bright.
+  it, and adds the dither. Spectrum Tunnel adds up light too, but its own tone curve goes straight to the
+  bytes of the canvas, without this step. So a shader of its that is moved into `scene` comes out too bright.
 - **No red is a pure one**, because that flashes sooner than any other color. `mildRed` from `MildRed.h` turns one a
   little toward orange or pink, whichever it leans to, and `Look.mildness` switches it off.
 - **It costs** 48 MB at 2880 × 1800 and about two fifths of the 1.3 ms that the GPU needs for a frame of Night
@@ -592,7 +577,8 @@ useful first:
   there, so moving light still falls on it.
 - **Compute smooth things small.** A glow, a flame and a haze have no
   fine detail, so a small grid stretched over the canvas looks the same as
-  computing them for every pixel. The air in Cathedral has 160 × 100 × 64 cells. Only what is sharp
+  computing them for every pixel. The gas in Nebula has 288 × 180 × 40 cells and the
+  air in Cathedral 160 × 100 × 64. Only what is sharp
   is drawn at full size on top.
 - **Draw what many pixels ask for once.** Each ray of Aurora is a column in one map of the
   sky, whatever crosses the canvas there, and a pixel looks up one place in it.
@@ -604,12 +590,9 @@ useful first:
   is worked out at the vertices of a mesh, and the GPU interpolates it for free.
 - **Draw opaque where you can.** Nothing hidden by something opaque is ever
   shaded, so overlapping costs nothing. Blending and `discard_fragment` give that up.
-- **Stay in the tile.** Nebula adds up its light in a target with 16-bit floats per
-  channel, which can go past 1.0, and which never reaches memory (`.memoryless`):
-  the last draw of the same pass reads it back and writes the finished color. A
-  full-size target that one pass stores and another reads costs more than most of
-  what the shaders do with it. The [finish](#the-finish) is such a target and can't do without, because
-  a glow reads its neighbors. Depths and the four samples per pixel of Night Drive do stay in the tile: an
+- **Stay in the tile.** A full-size target that one pass stores and another reads costs more than most of
+  what the shaders do with it. The [finish](#the-finish) needs one, because
+  a glow reads its neighbors. Depths and the four samples per pixel of Night Drive never reach memory: an
   `OffscreenTarget` with `samples:` or a depth format is `.memoryless`.
 - **Give each kind of thing its own small shader.** Code that a pixel skips still
   slows it down, because the GPU sets registers aside for the longest path.
@@ -631,7 +614,7 @@ Two traps when measuring:
 
 | Visualizer      | CPU work per frame                                                                                            | When something changes                                                                                     | GPU passes, every frame                                                                                                                                                                                                            |
 | --------------- | ------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Nebula          | an `Afterglow`                                                                                                | how many particles each mote stands for, on a new Density                                                  | compute (simulation, sky) → haze, a sixth as wide and as tall → sharp light at full size, tone-mapped in the same pass                                                                                                             |
+| Nebula          | which part of the cloud is there, how far the light of the last four beats has got, and the camera            | another part of the cloud, two slices in a frame                                                           | compute (the gas, on a grid of 288 × 180 × 40) → the dust, for one pixel in four, and put together with the frames before → its colors → the stars → the finish                                                                    |
 | Spectrum Tunnel | an `Afterglow`, the flight and the camera                                                                     | the rock, a stretch ahead of the flight                                                                    | compute (the wall and the steam, then the light on every texel of it) → a mesh of the wall, with a depth buffer                                                                                                                    |
 | Aurora          | where the curtains hang, how they fold, and what the beats send along them                                    | four lands, their firs and the Milky Way, once                                                             | the curtains' points, spots of light added up in a map around the point where all rays meet, the light rising through it, a small copy for the lake and the snow, one pass for the picture, the glow and the film curve            |
 | Bars            | the columns, needles, lamps, the light and the camera                                                         | the letters, the dial and the wear of the surfaces, once                                                   | the segments, the scope and a small picture of all that gives off light, then the machine with four samples per pixel, the lens, the glow and the film curve                                                                       |
@@ -655,7 +638,7 @@ Two traps when measuring:
 | Rain            | the drops on the pane, which cars and people are out, and how bright each light of the street is              | the street and its lights, once for the eye and once small for the drops                                   | the water, the mist and the glass, then the glow and the film curve                                                                                                                                                                |
 
 On an M6 at 2880 × 1800 a frame takes the GPU 1.3 ms in Night Drive, where every pixel is made of light, up to
-3 ms in those that simulate something, and 0.09 to 0.13 ms in Nebula and Spectrum Tunnel. Before the
+3 ms in those that simulate something, and 0.13 ms in Spectrum Tunnel. Before the
 work described under "Keeping it cheap" it took an M5 up to 24 ms (Spectrum Tunnel), and 0.11 to
 0.19 ms after it. Filling the canvas with one flat color took 0.09 there.
 

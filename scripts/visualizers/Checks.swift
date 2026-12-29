@@ -538,9 +538,7 @@ final class Examiner {
     // MARK: - 9: what goes with it
 
     func readEntry() throws {
-        // Nebula had ten before there was a limit, and people have set them.
-        let most = descriptor.id == "nebula" ? 10.0 : 8
-        found(Check(9, "Options", Double(descriptor.options.count), .count, .atMost(most)))
+        found(Check(9, "Options", Double(descriptor.options.count), .count, .atMost(8)))
         // One that is there whatever is playing, so not the cover's.
         let starts = descriptor.palettes(hasCovers: false).contains(descriptor.palette) ? 1.0 : 0
         found(Check(9, "Default Palette, \(Palettes.names[descriptor.palette])", starts, .count, .atLeast(1)))

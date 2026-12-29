@@ -31,7 +31,3 @@ static inline half3 mildRed(half3 color, half3 light, half strictness = 1.0h) {
     half there = dot(color.gb, way);
     return color + half3(0.0h, way * (sqrt(there * there + missing) - there));
 }
-
-// For `light`, a red that leans to neither side. It gets as much of both, so it stays a red
-// and is only grayer. That is right for haze and for brick. A lamp looks dirty with it.
-constant half3 kMildGray = half3(1.0h, 0.0h, 0.1h);

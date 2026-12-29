@@ -55,8 +55,8 @@ along near it.
 
 THE VISUALIZERS
 
-Nebula — a particle cloud in orbit, every particle bound to one frequency band
-and flaring when its band hits.
+Nebula — a cloud of gas in deep space, lit from inside by young stars. A build
+pulls it together, and on the drop a new star is born.
 
 Spectrum Tunnel — flight through a tube whose angular slices are the live
 spectrum, loud frequencies pushing the walls inward.

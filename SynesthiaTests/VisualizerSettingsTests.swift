@@ -121,7 +121,7 @@ struct VisualizerSettingsTests {
         store.set(Data("not json".utf8), forKey: "VisualizerTunings")
 
         let settings = VisualizerSettings(defaults: store)
-        #expect(settings.tuning(for: nebula) == VisualizerTuning())
+        #expect(settings.tuning(for: nebula) == VisualizerTuning(paletteIndex: nebula.palette))
     }
 
     /// A choice is persisted as the index of the chosen name. An index this

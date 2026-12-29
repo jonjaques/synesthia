@@ -13,8 +13,7 @@ struct VisualizerRegistryTests {
     // MARK: - The app's own
 
     /// What the gallery and the Options panel need of each. Eight Options are as many
-    /// as anybody looks through. Nebula had ten before there was a limit, and people
-    /// have tuned them.
+    /// as anybody looks through.
     @Test func everyVisualizerIsComplete() throws {
         var seen = Set<String>()
         for descriptor in VisualizerRegistry.shared.all {
@@ -22,7 +21,7 @@ struct VisualizerRegistryTests {
             #expect(seen.insert(id).inserted, "two are called \(id)")
             #expect(!descriptor.name.isEmpty, "\(id)")
             #expect(!descriptor.tagline.isEmpty, "\(id)")
-            #expect(descriptor.options.count <= (id == "nebula" ? 10 : 8), "\(id) has too many Options")
+            #expect(descriptor.options.count <= 8, "\(id) has too many Options")
             #expect(Set(descriptor.options.map(\.id)).count == descriptor.options.count, "\(id)")
             for option in descriptor.options {
                 #expect(

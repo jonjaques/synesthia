@@ -167,8 +167,8 @@ Synesthia/
     ├── FullscreenShaderVisualizer.swift
     │                             One fragment shader, nothing else — where a
     │                             new visualizer starts
-    ├── NebulaVisualizer.swift    GPU-compute particle-cloud visualizer
-    ├── NebulaCloud.swift         Which of its particles differ from one another
+    ├── NebulaVisualizer.swift    A cloud of gas and dust with young stars in it
+    ├── StarNursery.swift         Which part of Nebula's cloud is there, how far the light of each beat has got, and its camera
     ├── TunnelVisualizer.swift    Spectrum-tunnel visualizer
     ├── AuroraVisualizer.swift    Northern lights over a winter lake
     ├── AuroraNight.swift         Where Aurora's curtains hang, how they fold, what the beats send along them, and which place it is

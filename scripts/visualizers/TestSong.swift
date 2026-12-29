@@ -56,8 +56,8 @@ final class TestSong {
     ///
     /// On a thread of its own, because what Apple's AAC decoder returns depends on where the stack is. In every
     /// fourth process or so the main thread's begins at another multiple of 16 bytes. Then the last bit of half
-    /// the samples is different, and Nebula's particles go somewhere else. A new thread's stack always begins at
-    /// the same one.
+    /// the samples is different, and particles go somewhere else. A new thread's stack always begins at the same
+    /// one.
     private static func decode(_ url: URL) throws -> ([[Float]], [Float], Double) {
         nonisolated(unsafe) var result: Result<([[Float]], [Float], Double), any Error>?
         let done = DispatchSemaphore(value: 0)

@@ -199,8 +199,8 @@ nonisolated final class AudioAnalyzer: @unchecked Sendable {
     /// threshold. While set, the detector cannot re-fire — without this a
     /// *held* note hovering at the trigger threshold re-fires every few
     /// passes and the envelope sawtooths 1 → 0.8 → 1 at several hertz,
-    /// which the visualizers faithfully render as constant shaking (Nebula's
-    /// edge-triggered shockwaves and comets are the worst hit).
+    /// which the visualizers faithfully render as constant shaking (whatever
+    /// sends something out on a beat is the worst hit).
     private var beatLatched = false
     private var trebleAverage: Float = 0
     private var trebleEnvelope: Float = 0

@@ -228,9 +228,9 @@ struct FrameComposer {
     ///
     /// Damping the *inputs* covers most of it, and it needs no cooperation
     /// from any shader. Some effects can only be toned down structurally,
-    /// though — a particle sim's turbulence has no audio feature to damp —
-    /// so `uniforms.reduceMotion` also tells them outright (see `calm` in
-    /// `nebulaStep`).
+    /// though — a camera that leans in has no audio feature to damp — so
+    /// `uniforms.reduceMotion` also tells them outright (see `isCalm` in
+    /// `StarNursery`).
     private mutating func calm() {
         // Transients are the flash source; keep a hint of them, no punch. `beatStrength` is
         // what a shader scales its own by, and with little of it `leaps` hardly leaps.

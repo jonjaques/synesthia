@@ -82,44 +82,17 @@ should wait longest — the third-party screen saver story on macOS 26 is in bad
   is inert rather than harmful, which makes it tempting. Since 2.0 it isn't quite
   inert: "Only Music and Spotify" hears every app in the table.
 
-- **GPU-compute particle systems** — shipped, and Nebula was rewritten onto
-  it. The assessment below was right that the plumbing was friendly: the kernel
-  is one more encoder in the same command buffer, and the ~4k CPU ceiling became
-  ~131k particles. (Only 1,794 of those turned out to differ from one another, so
-  that is how many are simulated now; [visualizers.md](visualizers.md) has the
-  story.) Five things it did not anticipate:
+- **GPU-compute particle systems** — shipped in 1.4. Nebula was a particle system until 2.0 made a cloud of gas of
+  it, and the sand of Cymatics runs on what was built for it, `GPUParticleSystem` in `ParticleSystem.swift`. What the
+  assessment didn't foresee, and what still holds:
 
-  - **The reusable half is worth separating.** `GPUParticleSystem`
-    (`ParticleSystem.swift`) owns the device-private ping-pong buffers, the
-    seed/step dispatch, the fixed buffer-binding convention, and the instanced
-    sprite draw; a visualizer supplies only its state layout and its two
-    kernels. Cymatics starts from there with its sand — which is the actual
-    point of this item. The flock and the fluid that it was also meant for,
-    Murmuration and Ink, have kernels and memory of their own.
-  - **Porting the math verbatim would have wasted it.** The kinematic CPU model
-    (rotate a direction, ease a radius) ports cleanly and looks identical, which
-    is no use at a hundred thousand particles. Nebula now integrates real
-    velocity toward a target position, so divergence-free turbulence, comet
-    impulses and the shockwave can push particles _off_ the shape: the bodies
-    stay legible while the motion between them becomes weather.
-  - **Two CPU/GPU mirrors disappeared** instead of being maintained. The
-    body-orbit function exists only in MSL now, and the shockwave front is
-    worked out from the time since the beat rather than integrated, so the
-    particles and the background ring are literally the same wave.
-  - **The contract needed three additions**, all cheap, all documented in
-    [rendering.md](rendering.md): a `makeComputePipeline` helper; host-derived
-    `beatHit`/`trebleHit` rising edges, because a kernel has no memory of the
-    previous frame's envelope and so cannot detect an event itself; and 16
-    option slots instead of 8, declared in MSL as an indexable `float p[16]` —
-    which is also what the data-only plugin host below will need. Both structs
-    now assert their own size, so the byte-identical invariant is checked
-    rather than remembered.
-  - **Tuning does not survive a 20× count change.** Sprite sizes and
-    intensities both have to scale down with density or a dense cloud is a
-    white disc; point sprites had to become instanced quads (orientable, so a
-    particle stretches along its own velocity); and bloom had to be done
-    properly — two cheaper approximations off the mip chain both read as
-    blocks. (Now every light draws its own glow, and nothing is blurred.)
+  - **The reusable half is worth separating.** It has the buffers, the dispatch and the fixed buffer indices, and a
+    visualizer brings its state and two kernels.
+  - **The contract needed three additions**, all in [rendering.md](rendering.md): a `makeComputePipeline` helper,
+    `beatHit` and `trebleHit` from the host, because a kernel has no memory of the last frame, and 16 option slots that
+    a shader can index, which the host for data-only plugins below will need as well.
+  - **Tuning does not survive a 20× count change.** The size and the light of each particle both have to go down with
+    their number, or a dense cloud is a white disc.
 
 - **Beat-synced scene changes** — shipped in 1.4 as **Switch Automatically**, together with
   the crossfade the assessment called its polish half. It turned out to be the bigger
@@ -230,7 +203,7 @@ The same itch is better scratched by an in-app **ambient mode** (fullscreen
   the contiguity of the option block, the parameter mapping, and that every
   registered descriptor fits the slot count (with a `static_assert` doing the
   same on the MSL side). The CPU half of every visualizer now has tests of its
-  own: how many of Nebula's particles are alike, the tunnel's flight, its rock
+  own: which part of Nebula's cloud is there, the tunnel's flight, its rock
   and its mesh, Aurora's folds and storms, what Bars' columns and needles do, Holidays' fire, its
   gas and its room, and what each of the new ones does.
 

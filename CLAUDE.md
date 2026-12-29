@@ -165,7 +165,7 @@ Synesthia/
     ├── Afterglow.swift           The bands and levels, falling slowly: what anything large in a
     │                             picture has to follow, or it flashes
     ├── ParticleSystem.swift      GPUParticleSystem: device-private ping-pong particle
-    │                             buffers, GPU seed/step kernels, instanced sprite draw
+    │                             buffers and GPU seed/step kernels. The sand of Cymatics is on it
     ├── Shared.h                  MSL's VizUniforms, palettes, the beat's helpers, noise, bandAt
     │                             and waveAt for any visualizer, bandAgo and sampleAt for the past
     │                             in MusicTextures, and what else more than one uses.
@@ -219,7 +219,6 @@ Synesthia/
     ├── FullscreenShaderVisualizer.swift
     │                             Host for a visualizer that is one fragment function;
     │                             where a new one starts
-    ├── NebulaCloud.swift         Which of Nebula's particles differ, and how many are alike
     ├── NightRide.swift           Where Night Drive's car, sun, camera and gate are
     ├── MyceliumGrowth.swift      What Mycelium's threads do in each step, and its rings
     ├── FireworkShow.swift        Which shells go up in Fireworks, when they open, and what lights the smoke
@@ -253,6 +252,7 @@ Synesthia/
     ├── HearthFire.swift          What the fire of Holidays, its sparks, its logs and the chain of lights do
     ├── HearthGas.swift           …the gas that burns in it, which is a simulation
     ├── HearthRoom.swift          …and the room, painted once and lit in every frame. Hearth.h says where things stand
+    ├── StarNursery.swift         Which part of Nebula's cloud is there, how far the light of each beat has got, and its camera
     ├── InkHand.swift             What Ink's five brushes do, and what pushes its water
     └── <Name>Visualizer.swift    …and the class of each: NebulaVisualizer, InkVisualizer, …
 
@@ -274,7 +274,7 @@ SynesthiaTests/                   Swift Testing bundle; AudioAnalyzer DSP, VizUn
                                   RenderScaleLadder, FrameBacklog, DisplayPace, PanelPixels,
                                   Crossfade, Lineup, Director, SharedDirector, Cast, DirectorSettings,
                                   VisualizerWorkshop, VisualizerRegistry, CanvasPower, and the CPU half of
-                                  each visualizer (NebulaCloud, NightRide, InkHand and the others),
+                                  each visualizer (StarNursery, NightRide, InkHand and the others),
                                   MusicTextures, HDRFinish, Gallery, GalleryLayout, SongTimeline, ChromeIdle, Thumbnails and FileTags.
                                   ChoosingTests press the keys in a window that nobody sees and read it as
                                   VoiceOver does (ChromeStage.swift), PlaybackMenuTests read the menus as
@@ -335,7 +335,7 @@ web/functions/                    Pages Functions: /appcast.xml, /download, /dow
 
 Data flow: audio threads → `SoundIntake.take` → `AudioAnalyzer.append` (NSLock; the system-audio tap and files go through `TapFeed`'s lock-free rings and a queue first) → render loop asks `CanvasTime`, which knows which moment the frame is about and pulls everything about it through `SongClock.look`: what the analyzer said then (`latest(at:)`) and where the music was, from the `SongListener`, which gets the sound from the intake too. That of system audio also goes to the `TrackRecorder` of song memory in a local build. Every block of sound comes with its host time, and the analyzer, the listener and the clock never ask what time it is, so tests can play songs faster than they are. The exception is a new song that `AppState` or `FileSource` reports: it begins at the real time (a file asks `SoundIntake.now`, which tests replace), and older sound is thrown away. Beside the sound a file says where in it that is, which is what makes its Song Map worth anything. The sound is a mix of all channels, and everything that is said about a song comes from that. Left and right go along as `stereo`, only as far as the analyzer, which keeps them for visualizers (`AudioSnapshot.stereo`, `frame.music.stereo`). Audio never publishes into SwiftUI; only what changes at human speed is observable: `AppState`, `CanvasChrome`, `NowPlayingObserver`, `PlayerRemote`, `CoverReader`, `WayToTheEar`, `SongNames`, `SongMemory`, the settings and, where Sparkle is linked, `UpdaterController`.
 
-**Plugin contract**: a visualizer = class conforming to `Visualizer` + its `Pipelines` + static `VisualizerDescriptor` (at most 8 options, 10 for Nebula, surfaced automatically in the UI, each delivered to the `p[16]` slot it declares via `VisualizerOption.slot`, and the Palette it starts with) + shader functions in a `.metal` file of its own that includes `Shared.h`. Give it a line in `VisualizerRegistry.swift`, a row in `VizUniformsTests` and a thumbnail. **It is built in two steps**, both `nonisolated` and off the main thread: `make` compiles pipelines and nothing else, because that runs for every visualizer after launch, and `Pipelines.prepare(device:width:height:)` makes the textures, the buffers and the state. A test fails if the first step makes a texture or a buffer. A visualizer may encode compute passes as well as render passes — `GPUParticleSystem` is the reusable scaffolding for GPU-resident simulations (Nebula runs on it), and `RenderPasses.swift` has the plumbing for everything else. A picture made of light draws into half floats and ends with `HDRFinish`; `frame.music` has the last 32 beats of the spectrum and the last 4,096 samples of both channels, which are 85 ms at 48 kHz. Before writing a per-pixel effect, read "Keeping it cheap" in `docs/rendering.md`.
+**Plugin contract**: a visualizer = class conforming to `Visualizer` + its `Pipelines` + static `VisualizerDescriptor` (at most 8 options, surfaced automatically in the UI, each delivered to the `p[16]` slot it declares via `VisualizerOption.slot`, and the Palette it starts with) + shader functions in a `.metal` file of its own that includes `Shared.h`. Give it a line in `VisualizerRegistry.swift`, a row in `VizUniformsTests` and a thumbnail. **It is built in two steps**, both `nonisolated` and off the main thread: `make` compiles pipelines and nothing else, because that runs for every visualizer after launch, and `Pipelines.prepare(device:width:height:)` makes the textures, the buffers and the state. A test fails if the first step makes a texture or a buffer. A visualizer may encode compute passes as well as render passes — `GPUParticleSystem` is the reusable scaffolding for GPU-resident simulations (the sand of Cymatics runs on it), and `RenderPasses.swift` has the plumbing for everything else. A picture made of light draws into half floats and ends with `HDRFinish`; `frame.music` has the last 32 beats of the spectrum and the last 4,096 samples of both channels, which are 85 ms at 48 kHz. Before writing a per-pixel effect, read "Keeping it cheap" in `docs/rendering.md`.
 
 **Only the Pulse (`u.beat`) may light up something large.** It comes three times a second at the most. The bands, the levels, `kick` and `trebleBeat` come far more often, and a picture that follows them flashes, however dim it is. Large things follow an `Afterglow` or travel; small ones can follow anything. "Showing the beat" in `docs/visualizers.md` has the ways to do it.
 
@@ -459,7 +459,7 @@ And one thing it does differently: with `CI` set, `make test` compiles the app w
 
 - **The clock is given and the songs are files, so nothing may depend on what time it is.** The Analyzer is told the time of every block and of every question, and fades when a quarter of a second between them had no sound. `Hearing` runs a whole song through it before anything is drawn and keeps what it said.
 - **The songs are played by the app's own code.** `Timeline` runs `SongRehearsal`, which the tests have, through the Beat Clock and `SongFollower`, 120 times a second, with stored Readings. So a change there changes the pictures too.
-- **Apple's AAC decoder doesn't always return the same samples.** The last bit of half of them depends on how the stack is aligned, so on the environment and the arguments, and on what the function that decodes has in its frame. Nebula and the Tunnel make 46 of 255 out of that. `TestSong` decodes on a thread of its own, where the stack always begins in the same place, and `--compare` says so if two runs heard different sounds after all.
+- **Apple's AAC decoder doesn't always return the same samples.** The last bit of half of them depends on how the stack is aligned, so on the environment and the arguments, and on what the function that decodes has in its frame. A simulation can make 46 of 255 out of that. `TestSong` decodes on a thread of its own, where the stack always begins in the same place, and `--compare` says so if two runs heard different sounds after all.
 - **macOS's flash detector prints to stdout from its own code**, addresses included. `Voice` keeps the real stdout for the tool and sends everybody else's to `log.txt`.
 - **`--self-test` checks the checks**: strobes, each with the counts in `Flash.swift` that have to see it and no others, and pulses that have to pass or be late. Run it after touching `Beat.swift`, `Flash.swift` or a limit. A new count needs a strobe that only it finds, or nobody notices when it stops working.
 

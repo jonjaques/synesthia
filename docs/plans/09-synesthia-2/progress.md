@@ -5,7 +5,7 @@ true with every commit, so that the next session can go on from here.
 
 **Now:** packages 0 to 7, 9, 10, 12 to 15 and 17 are done, and of the visualizers Night Drive, Event Horizon,
 Silk, Cymatics, Fireworks, Mycelium, Ink, Pulsar, Lissajous, Laser Show, Ferrofluid, Medusa, Marbling, Murmuration,
-Rain, Kaleido, Cathedral, and Bars, Aurora and Holidays anew. The other two of 1.4 are being reviewed on local branches on the mini, anew. The first half of package 18, which needs no finished visualizers, is in draft PR #93 on
+Rain, Kaleido, Cathedral, and Nebula, Aurora, Bars and Holidays anew. Spectrum Tunnel is being reviewed on a local branch on the mini, anew. The first half of package 18, which needs no finished visualizers, is in draft PR #93 on
 `synesthia-2-release`. What a review of the whole app found between the packages is settled.
 
 On December 27, 2026, Jon wrote: "Keep in mind that you are smarter and better than those who
@@ -14,29 +14,29 @@ visualizers of 1.4 get made new after Night Drive (row 8c), by the same nine poi
 package 15 looks at everything around the canvas and not only at the gallery. What Jon decided in the
 plan, the lines under "Done when" and people's stored settings stay.
 
-| Package | What                                                 | State   | Commit, numbers, notes        |
-| ------: | ---------------------------------------------------- | ------- | ----------------------------- |
-|       1 | The floor and the flag                               | done    | see below                     |
-|       2 | `make visualizers`                                   | done    | see below                     |
-|       3 | Room                                                 | done    | see below                     |
-|       4 | The Beat Clock                                       | done    | see below                     |
-|       5 | The frame                                            | done    | see below                     |
-|       6 | In time with the ear                                 | done    | see below                     |
-|       7 | The song                                             | done    | see below                     |
-|      8a | Night Drive                                          | done    | see below                     |
-|      8b | Event Horizon, Silk, Cymatics, Fireworks, Mycelium   | done    | see below                     |
-|      8c | Nebula, Spectrum Tunnel, Aurora, Bars, Holidays anew | in work | all but Nebula and the Tunnel |
-|       9 | Player Control                                       | done    | see below                     |
-|      10 | Naming songs                                         | done    | see below                     |
-|      11 | Ink, Ferrofluid, Pulsar, Kaleido, Laser Show, Medusa | done    | see below                     |
-|      12 | Hearing only the Players                             | done    | see below                     |
-|      13 | Song memory                                          | done    | see below                     |
-|      14 | The Director                                         | done    | see below                     |
-|      15 | Choosing                                             | done    | see below                     |
-|      16 | Marbling, Murmuration, Cathedral, Lissajous, Rain    | done    | see below                     |
-|      17 | Demo Track                                           | done    | see below                     |
-|       0 | Probes                                               | done    | see below                     |
-|      18 | Get ready, on `synesthia-2-release`                  | in work | texts and site first          |
+| Package | What                                                 | State   | Commit, numbers, notes |
+| ------: | ---------------------------------------------------- | ------- | ---------------------- |
+|       1 | The floor and the flag                               | done    | see below              |
+|       2 | `make visualizers`                                   | done    | see below              |
+|       3 | Room                                                 | done    | see below              |
+|       4 | The Beat Clock                                       | done    | see below              |
+|       5 | The frame                                            | done    | see below              |
+|       6 | In time with the ear                                 | done    | see below              |
+|       7 | The song                                             | done    | see below              |
+|      8a | Night Drive                                          | done    | see below              |
+|      8b | Event Horizon, Silk, Cymatics, Fireworks, Mycelium   | done    | see below              |
+|      8c | Nebula, Spectrum Tunnel, Aurora, Bars, Holidays anew | in work | all but the Tunnel     |
+|       9 | Player Control                                       | done    | see below              |
+|      10 | Naming songs                                         | done    | see below              |
+|      11 | Ink, Ferrofluid, Pulsar, Kaleido, Laser Show, Medusa | done    | see below              |
+|      12 | Hearing only the Players                             | done    | see below              |
+|      13 | Song memory                                          | done    | see below              |
+|      14 | The Director                                         | done    | see below              |
+|      15 | Choosing                                             | done    | see below              |
+|      16 | Marbling, Murmuration, Cathedral, Lissajous, Rain    | done    | see below              |
+|      17 | Demo Track                                           | done    | see below              |
+|       0 | Probes                                               | done    | see below              |
+|      18 | Get ready, on `synesthia-2-release`                  | in work | texts and site first   |
 
 ## What was built
 
@@ -266,6 +266,7 @@ All of them are measured once more at the end, with nothing else running.
 | Cathedral     | 2.5 ms, estimated                  | 120 MB | 0.75, 14 ms         | 1.6, 4.7, 10.9 and 9.4%                   | 6.6, 6.8 and 6.0%    |
 | Aurora        | about 2.4 and 7 ms, estimated      | 244 MB | 0.67, 29 ms         | 4.7, 15.6, 15.6 and 21.9%                 | 13.3, 5.0 and 5.7%   |
 | Holidays      | about 2.6 ms, estimated            | 246 MB | 0.51, 0 ms          | 6.2, 7.8, 9.4 and 10.9%                   | 7.0, 9.1 and 7.0%    |
+| Nebula        | 2.20 and 3.36 ms                   | 249 MB | 0.47, 21 ms         | 6.2, 17.2, 7.8 and 23.4%                  | 4.3, 4.5 and 5.3%    |
 
 **Ink** is watercolor on wet paper, on simulated water, and the first bright picture in the app. On a
 Drop it throws a flower of paint. In drum and bass a beat still moves less than half as much of the page as in
@@ -381,6 +382,14 @@ is a simulation of burning gas: bass glows in its embers, the middle feeds the f
 sparks. The beat passes the light in the garland on. A Build burns the fire down, and on the Drop a log breaks. A fire never
 burns twice alike, and about 3 of the points in the last column are that and not the music. Flame color, Flame height, Sparks
 and Decorations keep their stored values. Flicker and Firelight are gone, and Snow is new.
+
+**Nebula** is a cloud of gas and dust with young stars in it, as the great telescopes show them, and a camera that wanders
+through. It is a volume: the dust is looked for along each ray, and the gas is added up on a grid. On a beat the gas around the
+star glows up, and its light runs out through the cloud, so the edges of the dust flare one after the other. A Build pulls all of
+it together into a dark lump with red light in its cracks, and a Drop is a star that is born there, with the next of six parts of
+the cloud behind its front. The app begins with any of the six. `make visualizers` begins with the pillars, and the numbers in the
+table, but for the first two, are the worst of all six. Seven of the ten Options are gone, Stars is new, and Density, Glow and
+Swirl keep their stored values. It uses 249 of its 250 MB, so nothing more fits in.
 
 ### 9. Player Control
 
@@ -587,7 +596,6 @@ What was decided along the way, and where it is in the code.
   fails when a picture is missing in one of two runs that are compared (`Run.swift`, `Report.swift`).
 - **2.** GPU time is the best of several medians of 60 frames, with the larger size in between, so that
   the GPU has clocked up (`Checks.swift`).
-- **2.** Nebula may keep its ten Options. The limit of eight is for everything else.
 - **3.** In a break the next visualizer finishes its five seconds, waits a little and then rests with
   what it has drawn. Starting over instead meant no switch at all in music with few kicks
   (`Lineup.drawsAlong`).
@@ -613,8 +621,7 @@ What was decided along the way, and where it is in the code.
 - **5.** Sliders do less at their upper ends, so that no single one makes a picture flash. Two of them at
   their ends together can still go over the limit. The tool moves one at a time.
 - **5.** In a light Palette there is less of the light that comes with a beat, down to half in Mono: the Tunnel's
-  ring, Nebula's heavy motes, and what Impact above 1 adds to its ring
-  (`paletteRoom` in `Shared.h`). With more Glow that ring doesn't get brighter (`nebulaSky`).
+  ring (`paletteRoom` in `Shared.h`).
 - **5.** One cover turns into the next in 0.8 s, and its colors stay for 4 s after it has gone. The App
   Store build doesn't offer Cover, because it has none.
 - **5.** On a new grid the Hits still set off the Pulses until the Count's first beat there, and `clockConfidence` is 0
@@ -690,6 +697,10 @@ What was decided along the way, and where it is in the code.
   gain makes it loud (`HearthFire`). By the Hits, where the bass comes back is a Drop of four fifths. Flames in a pale color are
   dimmed to where they don't flash. The room of a 5K window is painted with 6 million pixels and stretched by half. It gets
   its last rays while one looks at it, in every third frame for half a minute, and those frames cost more (`HearthRoom.keepUp`).
+- **8c, Nebula.** Another Section brings its part without light, over four seconds, and waits while a Build is on, or if a Song
+  Map says that a Drop is less than nine seconds away (`StarNursery.hasToWait`). By the Hits, where the bass comes back is a star
+  with 0.7 of the light, and nothing falls together before it. More Glow than 1 doesn't make the beat on the edges of the dust any
+  stronger, or a small window flashes on 25%.
 - **9.** After a no, the badge stops offering that Player. The menus and Settings still do. Settings has
   a new section for it, because there was no place to disconnect one.
 - **9.** Whoever comes from 1.4 with Spotify connected gets its covers in a local build only after turning
@@ -865,7 +876,7 @@ What was decided along the way, and where it is in the code.
   1.25 ms per second.
 - Only the Pulse may light large areas. Whatever else is large reads its values through `Afterglow`.
 - Never multiply `u.time` by something the music changes, because that jumps further the longer the app runs.
-  Add it up over `dt`. Nebula flashed 100 s after launch for that reason.
+  Add it up over `dt`. The Nebula of 1.4 flashed 100 s after launch for that reason.
 - While nobody knows the beat, `beatStrength` is 0. Use `underway(u)` together with `sinceBeat`.
 - After every change to a shader also run `make visualizers ARGS="<id> --only palettes,sliders"`.
 - A slider in a light Palette can flash where neither does by itself. `make visualizers` tries every end in Mono,
@@ -975,8 +986,6 @@ Position` in seconds, and that nothing is posted after a seek. Not checked here.
 - Decoding an AAC isn't bit-exact from one process to the next. Compare what comes of it with some
   tolerance.
 - Resources in subfolders land flat in the bundle, so file names must not repeat.
-- In Bars at 480 × 480 the LEDs overlap the scope, Spectrum Tunnel leaves the sides black at 32:9, and
-  Nebula is nearly black in silence. All of that is as in 1.4.
 - A visualizer can stop drawing and go on later. `time` jumps then, and `dt` never exceeds 100 ms. So
   move on by `dt` and never by the difference of two `time`s.
 - A pick by hand gets no time to draw along, so what a simulation shows in its first second counts.
