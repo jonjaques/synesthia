@@ -3,8 +3,8 @@ import Testing
 
 @testable import Synesthia
 
-/// Tests for what keeps a large light from flashing, and for the waves that run along Aurora's ribbons. Both work with
-/// the time between two frames, and a display that draws twice as many has to show the same.
+/// Tests for what keeps a large light from flashing. It works with the time between two frames, and a display that
+/// draws twice as many has to show the same.
 @MainActor
 struct AfterglowTests {
     private static let registers: [WritableKeyPath<VizUniforms, Float>] = [
@@ -97,44 +97,5 @@ struct AfterglowTests {
         #expect(quiet.snapshot.waveform.allSatisfy { abs($0 - 0.3) < 1e-6 })
         // A band can be a little over 1, and mustn't come out lower than it went in.
         #expect(settled(1.3, sensitivity: 3).uniforms.bass > 1.299)
-    }
-
-    // MARK: - The waves in Aurora
-
-    /// `kAuroraMoments` and `kAuroraMomentsPerSecond`, transcribed by hand. The shader reads `values` by them.
-    @Test func theWavesAreAsLongAsTheShaderThinks() {
-        #expect(AuroraWaves.moments == 128 && AuroraWaves.rate == 60)
-        #expect(AuroraWaves().values.count == 8 * 128)
-        // It travels through `setBytes`, which refuses more than 4 KB.
-        #expect(AuroraWaves().values.count * MemoryLayout<Float>.stride <= 4_096)
-    }
-
-    /// What the shader finds a second back is what was heard a second ago, in each of the registers, however many
-    /// frames there were and if some of them took longer. It takes off how old the newest is, or the waves would move
-    /// two moments in one frame and none in the next.
-    @Test func theWavesAreTheSameForEveryDisplay() {
-        /// The registers at a time, each of them with a tempo of its own.
-        func heard(_ time: Float, _ register: Int) -> Float { 0.5 + 0.4 * sin(time * (2 + Float(register))) }
-        for steps in [[1 / 60], [1 / 120], [1 / 30], [1 / 144], [1 / 60, 1 / 20, 1 / 120]] as [[Float]] {
-            var (waves, time, index) = (AuroraWaves(), Float(0), 0)
-            while time < 4 {
-                var u = VizUniforms()
-                u.dt = steps[index % steps.count]
-                (time, index) = (time + u.dt, index + 1)
-                for (register, path) in Self.registers.prefix(8).enumerated() {
-                    u[keyPath: path] = heard(time, register)
-                }
-                waves.advance(u)
-            }
-            for register in 0..<8 {
-                for moment in [0, 1, 30, 60, 127] {
-                    let value = waves.values[register * AuroraWaves.moments + moment]
-                    let age = (Float(moment) + waves.passed) / AuroraWaves.rate
-                    // A straight line from frame to frame is this close to the curve.
-                    #expect(
-                        abs(value - heard(time - age, register)) < 0.012, "\(steps), \(register), \(moment)")
-                }
-            }
-        }
     }
 }

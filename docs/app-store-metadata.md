@@ -61,8 +61,8 @@ and flaring when its band hits.
 Spectrum Tunnel — flight through a tube whose angular slices are the live
 spectrum, loud frequencies pushing the walls inward.
 
-Aurora — layered ribbons, one for each register of the music, which runs along
-them as waves and light.
+Aurora — northern lights over a winter lake. Beats run along the curtains, and
+a drop breaks out of the quietest one as a storm.
 
 Bars — a hi-fi spectrum analyzer at night: LED columns with peak holds, two VU
 needles for left and right, and a stereo scope, on a desk that mirrors them.

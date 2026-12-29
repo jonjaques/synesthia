@@ -87,6 +87,7 @@ classDiagram
     KaleidoVisualizer --> KaleidoScope : turns
     BarsVisualizer --> MeterBridge : shows what it measures
     CathedralVisualizer --> CathedralWalk : flies
+    AuroraVisualizer --> AuroraNight : hangs and folds the curtains
     Visualizer <|.. NebulaVisualizer
     Visualizer <|.. TunnelVisualizer
     Visualizer <|.. AuroraVisualizer
@@ -296,8 +297,9 @@ dull, and one that only follows the bands misses the beat.
   go by it. But where the kicks lead, it stands still until the next one, for up to two seconds, so
   whatever has to keep moving [needs more than that](#several-passes-light-and-the-past).
 - **Send something off.** `sinceBeat(u)`, `toBeat(u)` and `sinceBar(u)` are in seconds, so a
-  ring that travels by them takes as long at any tempo. Nebula's shockwave, the tunnel's
-  ring of light and the light that runs along Aurora's ribbons are made this way. It has to
+  ring that travels by them takes as long at any tempo. Nebula's shockwave and the tunnel's
+  ring of light are made this way. Event Horizon and Aurora keep the last four on the CPU
+  instead, so theirs can take longer. One in a shader has to
   be gone by the next beat, and earlier where the kicks lead. Nobody knows when the next one
   comes there, so `beatPhase` stops at 0.95 and waits, and a ring would stand still. Multiply
   its light by `underway(u)`, which is `beatStrength` for half of the way and then fades.
@@ -332,8 +334,8 @@ whatever makes it brighter has to stop somewhere:
   (`nebulaSpot`).
 - Holidays lets its flames burn at 1.4 times the pace at most, whatever Speed says, and the faster they are, the
   less they differ. Its sparks go by the slider. Above 1, Flicker does a third as much.
-- The light that runs along Aurora's ribbons gets weaker with fewer of them, because each is more of the
-  picture then, and in a loud one, which is bright without it.
+- Above 1, Sensitivity does a quarter as much in Aurora. Speed never moves its two largest folds faster, and does
+  nothing at all while a storm opens.
 - The rows of Night Drive's road are bright lines that go by, and above Speed 1 a beat adds less light to them.
 
 **Two lights over the same ground on one beat are two flashes.** On a Drop, Night Drive had the light of the
@@ -347,7 +349,7 @@ what a shipped build shows of system audio.
 **A light Palette flashes where a dark one doesn't.** The same beat makes a larger difference in it, and in Mono
 every light is a bright one, where Prism has blue ones between the yellow ones. A narrower ring helps, or less
 light. `paletteRoom(u)` in `Shared.h` is the share of a beat's light that the Palette leaves: 1 up to Prism, half
-in Mono, and in between for a light cover. The Tunnel's ring, the light on Aurora's ribbons and the heavy motes
+in Mono, and in between for a light cover. The Tunnel's ring and the heavy motes
 of Nebula are multiplied by it. Without it they passed in Mono and passed with every slider, but not with both.
 
 **Red flashes sooner than anything else.** A sixteenth of full red is enough, where white takes a
@@ -369,10 +371,10 @@ small red light, or a red that stays, doesn't need it.
 - **What orange is wrong for can get gray.** `kMildGray` in place of `light` keeps it a red. The haze in
   Nebula gets that, and so do the bricks around the fire in Holidays: flames that lick over a dark, pure
   red count, although they are orange themselves.
-- **Aurora leaves the dark reds alone** (`auroraMild`), because in Ember they are what glows. `mildRed` takes a
-  `strictness` for that. Below 1 it promises nothing, so it has to be measured.
+- **A picture whose reds should stay can have less of it.** `mildRed` takes a `strictness` for that, and `HDRFinish` a
+  `mildness`. Below 1 it promises nothing and has to be measured.
 - **A second time changes nothing**, so a picture can be made in two steps with `mildRed` in both. Mixing its
-  result with the old color doesn't have that, and drew an edge around Aurora's stars.
+  result with the old color doesn't have that, and draws an edge around whatever is added.
 
 `make visualizers` counts how much of the picture flashes, also with every slider at either end, and
 `flashes.jpg` shows where.
@@ -450,21 +452,21 @@ All built-ins follow the same philosophy — _different registers drive
 different elements_, so the picture decomposes the music rather than just
 pulsing with loudness:
 
-| Audio feature               | Nebula                               | Spectrum Tunnel                                      | Aurora                                      | Holidays                             |
-| --------------------------- | ------------------------------------ | ---------------------------------------------------- | ------------------------------------------- | ------------------------------------ |
-| the beat                    | core surges + a shockwave out of it  | a push forward + a ring of light down the tunnel     | a light along each ribbon, stars, low jumps | flare, a shower of sparks            |
-| `bands[64]`                 | one band per particle (~1.4k each)   | how far the wall bulges in, and how bright, by angle | ribbon glow by height                       | flame height by strip, string lights |
-| `waveform[256]`             | the oscilloscope ring                | rings around the bore                                | —                                           | —                                    |
-| `level` (RMS)               | the oscilloscope ring's fade         | scene exposure                                       | —                                           | firelight, coals                     |
-| `trebleBeat` (hi-hat)       | comets from the halo, dust lights up | glitter in the rock                                  | half the stars, a shiver in the highs       | crackle, half the string lights      |
-| `flux` (any onset)          | turbulence opens up                  | —                                                    | —                                           | —                                    |
-| `centroid` (brightness)     | hue shift                            | hue shift                                            | hue shift                                   | flame temperature                    |
-| sub-bands (`subBass`…`air`) | flicker, halos, haze, stars          | width of the bore, ridges, steam, ribs, glitter      | waves along each ribbon, fog, haze, stars   | coals (`subBass`)                    |
+| Audio feature               | Nebula                               | Spectrum Tunnel                                      | Holidays                             |
+| --------------------------- | ------------------------------------ | ---------------------------------------------------- | ------------------------------------ |
+| the beat                    | core surges + a shockwave out of it  | a push forward + a ring of light down the tunnel     | flare, a shower of sparks            |
+| `bands[64]`                 | one band per particle (~1.4k each)   | how far the wall bulges in, and how bright, by angle | flame height by strip, string lights |
+| `waveform[256]`             | the oscilloscope ring                | rings around the bore                                | —                                    |
+| `level` (RMS)               | the oscilloscope ring's fade         | scene exposure                                       | firelight, coals                     |
+| `trebleBeat` (hi-hat)       | comets from the halo, dust lights up | glitter in the rock                                  | crackle, half the string lights      |
+| `flux` (any onset)          | turbulence opens up                  | —                                                    | —                                    |
+| `centroid` (brightness)     | hue shift                            | hue shift                                            | flame temperature                    |
+| sub-bands (`subBass`…`air`) | flicker, halos, haze, stars          | width of the bore, ridges, steam, ribs, glitter      | coals (`subBass`)                    |
 
-Nebula, Spectrum Tunnel and Aurora read the bands, the registers and the level from an
+Nebula and Spectrum Tunnel read the bands, the registers and the level from an
 [`Afterglow`](#showing-the-beat).
 
-Bars, Night Drive and all that come after it are from after the Beat Clock and the Song Map. What drives them is less
+Bars, Aurora, Night Drive and all that come after it are from after the Beat Clock and the Song Map. What drives them is less
 this moment than the last beats and the song, so they have no column here. Their sections say what they take
 from where.
 
@@ -519,29 +521,122 @@ and the work is done there: per texel of the wall, not per pixel of the canvas.
   own hazard tracking holds back the whole pass until everything it reads is
   finished.
 
-### Aurora (`AuroraVisualizer` + the `aurora…` shaders)
+### Aurora (`AuroraVisualizer` + `AuroraNight` + the `aurora…` shaders)
 
-A night sky with haze and ground fog, a star field that twinkles with the
-percussion, and up to eight ribbons, one per register: sub-bass at the bottom of
-the sky, air at the top. Each ribbon moves in its own way (lows fat and slow and
-jumping on the beat, highs thin and fast) and is shaded along its length by the fine
-spectrum inside its register.
+A winter night at a lake: mountains in the snow, a row of firs, stars and the Milky Way, and up to eight curtains of
+light over all of it, with folds that wander and thousands of rays. The land has no light of its own and is as bright as
+what hangs above it.
 
-- **A glow is split in two.** A ribbon's glow reaches every pixel, and almost all
-  of it is smooth; only the crest on the curve itself is sharp. So the shader
-  takes a rounded-off version of the glow, which a grid of 512 × 320 cells can
-  carry, and a compute pass adds up all eight for the whole sky. What was rounded
-  off is zero a short way from the curve, and a thin strip per ribbon adds it back
-  at full size. The two halves come to the original glow, not to a blurred copy.
-- **A ribbon's music runs along it.** `AuroraWaves` keeps what every register did in the last
-  two seconds, and a ribbon shows that from one place outward to both sides, as waves and as
-  light. On a beat a light sets out from there as well. So a ribbon never moves or lights up
-  as a whole, which with eight on the canvas would make all of it flash. The ribbons used to
-  follow the waveform, but that is another one in every frame and threw them about.
-- **The stars never move**, so `AuroraVisualizer.Star` places them once, on the
-  CPU, and each is drawn as one point sprite. The vertex shader decides how bright:
-  the air band sets the twinkle, and every hi-hat and beat lights up a different
-  constellation.
+The curtains are lines on a **map of the sky as seen from above**. 1 on it is as far away as their lower edges are high
+up. [`AuroraNight`](../Synesthia/Visualizers/AuroraNight.swift) hangs them there and folds that map, and what one sees
+is worked out from it:
+
+1. **`auroraCurtains`** puts 8,192 points along each line, and says how much light there is at each of them and how high
+   it reaches.
+2. **`auroraSpots`** makes a spot of light of every point, longer or shorter as the points are apart, or one of up to
+   eight points where those lie close together. The spots are added up in a second map of 6,144 × 1,024, which goes
+   around the point where all rays seem to meet. An angle is a column in it, and the distance a row, as its logarithm.
+   So every ray is a column, and straight up.
+3. **`auroraRise`** goes once through each column, from far to near, and lets the light rise from the lower edges. It
+   takes along four kinds of light that last longer the higher up they belong: the pink of the edge, the green above it,
+   the rays and their red ends. Those get their colors only when somebody looks at them. Each step reads 16 rows at
+   once, because a row at a time is mostly waiting for the texture.
+4. **`auroraSoften`** keeps a small copy of that map a moment behind, and **`auroraGather`** adds it up: how much light
+   comes from everywhere, and how much more from the right, from above and from ahead. That is all that the snow needs
+   to know.
+5. **One pass** draws the picture. A pixel of the sky looks up one place in the map, and the lake five in the small one,
+   where the light is that it mirrors.
+6. **`HDRFinish`** makes it glow and brings it to the canvas.
+
+- **There can be any number of rays**, because none of them costs a pixel anything. To march through curtains of light,
+  as this is usually done, takes 50 steps or more for each pixel, and the rays are as fine as the steps are short.
+- **Spots and not strips**, because a curtain turns back on itself all the time, and there the pieces of a strip lie on
+  one another. Whichever was drawn last won, so rays that one saw edge-on flickered, and a curtain right overhead became
+  a flat triangle. Spots add up in any order. None is thinner than a pixel of the canvas, or a ray would be a string of
+  beads. `aStormDoesNotFlicker` draws a storm at moments that are an eighth of a millisecond apart.
+- **It gets dark around the point where all rays meet.** Whatever hangs there is seen from right below and has no height
+  to show.
+- **A curtain can't cross itself.** Each of six folds pushes the whole map sideways, by as much as something says that
+  doesn't change along the push. That moves no two places onto each other, so folding makes no crossings, however many
+  folds there are. `noCurtainCrossesItself` asks the GPU. The two largest folds push the first curtain, which is the
+  brightest, only two thirds as far as the others (`loose`). Pushed all the way it hung to one side for a minute, and
+  the rest of the sky was empty.
+- **The sky stays dark, and one curtain is the one to look at.** The others are thinner, dimmer or softer, and what is
+  far up is a dim red veil and not a beam. When all of them had long rays the picture was a fan of searchlights.
+- **Each third of the spectrum has something of its own.** The bass sways the two largest folds and brightens the lower
+  edge. The middle is how high and how bright the rays are, each part of a curtain by a band of its own. The treble is
+  in the finest rays. Each place shows that of a moment up to two beats ago, so a hi-hat runs along the curtain. What is
+  quiet in the middle and the treble counts for more than its share, because at first nobody could see it in the house
+  song. Both are a mean over some of the last beat, because a ray that comes and goes with every hi-hat flashes.
+- **A beat runs along the curtains.** It sets out at one end and is at the other within half a second, by turns, and on
+  the first of a bar it goes from the middle to both. Each next curtain gets it 5 ms later, and the lake a tenth of a
+  second after the sky. So the sky never lights up as a whole. The light makes half of its way in the first 70 ms. When
+  it set out more slowly, the picture changed most 78 to 154 ms after the beat. All Hits are equally strong, so where
+  only they lead, the light goes by the Energy as well, and in a roll each of them gets half.
+- **Before a Drop they draw together into one quiet arc** low over the horizon. Nearly nothing moves in it, the beats
+  get dimmer, and the stars come out. On a first play, where `build` stops at about a half, it is a half of that.
+- **A Drop is a storm.** At once a light breaks out in the middle of the arc and runs over it to both sides (`flare`).
+  It gets to every ray by itself: the lower edge lights up first, and the ray shoots up behind it, red far up. As one
+  straight front it was a trapezoid. Most of it is gone after a second, and by then the curtains run over the whole sky,
+  and the camera looks up, until the point where all rays meet is in the picture. It turns with the arc and not ahead of
+  it, or the arc goes down behind the mountains and the Drop is darker than the Build. Two bars later the storm begins
+  to go. There are two, each also the other way around, and they take turns. By the Hits, where the bass comes back
+  (`u.riseHit`) is six tenths of one.
+- **A storm takes two seconds to open, and that is what doesn't flash.** An edge or a ray that sweeps over a place is a
+  flash there, and the beats have little to do with it. Whatever goes with a storm has a spring or a delay of its own,
+  and nothing jumps with `sinceDrop`. A curtain gets its light when it is nearly where it belongs, because one that
+  sweeps over the others at full strength flashes most. While they are flung through the sky the rays run into one
+  another (`blur`). The light of the Drop has to be on its way out by then: when it stayed for two seconds, single
+  storms flashed on 31% of a 10° field. How much it is depends on where every fold is at that moment, so a single Drop
+  says little. In 112 of them, with both storms both ways (`AuroraNight.kind`), with a clock, a map and by the Hits, in
+  two sizes, in Own and in Mono, the worst had 16% and the mean was 4%.
+- **Two sliders do less than elsewhere.** Above 1, Sensitivity lifts what is quiet a quarter as much, or the waltz
+  flashes at 36% at Sensitivity 3 in Mono. Speed counts with an exponent of 0.7, not at all while a storm opens, and
+  never makes the two largest folds faster. Those move whole curtains, and at Speed 3 that alone was 41%.
+- **How much is going on is how many there are**, from two dim curtains with short rays up to six in a loud part and
+  eight in a storm. In silence the first one still hangs there and wanders.
+- **Another Section is another place**, and one gets there through mist. `AuroraNight.places` has four, with other
+  mountains, another shore, ice or water, and other firs. On the way banks of mist rise from the far shore until they
+  hide the mountains, the firs and the snow in the corners slide out to both sides, and when all of that is gone one
+  land takes the place of the other. That takes 3.6 seconds. The first version let one land fade into the next, and for
+  a second there were two mountain ranges and two rows of firs on top of each other. The mist is lit by the sky above
+  it, so all one sees of the change is that the mountains are other ones afterward. The curtains hang in another way
+  then as well, and the four arrangements are about as bright as each other.
+- **A storm keeps one where one is.** A Section that begins with a Drop gets its place when most of the storm has
+  passed, on the first beat of a bar. On a first play the Drop is heard a few hundredths of a second after its Section,
+  and by the Hits a Section can come seconds after the bass is back. Mist that has just begun to rise draws back then
+  (`turnsBack`), and if the mountains are gone already it lifts at twice the pace.
+- **The land is drawn once**, by the two kernels in [`AuroraLand.metal`](../Synesthia/Visualizers/AuroraLand.metal):
+  which way it faces, how much light it gives back, and how much air is before it. Whether a tree is there goes by where
+  it stands and not by the pixel, or the far woods end in flat dashes. `prepare` draws all four places, the firs and the
+  Milky Way, in nine pieces, so that whoever is on the canvas gets a turn in between. When the first frame drew the one
+  that it needed, that was a frame of 45 ms.
+- **The snow gets used to the light.** The brighter the sky, the smaller the share of it that the land shows, as an eye
+  would have it, and most of it comes from where the sky is bright. Without that the land was a flat, chalky green in a
+  storm.
+- **The land and the lake say themselves how much detail they want**, by how far apart their samples are. Left to the
+  GPU, the mirrored mountains had steps in them, and at the upper edge of the land's picture, where the pixel next to
+  the last one asks nothing, there was a dark line across the sky.
+- **The Milky Way is made of stars**, tens of thousands of them, over a faint glow and with a dark lane through it. As a
+  cloud it looked like dirty smoke. Behind a bright curtain one doesn't see it.
+- **The colors of the four kinds of light come from the Palette, and the night stays a night.** `AuroraNight.paint` has
+  a place in each Palette for each of them and lifts a dark color, because that was no light at all. All of them are
+  about as bright, except the blue ones. Those stay darker, because blue has little brightness of its own, and there
+  would be far too much of it. The visualizer's own ones are those of the real thing.
+- **What wanders goes ahead on a beat and slows down after it.** Between two Hits it goes on at the tempo. All of it is
+  an odometer that starts over after 4,096, where nobody sees it. Each thing that wanders needs one of its own: a part
+  of another one's jumps whenever that one begins a new whole. The waves on the lake are a noise that closes after 256
+  cells, and the clock that moves them starts over after 5,120 seconds, when each of its three speeds has gone around a
+  whole number of times.
+- **With Reduce Motion** the storm comes slowly and is a small one, and the rays don't meet in the picture. The folds
+  don't sway, and every other beat runs along the curtains.
+- **It costs** about 2.4 ms at 2880 × 1800 on an M6, right after a Drop, and 7 ms at 5120 × 2880. The Mac was never
+  quiet while it was measured, so that is the best of many measurements. Drawn in turns with Night Drive, frame by
+  frame, it takes 1.3 to 1.5 times as long as that. It has 201 MB, and with the canvas 244 of the 250 that the tool
+  allows. A third are the four lands and a quarter is the map.
+
+**Curtains** is how many there are in a storm, and fewer in proportion when less is going on. **Height** is how far
+their rays reach, and **Stars** how bright the stars and the Milky Way are.
 
 ### Nebula (`NebulaVisualizer` + `NebulaCloud` + `GPUParticleSystem`)
 

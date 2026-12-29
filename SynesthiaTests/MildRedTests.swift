@@ -62,18 +62,6 @@ struct MildRedTests {
         #expect(changed.isEmpty, "\(changed.count) of them, such as \(String(describing: changed.first))")
     }
 
-    /// Light on Aurora's finished sky, which is how its crests and stars get there. One that has none of it at its edge
-    /// left the sky as it was only where that wasn't red, so ribbons had a band along them and stars a square around.
-    @Test func inAuroraNoLightChangesNothing() throws {
-        // As the field has them, mild already, and never quite white.
-        let skies = Self.colors.map { min($0, SIMD4(repeating: 0.98)) }
-        let answers = try SharedShader.answers(
-            "float4(auroraOver(half3(0.0h), auroraMild(half3(f.rgb), half3(f.rgb))))",
-            skies.map { _ in (VizUniforms(), 0) },
-            in: SharedShader.File("Aurora.metal", "float4", skies))
-        #expect(answers.allSatisfy { $0 == .zero })
-    }
-
     /// Of light, as the display makes it of an encoded color.
     private static func light(_ color: SIMD4<Float>) -> SIMD3<Float> {
         func light(_ value: Float) -> Float {

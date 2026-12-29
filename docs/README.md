@@ -170,7 +170,8 @@ Synesthia/
     ├── NebulaVisualizer.swift    GPU-compute particle-cloud visualizer
     ├── NebulaCloud.swift         Which of its particles differ from one another
     ├── TunnelVisualizer.swift    Spectrum-tunnel visualizer
-    ├── AuroraVisualizer.swift    One ribbon per register, under a night sky
+    ├── AuroraVisualizer.swift    Northern lights over a winter lake
+    ├── AuroraNight.swift         Where Aurora's curtains hang, how they fold, what the beats send along them, and which place it is
     ├── BarsVisualizer.swift      A hi-fi spectrum analyzer at night, with two needles and a stereo scope
     ├── MeterBridge.swift         What Bars' columns, needles and lamps show, and where its light and camera are
     ├── Faceplate.swift           …where everything is on its front, in a window of any shape

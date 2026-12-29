@@ -209,7 +209,7 @@ struct VizUniformsTests {
     /// whole point of the plan that added `VisualizerOption.slot`.
     ///
     /// **The table below is hand-transcribed from those files on purpose**
-    /// (`kTunnel…`, `kAurora…`, `kNebula…`, `kBarsOpt…` and `kHolidays…`, near the
+    /// (`kTunnel…`, `kNebula…`, `kBarsOpt…` and `kHolidays…`, near the
     /// top of each). Do not "simplify" it into
     /// `descriptor.options.enumerated()` — that would restate the Swift side
     /// against itself and assert nothing at all.
@@ -277,16 +277,6 @@ struct VizUniformsTests {
     /// `kNebulaScopeSteps`. Fewer on this side would leave a gap in the ring.
     @Test func nebulaScopeMatchesTheShader() {
         #expect(NebulaVisualizer.scopeSteps == 510)
-    }
-
-    /// `kAuroraMaxRibbons`, `kAuroraGroupColumns` and `kAuroraGroupRows`. Every
-    /// thread fills eight rows, and rows that no thread fills stay black.
-    @Test func auroraGridMatchesTheShader() {
-        #expect(AuroraVisualizer.maxRibbons == 8)
-        #expect(AuroraVisualizer.group.width == 8)
-        #expect(AuroraVisualizer.group.height == 40)
-        #expect(Int(AuroraVisualizer.grid.y) == 8 * AuroraVisualizer.group.height)
-        #expect(Int(AuroraVisualizer.grid.x) % AuroraVisualizer.group.width == 0)
     }
 
     /// The buffer indices in the signatures of `nebulaSeed` and `nebulaStep`.

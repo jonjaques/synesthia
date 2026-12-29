@@ -126,6 +126,7 @@ enum Thumbnail {
     static let height = 400
     /// Seconds into the house. Where nothing is said, it is the usual one.
     static let moments = [
+        "aurora": 28.05,
         "bars": 15.05,
         "cymatics": 20.05,
         "event-horizon": 15.05,

@@ -5,7 +5,7 @@ true with every commit, so that the next session can go on from here.
 
 **Now:** packages 0 to 7, 9, 10, 12 to 15 and 17 are done, and of the visualizers Night Drive, Event Horizon,
 Silk, Cymatics, Fireworks, Mycelium, Ink, Pulsar, Lissajous, Laser Show, Ferrofluid, Medusa, Marbling, Murmuration,
-Rain, Kaleido, Cathedral and Bars anew. The other four of 1.4 are being reviewed on local branches on the mini, anew. The first half of package 18, which needs no finished visualizers, is in draft PR #93 on
+Rain, Kaleido, Cathedral, and Bars and Aurora anew. The other three of 1.4 are being reviewed on local branches on the mini, anew. The first half of package 18, which needs no finished visualizers, is in draft PR #93 on
 `synesthia-2-release`. What a review of the whole app found between the packages is settled.
 
 On December 27, 2026, Jon wrote: "Keep in mind that you are smarter and better than those who
@@ -25,7 +25,7 @@ plan, the lines under "Done when" and people's stored settings stay.
 |       7 | The song                                             | done    | see below              |
 |      8a | Night Drive                                          | done    | see below              |
 |      8b | Event Horizon, Silk, Cymatics, Fireworks, Mycelium   | done    | see below              |
-|      8c | Nebula, Spectrum Tunnel, Aurora, Bars, Holidays anew | in work | Bars is in, see below  |
+|      8c | Nebula, Spectrum Tunnel, Aurora, Bars, Holidays anew | in work | Bars and Aurora are in |
 |       9 | Player Control                                       | done    | see below              |
 |      10 | Naming songs                                         | done    | see below              |
 |      11 | Ink, Ferrofluid, Pulsar, Kaleido, Laser Show, Medusa | done    | see below              |
@@ -264,6 +264,7 @@ All of them are measured once more at the end, with nothing else running.
 | Kaleido       | 1.6 to 2 ms, estimated             | 139 MB | 0.68, 14 ms         | 7.8, 15.6, 15.6 and 18.8%                 | 8.2, 4.0 and 4.2%    |
 | Bars          | 1.5 to 2 ms, estimated             | 112 MB | 0.61, 0 ms          | 7.8, 6.2, 6.2 and 12.5%                   | 15.8, 30.5 and 16.6% |
 | Cathedral     | 2.5 ms, estimated                  | 120 MB | 0.75, 14 ms         | 1.6, 4.7, 10.9 and 9.4%                   | 6.6, 6.8 and 6.0%    |
+| Aurora        | about 2.4 and 7 ms, estimated      | 244 MB | 0.67, 29 ms         | 4.7, 15.6, 15.6 and 21.9%                 | 13.3, 5.0 and 5.7%   |
 
 **Ink** is watercolor on wet paper, on simulated water, and the first bright picture in the app. On a
 Drop it throws a flower of paint. In drum and bass a beat still moves less than half as much of the page as in
@@ -365,6 +366,13 @@ display or other colors, and a Drop another display at once. Columns, LED segmen
 stored values. Glow, Desk, Channels and Meters are gone, and Display and Finish are new.
 While it was built it turned out that the 64 bands aren't as far apart as everything said: up to about 800 Hz each is one bin
 of the FFT. The docs say so now, and nothing about the bands has changed.
+
+**Aurora** is a winter night at a lake: mountains in the snow, firs, the Milky Way, and up to eight curtains of light over
+it, mirrored in water or ice. A beat runs along the curtains and never lights the sky up as a whole. A Build draws them
+together into one quiet arc while the stars come out, and a Drop breaks out of its middle and becomes a storm. Every Section
+is another of four places, through a bank of mist. Rays cost nothing by the pixel, because the curtains are drawn as spots
+into a map in which every ray is a column. How much a storm flashes depends on where every fold is at that moment, so 112 of
+them were measured: 16% at the most and 4% in the mean. Curtains, Height and Stars keep their stored values.
 
 ### 9. Player Control
 
@@ -597,9 +605,8 @@ What was decided along the way, and where it is in the code.
 - **5.** Sliders do less at their upper ends, so that no single one makes a picture flash. Two of them at
   their ends together can still go over the limit: with Speed and Sensitivity at 3, Holidays gets 30%.
 - **5.** In a light Palette there is less of the light that comes with a beat, down to half in Mono: the Tunnel's
-  ring, the light on Aurora's ribbons, Nebula's heavy motes, and what Impact above 1 adds to its ring
+  ring, Nebula's heavy motes, and what Impact above 1 adds to its ring
   (`paletteRoom` in `Shared.h`). With more Glow that ring doesn't get brighter (`nebulaSky`).
-- **5.** Aurora doesn't draw the waveform any more. Its ribbons follow the registers.
 - **5.** One cover turns into the next in 0.8 s, and its colors stay for 4 s after it has gone. The App
   Store build doesn't offer Cover, because it has none.
 - **5.** On a new grid the Hits still set off the Pulses until the Count's first beat there, and `clockConfidence` is 0
@@ -667,6 +674,10 @@ What was decided along the way, and where it is in the code.
   scrolls, and a Drop never lands on that. On a first play the new display opens from the middle within a quarter of a beat,
   because a cut in the middle of a kick flashes. By the Hits, where the bass comes back counts as a Drop. The letters are
   drawn with two of macOS's fonts, and none is in the app.
+- **8c, Aurora.** Above 1, Sensitivity lifts what is quiet a quarter as much, and Speed counts with an exponent of 0.7 and
+  never makes the two largest folds faster, because whole curtains sweeping through the sky flash. By the Hits, where the bass
+  comes back is six tenths of a storm, and beats are weaker in a quiet part and in a roll. A Section's new place waits until
+  a storm has passed. `prepare` draws all four places at once.
 - **9.** After a no, the badge stops offering that Player. The menus and Settings still do. Settings has
   a new section for it, because there was no place to disconnect one.
 - **9.** Whoever comes from 1.4 with Spotify connected gets its covers in a local build only after turning
