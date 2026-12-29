@@ -304,7 +304,7 @@ Metal Shading Language (MSL — a C++ dialect). What they have in common is in t
   waveform, for any of them to use, and whatever else more than one of them needs. Every file
   includes it and gets its own copy of what is in it, so its functions are `static inline`.
 - **`MildRed.h`** takes the purity out of a red, because
-  [a pure one flashes sooner than anything else](visualizers.md#showing-the-beat). All but Bars use it.
+  [a pure one flashes sooner than anything else](visualizers.md#showing-the-beat).
 - **`Shared.metal`** has the functions that every pass can use, which are `fullscreenVertex` and the
   crossfade. The name of a vertex, fragment or kernel function has to be the only one of its
   kind in the app, so these can't be in a header.
@@ -505,20 +505,19 @@ These are the graphics idioms you'll meet in the shaders, all standard:
   Palettes are Íñigo Quílez's cosine palettes, `a + b·cos(2π(t + d))`, written that way. With a fourth
   term that goes around twice, the same formula runs through any four colors a quarter turn
   apart, which is how the four colors of a cover, or those of a visualizer's own, become a gradient
-  without a corner or a seam, for the price of the others. `Palettes.wave` is the same on the CPU, for the swatches, the
-  artwork tile and the light that Bars' columns throw on the desk. A test runs the shader's
-  and compares the two.
+  without a corner or a seam, for the price of the others. `Palettes.wave` is the same on the CPU, for the swatches,
+  the artwork tile and every color that a visualizer works out before it draws. A test runs the shader's and compares the two.
 - **Value noise / fBm** (`vnoise`, `fbm`): smoothly interpolated random
   values, then several octaves of it summed. The standard recipe for smoke,
   haze, and clouds.
 - **Signed-distance fields** (`sdRoundBox`, `sdSegment`): a function that returns
   how far a point is from the edge of a shape, negative inside it. Compared with
   the size of a pixel (`aaFill`), that gives an edge that is smooth at any
-  resolution. Bars' widgets and the room in Holidays are drawn this way.
+  resolution. The room in Holidays is drawn this way.
 - **Instanced quads**: one draw call for many four-vertex quads, the corners
   generated from the vertex index and the place worked out from the instance
-  index — no vertex buffer, no draw call per quad. Nebula's particles, every lit
-  LED in Bars and the sparks in Holidays are drawn this way. Metal _can_
+  index — no vertex buffer, no draw call per quad. Nebula's particles
+  and the sparks in Holidays are drawn this way. Metal _can_
   rasterize a single vertex as a screen-aligned square (`point_size`, which
   Aurora's stars use), but such a sprite is always axis-aligned. A quad can be
   **oriented**, which is what lets a particle stretch along its own velocity into a
@@ -547,8 +546,9 @@ These are the graphics idioms you'll meet in the shaders, all standard:
 - **Tone mapping**: all that light can add up to more than 1.0. Reinhard
   (`c/(1+c)`) with an S-curve (a smoothstep, which darkens the dark half and
   brightens the bright one) rolls it smoothly back into displayable range in
-  Nebula, Spectrum Tunnel and Aurora; Bars and Holidays, which are lit scenes and
-  not glows on black, use `1 - exp(-c)`, which leaves the dark end alone.
+  Nebula, Spectrum Tunnel and Aurora; Holidays, which is a lit scene and not a
+  glow on black, uses `1 - exp(-c)`, which leaves the dark end alone. All the others end with the
+  [finish](#the-finish).
 - **Dither**: smooth gradients near black show their 8-bit steps. A little fixed
   noise, less than one step, hides them.
 
@@ -588,10 +588,10 @@ its own, and works out which triangle is in front at each pixel _before_ it
 shades any. What follows is what turned out to matter on it, with the most
 useful first:
 
-- **Bake what doesn't move.** Bars' console and the room in Holidays are drawn
-  into a texture when the window or a setting changes, and read back one texel to
-  a pixel after that. What they store is not the finished color but the light,
-  or what the surface does with it, so moving light still falls on them.
+- **Bake what doesn't move.** The room in Holidays is drawn into a texture
+  when the window or a setting changes, and read back one texel to a pixel after
+  that. What it stores is not the finished color but the light, or what the
+  surface does with it, so moving light still falls on it.
 - **Compute smooth things small.** An aurora's glow, a flame and a haze have no
   fine detail, so a small grid stretched over the canvas looks the same as
   computing them for every pixel. Aurora's has 512 × 320 cells. Only what is sharp
@@ -603,8 +603,7 @@ useful first:
 - **Let the corners of triangles do it.** Light that changes slowly across a room
   is worked out at the vertices of a mesh, and the GPU interpolates it for free.
 - **Draw opaque where you can.** Nothing hidden by something opaque is ever
-  shaded, so overlapping costs nothing, and Bars can lay a quad with its own small
-  shader over everything that moves. Blending and `discard_fragment` give that up.
+  shaded, so overlapping costs nothing. Blending and `discard_fragment` give that up.
 - **Stay in the tile.** Nebula adds up its light in a target with 16-bit floats per
   channel, which can go past 1.0, and which never reaches memory (`.memoryless`):
   the last draw of the same pass reads it back and writes the finished color. A
@@ -635,7 +634,7 @@ Two traps when measuring:
 | Nebula          | an `Afterglow`                                                                                                | how many particles each mote stands for, on a new Density                                           | compute (simulation, sky) → haze, a sixth as wide and as tall → sharp light at full size, tone-mapped in the same pass                                                                                         |
 | Spectrum Tunnel | an `Afterglow`, the flight and the camera                                                                     | the rock, a stretch ahead of the flight                                                             | compute (the wall and the steam, then the light on every texel of it) → a mesh of the wall, with a depth buffer                                                                                                |
 | Aurora          | an `Afterglow`, the last two seconds of each register → one buffer                                            | more stars, on a canvas wider than any before                                                       | compute (512 × 320 grid) → that grid over the canvas, a crest strip per ribbon, a sprite per star                                                                                                              |
-| Bars            | console ballistics → one buffer                                                                               | the unlit console, on a new size, new colors or a new option                                        | that texture over the canvas, then an opaque quad per lit thing                                                                                                                                                |
+| Bars            | the columns, needles, lamps, the light and the camera                                                         | the letters, the dial and the wear of the surfaces, once                                            | the segments, the scope and a small picture of all that gives off light, then the machine with four samples per pixel, the lens, the glow and the film curve                                                   |
 | Holidays        | fuel history → one buffer                                                                                     | the room and the wood, on a new size or Decorations                                                 | compute (three sheets of flame) → meshes that light the bakes, then candles, bulbs and up to 232 sparks blended over them                                                                                      |
 | Night Drive     | where the car, the sun and the camera are                                                                     | nothing                                                                                             | the air, a quarter as wide and as tall → the land, the sky and the fences, with depths and four samples per pixel → the finish                                                                                 |
 | Event Horizon   | where the camera is, how hot the disk is, the rings and the front of a Section                                | the sky, one side of a cube in each of the first six frames                                         | compute (1,024 rays around the hole, the disk by distance and by angle) → one pass at full size → the finish                                                                                                   |
@@ -655,8 +654,8 @@ Two traps when measuring:
 | Rain            | the drops on the pane, which cars and people are out, and how bright each light of the street is              | the street and its lights, once for the eye and once small for the drops                            | the water, the mist and the glass, then the glow and the film curve                                                                                                                                            |
 
 On an M6 at 2880 × 1800 a frame takes the GPU 1.3 ms in Night Drive, where every pixel is made of light, up to
-3 ms in those that simulate something, and 0.09 to 0.13 ms in the first five. Before the work described
-under "Keeping it cheap" it took an M5 1.6 ms (Bars) to 24 ms (Spectrum Tunnel), and 0.11 to
+3 ms in those that simulate something, and 0.09 to 0.13 ms in Nebula, Spectrum Tunnel, Aurora and Holidays. Before the
+work described under "Keeping it cheap" it took an M5 up to 24 ms (Spectrum Tunnel), and 0.11 to
 0.19 ms after it. Filling the canvas with one flat color took 0.09 there.
 
 See [Visualizers](visualizers.md) for how each one turns audio into imagery.

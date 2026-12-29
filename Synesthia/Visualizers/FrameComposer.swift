@@ -116,8 +116,8 @@ struct FrameComposer {
         for option in descriptor.options {
             uniforms.setParameter(option.slot, to: Float(tuning.value(for: option)))
         }
-        // The other half of `calm`. Bars reads the damped `sensitivity` in its
-        // CPU simulation.
+        // The other half of `calm`. Bars, whose columns are exact,
+        // takes the quarter back (`MeterBridge.exact`).
         if uniforms.reduceMotion > 0.5 {
             uniforms.speed *= 0.5
             uniforms.sensitivity *= 0.75
@@ -208,8 +208,7 @@ struct FrameComposer {
         var turning = cover ?? (next, next, Self.coverDuration)
         turning.sinceChange += dt
         func shown() -> CoverColors {
-            // Exactly the new ones at the end, or Bars would go on drawing its console for a
-            // difference that nobody can see.
+            // Exactly the new ones at the end, for whoever draws something again when they change.
             guard turning.sinceChange < Self.coverDuration else { return turning.now }
             let t = turning.sinceChange / Self.coverDuration
             return turning.before.mixed(with: turning.now, t * t * (3 - 2 * t))

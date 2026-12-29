@@ -222,8 +222,7 @@ struct VizUniformsTests {
                 "orbits": 5, "spread": 6, "halos": 7, "impact": 8, "form": 9,
             ],
             "bars": [
-                "columns": 0, "segments": 1, "peaks": 2, "glow": 3,
-                "deskPanel": 4, "desk": 5, "channels": 6, "meters": 7,
+                "columns": 0, "segments": 1, "peaks": 2, "display": 3, "deskPanel": 4, "finish": 5,
             ],
             "holidays": [
                 "flameColor": 0, "flameHeight": 1, "flicker": 2, "sparks": 3,

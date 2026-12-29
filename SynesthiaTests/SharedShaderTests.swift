@@ -14,8 +14,8 @@ struct SharedShaderTests {
 
     // MARK: - Colors
 
-    /// `cosPalette` colors everything but the swatches in the options, the artwork tile and the light on the desk in
-    /// Bars. Those come from `Palettes`.
+    /// `cosPalette` colors everything but the swatches in the options, the artwork tile and what visualizers work
+    /// out on the CPU. Those come from `Palettes`.
     @Test func thePalettesAreTheSameOnBothSides() throws {
         for palette in Palettes.names.indices {
             var u = VizUniforms()

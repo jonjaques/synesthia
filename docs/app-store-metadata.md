@@ -64,8 +64,8 @@ spectrum, loud frequencies pushing the walls inward.
 Aurora — layered ribbons, one for each register of the music, which runs along
 them as waves and light.
 
-Bars — a studio console: LED columns with peak holds, VU needles, a waveform
-scope, and a desk of faders riding the mix.
+Bars — a hi-fi spectrum analyzer at night: LED columns with peak holds, two VU
+needles for left and right, and a stereo scope, on a desk that mirrors them.
 
 Holidays — a Yule log in a brick fireplace. Kicks climb the flames and throw
 sparks. Burn it natural, or in red and green, blue and silver, green, or violet.

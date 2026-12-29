@@ -450,13 +450,12 @@ struct FrameComposerTests {
         }
     }
 
-    /// The colors of the next song's cover come in over most of a second, in all of the visualizers. Bars has drawn
-    /// its console in the old ones and has to do it again, on every step of the way and never after it.
-    @Test func whenOneCoverFollowsAnotherAllOfThemChange() throws {
+    /// The colors of the next song's cover come in over most of a second, in all of the visualizers, on every step of
+    /// the way and never after it.
+    @Test func whenOneCoverFollowsAnotherAllOfThemChange() {
         var composer = FrameComposer()
         _ = covered(&composer, Self.red)
         let before = covered(&composer, Self.red)
-        let bars = try #require(VisualizerRegistry.shared.all.firstIndex { $0.id == "bars" })
         var last = before
         let frames = Int(FrameComposer.coverDuration * 60)
         for frame in 0...frames + 2 {
@@ -466,8 +465,6 @@ struct FrameComposerTests {
                 for index in 0..<4 { #expect(simd_distance(one.cover[index], other.cover[index]) < 0.05) }
                 if frame > 1, frame < frames - 1 { #expect(one.paletteWave != other.paletteWave) }
             }
-            let isRedrawn = BarsVisualizer.Furniture(now[bars]) != BarsVisualizer.Furniture(last[bars])
-            if frame > 1, frame < frames - 1 { #expect(isRedrawn) }
             last = now
         }
         for (one, other) in zip(before, last) {
@@ -475,8 +472,9 @@ struct FrameComposerTests {
             #expect(one.paletteWave != other.paletteWave)
         }
         let rested = covered(&composer, Self.blue)
-        #expect(BarsVisualizer.Furniture(rested[bars]) == BarsVisualizer.Furniture(last[bars]))
-        #expect(BarsVisualizer.Furniture(rested[bars]) != BarsVisualizer.Furniture(before[bars]))
+        for (one, other) in zip(last, rested) {
+            #expect(one.cover == other.cover && one.paletteWave == other.paletteWave)
+        }
     }
 
     /// Somebody skips through an album. Each cover starts from the colors that are showing.
@@ -502,8 +500,9 @@ struct FrameComposerTests {
             tuning.options[option.id] = Double(index) + 1
         }
         let uniforms = compose(&composer, tuning: tuning)
-        for (index, option) in descriptor.options.enumerated() {
-            #expect(uniforms[parameter: option.slot] == Float(index) + 1, "\(option.id)")
+        for option in descriptor.options {
+            // A choice only has as many values as it has names.
+            #expect(uniforms[parameter: option.slot] == Float(tuning.value(for: option)), "\(option.id)")
         }
     }
 

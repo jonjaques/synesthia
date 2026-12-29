@@ -85,6 +85,7 @@ classDiagram
     RainVisualizer --> RainNight : asks
     MurmurationVisualizer --> StarlingFlight : follows
     KaleidoVisualizer --> KaleidoScope : turns
+    BarsVisualizer --> MeterBridge : shows what it measures
     Visualizer <|.. NebulaVisualizer
     Visualizer <|.. TunnelVisualizer
     Visualizer <|.. AuroraVisualizer
@@ -443,21 +444,21 @@ All built-ins follow the same philosophy — _different registers drive
 different elements_, so the picture decomposes the music rather than just
 pulsing with loudness:
 
-| Audio feature               | Nebula                               | Spectrum Tunnel                                      | Aurora                                      | Bars                           | Holidays                             |
-| --------------------------- | ------------------------------------ | ---------------------------------------------------- | ------------------------------------------- | ------------------------------ | ------------------------------------ |
-| the beat                    | core surges + a shockwave out of it  | a push forward + a ring of light down the tunnel     | a light along each ribbon, stars, low jumps | console lamp + VU backlights   | flare, a shower of sparks            |
-| `bands[64]`                 | one band per particle (~1.4k each)   | how far the wall bulges in, and how bright, by angle | ribbon glow by height                       | column height + peak-hold caps | flame height by strip, string lights |
-| `waveform[256]`             | the oscilloscope ring                | rings around the bore                                | —                                           | the scope's trace              | —                                    |
-| `level` (RMS)               | the oscilloscope ring's fade         | scene exposure                                       | —                                           | the program VU needle          | firelight, coals                     |
-| `trebleBeat` (hi-hat)       | comets from the halo, dust lights up | glitter in the rock                                  | half the stars, a shiver in the highs       | —                              | crackle, half the string lights      |
-| `flux` (any onset)          | turbulence opens up                  | —                                                    | —                                           | console lamp                   | —                                    |
-| `centroid` (brightness)     | hue shift                            | hue shift                                            | hue shift                                   | hue shift                      | flame temperature                    |
-| sub-bands (`subBass`…`air`) | flicker, halos, haze, stars          | width of the bore, ridges, steam, ribs, glitter      | waves along each ribbon, fog, haze, stars   | the bay's eight indicator LEDs | coals (`subBass`)                    |
+| Audio feature               | Nebula                               | Spectrum Tunnel                                      | Aurora                                      | Holidays                             |
+| --------------------------- | ------------------------------------ | ---------------------------------------------------- | ------------------------------------------- | ------------------------------------ |
+| the beat                    | core surges + a shockwave out of it  | a push forward + a ring of light down the tunnel     | a light along each ribbon, stars, low jumps | flare, a shower of sparks            |
+| `bands[64]`                 | one band per particle (~1.4k each)   | how far the wall bulges in, and how bright, by angle | ribbon glow by height                       | flame height by strip, string lights |
+| `waveform[256]`             | the oscilloscope ring                | rings around the bore                                | —                                           | —                                    |
+| `level` (RMS)               | the oscilloscope ring's fade         | scene exposure                                       | —                                           | firelight, coals                     |
+| `trebleBeat` (hi-hat)       | comets from the halo, dust lights up | glitter in the rock                                  | half the stars, a shiver in the highs       | crackle, half the string lights      |
+| `flux` (any onset)          | turbulence opens up                  | —                                                    | —                                           | —                                    |
+| `centroid` (brightness)     | hue shift                            | hue shift                                            | hue shift                                   | flame temperature                    |
+| sub-bands (`subBass`…`air`) | flicker, halos, haze, stars          | width of the bore, ridges, steam, ribs, glitter      | waves along each ribbon, fog, haze, stars   | coals (`subBass`)                    |
 
 Nebula, Spectrum Tunnel and Aurora read the bands, the registers and the level from an
 [`Afterglow`](#showing-the-beat).
 
-Night Drive and all that come after it are from after the Beat Clock and the Song Map. What drives them is less
+Bars, Night Drive and all that come after it are from after the Beat Clock and the Song Map. What drives them is less
 this moment than the last beats and the song, so they have no column here. Their sections say what they take
 from where.
 
@@ -627,63 +628,138 @@ _and dim_, because a defocused sprite spreads a fixed amount of light over a
 larger area. Without that second half, any particle swinging past the camera
 becomes a solid disc over a third of the frame.
 
-### Bars (`BarsVisualizer` + the `bars…` shaders)
+### Bars (`BarsVisualizer` + `MeterBridge` + `Faceplate` + `Engraving` + the `bars…` shaders)
 
-A mixing console seen from the producer's chair, drawn with
-[signed-distance fields](rendering.md#drawing-techniques-used).
+A machine for measuring sound, photographed at night: a front of brushed black aluminum, two needle
+instruments with warm paper, an oscilloscope, two turned knobs, and across all of it a display with 40
+columns of light behind thick glass. It stands on a wooden desk that mirrors it. The camera is a little to
+one side of it. This is the visualizer that people read as an instrument, so **a bar shows its band,
+exactly**, and nothing about the picture may change that.
 
 ```mermaid
-flowchart TB
-    subgraph BRIDGE["meter bridge (drawn front-on)"]
-        BAY["VU meters · phosphor scope · 8 indicator LEDs"]
-        WALL["LED spectrum wall: 8 to 64 columns, peak caps, over-lamps"]
-        SHELF["gloss shelf — the wall's reflection"]
+flowchart LR
+    BRIDGE["MeterBridge, on the CPU:<br>columns, needles, scope,<br>lamps, light and camera"] --> MATRIX
+    PLATE["Faceplate: where<br>everything is"] --> MACHINE
+    subgraph FRAME["a frame"]
+        MATRIX["1. segments,<br>one pixel each"] --> LIGHT["3. a small picture of<br>all that gives off light"]
+        SCOPE["2. phosphor"] --> MACHINE
+        LIGHT --> MACHINE["4. the machine, from<br>back to front"]
+        MATRIX --> MACHINE
+        MACHINE --> LENS["5. depth of field"] --> FINISH["HDRFinish"]
     end
-    subgraph DESK["desk surface (floor projection)"]
-        STRIP["one channel strip per spectrum slice:<br>knob + LED collar · channel lamp · moving fader"]
-    end
-    BAY --> WALL --> SHELF --> STRIP
 ```
 
-Three things make it different from the three above:
+- **A column is the loudest of its bands**, with Sensitivity and nothing else. The Analyzer maps 66 dB to
+  0…1, and the scale on the left of the display says so. It goes up within two frames, stays there for 0.15
+  s, and then falls by 79 dB a second. The wait is there for rolls. Without it the top segments went out and
+  on again between sixteenths, and in a Build the display flashed on up to 28% of a 10° field.
+  `aColumnShowsItsBandsExactly` and `theSegmentsAreAsHighAsTheColumn` hold the CPU half and the shader to
+  it.
+- **The hertz are written where the Analyzer has them.** Its 64 bands aren't equal steps for the ear in the
+  bass. Each has at least one value of the FFT to itself, and those are 23 Hz apart at 48 kHz, so up to 850
+  Hz every band is one of them. `MeterBridge.place(ofHertz:rate:)` counts them as the Analyzer does, for the
+  rate of the sound (`AudioSnapshot.sampleRate`), and leaves out what no band has. When the letters were
+  equally far apart, the column over "125" showed 390 Hz. `theHertzAreBelowTheColumnsThatHaveThem` plays
+  tones into the Analyzer to check that.
+- **The light of a column is at its top**, where one reads it, and falls off to a seventh of that below. All
+  of it equally bright was a pastel area with nothing to look at. The height stays exact: every segment that
+  should be on is on. When a column falls, that light comes down more slowly, by 0.4 a second and not by
+  1.2. When it fell along, each hit lit every place on the way twice, once as the top went up past it and
+  once as it came back. At a Sensitivity of 3 a small window flashed on 27% of itself.
+- **A peak hangs for 0.85 s** and then falls faster and faster. After a Drop all of them hang at the top for
+  a bar, whatever the columns do below them.
+- **The needles are VU meters**, one for each channel: a spring that takes 300 ms to 99% and gets 1.3% too
+  far, as IEC 60268-17 has it. What Normalize Loudness adds counts for them too.
+- **The scope draws left against right**, turned by 45°, so mono is an upright line and a wide mix a cloud.
+  It only gets what is between 200 Hz and 6 kHz. Kick and bass are the loudest there is in most music and
+  the same on both sides, and with them the scope of every song was a stick. Hi-hats made a ball of hair out
+  of everything else. It has a gain of its own, which follows within seconds, so a figure is as large in a
+  quiet song. What is loud goes on getting larger toward the edge, but it never reaches it. Both this and
+  the needles read `frame.snapshot.stereo`.
+- **Four lamps count the bar**, the first in the color of what is loud. In a waltz the fourth stays dark,
+  and in a longer bar the other three go on taking turns. By the Hits alone each Hit lights the next one.
+  The rows of small lamps on both sides of them fill up during a Build, from the ends to the middle. With a
+  Song Map they are full just as the Drop comes. Without one nobody knows when that is, so the last few are
+  left for the Drop.
+- **The Pulse is in the light, and not in the display.** The bulbs behind the needles go from half to more
+  than full with it, and the studio light on the metal and the desk gets up to two thirds brighter. It also
+  pushes the studio light a step farther along its way, so the streaks on the brushed metal and the knobs
+  jump with every beat. The display is the largest and brightest thing here, and it only does what its bands
+  do. Where the Hits lead, a Pulse is worth 60% in the bulbs and 30% in the studio light, since that is a
+  drum and not always the beat. More of it in the studio light made the beat harder to see, not easier.
+- **The room is as bright as the music is loud**, down to half of that in a quiet part, over a second and a
+  half. **In a Build it goes dark** and the camera gets closer. The display and the lamps stay as they are,
+  and the bulbs lose a quarter. **With the Drop the light comes back at once and is 60% stronger than
+  before**, which takes a bar to go. The display alone doesn't do that: in a Build it is often fuller than
+  after it. The camera jumps, and the display's light reaches farther over the metal.
+- **Each Section has another display and other colors.** Bars and mirrored bars take turns, and a quiet
+  part, with an Energy under 0.58, gets the one that scrolls. There is little to see in the bars then, and
+  something in what has just been. In the first moments of a Section the Energy is still that of the part
+  before, so the display waits for two beats before it decides. Then the new layout opens from the middle
+  like a shutter, within three quarters of a beat. A column always has one of the two and never both, or it
+  would show two heights at once. The camera goes to the other side of the machine, and the right knob turns
+  to the new layout.
+- **With a Drop it is a cut**, to bars or mirrored bars and never to the scrolling display. That shows the
+  past, and the past is the quiet Build then: all that had just come back was a single row at the bottom.
+  The colors are always others than those of the last Drop. A cross-fade flashed on up to 30% of a small
+  window, because the columns of the hi-hats came on, went out and came on again while everything else came
+  in. Without a Song Map a Drop is only known 0.07 s after its kick. The display is full of that by then,
+  and a cut puts out half of what has just come on, which macOS's detector gave 13 of 100. So there the
+  shutter opens, three times as fast as with a Section. It begins in the same frame, and the detector gives
+  that 1 of 100.
+- **By the Hits it does all of that too.** The bass that comes back (`riseHit`) is a Drop: the peaks, the
+  row of lamps, the light, the camera and the fast shutter. A Section is half a minute there. It waits for
+  three seconds, and if the bass comes back in that time or has done so in the last eight, the two are one
+  change.
+- **There are three sets of colors**, all of them about equally bright, or a Drop that brings the next one
+  could make the room darker. `kBarsPlaces` says where they are in each Palette. A step of the same length
+  in all of them ended up where a Palette is nearly black. `barsLit` gives a color the light that it should
+  have, and half of what a deep red or blue can't have as white. `everySetOfColorsHasAsMuchLight` tries all
+  of them, and two covers.
+- **Scrolling goes up a row at a time.** A row is half a beat, or a whole one at a low Speed, and shows the
+  loudest that every column was in it. If the rows glided, each of them would be a mix of two moments and
+  nothing would have an edge. With rows of a quarter of a beat everything moved up eight times a second, and
+  a small window flashed on 30% of itself. `barsHeardIn` reads the bands of a column one by one from
+  `frame.music.past`. `bandAgo` goes smoothly from one band to the next, so its columns showed something
+  that no band had. What has just been struck is bright, and what only goes on is a dim tail, so a kick is a
+  line that travels up from where it says NOW. The peaks belong to the moment and not to the past, so there
+  are none but for a bar after a Drop.
+- **What gives off light is drawn once more**, into a small picture of the front with all its smaller sizes
+  (`map`). The metal around the display, the edge of the glass, the frames, the knobs and the polish of the
+  desk get their light from there. A small size is what a rough surface sees, or one that is far away. A new
+  lamp has to be in `Machine.lights` for that, which `everyLightIsInTheList` looks after. Only the glow
+  right around a lamp is drawn by itself (`barsHaloFragment`), because a small size of a small thing is a
+  square.
+- **The desk shows the machine shorter than it is**, by as much as the window needs, at most 2.4 times. At
+  its real height a wide window only had the feet of the columns in it. Those are always lit, so there lay a
+  bar of light on the wood in which nothing moved.
+- **The parts are solids** that a vertex function makes from an outline and a profile, drawn from back to
+  front with four samples and without a depth buffer. A new part needs three things: its solids in
+  `BarsVisualizer.Machine`, a call in `BarsVisualizer.build` after everything that is behind it, and a place
+  in `Faceplate.parts`, where the tests look for what overlaps. Whatever lies behind an opening is a window:
+  the shader follows the ray on to the needle, its shadow and the paper. How far away a pixel is follows
+  from which plane it is on, and that is all `barsLensFragment` needs for the depth of field.
+- **Another window gets another machine** (`Faceplate`). A square has no knobs and no scope, and one of 32:9
+  puts the needles beside the display. The camera backs off until all four corners of the front are in the
+  picture. `nothingOverlapsAndNothingIsOutside`, `noLetterIsCovered` and `theWholeMachineIsInThePicture` try
+  many shapes, because at 480 × 480 the old one overlapped itself.
+- **The letters are written once** (`Engraving`), with the fonts of the Mac, and the ones that would be too
+  small to read in a window are left out. Each layout has a scale of its own. On black metal they are white
+  and always 2.6 times as bright as what is behind them, because a word right under the studio light went
+  missing. On silver and champagne they are black, and that metal gets more of the light in the room.
+- **With Reduce Motion** the columns and needles do the same as always, because they are the instrument.
+  `FrameComposer` takes a quarter off the Sensitivity then, and `MeterBridge.exact` puts it back. The Pulse
+  is a quarter as strong, and the camera hardly moves.
+- **It can run all night.** Everything that adds up is a `Double` and starts over at a whole turn, and
+  nothing goes by `u.time`.
+- **It costs** 1.5 to 2 ms at 2880 × 1800, estimated in turns with Silk while others were drawing, and 112
+  MB. The front isn't shaded underneath what stands on it, which is more than half of its pixels. The lens
+  takes one sample where the picture is sharp, and 7 to 20 elsewhere, by how large the disc is.
 
-- **Almost all of it is furniture.** `barsBakeFragment` draws the console with
-  everything switched off into a texture, which stays good until the window, the
-  colors or an option changes. With the Palette Cover the next song counts as well. A frame reads that back one texel to a pixel and
-  lays an opaque quad over each place where something moves: a lit LED, a needle,
-  the scope, the two ends of a channel strip. The texture holds light, not color,
-  and its alpha says how much of the light that moves over a spot gets through to
-  it. That is how the sweep across the metal, the lamps behind the meters and the
-  spill on the desk still move over a baked console.
-- **The console's physics runs on the CPU.** Everything a meter does with a
-  _time constant_ needs memory between frames, which a fragment shader has
-  none of: attack/release ballistics per column, peak caps that hang and then
-  accelerate downward, motorized-fader lag, multi-second knob drift, and the
-  damped-spring integration that gives the VU needles their overshoot (the
-  left needle is a true ~300 ms VU ballistic, the right a 50 ms peak meter
-  with a slow return). The result is one small float array — see
-  `BarsVisualizer.Slot`, mirrored by the `kBars…` constants in Bars.metal —
-  bound at `buffer(3)`. The shaders draw that state and read hardly any audio
-  themselves: the scope shows the waveform, the indicators next to it show the
-  sub-bands, and the spectral centroid shifts the hue of whatever is lit.
-- **Everything is measured in screen-height units**, so a lens or a knob keeps
-  its shape at any window aspect: `uv` is 0…1 on both axes, so a y distance is
-  already in height units and an x distance becomes one by multiplying by the
-  aspect ratio. The soft edge of every shape on the bridge is then one value,
-  `aa`, 1.4 pixels wide.
-
-The desk is a textbook floor projection: a fixed world width appears `dy`
-wide on screen, where `dy` is the distance below the horizon, so world x is
-`(screen x)/dy` and world depth is `1/dy`. Widgets are laid out in those world
-coordinates and foreshorten for free. Their anti-aliasing width is
-differentiated analytically rather than with `fwidth()`, which would be
-undefined in the pixel quads straddling the horizon.
-
-Bars also finishes differently: vibrance (a boost of saturation), then
-`1 - exp(-x)` instead of the Reinhard + S-curve that Nebula, Spectrum Tunnel and
-Aurora end with. Those are additive glow on black, where the S-curve's midtone
-crush is what keeps them from looking milky; this one is lit hardware, and the same
-curve would swallow the panel, the desk, and every unlit lens.
+Options: **Columns**, **LED segments** (0 makes tubes of the columns), **Peak hold** (0 turns the peaks
+off), **Display** (With the Song, or always one of the three layouts), **Finish** (black, silver or
+champagne) and **Show desk panel** (without the desk the machine fills the window). Speed is how fast the
+camera and the studio light wander, and at a low one a row of the scrolling display is a whole beat.
 
 ### Holidays (`HolidaysVisualizer` + the `holidays…` shaders)
 
@@ -703,7 +779,7 @@ stages:
    lay the flames over the result. Whatever moves by itself is blended on top:
    stockings, candle flames, string lights, and the sparks, as instanced quads.
 
-- **The flame carries the music upward.** `HearthFire` (CPU, like Bars' ballistics)
+- **The flame carries the music upward.** `HearthFire` (CPU, like the ballistics of Bars)
   keeps the last 0.8 s of _fuel_, which is how loud a strip's slice of the spectrum
   was, for sixteen strips across the fire. The shader reads further back in that
   history the higher up the flame it is drawing. A kick is therefore a bulge that
@@ -733,8 +809,8 @@ stages:
   multiple of 1/32 is enough.) Integrating also means the Speed slider changes the
   rate without jumping the fire to another frame.
 
-It finishes with Bars' exposure curve rather than the S-curve, for Bars' reason:
-it is a lit room, not a glow on black.
+It finishes with an exposure curve rather than the S-curve, because it is a lit
+room and not a glow on black.
 
 ### Night Drive (`NightDriveVisualizer` + `NightRide` + the `night…` shaders)
 

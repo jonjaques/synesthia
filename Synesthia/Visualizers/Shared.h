@@ -253,7 +253,7 @@ static inline float bandAt(constant float* bands, float x) {
 
 // Samples the 256-point waveform at x in 0...1, averaged with its neighbors
 // to soften single-sample spikes. It snaps to whole samples, which shows as
-// steps in anything drawn along x; `waveLerp` in Bars.metal doesn't.
+// steps in anything drawn along x. `sampleAt` doesn't.
 static inline float waveAt(constant float* wave, float x) {
     int i = int(clamp(x, 0.0, 0.9999) * 255.0);
     int a = max(i - 1, 0), b = min(i + 1, 255);

@@ -242,6 +242,9 @@ Synesthia/
     ├── WinterShore.swift         …its trees, reeds and pond, and how each visit begins
     ├── KaleidoScope.swift        How far Kaleido's picture grows in every frame, and which of thirty looks it has
     ├── KaleidoColors.swift       …and its five colors in every Palette, all sets of them about as bright
+    ├── MeterBridge.swift         What Bars' columns, needles and lamps show, and where its light and camera are
+    ├── Faceplate.swift           …where everything is on its front, in a window of any shape
+    ├── Engraving.swift           …and the letters on it
     ├── InkHand.swift             What Ink's five brushes do, and what pushes its water
     └── <Name>Visualizer.swift    …and the class of each: NebulaVisualizer, InkVisualizer, …
 

@@ -17,7 +17,7 @@
 //    light is smooth, so the mesh's vertices work it out. Whatever moves by
 //    itself goes on top: stockings, candle flames, bulbs, and the sparks.
 //
-// Units are screen heights, as in Bars, with x centered: p.y runs 0…1 up the
+// Units are screen heights, with x centered: p.y runs 0…1 up the
 // frame and p.x runs ±aspect/2. The wall is the plane z = 0, and the firebox
 // (z > 0) and the hearth slab (z < 0) are found by intersecting a ray from
 // `kHearthEye`, which is what makes their bricks converge.
@@ -298,7 +298,7 @@ static float hearthVeil(float2 p) {
 
 // ---- the grade ----
 
-// Vibrance and an exposure curve, like Bars: this is a lit room, and the
+// Vibrance and an exposure curve: this is a lit room, and the
 // S-curve the glowing visualizers end with would crush the brick to black.
 //
 // Returns how dark the light leaves a pixel, from 1 (black) down to 0 (white):

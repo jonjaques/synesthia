@@ -5,8 +5,8 @@ true with every commit, so that the next session can go on from here.
 
 **Now:** packages 0 to 7, 9, 10, 12 to 15 and 17 are done, and of the visualizers Night Drive, Event Horizon,
 Silk, Cymatics, Fireworks, Mycelium, Ink, Pulsar, Lissajous, Laser Show, Ferrofluid, Medusa, Marbling, Murmuration,
-Rain and Kaleido. Cathedral is being reviewed on a local branch `2.0/cathedral` on the mini, and so are the five of 1.4,
-anew. The first half of package 18, which needs no finished visualizers, is in draft PR #93 on
+Rain, Kaleido and Bars anew. Cathedral is being reviewed on a local branch `2.0/cathedral` on the mini, and so are the other
+four of 1.4, anew. The first half of package 18, which needs no finished visualizers, is in draft PR #93 on
 `synesthia-2-release`. What a review of the whole app found between the packages is settled.
 
 On December 27, 2026, Jon wrote: "Keep in mind that you are smarter and better than those who
@@ -26,7 +26,7 @@ plan, the lines under "Done when" and people's stored settings stay.
 |       7 | The song                                             | done    | see below              |
 |      8a | Night Drive                                          | done    | see below              |
 |      8b | Event Horizon, Silk, Cymatics, Fireworks, Mycelium   | done    | see below              |
-|      8c | Nebula, Spectrum Tunnel, Aurora, Bars, Holidays anew | in work |                        |
+|      8c | Nebula, Spectrum Tunnel, Aurora, Bars, Holidays anew | in work | Bars is in, see below  |
 |       9 | Player Control                                       | done    | see below              |
 |      10 | Naming songs                                         | done    | see below              |
 |      11 | Ink, Ferrofluid, Pulsar, Kaleido, Laser Show, Medusa | done    | see below              |
@@ -228,6 +228,7 @@ All of them are measured once more at the end, with nothing else running.
 | Rain          | about 2.4 ms, estimated            | 106 MB | 0.69, 14 ms         | 6.2, 4.7, 9.4 and 15.6%                   | 9.2, 13.9 and 8.2%   |
 | Murmuration   | about 2.3 ms, estimated            | 79 MB  | 0.69, 0 ms          | 3.1, 3.1, 6.2 and 12.5%                   | 4.8, 6.7 and 5.0%    |
 | Kaleido       | 1.6 to 2 ms, estimated             | 139 MB | 0.68, 14 ms         | 7.8, 15.6, 15.6 and 18.8%                 | 8.2, 4.0 and 4.2%    |
+| Bars          | 1.5 to 2 ms, estimated             | 112 MB | 0.61, 0 ms          | 7.8, 6.2, 6.2 and 12.5%                   | 15.8, 30.5 and 16.6% |
 
 **Ink** is watercolor on wet paper, on simulated water, and the first bright picture in the app. On a
 Drop it throws a flower of paint. In drum and bass a beat still moves less than half as much of the page as in
@@ -310,6 +311,19 @@ in the gap. No visit begins like the one before it.
 in it, and a beat makes one ring of petals. The picture is kept as angle by logarithm of the distance, so growing is a move
 along its rows and it stays sharp for as long as it is seen. A Build draws all of it together, a Drop throws it apart into
 another look and turns the way around for four bars. There are thirty looks before one comes back.
+
+### 8c. The five of 1.4, anew
+
+None of them has code or a picture from before, only its name, its id and the settings that people have stored.
+Their numbers are in the table above.
+
+**Bars** is a hi-fi spectrum analyzer on a desk at night. It is the one that people read as an instrument, so a column shows
+its bands exactly, and the hertz below it are right: a test plays tones to check them. Two needles show left and right, a
+scope shows the stereo picture, four lamps count the bar, and a row of lamps fills in a Build. Every Section brings another
+display or other colors, and a Drop another display at once. Columns, LED segments, Peak hold and Show desk panel keep their
+stored values. Glow, Desk, Channels and Meters are gone, and Display and Finish are new.
+While it was built it turned out that the 64 bands aren't as far apart as everything said: up to about 800 Hz each is one bin
+of the FFT. The docs say so now, and nothing about the bands has changed.
 
 ### 9. Player Control
 
@@ -600,6 +614,10 @@ What was decided along the way, and where it is in the code.
 - **8b, Silk.** Figures change with a bar, but for the beginning of a Build, music without a beat, and the Hits, where any
   Hit will do (`SilkCloth.change`). The upper half of Speed does half of what it says (`SilkCloth.pace`), and the middle
   ignores a Sensitivity above 1.75, because both flashed.
+- **8c, Bars.** The Pulse is in the bulbs behind the needles, the studio light and the lamps, never in the display. A quiet Section
+  scrolls, and a Drop never lands on that. On a first play the new display opens from the middle within a quarter of a beat,
+  because a cut in the middle of a kick flashes. By the Hits, where the bass comes back counts as a Drop. The letters are
+  drawn with two of macOS's fonts, and none is in the app.
 - **9.** After a no, the badge stops offering that Player. The menus and Settings still do. Settings has
   a new section for it, because there was no place to disconnect one.
 - **9.** Whoever comes from 1.4 with Spotify connected gets its covers in a local build only after turning

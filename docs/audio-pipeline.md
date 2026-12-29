@@ -311,7 +311,7 @@ flowchart TD
     IN["Mono samples and their time,<br>from the SoundIntake"] --> WIN["Sliding window:<br>last 2048 samples (~43 ms)"]
     WIN -- "every 1024 new samples" --> HANN["Hann window<br><i>fade chunk edges to avoid spectral leakage</i>"]
     HANN --> FFT["2048-point FFT (vDSP)<br>→ 1024 magnitude bins"]
-    FFT --> BANDS["64 log-spaced bands, 30 Hz–16 kHz<br><i>matches how pitch is perceived</i>"]
+    FFT --> BANDS["64 bands, 30 Hz–16 kHz, log-spaced from 800 Hz up<br><i>matches how pitch is perceived</i>"]
     BANDS --> DB["dB mapping → 0…1<br><i>matches how loudness is perceived</i>"]
     DB --> SMOOTH["Attack/release smoothing<br><i>rise fast, fall slow</i>"]
     SMOOTH --> FEAT["Derived features"]
@@ -331,6 +331,11 @@ what looks right on screen:
    8k→16k Hz. The 64 band edges are placed geometrically so each band spans
    an equal frequency _ratio_. Without this, the entire bass line would
    occupy two bins and the top half of the display would be hiss.
+
+   That is so from about 800 Hz up. Below it the bins are too far apart, and every band has one of its
+   own: at 48 kHz the first 34 bands are 23 Hz wide each, from 47 to 844 Hz, and at 96 kHz the first 43
+   are 47 Hz wide, up to 2 kHz. So whoever writes hertz below a picture has to count as `rebuildBandEdges` does, for
+   the `sampleRate` of the Snapshot. `MeterBridge.place(ofHertz:rate:)` does it for Bars.
 
 3. **Decibel mapping.** Loudness perception is also logarithmic. Raw
    magnitudes would make everything but the loudest peak invisibly small;
@@ -384,11 +389,17 @@ Everything below is computed from the band array and packed into
 | `stereoRate`              | How many of those samples make a second            | From the source, 50,000 at the most                  |
 | `level`                   | Overall loudness                                   | RMS of the window, dB-mapped (plus auto-gain)        |
 | `bass` / `mid` / `treble` | Coarse register energies                           | Averages over band ranges                            |
-| `components[8]`           | Finer named sub-bands (sub-bass … air)             | Averages over ranges mapped from fixed Hz edges      |
+| `components[8]`           | Finer named sub-bands (sub-bass … air)             | Averages over fixed ranges of the bands (see below)  |
+| `sampleRate`              | How many samples a second the sound has            | From the source                                      |
 | `beat`                    | Kick-drum envelope: 1 on a hit, exponential decay  | Bass energy vs. its own running average (see below)  |
 | `trebleBeat`              | Hi-hat/snare-snap envelope; decays faster          | Same scheme over the top bands                       |
 | `flux`                    | "How much _new_ energy just arrived" — any onset   | Sum of positive per-band changes between passes      |
 | `centroid`                | Spectral brightness (dark ↔ airy)                  | Energy-weighted mean band index                      |
+
+The edges of the eight sub-bands are given in hertz, 30, 60, 150, 400, 1,200, 3,000, 6,000, 10,000 and 16,000, as
+if all bands were log-spaced. Since those below 800 Hz aren't, the lower five are higher than that. At 48 kHz they
+end at about 210, 420, 660, 1,150 and 2,700 Hz, which puts the kick and the bass line into the first two. Every
+visualizer is tuned to them as they are.
 
 ### Beat detection
 

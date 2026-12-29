@@ -75,8 +75,8 @@ struct CoverPictureTests {
     }
 
     /// The song changes and nothing else does. A second later the picture is the one that the new cover makes by
-    /// itself, so nothing in it is left of the old one, and that isn't the old picture. Bars has painted its console in
-    /// the colors of the first cover and has to do it again.
+    /// itself, so nothing in it is left of the old one, and that isn't the old picture. Whoever has painted something in the
+    /// colors of the first cover has to do it again.
     @Test func anotherCoverIsAnotherPicture() async throws {
         func differences(_ one: [UInt8], _ other: [UInt8]) -> [Int] {
             zip(one, other).map { abs(Int($0) - Int($1)) }
