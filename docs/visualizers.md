@@ -542,8 +542,6 @@ What the next person mustn't undo:
   fills the tunnel (`0.8 * wound` in `full`): a quiet one was thin rims on black up to the last frame. With Sensitivity
   below 1 the sound leaves the glass dark, so there a Build lights the glass itself and the Drop has less light
   (`dampened`).
-- **Ask macOS's detector several times, at the pace of a display.** On the same frames it can say 0 five times and 40
-  the sixth time, more often so while the Mac is busy.
 - **The opening is black or has a star in it.** A light that faded in at its full size looked like a ball stuck in the
   tunnel, and a gray haze around a point at the edge looked like an eyeball. So the star only shows in the last half
   of a Build with a map, begins as a point and gets larger, its glow comes last (`w * w`), and it is gone in the first
@@ -835,8 +833,7 @@ What it took, and what somebody who changes it should not undo:
   Build with a Song Map it said up to 87 of 100 in Ocean. The shell was still bright where it left the
   picture, so its light came and went within a third of a second. Now it gets weaker on the way
   (`frame.shock`), the old part comes back from the dark so slowly that the front is there first (`dark`), and
-  the beats right after a Drop have less light. The detector doesn't say the same twice about the same frames,
-  so ask it twenty times and look at how often it says more than 10.
+  the beats right after a Drop have less light.
 - **Noise is what the march takes its time for**, and fine noise most of all, because every look is somewhere
   else in memory. A second look at a finer one was half of the march in the ring and in the bowl, and hardly
   anybody saw it. So there is one, only where `edge` is over 0.42, and the uneven part of a front, of a cavity
@@ -1227,6 +1224,9 @@ the GPU so little time that they are made again in each frame.
   only, and at the views of the first round of a song. After changing any of this, look at 1920 × 1200 with Tilt and
   Speed at their ends, at the other views, and at 2560 × 720. For that one, put black above and below it until it is
   16:10. The count takes the width for a 16:10 screen's, and without that it says 90% where there is nothing.
+- **The smallest disk is all next to the hole**, where the blaze and the wave of a Drop begin. So the whole of it came on
+  within a few frames, out of the darkest moment of the Build, and macOS's detector gave that 43 of 100 in Mono, where 10 is
+  the limit. Below 1, Disk Size takes up to half of the darkness and half of the wave away (`held`). The detector says 5 now.
 - **What is less bright is also colder**, down to amber and at any time. White or blue gas that is dim is gray: next to
   the hole it looked like ash, and the comets like chalk. So a comet has a white head and an amber tail. The coldest gas
   is sienna, with more green than blue in it. It was crimson once, and with the blue of the sky behind it that made
@@ -1239,7 +1239,9 @@ the GPU so little time that they are made again in each frame.
 - **The camera goes right through the plane of the disk**, at Tilt 0 all the time and otherwise between two Sections.
   The front of the disk is thinner than a pixel then. No filter finds what no pixel hits: it was gone, or torn into
   dots. Light is hardly bent between there and the camera, so `horizonFront` works out where it is without the table
-  and draws it as a line at least 1.6 pixels thick. It takes over where the front is less than 32 pixels high.
+  and draws it as a line at least 1.6 pixels thick. It takes over where the front is less than 32 pixels high, and less
+  than 8 with the smallest disk, whose end is further away. With 32 for all of them that one had a black cut at both
+  ends in a small window.
 - **What lifts the gas ends where a ray grazes the plane.** Such a ray could meet lifted gas anywhere, and the rings
   around the hole had notches. Everywhere else the lift may move a ray by a part of its way to the camera and no more,
   because a real one would have to go through the hill. If you change any of this, draw a series of frames through the
@@ -3316,6 +3318,9 @@ make visualizers ARGS=--help
   that is in Rain's picture in the second round of the house song lit up a third of a 10° field with every stroke of a
   roll, and Event Horizon's camera dived into its disk by the Hits as it does on a Drop. Both had passed
   everything else.
+- **Five of macOS's detectors look at the same frames, and the one that saw most counts.** On a Mac with nothing else to
+  do they agree to the last digit. On a busy one the detector leaves frames out and says less: 8 to 18 of 100 about
+  frames that are an 18, and now and then 0. It hardly ever says more. So a 0 from a busy Mac proves nothing by itself.
 - **`flashes.jpg` shows where it flashes**, for the second of each passage in which it flashes most, and
   for only the worst passage of each Palette and slider. Red is too often. The remedy is under
   [Showing the beat](#showing-the-beat).
@@ -3331,9 +3336,9 @@ make visualizers ARGS=--help
   Two runs of the same code draw the same pixels. After a change that shouldn't be seen, that proves
   it. With `--strict` a picture that only one of the two runs has counts as a difference.
 
-- **`--draft` is for working on one.** It leaves out GPU time and macOS's detector, which say something else while
-  the Mac is busy. So it needn't wait until other checkouts have measured, and several can run at once. All the
-  other numbers are the same. The last run has to be a whole one.
+- **`--draft` is for working on one.** It leaves out GPU time, which is too high while the Mac is busy, and macOS's
+  detector, which says too little then. So it needn't wait until other checkouts have measured, and several can run at
+  once. All the other numbers are the same. The last run has to be a whole one.
 
 Everything lands in `build/visualizers/runs/`, a folder per run and about 55 MB per visualizer.
 `build/visualizers/latest` is the last one. Costs only compare on one Mac, and while it has nothing

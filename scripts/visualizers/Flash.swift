@@ -269,9 +269,14 @@ nonisolated struct FlashMeter {
 }
 
 /// The detector behind "Dim flashing lights" in macOS. It sees what the counts above can't, and it misses
-/// strobes between two grays or two reds, so a picture has to pass all of them. Its answer is only the same
-/// every time when nothing else keeps the Mac busy.
+/// strobes between two grays or two reds, so a picture has to pass all of them.
+///
+/// On a Mac with nothing else to do it says the same every time. On a busy one it leaves frames out and says less:
+/// 8 to 18 of 100 about frames that are an 18, and now and then 0. So several look at once, and the one that saw
+/// most is right.
 nonisolated final class MacDetector {
+    /// How many look at the same frames.
+    static let several = 5
     /// The strongest flashing so far, from 0 to 100.
     private(set) var strongest: Float = 0
     private let processor = MAFlashingLightsProcessor()

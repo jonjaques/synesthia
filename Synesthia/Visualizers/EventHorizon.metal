@@ -437,7 +437,10 @@ struct HorizonFront {
 static float horizonThin(constant VizUniforms& u, constant HorizonFrame& f, float outer) {
     float high = abs(f.away.y) * f.away.w * 0.5 * u.resolution.y * f.right.w;
     high *= 1.0 / max(f.away.w - 0.9 * outer, 1.5) - 1.0 / (f.away.w - kHorizonInner);
-    return 1.0 - smoothstep(16.0, 32.0, high);
+    // The end of a smaller disk is further away and holds together longer. With the same limit for all of them the
+    // smallest had a black cut at both ends in a small window.
+    float size = min(u.p[kHorizonDisk], 1.0), few = 16.0 * size * size;
+    return 1.0 - smoothstep(few, 2.0 * few, high);
 }
 
 static HorizonFront horizonFront(constant VizUniforms& u, constant HorizonFrame& f, float3 look,
