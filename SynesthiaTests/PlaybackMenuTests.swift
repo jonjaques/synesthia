@@ -198,17 +198,27 @@ struct PlaybackMenuTests {
 
     /// The Director has brought one on, and whoever turns "Change with the Music" off keeps it, also at the next launch. The
     /// switch in the menu bar is the one of Settings and the gallery.
-    @Test func turningTheDirectorOffInTheMenuKeepsWhatIsOn() throws {
+    @Test func turningTheDirectorOffInTheMenuKeepsWhatIsOn() async {
         let store = OwnStore(.demo, ["director": true])
         let app = AppStage(store).app
         app.directVisualizer("tunnel")
-        func press() throws {
-            try choose("Change with the Music", in: VisualizerCommands(appState: app) { _ in })
+        // Whoever opens a menu sees the checkmark first. A press on a switch means the opposite of what that says, and on
+        // a busy Mac it can be a moment late.
+        func press(_ state: NSControl.StateValue) async {
+            let menu = NSHostingMenu(rootView: VisualizerCommands(appState: app) { _ in })
+            let title = "Change with the Music"
+            await eventually {
+                menu.update()
+                return menu.item(withTitle: title)?.state == state
+            }
+            menu.performActionForItem(at: menu.indexOfItem(withTitle: title))
         }
-        try press()
+        await press(.on)
+        await eventually { !app.director.isOn }
         #expect(!app.director.isOn && app.visualizerID == "tunnel")
         #expect(AppStage(store).app.visualizerID == "tunnel")
-        try press()
+        await press(.off)
+        await eventually { app.director.isOn }
         #expect(app.director.isOn && app.visualizerID == "tunnel")
     }
 
