@@ -101,7 +101,7 @@ over the cover. There are none from Spotify. macOS asks once for each.
 | **Night Drive**     | An endless road into the sun, through hills the music raises                                          |
 | **Event Horizon**   | A black hole that bends the light of its burning disk                                                 |
 | **Silk**            | A cloth woven out of light, folded and unfolded by the music                                          |
-| **Cymatics**        | Sand that jumps into a new figure on every bar                                                        |
+| **Cymatics**        | Sand that jumps from figure to figure with the bars                                                   |
 | **Fireworks**       | Fireworks on the beat over a city by the water                                                        |
 | **Mycelium**        | Living threads that branch, meet and feed on the music                                                |
 | **Ink**             | Watercolor that five brushes paint on wet paper                                                       |
