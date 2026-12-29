@@ -633,7 +633,7 @@ Two traps when measuring:
 | Lissajous       | the two strongest notes in each third of both channels (a transform of 4,096 samples, 11 µs), and the figures | –                                                                                  | the phosphor, half as wide and as tall, with the light of three beams → the tube: glass, grid, phosphor, and the beams once more → the finish                                                                                                               |
 | Rain            | the drops on the pane, which cars and people are out, and how bright each light of the street is              | the street without its lights, once                                                | the street and its lights, small for the drops → what is wiped and the water, half as wide and as tall → the street and its lights for the eye → the mist and the glass, then the glow and the film curve                                                   |
 
-On an M6 at 2880 × 1800 a frame takes the GPU 1.3 ms in Night Drive and up to 3 ms in the most expensive ones.
+On an M6 at 2880 × 1800 a frame takes the GPU 0.7 ms in Ink, 1.3 in Night Drive and 2.9 in Holidays, which is the most.
 Filling the canvas with one flat color took an M5 0.09 ms.
 
 See [Visualizers](visualizers.md) for how each one turns audio into imagery.

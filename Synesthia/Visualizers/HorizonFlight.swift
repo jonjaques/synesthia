@@ -179,7 +179,10 @@ nonisolated struct HorizonFlight {
 
         let build = simd_smoothstep(0.04, 0.55, u.build)
         follow(&dark, build, up: 0.5, down: 0.10, dt)
-        frame.dark = dark
+        // A small disk is all next to the hole, where a Drop lights it. So all of it came on within a few frames, out of
+        // the darkest moment of the Build, and that is a flash. It gets less dark, and the wave has less light.
+        let held = 1 - 0.5 * simd_smoothstep(0, 0.5, 1 - size)
+        frame.dark = dark * held
         // In a dense mix there can be half a minute without a Hit. Then the gas makes up for the light of the rings, or
         // the loudest part of a song would be darker than the one before it.
         let alone = onlyHits ? 0.3 * u.energy * simd_smoothstep(1, 3, Float(sinceKick)) : 0
@@ -195,7 +198,7 @@ nonisolated struct HorizonFlight {
         // Right after one they are no brighter with more Ring Strength either.
         frame.ringLight *= 1 - max(0.65 * dark, blaze * (1 - 0.25 / max(u.p3, 1)))
         frame.waveAt = (Self.inner * Self.inner + 60 * sinceBounce).squareRoot()
-        frame.waveLight = bounce * exp(-1.1 * sinceBounce) * (isCalm ? 0.35 : 1)
+        frame.waveLight = bounce * exp(-1.1 * sinceBounce) * (isCalm ? 0.35 : 1) * held
         // Something falls in for the last eight beats, and is through the horizon when it comes.
         let falls = u.clockConfidence > 0 && u.toDrop < 8
         follow(&fall, falls ? 1 : 0, up: 0.5, down: 0.05, dt)

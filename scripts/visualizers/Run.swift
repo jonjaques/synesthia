@@ -3,8 +3,8 @@ import Foundation
 /// A whole run: a process for each visualizer, one after another, and a report of what they found.
 ///
 /// A process, because the memory of one would count what the one before left behind. One after another, and
-/// in turns with runs from other checkouts, because the flash detector in macOS gives other numbers while the
-/// Mac is busy.
+/// in turns with runs from other checkouts, because on a busy Mac a frame takes longer and the flash detector in
+/// macOS sees less.
 struct Run {
     private let command: Command
     private let folder: URL

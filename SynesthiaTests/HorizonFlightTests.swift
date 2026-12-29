@@ -567,13 +567,16 @@ struct HorizonFlightTests {
     }
 
     /// Ten seconds with a Build of eight up to a Drop, and what follows.
-    private func drop(rate: Double, top: Float = 0.5) -> [(time: Double, frame: HorizonFlight.Frame)] {
+    private func drop(
+        rate: Double, top: Float = 0.5, disk: Float = 1
+    ) -> [(time: Double, frame: HorizonFlight.Frame)] {
         var flight = HorizonFlight()
         return (0..<Int(14 * rate)).map { step in
             let time = Double(step) / rate
             let u = Self.uniforms(beats: time * 2, dt: Float(1 / rate)) {
                 $0.build = time < 10 ? top * Float(max(time - 2, 0) / 8) : 0
                 $0.sinceDrop = time < 10 ? VizUniforms.farAway : Float((time - 10) * 2)
+                $0[parameter: EventHorizonVisualizer.Opt.disk] = disk
             }
             return (time, flight.advance(u))
         }
@@ -607,6 +610,20 @@ struct HorizonFlightTests {
         #expect(closest < usual - 1 && closest > 9)
         #expect(try abs(at(13.9).away.w - usual) < 0.6)
         #expect(try at(13.9).blaze < 0.1 && at(13.9).waveLight < 0.02)
+    }
+
+    /// The smallest disk came on all at once with a Drop, out of the dark. It keeps some of its light in a Build and gets
+    /// less from the wave, and the usual one has nothing of that.
+    @Test func aSmallDiskIsHeldBackAroundADrop() throws {
+        func around(_ size: Float) throws -> (dark: Float, wave: Float) {
+            let frames = drop(rate: 60, top: 1, disk: size)
+            let before = try #require(frames.last { $0.time <= 9.9 }).frame
+            return try (before.dark, #require(frames.last { $0.time <= 10.1 }).frame.waveLight)
+        }
+        let (usual, small, between) = try (around(1), around(0.5), around(0.75))
+        #expect(abs(small.dark - 0.5 * usual.dark) < 1e-3 && abs(small.wave - 0.5 * usual.wave) < 1e-3)
+        #expect((small.dark...usual.dark).contains(between.dark))
+        #expect(try around(1.5) == usual)
     }
 
     /// The same at 30 and at 120 frames a second.
@@ -812,13 +829,14 @@ struct HorizonFlightTests {
 
     /// From within its plane the disk is thinner than a pixel. Its front has to be there all the same, right across the
     /// hole: it was gone, or a dotted line. With Tilt at 0 the camera goes through that plane by itself.
-    @Test func theFrontOfTheDiskNeverGoesOut() async throws {
+    @Test(arguments: [1, 0.5])
+    func theFrontOfTheDiskNeverGoesOut(disk: Double) async throws {
         let context = try #require(MetalRenderContext.shared)
         let workshop = VisualizerWorkshop(
             device: context.device, library: context.library, pixelFormat: .bgra8Unorm)
         let visualizer = try #require(
             await workshop.build(EventHorizonVisualizer.descriptor.make, width: 640, height: 400))
-        let dark = try darkColumns(of: visualizer, context)
+        let dark = try darkColumns(of: visualizer, disk: disk, context)
         // It was on both sides of the plane and in it.
         #expect(dark.map(\.height).min()! < -0.02 && dark.map(\.height).max()! > 0.02)
         #expect(dark.contains { abs($0.height) < 0.001 })
@@ -827,9 +845,34 @@ struct HorizonFlightTests {
         }
     }
 
+    /// That line takes away what is drawn right above it, and so it left a black cut at both ends of a small disk whose
+    /// front was high enough without it. So in a small window, from where the camera stands at the end of a Build, there is
+    /// none, and in the plane there is one for every disk.
+    @Test(arguments: [0.5, 0.75, 1] as [Float])
+    func theLineIsOnlyForAThinFront(disk: Float) throws {
+        func thin(tilt: Float) throws -> Float {
+            var flight = HorizonFlight()
+            var (u, frame) = (VizUniforms(), HorizonFlight.Frame())
+            for step in 0..<600 {
+                u = Self.uniforms(beats: Double(step) / 30) {
+                    ($0.resolution, $0.build) = (SIMD2(480, 480), 1)
+                    $0[parameter: EventHorizonVisualizer.Opt.tilt] = tilt
+                    $0[parameter: EventHorizonVisualizer.Opt.disk] = disk
+                }
+                frame = flight.advance(u)
+            }
+            frame.away.y = tilt == 0 ? 0 : frame.away.y
+            return try SharedShader.answers(
+                "float4(horizonThin(u, f, kHorizonDeep * u.p[kHorizonDisk]))", [(u, 0)],
+                in: SharedShader.File("EventHorizon.metal", "HorizonFrame", [frame]))[0].x
+        }
+        #expect(try thin(tilt: 1) < 0.05)
+        #expect(try thin(tilt: 0) == 1)
+    }
+
     /// Flies with Tilt at 0, and counts the columns of pixels in the hole that the disk leaves dark.
     private func darkColumns(
-        of visualizer: any Visualizer, _ context: MetalRenderContext
+        of visualizer: any Visualizer, disk: Double, _ context: MetalRenderContext
     ) throws -> [(height: Float, columns: Int)] {
         let (width, height) = (640, 400)
         let size = MTLTextureDescriptor.texture2DDescriptor(
@@ -841,7 +884,7 @@ struct HorizonFlightTests {
         snapshot.bands = snapshot.bands.map { _ in 0.5 }
         (snapshot.bass, snapshot.level) = (0.5, 0.5)
         var tuning = VisualizerTuning.defaults(for: EventHorizonVisualizer.descriptor)
-        (tuning.options["tilt"], tuning.speed) = (0, 3)
+        (tuning.options["tilt"], tuning.options["disk"], tuning.speed) = (0, disk, 3)
         var (composer, flight) = (FrameComposer(), HorizonFlight())
         var dark: [(height: Float, columns: Int)] = []
         for step in 0..<240 {

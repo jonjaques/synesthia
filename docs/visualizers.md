@@ -549,8 +549,6 @@ What the next person mustn't undo:
   fills the tunnel (`0.8 * wound` in `full`): a quiet one was thin rims on black up to the last frame. With Sensitivity
   below 1 the sound leaves the glass dark, so there a Build lights the glass itself and the Drop has less light
   (`dampened`).
-- **Ask macOS's detector several times, at the pace of a display.** On the same frames it can say 0 five times and 40
-  the sixth time, more often so while the Mac is busy.
 - **The opening is black or has a star in it.** A light that faded in at its full size looked like a ball stuck in the
   tunnel, and a gray haze around a point at the edge looked like an eyeball. So the star only shows in the last half
   of a Build with a map, begins as a point and gets larger, its glow comes last (`w * w`), and it is gone in the first
@@ -604,7 +602,7 @@ What the next person mustn't undo:
 - **With Reduce Motion** the camera glides, a ring goes past every other beat, only every other beat sends off a
   light, the Build winds half as far, and a Drop only has its light.
 - **It can run all night.** The road is a `Double`, and shaders only ever get distances from the camera.
-- **What it costs:** 2.1 ms at 2880 × 1800, where Night Drive takes 1.3, and 5.6 ms at 5120 × 2880. It takes 94 MB, the
+- **What it costs:** 2.1 ms at 2880 × 1800, where Night Drive takes 1.3, and 5.5 ms at 5120 × 2880. It takes 94 MB, the
   canvas included. For the half second in which rings rush past, the GPU needs about a quarter more.
 
 It has six Options. **Twist** is how far each ring is turned against the next, up to nearly half of a side, where it
@@ -725,9 +723,7 @@ is worked out from it:
   whole number of times.
 - **With Reduce Motion** the storm comes slowly and is a small one, and the rays don't meet in the picture. The folds
   don't sway, and every other beat runs along the curtains.
-- **It costs** about 2.4 ms at 2880 × 1800 on an M6, right after a Drop, and 7 ms at 5120 × 2880. The Mac was never
-  quiet while it was measured, so that is the best of many measurements. Drawn in turns with Night Drive, frame by
-  frame, it takes 1.3 to 1.5 times as long as that. It has 201 MB, and with the canvas 244 of the 250 that the tool
+- **It costs** 2.0 ms at 2880 × 1800 on an M6, right after a Drop, and 4.2 ms at 5120 × 2880. It has 201 MB, and with the canvas 244 of the 250 that the tool
   allows. A third are the four lands and a quarter is the map.
 
 **Curtains** is how many there are in a storm, and fewer in proportion when less is going on. **Height** is how far
@@ -844,8 +840,7 @@ What it took, and what somebody who changes it should not undo:
   Build with a Song Map it said up to 87 of 100 in Ocean. The shell was still bright where it left the
   picture, so its light came and went within a third of a second. Now it gets weaker on the way
   (`frame.shock`), the old part comes back from the dark so slowly that the front is there first (`dark`), and
-  the beats right after a Drop have less light. The detector doesn't say the same twice about the same frames,
-  so ask it twenty times and look at how often it says more than 10.
+  the beats right after a Drop have less light.
 - **Noise is what the march takes its time for**, and fine noise most of all, because every look is somewhere
   else in memory. A second look at a finer one was half of the march in the ring and in the bowl, and hardly
   anybody saw it. So there is one, only where `edge` is over 0.42, and the uneven part of a front, of a cavity
@@ -991,8 +986,7 @@ flowchart LR
   is a quarter as strong, and the camera hardly moves.
 - **It can run all night.** Everything that adds up is a `Double` and starts over at a whole turn, and
   nothing goes by `u.time`.
-- **It costs** 1.5 to 2 ms at 2880 × 1800, estimated in turns with Silk while others were drawing, and 112
-  MB. The front isn't shaded underneath what stands on it, which is more than half of its pixels. The lens
+- **It costs** 1.8 ms at 2880 × 1800 and 5.1 ms at 5120 × 2880, and 155 MB with the canvas. The front isn't shaded underneath what stands on it, which is more than half of its pixels. The lens
   takes one sample where the picture is sharp, and 7 to 20 elsewhere, by how large the disc is.
 
 Options: **Columns**, **LED Segments** (0 makes tubes of the columns), **Peak Hold** (0 turns the peaks
@@ -1087,8 +1081,8 @@ that does is the fire, the lights in the garland, and what both of them throw in
   anything painted again: that would be more work whenever the GPU has too much of it. The tiles of a portion don't wait
   for each other (`.concurrent`), or the GPU runs dry after each of them and takes three times as long. For the same
   reason no tile may be in a portion twice: each adds its rays to what it reads.
-- **It is close to its limits.** In a moment in which nobody else draws, a frame of 2880 × 1800 takes 2.6 ms, and one
-  of Night Drive 1.4. The gas has half a millisecond of that, the picture of the flames a quarter of one, and the logs and
+- **It is close to its limits.** A frame of 2880 × 1800 takes 2.9 ms right after a Drop, where 3 is the limit, and
+  one of 5120 × 2880 5.5 ms. The gas has half a millisecond of that, the picture of the flames a quarter of one, and the logs and
   the coals, which are a twenty-fifth of the canvas, almost as much as the gas. Of its 246 MB 93 are the room, and while
   another one is painted for the same shape of window there are two of those. A canvas of 5120 × 2880 has a room of 6
   million pixels, and stretches it by half.
@@ -1237,6 +1231,9 @@ the GPU so little time that they are made again in each frame.
   only, and at the views of the first round of a song. After changing any of this, look at 1920 × 1200 with Tilt and
   Speed at their ends, at the other views, and at 2560 × 720. For that one, put black above and below it until it is
   16:10. The count takes the width for a 16:10 screen's, and without that it says 90% where there is nothing.
+- **The smallest disk is all next to the hole**, where the blaze and the wave of a Drop begin. So the whole of it came on
+  within a few frames, out of the darkest moment of the Build, and macOS's detector gave that 43 of 100 in Mono, where 10 is
+  the limit. Below 1, Disk Size takes up to half of the darkness and half of the wave away (`held`). The detector says 5 now.
 - **What is less bright is also colder**, down to amber and at any time. White or blue gas that is dim is gray: next to
   the hole it looked like ash, and the comets like chalk. So a comet has a white head and an amber tail. The coldest gas
   is sienna, with more green than blue in it. It was crimson once, and with the blue of the sky behind it that made
@@ -1249,7 +1246,9 @@ the GPU so little time that they are made again in each frame.
 - **The camera goes right through the plane of the disk**, at Tilt 0 all the time and otherwise between two Sections.
   The front of the disk is thinner than a pixel then. No filter finds what no pixel hits: it was gone, or torn into
   dots. Light is hardly bent between there and the camera, so `horizonFront` works out where it is without the table
-  and draws it as a line at least 1.6 pixels thick. It takes over where the front is less than 32 pixels high.
+  and draws it as a line at least 1.6 pixels thick. It takes over where the front is less than 32 pixels high, and less
+  than 8 with the smallest disk, whose end is further away. With 32 for all of them that one had a black cut at both
+  ends in a small window.
 - **What lifts the gas ends where a ray grazes the plane.** Such a ray could meet lifted gas anywhere, and the rings
   around the hole had notches. Everywhere else the lift may move a ray by a part of its way to the camera and no more,
   because a real one would have to go through the hill. If you change any of this, draw a series of frames through the
@@ -1274,9 +1273,8 @@ the GPU so little time that they are made again in each frame.
   Ring Strength are how bright those are.
 - **Nothing measures stripes.** The streaks are thin and irregular, and none of the checks counts how many
   stand side by side.
-- **What it costs:** about 2.1 ms at 2880 × 1800 on an M6 and 5.8 ms at 5120 × 2880, right after a Drop, when the disk
-  fills the picture. Those are the quickest frames of hundreds on a Mac that had other work to do, so they say what it
-  can't be less than. 112 MB with the canvas at 2880 × 1800, most of it in `HDRFinish`, and 17 MB of it for the sky.
+- **What it costs:** 2.2 ms at 2880 × 1800 on an M6 and 6.1 ms at 5120 × 2880, right after a Drop, when the disk
+  fills the picture. 112 MB with the canvas at 2880 × 1800, most of it in `HDRFinish`, and 17 MB of it for the sky.
   It keeps no picture from one frame to the next.
 
 ### Silk (`SilkVisualizer` + `SilkCloth` + the `silk…` shaders)
@@ -1382,7 +1380,8 @@ folded they lie close and it is bright. The light is worked out and not collecte
   To let the light come more slowly made it worse.
 - **With Reduce Motion** it changes its figure once per Section. Nothing pulls at it, a Build wrings it
   half as far, no beat runs along the rope as a hump or tightens it, and a Drop is only another Section.
-- **It costs** a little less than twice as much as Night Drive, the most right after a Drop, and 75 MB. Half of the time goes
+- **It costs** 2.7 ms at 2880 × 1800 right after a Drop, when it is the most, 5.8 ms at 5120 × 2880, and 118 MB with
+  the canvas. The limit is 3 ms. Half of the time goes
   into the pixels of the cloth: where it lies in ten layers, all ten are drawn. No single lookup in them stands out.
   What helped was `silkDye`, halves instead of floats, and one sample, because with several every value has to be
   brought to a place inside the triangle first.
@@ -1489,8 +1488,7 @@ for a simulation whose picture is made of solid things and not of light added up
 - **The stones aren't blended.** Each says which of the four samples of a pixel it covers (`[[sample_mask]]`),
   so their edges are smooth, the nearest is in front, and nothing is sorted. They are drawn before the plate,
   which then only fills what is left. Those deep down in a pile are left out.
-- **It costs about 2.1 ms at 2880 × 1800 and 127 MB.** The time is an estimate from a Mac that was busy: 1.2 to
-  1.9 times what Night Drive took in the same minutes, mostly 1.6. More than half of it goes by the number of
+- **It costs 2.7 ms at 2880 × 1800, 6.0 ms at 5120 × 2880, and 127 MB.** More than half of it goes by the number of
   grains, and that by their size, because together they always cover the same share of the plate. With grains
   half as large there would be four times as many. Drawing one is cheap as it is: a fragment function
   without the roots and without the `discard` was no faster.
@@ -1741,10 +1739,8 @@ Its Options are Colonies (with One, all of them follow the same trails, and with
 ahead a tip smells: fine nets or few thick threads), Wander (how much a tip goes astray) and Relief (how round and
 high the threads are, and above 1 how low the light comes in).
 
-All of it needs 153 MB. At 2880 × 1800 its passes took 2.6 to 3.2 ms together, while other runs were using the GPU as
-well: 0.6 to 0.7 ms for the tips, 0.3 for the trail, 0.2 to 0.3 for the body and the rings, 0.1 for the haze, 0.7 to
-0.9 for the threads at full size and 0.6 to 0.8 for `HDRFinish`. The limit is 3 ms, so it has yet to be measured on a
-quiet Mac.
+All of it needs 154 MB, and 2.3 ms at 2880 × 1800 or 4.4 ms at 5120 × 2880. The tips, the threads at full size and
+`HDRFinish` take about a quarter of that each, and most of the rest goes to the trail, the body and the rings.
 
 ### Ink (`InkVisualizer` + `InkHand` + the `ink…` shaders)
 
@@ -1877,7 +1873,7 @@ moves the paint.
   Speed either, because then the page flashes and is a few huge slabs. Swirl is how many curls there are and
   how frayed the edges get: at 0 the paint runs like silk. Pigment is how
   much is on the brushes, and Paper how rough the sheet is and how much pigment lies in its valleys.
-- **What it costs**: less than 2 ms of GPU time at 2880 × 1800 on an M6 and less than 3 ms at 5120 × 2880, and
+- **What it costs**: 0.7 ms of GPU time at 2880 × 1800 on an M6 and 1.4 ms at 5120 × 2880, and
   142 MB. The two layers have two thirds of the canvas's pixels a side, at least 720 on the shorter one if the
   canvas has them, and never more than 1,200, because wet paint has nothing sharper. The water costs the same at
   any size. While a page is painted a frame has eight steps at 60 frames a second and costs that much more, for a
@@ -1991,8 +1987,7 @@ The rest:
 - **Options.** Spikes is how high they are. Pool is how much of it is open: at 0 there are spikes up to the edge of
   the picture, and at 2 they are an island in moving water. Lamps is how bright those are. Film is a film of oil,
   whose colors take over from those of the lamps, as in a soap bubble. At 0 the colors are only those of the Palette.
-- **What it costs**: an estimate of 2.4 ms at 2880 × 1800 on an M6, 1.7 times what Night Drive takes. That is from the
-  quickest of many frames of both, drawn in turns on a busy Mac. It takes 73 MB there, and 197 MB at 5120 × 2880. The
+- **What it costs**: 2.4 ms at 2880 × 1800 on an M6 and 6.5 ms at 5120 × 2880, and 115 MB with the canvas. The
   depth of field is about a sixth of the time. Fewer lamps, a coarser mesh, or two samples for a pixel in place of
   four, saved next to nothing.
 
@@ -2088,9 +2083,7 @@ than a pixel nor a flicker.
   without that.
 - **It can run all night.** The noise goes by the beat that a moment had. That starts over after 1,024 of them, and the
   noise with it, so there is no seam.
-- **It costs less than Night Drive.** Next to a dozen other runs an M6 needed 44 to 82% of what Night Drive took at
-  2880 × 1800, and 46 to 64% at 5120 × 2880. How many milliseconds that is on a Mac with nothing else to do isn't
-  measured yet. It has 95 MB at 2880 × 1800, the canvas included.
+- **It costs less than Night Drive**: 0.8 ms at 2880 × 1800 and 1.9 ms at 5120 × 2880. It has 95 MB at 2880 × 1800, the canvas included.
 
 Its Options: **Lines**, how many there are, which show the same beats finer or coarser. It is fifteen to twenty-two of
 them, because a beat always takes whole lines. **Height** of the ridges; **Tilt**, from low over the lines, where they lie
@@ -2227,9 +2220,8 @@ in it.
   middle after a Drop, because nothing falls inward to fill the hole. Another Section has no front that runs through the
   picture. All of it turns into the next look within two seconds. The average of two such pictures is gray halfway, so
   each place has the one that is brighter there.
-- **What it costs:** 97 MB at 2880 × 1800, and 43 of those are the two copies of the picture. The time is an estimate of
-  1.6 to 2 ms at 2880 × 1800 on an M6. Other runs were using the GPU, and in turns with Night Drive, which takes 1.33 ms
-  there, it took 1.2 to 1.5 times as long. At 5120 × 2880 the two took about the same. The first pass is always the
+- **What it costs:** 1.8 ms at 2880 × 1800 on an M6 and 3.6 ms at 5120 × 2880, and 139 MB with the canvas. 43 of those
+  are the two copies of the picture. The first pass is always the
   same, because its two million pixels don't go by the size of the canvas.
 - **It can run all night.** Steps start over at every ring and angles at every turn, and what goes by the beats is
   counted in Doubles.
@@ -2336,7 +2328,8 @@ arms and phones up. Every bar has another cue, as if somebody ran the show, and 
 - **In silence the whole rig is on.** Its lasers glide from one place to the next every few seconds, and a slow wave
   goes through the bands that the beams and the wall get. For the clips that show the past, `laserPast` has the same
   wave.
-- **What it costs**: about as much as Night Drive, and one and a half times that while the jets are on. Beams look up
+- **What it costs**: 2.3 ms at 2880 × 1800 and 6.1 ms at 5120 × 2880 while the jets are on, about two thirds of that
+  otherwise, and 99 MB. Beams look up
   the fog at 65 places along their way and not in every pixel, the sheets are at a quarter of the size, the jets are
   drawn in a shape as narrow as they are, and nothing is drawn behind somebody's back. Without the last the crowd
   alone cost more than all the light.
@@ -2444,9 +2437,7 @@ beat is a stroke of some of them.
   test: how fast the view turns after a Drop, how large anybody gets with Depth, and how large in a wide window. In a
   window that isn't wide all of them are smaller for the same reason, and in a very wide one the large one is no larger
   than at 16:10.
-- **Cost.** About one and a half times as much as Night Drive, so 2.0 to 2.2 ms at 2880 × 1800 on an M6, and 71 MB. That
-  is an estimate from a Mac that was busy. Drawn in turns with Night Drive right after a Drop, the cheapest frames took
-  2.07 to 2.18 ms and those of Night Drive 1.38 to 1.44. Most of it is the glow and the glass of the large one. Who gets
+- **Cost.** 2.2 ms at 2880 × 1800 on an M6 right after a Drop, 4.2 ms at 5120 × 2880, and 114 MB with the canvas. Most of it is the glow and the glass of the large one. Who gets
   the fine mesh goes by who it is, the three largest, and not by how large it is at the moment. When it did, a bell
   changed its lines while everybody looked at it. The far ones and the small ones of a bloom are all drawn at once, with
   eight tentacles each.
@@ -2607,8 +2598,7 @@ How it is drawn:
 - **It waits for a cover to hold still** (`MarblingTable`). `FrameComposer` takes 0.8 seconds from one to the next, and
   the four hues that are furthest apart are other ones in nearly every frame of that, so all of the page jumped from
   color to color. Now they are picked once, at the end, and the page turns into them within half a second.
-- **What it costs:** 92 MB at 2880 × 1800. An M6 took about 2 ms for a frame there and less than 4 at 5120 × 2880, while
-  other runs were using the GPU as well.
+- **What it costs:** 1.0 ms at 2880 × 1800 on an M6 and 2.1 ms at 5120 × 2880, and 134 MB with the canvas.
 
 ### Murmuration (`MurmurationVisualizer` + `StarlingFlight` + `WinterDusk` + `WinterShore` + the `starling…` shaders)
 
@@ -2836,7 +2826,7 @@ so the last four beats can be seen down the nave.
   it is.
 - **It can run all night.** Which window has which glass goes by the number of the bay, and those start over
   after 4,080, which is 85 great roses. The dust comes back after four bays, and `drift` starts over as well.
-- **It costs some 2.5 ms at 2880 × 1800 and 120 MB.** Nearly 1 ms of that is what the stone does at every pixel,
+- **It costs 2.6 ms at 2880 × 1800, 5.4 ms at 5120 × 2880, and 121 MB.** Nearly 1 ms of that is what the stone does at every pixel,
   0.4 the air and 0.15 the picture of the light. The last two don't depend on the size of the window. Fewer triangles
   far away, fewer suns and leaving out the air outside the walls were all tried and save next to nothing.
 
@@ -2944,8 +2934,7 @@ gets darker and deeper. The only one that hears left and right.
 - **Options.** Tube is how round the glass is and how much it mirrors. Afterglow is how long the phosphor glows (at 1
   it is down to a third after half a beat) and somewhat how brightly, because twice as long and half as bright looked
   like nothing at all. Focus is how wide the spot is, and Grid how bright the grid is.
-- **It costs** on the GPU about what Night Drive does, 0.6 to 1.0 times as much in nine measurements in turns, and that
-  takes 1.3 ms at 2880 × 1800 when nobody else is drawing. Its textures are 63 MB. A twin doubles the beams, and with
+- **It costs** 1.1 ms at 2880 × 1800 and 2.9 ms at 5120 × 2880, and 105 MB with the canvas. A twin doubles the beams, and with
   Reduce Motion the old figures are drawn beside the new ones for 0.9 s.
 
 ### Rain (`RainVisualizer` + `RainEvening`, `RainStreet`, `RainNight` and `RainPane` + the `rain…` shaders)
@@ -3052,9 +3041,8 @@ Options: **Rain** is how much falls and runs. At 0 there are still a hundred dro
 beat. **Mist** is how much of the glass is foggy, and at 0 every light keeps its rim. **Lights** is how large the disks
 are. **Wind** is which way the water leans.
 
-At 2880 × 1800 on an M6 it takes about 2.3 ms in a verse, 2.5 ms in a Build and 2.0 ms with the street in focus. Those
-are the fastest frames of a Mac that others were drawing on, not a run that had the GPU to itself. It takes 106 MB, and
-239 MB on a display with 5K.
+At 2880 × 1800 on an M6 it takes 1.8 ms with the street in focus, right after a Drop, and 4.8 ms at 5120 × 2880. A verse
+takes about a sixth more than that, and a Build a quarter. It has 148 MB with the canvas.
 
 ## Adding a visualizer, step by step
 
@@ -3337,6 +3325,9 @@ make visualizers ARGS=--help
   that is in Rain's picture in the second round of the house song lit up a third of a 10° field with every stroke of a
   roll, and Event Horizon's camera dived into its disk by the Hits as it does on a Drop. Both had passed
   everything else.
+- **Five of macOS's detectors look at the same frames, and the one that saw most counts.** On a Mac with nothing else to
+  do they agree to the last digit. On a busy one the detector leaves frames out and says less: 8 to 18 of 100 about
+  frames that are an 18, and now and then 0. It hardly ever says more. So a 0 from a busy Mac proves nothing by itself.
 - **`flashes.jpg` shows where it flashes**, for the second of each passage in which it flashes most, and
   for only the worst passage of each Palette and slider. Red is too often. The remedy is under
   [Showing the beat](#showing-the-beat).
@@ -3352,9 +3343,9 @@ make visualizers ARGS=--help
   Two runs of the same code draw the same pixels. After a change that shouldn't be seen, that proves
   it. With `--strict` a picture that only one of the two runs has counts as a difference.
 
-- **`--draft` is for working on one.** It leaves out GPU time and macOS's detector, which say something else while
-  the Mac is busy. So it needn't wait until other checkouts have measured, and several can run at once. All the
-  other numbers are the same. The last run has to be a whole one.
+- **`--draft` is for working on one.** It leaves out GPU time, which is too high while the Mac is busy, and macOS's
+  detector, which says too little then. So it needn't wait until other checkouts have measured, and several can run at
+  once. All the other numbers are the same. The last run has to be a whole one.
 
 Everything lands in `build/visualizers/runs/`, a folder per run and about 55 MB per visualizer.
 `build/visualizers/latest` is the last one. Costs only compare on one Mac, and while it has nothing
