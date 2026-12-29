@@ -151,10 +151,12 @@ final class CanvasChrome {
         }
     }
 
-    /// The window is closed.
+    /// The window is closed. SwiftUI can keep what was in it, and a timeline that is there goes on drawing. Whoever opens
+    /// the window again finds the pods, because `ContentView` touches it.
     func close() {
         panel = nil
         waiting?.cancel()
+        isVisible = false
     }
 
     // MARK: - Full screen

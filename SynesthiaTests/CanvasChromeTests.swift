@@ -123,6 +123,18 @@ struct CanvasChromeTests {
         #expect(chrome.panel == nil && chrome.isVisible)
     }
 
+    /// The song's timeline draws for as long as the pods are there, and nobody would see it.
+    @Test func aClosedWindowDrawsNoTimeline() {
+        let chrome = CanvasChrome()
+        chrome.panel = .gallery
+        chrome.close()
+        #expect(chrome.panel == nil && !chrome.isVisible)
+        // SwiftUI can bring the same one back.
+        chrome.touch()
+        #expect(chrome.isVisible)
+        chrome.close()
+    }
+
     /// The pods have faded, and there would be nothing for VoiceOver or Switch Control to go to
     /// (`pods-gone-for-switch-and-voice-control`).
     @Test func turningOnVoiceOverBringsThePodsBack() async {
