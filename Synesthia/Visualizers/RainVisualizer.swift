@@ -208,37 +208,48 @@ final class RainVisualizer: Visualizer {
         return texture
     }
 
-    /// The street without its lights. It takes the GPU a few milliseconds, once, on the workshop's queue. The
-    /// canvas can have any size after that.
+    /// The street without its lights, once, on the workshop's queue. The canvas can have any size after that. It takes
+    /// an M6 36 ms, so it is drawn in strips, or whoever is on the canvas meanwhile would stand still for that long.
     private nonisolated static func drawn(
         _ plan: RainStreet, _ pipeline: any MTLRenderPipelineState, _ device: any MTLDevice
     ) throws -> any MTLTexture {
         let texture = try mipmapped(device, .rgba8Unorm, streetSize.x, streetSize.y, "Rain street")
-        let pass = MTLRenderPassDescriptor()
-        pass.colorAttachments[0].texture = texture
-        pass.colorAttachments[0].loadAction = .dontCare
-        pass.colorAttachments[0].storeAction = .store
-        guard let commands = device.makeCommandQueue()?.makeCommandBuffer(),
-            let encoder = commands.makeRenderCommandEncoder(descriptor: pass)
-        else { throw VisualizerError.allocationFailed("Rain street") }
-        func set<Value>(_ values: [Value], _ index: Int) {
-            values.withUnsafeBytes {
-                encoder.setFragmentBytes($0.baseAddress!, length: $0.count, index: index)
-            }
+        guard let queue = device.makeCommandQueue() else {
+            throw VisualizerError.allocationFailed("Rain street")
         }
-        set(plan.houses, 0)
-        set(plan.towers, 1)
-        set([SIMD2(Int32(plan.houses.count), Int32(plan.towers.count))], 2)
-        set([1 / SIMD2<Float>(streetSize)], 3)
-        set(plan.wires, 4)
-        encoder.setRenderPipelineState(pipeline)
-        encoder.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
-        encoder.endEncoding()
-        let blit = commands.makeBlitCommandEncoder()
-        blit?.generateMipmaps(for: texture)
-        blit?.endEncoding()
-        commands.commit()
-        commands.waitUntilCompleted()
+        let strips = 10
+        for strip in 0..<strips {
+            let pass = MTLRenderPassDescriptor()
+            pass.colorAttachments[0].texture = texture
+            pass.colorAttachments[0].loadAction = strip == 0 ? .dontCare : .load
+            pass.colorAttachments[0].storeAction = .store
+            guard let commands = queue.makeCommandBuffer(),
+                let encoder = commands.makeRenderCommandEncoder(descriptor: pass)
+            else { throw VisualizerError.allocationFailed("Rain street") }
+            func set<Value>(_ values: [Value], _ index: Int) {
+                values.withUnsafeBytes {
+                    encoder.setFragmentBytes($0.baseAddress!, length: $0.count, index: index)
+                }
+            }
+            set(plan.houses, 0)
+            set(plan.towers, 1)
+            set([SIMD2(Int32(plan.houses.count), Int32(plan.towers.count))], 2)
+            set([1 / SIMD2<Float>(streetSize)], 3)
+            set(plan.wires, 4)
+            encoder.setRenderPipelineState(pipeline)
+            let width = streetSize.x / strips
+            encoder.setScissorRect(MTLScissorRect(x: strip * width, y: 0, width: width, height: streetSize.y))
+            encoder.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
+            encoder.endEncoding()
+            commands.commit()
+        }
+        guard let last = queue.makeCommandBuffer(), let blit = last.makeBlitCommandEncoder() else {
+            throw VisualizerError.allocationFailed("Rain street")
+        }
+        blit.generateMipmaps(for: texture)
+        blit.endEncoding()
+        last.commit()
+        last.waitUntilCompleted()
         return texture
     }
 
