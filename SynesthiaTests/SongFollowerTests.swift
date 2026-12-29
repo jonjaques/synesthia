@@ -280,8 +280,45 @@ nonisolated struct SongFollowerTests {
         #expect(follower.moment.pulses == before + 1 && follower.moment.pulseStrength == 1)
     }
 
+    /// Three Readings in a row miss, somewhere between two beats. The next Hit sets off a Pulse again, also before the beat
+    /// that has begun is over, and the Count runs on without any.
+    @Test func whoLosesTheBeatGoesByTheHitsAtOnce() {
+        var state = SongListener.State()
+        let beats = Array(stride(from: 0, to: 10, by: 0.5))
+        for _ in 0..<5 { state.clock.read(beats: beats, bars: [], end: 10) }
+        var (follower, time) = (SongFollower(), 10.0)
+        func advance(isHit: Bool = false) -> SongMoment {
+            var snapshot = AudioSnapshot()
+            snapshot.beat = isHit ? 1 : 0
+            time += 1.0 / 60
+            follower.advance(
+                to: time, hearing: snapshot, of: .init(state: state, levels: HeardLevels()), most: 1)
+            return follower.moment
+        }
+        for _ in 0..<120 { _ = advance() }
+        while !(0.35..<0.4).contains(follower.moment.sincePulse) { _ = advance() }
+        let known = follower.moment
+        #expect(known.isOnTheBeat && known.pulses > 2 && known.pulseStrength < 1)
+        // As long as there is a beat, a Hit between two of them sets off nothing.
+        var other = follower
+        var hit = AudioSnapshot()
+        hit.beat = 1
+        other.advance(to: time, hearing: hit, of: .init(state: state, levels: HeardLevels()), most: 1)
+        #expect(other.moment.pulses == known.pulses)
+
+        for _ in 0..<3 { state.clock.read(beats: [], bars: [], end: time) }
+        #expect(!state.clock.isRunning)
+        let lost = advance(isHit: true)
+        #expect(!lost.isOnTheBeat && lost.beats.rounded(.down) == known.beats.rounded(.down))
+        #expect(lost.pulses == known.pulses + 1 && lost.pulseStrength == 1)
+        for _ in 0..<120 { _ = advance() }
+        #expect(follower.moment.beats > lost.beats + 3 && follower.moment.pulses == lost.pulses)
+        #expect(advance(isHit: true).pulses == lost.pulses + 1)
+    }
+
     /// The map of a song is there from its first moment, and its first kick is on its first beat. The Count can be anywhere
-    /// by then, and gets to a beat of that song only later. The Hit sets off the Pulse until then, and no other after that.
+    /// by then, and gets to a beat of that song only later. Until then there is no beat for a visualizer either, and the Hit
+    /// sets off the Pulse. After that no other does.
     @Test(arguments: [0, 0.2, 0.4, 0.6, 0.8])
     func aKnownSongPulsesWithItsFirstKick(count: Double) throws {
         let map = try TestSong(name: "house").map()
@@ -312,6 +349,7 @@ nonisolated struct SongFollowerTests {
             #expect(now.hasGrid)
             let isBeat = Int(now.beats) > Int(last.beats)
             if isBeat, firstBeat == nil { firstBeat = time }
+            #expect(now.isOnTheBeat == (firstBeat != nil), "\(time)")
             if now.pulses > last.pulses {
                 pulses.append(time)
                 #expect(isBeat || firstBeat == nil, "a Hit at \(time)")

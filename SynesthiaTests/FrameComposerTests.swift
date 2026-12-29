@@ -139,15 +139,17 @@ struct FrameComposerTests {
     }
 
     /// The clock has no confidence when it has just begun and after every Reading that misses, and runs all the same. A
-    /// visualizer that took this for no clock at all would lose the beat for two seconds and more.
+    /// visualizer that took this for no clock at all would lose the beat for two seconds and more. But a clock is worth
+    /// nothing to it as long as the Count has no beat there, nor when the grid is gone and the last beat isn't over yet.
     @Test func onlyWithoutABeatIsThereNoConfidence() {
         var composer = FrameComposer()
-        func confidence(_ hasGrid: Bool, _ confidence: Double) -> Float {
+        func confidence(_ hasGrid: Bool, _ confidence: Double, strength: Double = 0.2) -> Float {
             var moment = SongMoment()
-            (moment.hasGrid, moment.confidence) = (hasGrid, confidence)
+            (moment.hasGrid, moment.confidence, moment.strength) = (hasGrid, confidence, strength)
             return compose(&composer, moment: moment).clockConfidence
         }
-        #expect(confidence(false, 0) == 0)
+        #expect(confidence(false, 0) == 0 && confidence(false, 0, strength: 0) == 0)
+        #expect(confidence(true, 1, strength: 0) == 0)
         #expect(confidence(true, 0) == VizUniforms.leastConfidence)
         #expect(confidence(true, 1.0 / 3) == Float(1.0 / 3))
         #expect(confidence(true, 1) == 1)

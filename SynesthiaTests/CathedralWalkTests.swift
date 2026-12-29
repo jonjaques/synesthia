@@ -894,7 +894,8 @@ struct CathedralWalkTests {
         var (snapshot, moment, composer) = (AudioSnapshot(), SongMoment(), FrameComposer())
         snapshot.bands = snapshot.bands.indices.map { bands.contains($0) ? 0.7 : 0 }
         snapshot.level = 0.7
-        (moment.hasGrid, moment.confidence, moment.energy, moment.section) = (true, 1, 0.7, section)
+        (moment.hasGrid, moment.confidence, moment.strength) = (true, 1, 1)
+        (moment.energy, moment.section) = (0.7, section)
         for frame in 0..<frames {
             moment.beats += 0.1
             composer.advance(

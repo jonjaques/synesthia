@@ -343,8 +343,8 @@ struct PulsarChartTests {
         #expect(late.beats > 1_500 && (1...30).contains(late.bars ?? 0))
     }
 
-    /// The clock can lose its trust in a beat while it lasts. The paper is ahead by then, and would stand still until the
-    /// rest has caught up.
+    /// How strong a beat is can change while it lasts, on a Drop that is heard a moment late for example. The paper would
+    /// be somewhere else then, and stand still until the rest has caught up.
     @Test func aBeatKeepsItsStrength() throws {
         var recorder = Recorder()
         for _ in 0..<(8 * 32) { recorder.go() }
@@ -352,7 +352,7 @@ struct PulsarChartTests {
         var before = 0.0
         for _ in 0..<(12 * 32) {
             recorder.go()
-            recorder.moment.strength = recorder.moment.beatPhase > 0.3 ? 0 : 1
+            recorder.moment.strength = recorder.moment.beatPhase > 0.3 ? 0.15 : 1
             let line = try #require(recorder.line(of: mark))
             #expect(line > before, "at \(recorder.moment.beatPhase) of a beat")
             before = line

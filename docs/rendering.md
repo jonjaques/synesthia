@@ -171,7 +171,7 @@ Details worth knowing:
   Building one takes two steps, and `VisualizerWorkshop` does both off the main thread.
   The first compiles its shaders for this GPU. After an update of the app or macOS that
   takes up to half a second. The second makes its textures and buffers for the size of the
-  canvas, 2 to 38 MB of them at 2880 × 1800.
+  canvas. Where there is a [finish](#the-finish), that alone is 48 MB at 2880 × 1800.
 - **After launch every visualizer goes through the first step.** Once the first one is
   on screen, the workshop compiles the shaders of the others and throws the pipelines
   away. macOS keeps the compiled shaders, and later builds take a millisecond or two. No

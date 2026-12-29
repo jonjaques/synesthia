@@ -213,7 +213,7 @@ with a hi-hat and with anything that starts to sound, and fall again smoothly.
 | `beatsPerBar`     | 4, or 3 in a waltz                                                                  |
 | `bar`, `barPhase` | bars so far, and the way through this one                                           |
 | `bpm`             | the tempo                                                                           |
-| `clockConfidence` | how many of the last three Readings fit, 0.1 to 1, and 0 if nobody knows the beat   |
+| `clockConfidence` | how many of the last three Readings fit, 0.1 to 1, and 0 without a beat to go by    |
 
 **All of it works while nobody knows the beat, too**, so a visualizer is written once and not
 twice:
@@ -224,12 +224,14 @@ twice:
 - Where the app does listen but doesn't know the beat yet, as in the first seconds of a song,
   the Count runs on evenly and `beatStrength` is 0. Kicks set off the Pulse meanwhile, at
   full strength. So `beat` always has something to show, and whatever is scaled by
-  `beatStrength` stays away until there is a beat it could be on. When the beat is found, that goes
-  on until the Count's first beat on it, a beat and a third at most.
-- **`clockConfidence` is 0 in both cases, and never while there is a beat to go by**, not even before
-  the Count's first beat on it. Ask that if
+  `beatStrength` stays away until there is a beat it could be on.
+- **`clockConfidence` is 0 in both cases, and never while there is a beat to go by.** Ask that if
   you have to know, as Night Drive does before it marks bars ahead. It is low when the clock has just begun and
   after a Reading that misses, and the Count is on the beats all the same.
+- **A beat that has just been found begins with a beat.** The Count takes up to a beat and a third to get there. Until
+  then a Pulse is still a kick, and `beatPhase` doesn't say how old it is, so `clockConfidence` stays at 0 for as long.
+  The first frame in which it is above that is the one of a beat. When nobody knows the beat any more, it is 0 at once,
+  and the next kick sets off a Pulse again.
 
 What a shader mustn't do is work out the bar from the Count. Beat 8 needn't begin one, and a
 waltz has three beats to a bar. Ask `beatInBar`, or `inBar(u, n)` for another beat than this

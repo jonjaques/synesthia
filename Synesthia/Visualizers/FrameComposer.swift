@@ -141,9 +141,11 @@ struct FrameComposer {
         shared.barPhase = Float(moment.barPhase)
         shared.bpm = Float(moment.bpm)
         // The clock has none when it has just begun, and after every Reading that misses. It goes on all
-        // the same, and so do the Count and the Pulses. Only 0 says that there is no beat to go by.
+        // the same, and so do the Count and the Pulses. Only 0 says that there is no beat to go by. It also
+        // says so while the Count is on its way to a new grid, because a Pulse is a Hit until it gets
+        // there, and a visualizer would take that for one on the beat.
         shared.clockConfidence =
-            moment.hasGrid ? max(Float(moment.confidence), VizUniforms.leastConfidence) : 0
+            moment.isOnTheBeat ? max(Float(moment.confidence), VizUniforms.leastConfidence) : 0
         shared.section = Float(moment.section)
         shared.sectionPhase = Float(moment.sectionPhase)
 

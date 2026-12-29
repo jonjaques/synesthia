@@ -258,12 +258,10 @@ struct FireworkShowTests {
         #expect(loud.burning > 12 && loud.burning > 1.5 * less.burning, "\(loud.burning), \(less.burning)")
     }
 
-    /// A break without a beat, or a song that has none: the show goes on, and never so fast that it flickers.
-    @Test(arguments: [true, false])
-    func withoutABeatTheShowGoesOn(isBreak: Bool) {
+    /// A song without a beat, and not one Hit in it: the show goes on, and never so fast that it flickers.
+    @Test func withoutABeatTheShowGoesOn() {
         var night = Night()
-        night.moment.strength = 0
-        (night.moment.hasGrid, night.moment.confidence) = (isBreak, isBreak ? 1 : 0)
+        (night.moment.hasGrid, night.moment.confidence, night.moment.strength) = (false, 0, 0)
         var times: [Double] = []
         for step in 0..<(30 * 64) {
             let before = night
@@ -656,6 +654,30 @@ struct FireworkShowTests {
         (night.moment.energy, night.moment.period) = (playing.energy, playing.period)
         play(6) { #expect($0.isEmpty || $0.count <= 2 && night.u.beatHit > 0.5) }
         #expect(hanging() == 0)
+    }
+
+    /// Nobody knows the beat, and a rocket has just got to the top. Then somebody finds it, which is on a beat, and that one
+    /// opens the shell. It would hang there for another one otherwise, on a beat that everybody hears.
+    @Test func theBeatThatIsFoundOpensWhatIsUp() {
+        var night = Night()
+        (night.moment.hasGrid, night.moment.confidence, night.moment.strength) = (false, 0, 0)
+        func up() -> Set<Int> {
+            Set(night.rockets.filter { $0.rise > FireworkShow.least }.map(\.order.number))
+        }
+        for _ in 0..<(4 * 64) { night.go() }
+        while up().isEmpty { night.go() }
+        night.moment.beats = night.moment.beats.rounded(.down) + 0.99
+        (night.moment.hasGrid, night.moment.confidence, night.moment.strength) = (true, 1.0 / 3, 0.5)
+        let (before, waiting) = (night, up())
+        night.go()
+        #expect(night.u.beatHit == 1 && night.u.clockConfidence > 0)
+        #expect(Set(night.opened(since: before).map(\.order.number)).isSuperset(of: waiting))
+        // The others open on beats as well, and nothing does between two.
+        for _ in 0..<(4 * 64) {
+            let before = night
+            night.go()
+            #expect(night.opened(since: before).isEmpty || night.u.beatHit == 1)
+        }
     }
 
     // MARK: - The light

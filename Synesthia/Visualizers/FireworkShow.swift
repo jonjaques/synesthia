@@ -354,10 +354,12 @@ nonisolated struct FireworkShow {
         let (isLed, now) = (u.clockConfidence > 0, Double(u.beats).rounded(.down))
         guard isLed != (next != nil) else { return }
         next = isLed ? now + 1 : nil
+        // It is found with a beat, unless that one's Pulse was left out, and whatever is up opens on it.
+        let first = u.beatHit > 0.5 ? now : now + 1
         // Those that hang there go by `hold`, which finds that they have no beat.
         for index in shells.indices where shells[index].age == nil {
             let isUp = shells[index].rise > Self.least
-            shells[index].beat = isLed && !shells[index].isHeld ? now + (isUp ? 1 : 2) : nil
+            shells[index].beat = isLed && !shells[index].isHeld ? first + (isUp ? 0 : 1) : nil
         }
     }
 
@@ -366,11 +368,11 @@ nonisolated struct FireworkShow {
     /// Opens what is due on this beat. Nothing opens between two beats, unless there are none.
     private mutating func open(_ u: VizUniforms) {
         guard u.beatHit > 0.5 else {
-            // Everybody knows where the beat is, and there is none: a break, or a Pulse that was left out.
+            // The Pulse of its beat can be left out, if that came too soon after a Hit. Then a shell waits for the
+            // next one, but not for long.
             guard sinceOpening > 0.34 else { return }
-            let wait = u.beatStrength > 0 ? Self.patience : u.trebleHit > 0.5 ? 0 : 0.3
             let due = shells.compactMap { $0.age == nil ? $0.beat : nil }.min()
-            guard let due, -Self.seconds(to: due, u) > wait else { return }
+            guard let due, -Self.seconds(to: due, u) > Self.patience else { return }
             for index in shells.indices where shells[index].age == nil && shells[index].beat == due {
                 // It opens softly, because nothing says how often that comes.
                 open(index, age: 0, light: 0.45)

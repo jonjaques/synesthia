@@ -153,15 +153,26 @@ Builds by the Hits and the sliders in Mono have come in. All numbers here are fr
 detector (limit 10 of 100), which drafts leave out, was asked by a copy of the tool. Other work was going on all
 the time, so no GPU time counts. The run of all visualizers at the end has to measure all of this again.
 
-**One line isn't met to the letter.** By the plan a Pulse starts on a Hit only without a grid. On a new grid the
-Hits go on setting them off, at full strength, until the Count's first beat there, a beat and a third at most.
-The rule as the plan has it was tried, and it takes the Pulse from the first kick of a song whose map is there from
-the start. In the Demo Track the first one then comes after 0.48 s, or, with the Count somewhere else, after 0.05 to
-0.40 s and up to 159 ms off the beat. A map that comes in the middle of a song would do better with that rule. Of
-1,500 places in each song it changes something at 412 to 795, and there the first Pulse would be 59 to 73 ms off
-the beat and not 90 to 121, as the median per song. But it would come up to 1.3 beats of the Count later, and
-everybody hears a beginning. So the Hits keep it (`SongFollower.follow`,
-`SongFollowerTests.aKnownSongPulsesWithItsFirstKick`).
+**One line of the plan is met only in what visualizers get.** By it a Pulse starts on a Hit only without a grid.
+When the app gets a grid, the Count takes up to a beat and a third to its first beat there, and until then the Hits
+go on setting off the Pulses, at full strength. `clockConfidence` stays at 0 for as long, so for a visualizer there is no
+grid yet (`SongMoment.isOnTheBeat`). The plan has its tests look at these floats, and in them the line holds. For that
+another one doesn't hold to the letter: the table of the new floats has `clockConfidence` at 0 only while nobody knows the
+beat.
+
+- **No Hits as soon as there is a grid** was tried as well. It takes the Pulse from the first kick of a song that begins
+  with one and has its map from the start. In the Demo Track the first one then comes after 0.48 s, or, with the Count
+  somewhere else, after 0.05 to 0.40 s and up to 159 ms off the beat. The three test songs begin with 0.4 s of
+  silence, and from their start on they have the same Pulses with both rules. A map that comes in the middle of a song
+  would do better without the Hits. Of 1,500 places in each song it changes something at 412 to 795, and there the first
+  Pulse would be 59 to 73 ms off the beat and not 90 to 121, as the median per song. But it would come up to 1.3 beats
+  of the Count later.
+- **`clockConfidence` above 0 from the first frame of a grid** was how it was until December 29. Then a visualizer
+  that asks it took the kick for a beat. In 960 starts all over the four songs, 238 kicks came in that time. Night
+  Drive lit a row for none of them, because `beatStrength` is still 0, and Pulsar's waves began with 19 to 32% of
+  their light on average, because `beatPhase` isn't their age. Now every one has its row and a whole wave.
+- When the clock loses its grid, the next Hit sets off a Pulse at once. Until December 29 that took until the beat was
+  over that had just begun.
 
 In the waltz `beatInBar` and `inBar` are right on every beat from 13 s on. Before that the Beat Clock still votes on
 how long a bar is, with four beats at first and then six, and the last wrong beat is at 12.4 s. The test looks from
@@ -399,6 +410,12 @@ Two lookups in a row were never another song (0 of 2,034), and 21 to 30 times an
 recording. A song of four minutes takes 73 KB. 42 of 205 pieces weren't learned, because Music Understanding
 didn't agree with itself about them. No real Player and no tap has taken part yet.
 
+**One line isn't met to the letter.** By the plan "Never recorded, stored or sent" stays in `Release` and `Direct`. Since
+package 4 macOS's dialog, the permission card and `check-build.sh` say "It is never saved or sent anywhere." The app
+keeps the last seconds of the sound in memory, 16 of them where it listens for the beat, and somebody could call that
+a recording. What the plan is after holds with the new words: they stay in both and they are true there, because no
+sound gets on the disk or leaves the Mac.
+
 ### 14. The Director
 
 `Director` decides when the canvas goes on, to whom and how, and `Cast` who can come. A Drop that a Song
@@ -585,8 +602,8 @@ What was decided along the way, and where it is in the code.
 - **5.** Aurora doesn't draw the waveform any more. Its ribbons follow the registers.
 - **5.** One cover turns into the next in 0.8 s, and its colors stay for 4 s after it has gone. The App
   Store build doesn't offer Cover, because it has none.
-- **5.** On a new grid the Hits still set off the Pulses until the Count's first beat there (`SongFollower`). The plan
-  has them only without a grid. The reason is under package 5.
+- **5.** On a new grid the Hits still set off the Pulses until the Count's first beat there, and `clockConfidence` is 0
+  for as long. The plan has it at 0 only while nobody knows the beat. The reasons are under package 5.
 - **5.** What the Descriptors say about energy and brightness is a guess until somebody has watched them with
   music.
 - **6.** The way to the ear is what the device and its stream report, without the safety offset and the
@@ -617,8 +634,8 @@ What was decided along the way, and where it is in the code.
 - **7.** The welcome sheet says that a file you open is analyzed as a whole, on this Mac.
 - **17.** A beat less than 0.1 s before the first beat of the next round counts as that one, in every file.
   `SongMap.version` is 2 for it.
-- **8a.** `clockConfidence` stays at 0.1 or more while there is a grid, so 0 means that nobody knows the
-  beat (`VizUniforms.leastConfidence`).
+- **8a.** `clockConfidence` stays at 0.1 or more while there is a beat to go by, so 0 means that there is none
+  (`VizUniforms.leastConfidence`).
 - **8a.** Where only the Hits lead, the road has an odometer of its own and every Hit pushes the car a
   little. By the Count it would stand still for up to two seconds (`NightRide.drive`).
 - **8a.** With Reduce Motion the first row of a bar lights up and every other one after it, never two in a
@@ -718,8 +735,8 @@ What was decided along the way, and where it is in the code.
 - **13.** An analysis is given up after 60 s, or when the next Track is over (`SongMemory.patience`).
 - **13.** The end of the sentence in macOS's dialog is a build setting that only `Debug` has
   (`AUDIO_CAPTURE_NOTE`). So it is there with `-playerIntegration NO` as well.
-- **13.** The words of that sentence are "never saved or sent" and no longer "never recorded, stored or sent", because
-  the app holds sound in memory. `check-build.sh` looks for the new ones.
+- **13.** The words of that sentence are "never saved or sent" and no longer "never recorded, stored or sent", which is
+  a line of the plan that isn't met to the letter (see package 13).
 - **13.** In a narrow window the badge is centered now, in every build.
 - **14.** The 20 seconds begin when a visualizer has the canvas to itself, and end when there is something to
   see of the next one. Before a known Drop a switch needs half a second more, because the tempo can bend.
