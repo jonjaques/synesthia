@@ -3275,7 +3275,7 @@ textures, then the picture into `scene`, then the finish.
 ### Checking a visualizer
 
 `make visualizers` compiles the app's shaders and visualizers into a small tool and draws from
-that, so what it shows is what the app will show. All of it takes ten to fifteen minutes for one
+that, so what it shows is what the app will show. All of it takes a quarter of an hour to twenty minutes for one
 visualizer, most of that for the sliders and the evening, and just the pictures take a few seconds.
 
 ```bash
@@ -3284,6 +3284,7 @@ make visualizers ARGS=ripple                          # every check there is
 make visualizers ARGS="ripple --only beat,small"      # beat and flashing again
 make visualizers ARGS="ripple --only palettes"        # flashing in the other Palettes
 make visualizers ARGS="ripple --only sliders"         # … and with every slider at its ends
+make visualizers ARGS="ripple --only between"         # … and at three places on the way to each
 make visualizers ARGS="ripple --only evening"         # … and in whole songs, one after another
 make visualizers ARGS="ripple --only beat --draft"    # a number while working, without waiting
 make visualizers ARGS="ripple --only entry --thumbnails"
@@ -3319,6 +3320,10 @@ make visualizers ARGS=--help
 - **And with each slider and each option at its ends**, one at a time and at that size, in the visualizer's
   own Palette and in Mono, the lightest, there only in the Builds. With two sliders at once, or with one in some
   other Palette, it can still flash.
+- **And with each slider in between**, at a quarter, half and three quarters of the way to each end, in the Builds and
+  their Drops. Both ends can pass when what is between them doesn't: macOS's detector gave Bars 26 of 100 at a
+  Sensitivity of 0.4 and 8 at 0.2, and Spectrum Tunnel 15 at a Speed of 0.4 and nothing at 0.3 or 1. If a visualizer gets
+  a high number there, go through that slider in small steps.
 - **The passages come at different times after launch**, from none to fifty minutes, because what
   drifts looks different then.
 - **An evening is all three songs from beginning to end, and once more**, without a break. A visualizer that

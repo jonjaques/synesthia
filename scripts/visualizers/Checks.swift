@@ -270,6 +270,18 @@ final class Examiner {
             ])
     }
 
+    /// Both ends of a slider can pass when what is between them doesn't. A Drop finds the picture in another place with
+    /// every Speed, and with some of the light gone another part of it is what changes most. Bars at a Sensitivity of 0.4
+    /// and Spectrum Tunnel at a Speed of 0.4 were flashes to macOS, and neither was one at 0.2 or at 1.
+    func watchBetween() throws {
+        try watchSmallWindow(
+            Shot.between(of: descriptor), "between the ends",
+            [
+                ("", .strongest, Passage.builds), (", by Hits", .hits, Passage.builds),
+                (", with a map", .strongestWithMap, Passage.builds),
+            ])
+    }
+
     /// The three songs from beginning to end, and all of it again on the same stage. The passages are ten seconds
     /// each and always begin in the same place, and a visualizer that goes somewhere is somewhere else after some
     /// minutes. Rain and Event Horizon passed everything above and flashed here, both by the Hits in a wide window.
