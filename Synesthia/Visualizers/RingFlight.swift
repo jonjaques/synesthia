@@ -86,6 +86,9 @@ nonisolated struct RingFlight {
     static let twist: Float = 1 / 6.0
     /// How many rings the light of a beat gets past in a second.
     static let lightSpeed: Float = 28
+    /// Seconds that the light of a Drop takes to come up, and the glass to get thick and full of light.
+    static let lightTime: Float = 0.3
+    static let fillTime: Float = 0.25
     /// How many rays of treble each ring has. Mirrored by `kTunnelRays`.
     static let rays = 60
 
@@ -206,8 +209,10 @@ nonisolated struct RingFlight {
         }
         blaze *= exp(-dt / 0.9)
         // Its light takes as long to come up as all others to go down. In a single frame it was a flash to
-        // macOS, and if the others went first, there were dark frames in between.
-        let come = min(sinceBounce / 0.2, 1), holds = blaze * come
+        // macOS, and if the others went first, there were dark frames in between. A Drop that fills the tunnel
+        // in a tenth of a second and lights it in two still was one wherever it caught the rings in the wrong
+        // place, which it did with Speed at 0.4 to 0.55.
+        let come = min(sinceBounce / Self.lightTime, 1), holds = blaze * come
 
         // A Drop comes at about a half without a Song Map, and at 1 with one.
         let build = 0.75 * simd_smoothstep(0.03, 0.5, u.build) + 0.25 * simd_smoothstep(0.5, 1, u.build)
@@ -218,7 +223,8 @@ nonisolated struct RingFlight {
         let isAfter = sinceBounce < 1
         follow(&still, u.energy < 0.05 ? 1 : 0, up: 1.5, down: 0.4, settle)
         follow(
-            &full, isAfter ? 1 : max(loud, 0.8 * wound, 0.5 * still), up: isAfter ? 0.10 : 0.5, down: 1.4,
+            &full, isAfter ? 1 : max(loud, 0.8 * wound, 0.5 * still), up: isAfter ? Self.fillTime : 0.5,
+            down: 1.4,
             settle)
 
         let bounces = sinceBounce < 2 && !isCalm

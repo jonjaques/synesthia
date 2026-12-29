@@ -499,7 +499,7 @@ and other colors.
   the song is meanwhile. If a Song Map says when the Drop comes, a star comes nearer in the opening in the second half
   of the Build and floods it at the end. Without a map the Build doesn't get that far, and the opening stays black.
 - **On a Drop** a whole bar of rings rushes past within half a second, and light comes up in all of the glass at once,
-  in a fifth of a second. The canvas is then more than twice as bright as right before. Next to a loud passage it is
+  in three tenths of a second. The canvas is then more than twice as bright as right before. Next to a loud passage it is
   1.5 to 1.8 times as bright in house and drum and bass, and 1.15 times in the waltz. After half a second the rings
   stand further apart than they do in the verse, they come together again over the next few beats, and the tunnel is
   twisted the other way. Where only the Hits lead, the bass that comes back (`riseHit`) stands in for the Drop with a
@@ -534,9 +534,11 @@ What the next person mustn't undo:
   next beats also push less, and with Sensitivity above 1 there is less light in the first place, because the glass is
   bright before the bass comes back. In Mono 30% of a field flashed there. **That needs ten seconds of the song before
   it**, so a check that begins five seconds earlier can miss it.
-- **Its light takes 0.2 s to come up, and the others go down in the same 0.2 s** (`come`). In one frame it was a flash
+- **Its light takes 0.3 s to come up, and the others go down in the same 0.3 s** (`come`). In one frame it was a flash
   to macOS's detector, with 50 to 70 of the 100 that it counts to. If the others went down first, there were a few
-  dark frames before the light.
+  dark frames before the light. In 0.2 s, with glass that got thick in 0.1 s, it passed at both ends of every slider and
+  in the middle, and was a 15 in the waltz with Speed at 0.4. Which rings are where when a Drop comes depends on Speed,
+  so a Drop that only just passes somewhere fails somewhere else.
 - **A Drop doesn't come out of the dark.** Two beats of darkness before it made the light look twice as strong, but
   down and then up is a flash to macOS as well, 75 to 95 of 100 in the waltz with its map. For the same reason a Build
   fills the tunnel (`0.8 * wound` in `full`): a quiet one was thin rims on black up to the last frame. With Sensitivity

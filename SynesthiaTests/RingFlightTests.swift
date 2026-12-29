@@ -671,11 +671,13 @@ struct RingFlightTests {
         let hand = shape(flight).twist
         let (start, before) = (flight.way, flight.moment.beats)
         func light() -> Float { flight.rings.reduce(0) { $0 + $1.color.w } / Float(RingFlight.most) }
-        var (widest, last) = (Float(0), light())
+        var (widest, last, early, brightest) = (Float(0), light(), Float(0), Float(0))
         for step in 1...(8 * 32) {
             flight.go()
             if step < 13 { #expect((0..<0.6).contains(light() - last), "\(light() - last) at \(step)") }
             last = light()
+            if step == 6 { early = last }
+            brightest = max(brightest, last)
             if step == 8 { #expect(flight.rings.allSatisfy { $0.color.w > 1 }) }
             if step == 12 { #expect(flight.frame.end.w < 0.02, "no light stays in the opening") }
             if step == 32 { #expect(isCalm || flight.way - start > 4.7, "they are gone within a beat") }
@@ -685,6 +687,8 @@ struct RingFlightTests {
             #expect(flight.frame.smear == 0 || step < 30)
             widest = max(widest, shape(flight).apart)
         }
+        // In two tenths of a second it was a flash where the Drop caught the rings in the wrong place.
+        #expect(early < 0.48 * brightest, "\(early) of \(brightest) after a tenth of a second")
         let more = flight.way - start - (flight.moment.beats - before) * (isCalm ? 0.5 : 1)
         #expect(isCalm ? abs(more) < 0.1 : abs(more - 4) < 0.1, "\(more)")
         #expect(isCalm || widest > 1.1 * RingFlight.spacing)
