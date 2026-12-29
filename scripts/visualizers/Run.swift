@@ -294,6 +294,7 @@ struct Child {
             case .small: try examiner.watchSmallWindow()
             case .palettes: try examiner.watchPalettes()
             case .sliders: try examiner.watchSliders()
+            case .evening: try examiner.watchEvening()
             case .bands: try examiner.filterBands()
             case .rates: try examiner.changeFrameRate()
             case .silence: try examiner.listenToNothing()

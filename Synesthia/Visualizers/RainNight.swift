@@ -151,7 +151,7 @@ nonisolated struct RainNight {
             let age = hasBars ? min(u.beatPhase * period, 0.1) : 0
             // The Hits of a roll come as fast as Pulses can, and then each one lights less.
             let gap = pulses.first?.age ?? 1
-            let light = u.beat * (hasBars ? 1 : 0.35 + 0.65 * simd_smoothstep(0.25, 0.5, gap))
+            let light = u.beat * (hasBars ? 1 : 0.25 + 0.75 * simd_smoothstep(0.3, 0.5, gap))
             pulses.insert((age, light, events.isFirst ? 0 : count.isMultiple(of: 2) ? 1 : -1), at: 0)
             pulses = Array(pulses.prefix(4))
         }

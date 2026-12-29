@@ -271,6 +271,57 @@ final class Examiner {
             ])
     }
 
+    /// The three songs from beginning to end, and all of it again on the same stage. The passages are ten seconds
+    /// each and always begin in the same place, and a visualizer that goes somewhere is somewhere else after some
+    /// minutes. Rain and Event Horizon passed everything above and flashed here, both by the Hits in a wide window.
+    func watchEvening() throws {
+        for (width, height, kind, how) in [
+            (480, 480, Timeline.Kind.strongest, ""), (2560, 720, .hits, ", by Hits"),
+        ] {
+            let stage = try stage(width, height)
+            stage.cover = Shot.cover
+            var seen: [(name: String, share: Double, worst: FlashMeter.Worst)] = []
+            var after = 0.0
+            for round in ["", ", again"] {
+                for name in ["house", "drum-and-bass", "waltz"] {
+                    let song = try song(name)
+                    let end = (song.beats.last! + song.period).rounded(.down)
+                    // Each looks at ten seconds and at the first one of the next ten, or whatever flashes between
+                    // two of them would count half in each.
+                    var meters: [(start: Double, flashes: FlashMeter)] = []
+                    func finish() {
+                        let (start, flashes) = meters.removeFirst()
+                        let (inStep, patches) = (flashes.inStep(), flashes.inPatches())
+                        let share = max(inStep.light, inStep.red, patches.light, patches.red)
+                        seen.append(
+                            (song.name + " at \(Int(start)) s\(round)\(how)", Double(share), patches.worst))
+                    }
+                    try stage.play(song.hearing(), song.timeline(kind), from: 0, to: end, after: after) {
+                        time in
+                        if time >= Double(meters.last.map { $0.start + 10 } ?? 0) - 0.001 {
+                            meters.append((time.rounded(), FlashMeter()))
+                        }
+                        if meters.count > 1, time > meters[0].start + 11 { finish() }
+                        let bytes = try stage.picture()
+                        for index in meters.indices {
+                            meters[index].flashes.add(bytes, width: width, height: height)
+                        }
+                    }
+                    while !meters.isEmpty { finish() }
+                    after += end
+                }
+            }
+            let size = "\(width) × \(height)"
+            found(
+                Check(
+                    2, "Flashing all evening at \(size)\(how)", worstOf: seen.map { ($0.name, $0.share) },
+                    .percent, .atMost(Self.flashing)))
+            let worst = seen.max { $0.share < $1.share }!
+            flashes.append(
+                ("\(worst.name) + \(String(format: "%.1f", worst.worst.start)) s, \(size)", worst.worst))
+        }
+    }
+
     /// Looks for flashing with each of these changes.
     private func watchSmallWindow(
         _ changes: [Change], _ what: String,

@@ -78,6 +78,12 @@ The five of 1.4, by Hits as they are now, on the M6 with macOS 27.2.1 (run 2026-
 Bold misses a limit for the new ones. For these five only the flashing is a condition, in package 5.
 So three of the visualizers people have today flash more than they should.
 
+Since December 29 it also plays all three songs from beginning to end, twice in a row on the same stage
+(`--only evening`), because a passage always begins in the same place of a visualizer's world. Eighteen of the 22
+have been through it: 46 of 48 runs were at 25% at most. Rain had 32% where its second round drives past a neon
+sign during a roll, and Event Horizon 30% where the bass comes back in a wide window. They have 8 and 17% now, and
+Night Drive, which was at 25, has 14.
+
 ### 3. Room
 
 `Shaders.metal` is gone. `Shared.h`, `Shared.metal`, a `.metal` per visualizer and
@@ -801,7 +807,8 @@ What was decided along the way, and where it is in the code.
 - A slider in a light Palette can flash where neither does by itself. `make visualizers` tries every end in Mono,
   and `paletteRoom(u)` in `Shared.h` helps.
 - A whole run took four to seven minutes per visualizer on a quiet Mac, and 55 MB. Since then the sliders, which
-  are most of it, look at 22 passages for each end and not at 13, so expect six to ten.
+  are most of it, look at 22 passages for each end and not at 13, and there is the evening, so expect ten to
+  fifteen.
 - By the Hits there is hardly a Pulse after the Drops of two test songs, and none for ten seconds in the drum and
   bass. That is what a shipped build does with system audio, and nobody has looked into it.
 - A cover from Shazam would reach the visualizers only through `AppState.artwork(for:)`.

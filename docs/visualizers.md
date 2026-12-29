@@ -3001,8 +3001,8 @@ textures, then the picture into `scene`, then the finish.
 ### Checking a visualizer
 
 `make visualizers` compiles the app's shaders and visualizers into a small tool and draws from
-that, so what it shows is what the app will show. All of it takes six to ten minutes for one
-visualizer, most of that for the sliders, and just the pictures take a few seconds.
+that, so what it shows is what the app will show. All of it takes ten to fifteen minutes for one
+visualizer, most of that for the sliders and the evening, and just the pictures take a few seconds.
 
 ```bash
 make visualizers ARGS="ripple --only sheet"           # its contact sheet, to look at
@@ -3010,6 +3010,7 @@ make visualizers ARGS=ripple                          # every check there is
 make visualizers ARGS="ripple --only beat,small"      # beat and flashing again
 make visualizers ARGS="ripple --only palettes"        # flashing in the other Palettes
 make visualizers ARGS="ripple --only sliders"         # … and with every slider at its ends
+make visualizers ARGS="ripple --only evening"         # … and in whole songs, one after another
 make visualizers ARGS="ripple --only beat --draft"    # a number while working, without waiting
 make visualizers ARGS="ripple --only entry --thumbnails"
 make visualizers ARGS=--help
@@ -3046,6 +3047,11 @@ make visualizers ARGS=--help
   other Palette, it can still flash.
 - **The passages come at different times after launch**, from none to fifty minutes, because what
   drifts looks different then.
+- **An evening is all three songs from beginning to end, and once more**, without a break. A visualizer that
+  goes somewhere is somewhere else after some minutes, and every passage begins in the same place. The neon sign
+  that Rain drives past in its second round of the house song lit up a third of a 10° field with every stroke of a
+  roll, and Event Horizon's camera dived into its disk by the Hits as it does on a Drop. Both had passed
+  everything else.
 - **`flashes.jpg` shows where it flashes**, for the second of each passage in which it flashes most, and
   for only the worst passage of each Palette and slider. Red is too often. The remedy is under
   [Showing the beat](#showing-the-beat).

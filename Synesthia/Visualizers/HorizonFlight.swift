@@ -240,8 +240,8 @@ nonisolated struct HorizonFlight {
             max(height.value / (1 + 1.8 * wide * open) * tilt + 0.022 * Float(sin(drift)), -1.4), 1.4)
         let az = Float(orbit.truncatingRemainder(dividingBy: 2 * .pi))
         // In a wide window it stands closer, but less so around a Drop. The streaks went by so large that they
-        // flashed. A larger disk takes more room.
-        follow(&retreat, 0.5 * max(build, blaze), up: 0.3, down: 0.6, dt)
+        // flashed, also when only the bass came back, which throws it as far. A larger disk takes more room.
+        follow(&retreat, 0.5 * max(build, exp(-sinceBounce / 1.6)), up: 0.3, down: 0.6, dt)
         let close = (1 - wide * min(0.42 * open, 0.24)) * min(Self.room(aspect: aspect), 1)
         let far =
             max(distance.value, 9) * simd_mix(close, 1, retreat) * max(Self.room(aspect: aspect), 1)
