@@ -553,7 +553,7 @@ have drifted apart, and updates `RELEASE.version` in `web/src/consts.ts` too.
    notes. The tag is local until `git push --follow-tags`.
 
 `VERSION` at the repo root is a one-line mirror — `1.4.0 (9)` — so the current
-version is readable without opening Xcode or grepping a 2000-line pbxproj
+version is readable without opening Xcode or grepping the pbxproj
 (`make version`). Nothing builds from it; the bump script rewrites it and then
 asserts it agrees with `project.pbxproj`, which is what keeps it honest.
 
