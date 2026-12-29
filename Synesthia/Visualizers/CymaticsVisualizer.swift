@@ -25,7 +25,7 @@ final class CymaticsVisualizer: Visualizer {
     static let descriptor = VisualizerDescriptor(
         id: "cymatics",
         name: "Cymatics",
-        tagline: "Sand that jumps into a new figure on every bar",
+        tagline: "Sand that jumps from figure to figure with the bars",
         palette: Palettes.own,
         ownColors: [
             SIMD3(1.00, 0.70, 0.34), SIMD3(0.10, 0.42, 1.00), SIMD3(0.55, 0.20, 1.00),

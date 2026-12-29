@@ -5,8 +5,7 @@ true with every commit, so that the next session can go on from here.
 
 **Now:** packages 0 to 7, 9, 10, 12 to 15 and 17 are done, and of the visualizers Night Drive, Event Horizon,
 Silk, Cymatics, Fireworks, Mycelium, Ink, Pulsar, Lissajous, Laser Show, Ferrofluid, Medusa, Marbling, Murmuration,
-Rain, Kaleido and Bars anew. Cathedral is being reviewed on a local branch `2.0/cathedral` on the mini, and so are the other
-four of 1.4, anew. The first half of package 18, which needs no finished visualizers, is in draft PR #93 on
+Rain, Kaleido, Cathedral and Bars anew. The other four of 1.4 are being reviewed on local branches on the mini, anew. The first half of package 18, which needs no finished visualizers, is in draft PR #93 on
 `synesthia-2-release`. What a review of the whole app found between the packages is settled.
 
 On December 27, 2026, Jon wrote: "Keep in mind that you are smarter and better than those who
@@ -34,7 +33,7 @@ plan, the lines under "Done when" and people's stored settings stay.
 |      13 | Song memory                                          | done    | see below              |
 |      14 | The Director                                         | done    | see below              |
 |      15 | Choosing                                             | done    | see below              |
-|      16 | Marbling, Murmuration, Cathedral, Lissajous, Rain    | in work | 4 are in, see below    |
+|      16 | Marbling, Murmuration, Cathedral, Lissajous, Rain    | done    | see below              |
 |      17 | Demo Track                                           | done    | see below              |
 |       0 | Probes                                               | done    | see below              |
 |      18 | Get ready, on `synesthia-2-release`                  | in work | texts and site first   |
@@ -229,6 +228,7 @@ All of them are measured once more at the end, with nothing else running.
 | Murmuration   | about 2.3 ms, estimated            | 79 MB  | 0.69, 0 ms          | 3.1, 3.1, 6.2 and 12.5%                   | 4.8, 6.7 and 5.0%    |
 | Kaleido       | 1.6 to 2 ms, estimated             | 139 MB | 0.68, 14 ms         | 7.8, 15.6, 15.6 and 18.8%                 | 8.2, 4.0 and 4.2%    |
 | Bars          | 1.5 to 2 ms, estimated             | 112 MB | 0.61, 0 ms          | 7.8, 6.2, 6.2 and 12.5%                   | 15.8, 30.5 and 16.6% |
+| Cathedral     | 2.5 ms, estimated                  | 120 MB | 0.75, 14 ms         | 1.6, 4.7, 10.9 and 9.4%                   | 6.6, 6.8 and 6.0%    |
 
 **Ink** is watercolor on wet paper, on simulated water, and the first bright picture in the app. On a
 Drop it throws a flower of paint. In drum and bass a beat still moves less than half as much of the page as in
@@ -311,6 +311,12 @@ in the gap. No visit begins like the one before it.
 in it, and a beat makes one ring of petals. The picture is kept as angle by logarithm of the distance, so growing is a move
 along its rows and it stays sharp for as long as it is seen. A Build draws all of it together, a Drop throws it apart into
 another look and turns the way around for four bars. There are thirty looks before one comes back.
+
+**Cathedral** is a flight down a Gothic nave that never ends, built of triangles: piers, ribs, a vault and three rows of tall
+windows, bass in the aisles, the middle in the gallery and treble under the vault. Their light falls in shafts through dusty
+air. Every beat sends a ring of light from arch to arch, a Build puts out the windows and folds up the vault, and a Drop throws
+the camera ahead. Where in the church one is decides whether it flashes, up to 48% of a wide window before that was found, so it was measured from
+six places, in all six poses and three shapes of window: 1,296 cases, 14.1% at the most.
 
 ### 8c. The five of 1.4, anew
 
@@ -667,6 +673,9 @@ What was decided along the way, and where it is in the code.
 - **11, Kaleido.** By the Hits there is no Drop: where the bass comes back the picture is thrown two steps and gets the next look,
   but not within twelve seconds of the last one (`turnOver` in `KaleidoScope.swift`). Silence gets light of its own, a
   little darker than a verse. The waveform isn't drawn. Less Sensitivity is less movement and not less light.
+- **16, Cathedral.** A visit begins at one of the six places that were measured (`CathedralWalk.beginnings`). A Build leaves two thirds of the
+  daylight, or the Drop would be a flash. No glass is darker than a certain limit, so Ocean and Violet have some lighter blues than their
+  Palette. The next Section waits until the front of the last one is at the end of the nave, three seconds.
 - **12.** The line about the silent tap is about "Only Music and Spotify". With "Everything" the rule of
   1.4 stays, or somebody who only plays a browser would never see the permission card. For the Players
   their word isn't enough. One of them also has to have the speakers of this Mac, because Spotify may

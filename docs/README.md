@@ -221,6 +221,10 @@ Synesthia/
     ├── KaleidoVisualizer.swift   A mandala that grows another ring of petals on every beat
     ├── KaleidoScope.swift        How far Kaleido's picture grows in every frame, and which of thirty looks it has
     ├── KaleidoColors.swift       …and its five colors in every Palette, all sets of them about as bright
+    ├── CathedralVisualizer.swift
+    │                             A flight down a Gothic nave, in the light of its windows
+    ├── CathedralWalk.swift       Where the camera of Cathedral is, how the nave bends, and which light is on its way
+    ├── CathedralStone.swift      …and the stone, one bay of it, out of which the whole church is made
     ├── InkVisualizer.swift       Watercolor on wet paper
     └── InkHand.swift             What its brushes do, and what pushes the water
 

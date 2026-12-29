@@ -242,6 +242,7 @@ struct VizUniformsTests {
             "medusa": ["count": 0, "tentacles": 1, "light": 2, "depth": 3],
             "marbling": ["drops": 0, "comb": 1, "grain": 2, "paper": 3],
             "murmuration": ["birds": 0, "hour": 1, "falcon": 2],
+            "cathedral": ["light": 0, "haze": 1, "stone": 2],
             "lissajous": ["tube": 0, "afterglow": 1, "focus": 2, "grid": 3],
             "rain": ["rain": 0, "mist": 1, "lights": 2, "wind": 3],
         ]

@@ -245,6 +245,8 @@ Synesthia/
     ├── MeterBridge.swift         What Bars' columns, needles and lamps show, and where its light and camera are
     ├── Faceplate.swift           …where everything is on its front, in a window of any shape
     ├── Engraving.swift           …and the letters on it
+    ├── CathedralWalk.swift       Where the camera of Cathedral is, how the nave bends, and which light is on its way
+    ├── CathedralStone.swift      …and the stone, one bay of it, out of which the whole church is made
     ├── InkHand.swift             What Ink's five brushes do, and what pushes its water
     └── <Name>Visualizer.swift    …and the class of each: NebulaVisualizer, InkVisualizer, …
 

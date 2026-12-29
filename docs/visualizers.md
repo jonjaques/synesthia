@@ -86,6 +86,7 @@ classDiagram
     MurmurationVisualizer --> StarlingFlight : follows
     KaleidoVisualizer --> KaleidoScope : turns
     BarsVisualizer --> MeterBridge : shows what it measures
+    CathedralVisualizer --> CathedralWalk : flies
     Visualizer <|.. NebulaVisualizer
     Visualizer <|.. TunnelVisualizer
     Visualizer <|.. AuroraVisualizer
@@ -107,6 +108,7 @@ classDiagram
     Visualizer <|.. RainVisualizer
     Visualizer <|.. MurmurationVisualizer
     Visualizer <|.. KaleidoVisualizer
+    Visualizer <|.. CathedralVisualizer
     Visualizer <|.. FullscreenShaderVisualizer
     VisualizerSettings ..> VisualizerDescriptor : persists per id
 ```
@@ -2417,6 +2419,143 @@ of the picture: the sun has just gone down, high clouds still catch its light fr
 Options: _Birds_ is how many there are, up to 208,000. Where there are few they are a little larger. _Hour_ makes it earlier or
 later than the Section has it: at its left end the sun is still on the horizon, and at its right end it is the blue hour. _Falcon_
 is how much they fear it, and at 0 there is none.
+
+### Cathedral (`CathedralVisualizer` + `CathedralStone` + `CathedralWalk` + the `cathedral…` shaders)
+
+A flight down the nave of a Gothic cathedral that never ends, in the light that the music sends through its
+windows. The three rows of windows are the three thirds of the spectrum: bass in the aisles, the middle in the
+gallery, treble under the vault. Their colored light falls in shafts through dusty air onto piers and floor, and
+between the shafts it is dark. What one hears now is next to the camera, and what one heard before runs on ahead,
+so the last four beats can be seen down the nave.
+
+1. **The notes** are a table of 128 pitches by the last five beats, with how bright a note makes the glass and how
+   much light it sends into the nave. Both ask the history of the spectrum over and over, and the glass alone is a
+   few hundred thousand pixels, so it is worked out once per frame.
+2. **The light behind the windows** is a picture of the wall of the nave, 24 bays by 28 meters, with the glass
+   on it as bright as the music makes it (1536 × 512). Its mipmaps are the same light, blurred. All that is lit
+   asks this one picture. The great rose has a second one of its own (256 × 256).
+3. **The air** is a grid of 160 × 100 × 64 over what the camera sees, as wide and as high as the picture and
+   deeper with every slice. A kernel goes down every column and adds up how much light the dust sends back. A
+   place in the air follows the sun of each row of windows back to the wall, and finds there what comes
+   through. Whatever is drawn later only has to look up how far away it is.
+4. **The church** is one pass with a depth buffer and four samples per pixel: stone, floor, glass and grains
+   of dust. The stone finds the sun in the same way as the air.
+5. **`HDRFinish`** makes it glow and brings it to the canvas.
+
+- **There are no shadow maps.** The only thing that could throw a shadow is the wall that the windows are in,
+  and that is what the picture of the light is. The arches between the piers are a formula, and the
+  further a place is from the glass, the blurrier a mipmap it asks for.
+- **The glass is quick and the light is slow.** Glass shows how much louder a note is than it was on average over
+  the last four beats, because most of a song is loud all the time and the windows would only be lamps
+  (`cathedralStruck`). It goes dark within half a beat. The light that falls on stone and hangs in the air is slow
+  to go out (`cathedralLoud`). With one speed for both, the hi-hats in the upper windows lit up half of the
+  picture, and it flashed.
+- **A quiet part is a church at night, not a black picture.** `CathedralWalk.lively` says how much is going on, from
+  `energy`, which the Beat Clock and the Hits each have a range of their own for. The less there is, the less the
+  sun does, but the glass then glows by itself, some daylight stays on the stone, and a Build takes only a third of
+  that away. So piers, ribs and windows are there in silence and in a breakdown as well.
+- **One bay in three is in the sun.** Of the two upper rows only those let a shaft through, two to four bays apart
+  and never two in a row (`cathedralIsSunny`). With light from all of them the air was one bright
+  slab. The lower row has only the seventh of the spectrum in which the kick is, because above that the bass is always
+  loud.
+- **How bright it is goes by the music and not by the place.** When chance alone said which bays are in the sun,
+  there were stretches of half a minute with many and others with few. A song that played again was up to a quarter
+  brighter or darker, and one moment of it had a spread of 15 to 18% over the places in the church. So there are as
+  many shafts everywhere, every Section has its own exposure, and the eye gets used to a shaft that falls right in
+  front of the camera and to a great rose that comes near (`CathedralWalk.pupil`). What is left is 9 to 13%, and that
+  is as it should be: one flies through light and dark.
+- **Every Pulse sends a ring of light down the nave**, five bays a beat, so it is as far as the sound that was
+  heard with it. One can follow it over glass, stone and floor from arch to arch until the next one comes. The
+  first beat of a bar has more of it. It isn't in the picture of the light: that is blurred over several bays, and
+  the whole church blinked.
+- **The great rose** stands in a wall across the nave, and the camera flies through the arch under it. There is
+  one every 48 bays, a minute and a half or two apart, and the first one is in sight from the start. A hand goes
+  around in it once in four beats, bass in the middle and treble at the rim. A petal shows the sixteenth in which
+  the hand was there, brightest right then and darker and darker until it comes again. The polished floor shows the
+  rose as well. That ray goes through the bent nave (`cathedralMirrorRose`), because in a straight one the rose would
+  be in the floor around every corner.
+- **`CathedralWalk` flies.** With the Beat Clock a beat is a bit more than a fifth of a bay, and the camera
+  leaps ahead with it, as in Night Drive. Where only the Hits lead, it goes on at the tempo and every Hit
+  pushes it. On its way it goes from one side of the nave to the other, up and down, and looks where it goes. So
+  something new comes into view within a Section as well.
+- **The shaders bend the church, not the camera.** Everything is worked out in a straight nave. On its way
+  into the picture a place is turned around the axis of the nave, 9 meters up, and then laid on a circle.
+  `cathedralUnbend` is the way back, for the air. So a spiral or a curve costs nothing, and the sun still
+  finds its windows.
+- **A Section is another place in it.** There are six: next to the gallery in a long curve, on the floor, a
+  spiral, under the vault, between the piers, and a spiral that climbs. The camera glides there, the sun goes to
+  the other side, and a front runs down the nave behind which the windows have other colors. The Palette stands in
+  another order on the wall in each of three moods. The next Section waits until the front has come to the end of the
+  nave, three seconds.
+- **Halfway between blue and orange is gray.** So no pane fades from one color to the other: each has a moment of its
+  own and is quick (`cathedralTurnedAt`). In windows so far away that no pane can be told from the next, the new
+  color fills them from the sill up, and the great rose from the middle out. When all of a window went dark in
+  between, every new Section took a third of the light away and the beat with it.
+- **A Build has two halves, because nobody may know how it ends.** On a first play `build` seldom gets above a
+  third. By then the light has gone down, the nave is straight and narrow, the camera has sunk and the ribs of the
+  vault have folded up. If a Song Map knows when the Drop comes, the second half follows: the windows go out from
+  the far end on, and the lens narrows, until only the nearest ones and the great rose are left.
+- **A Drop** throws the camera half a bay ahead, and its light runs down the nave, seven bays a second, and is gone
+  after some three seconds. The windows and the air can't get as bright as that, so the eye opens along with it
+  (`exposure`). The ribs unfold, and the nave swings into its next bend, one Drop to the left and the next to the
+  right. The camera leans into it a moment later, or the corners of the picture would jump. By the Hits alone the
+  bass that comes back does the same, at 0.6 of it (`Rise`).
+- **The light of a Drop takes most of a second to come.** At twice the speed and one and a half times the
+  brightness no patch of the picture flashed, but macOS's detector gave it 20 to 45 of 100 in Mono, and the limit
+  is 10. How dark it is before counts as well, so a Build leaves two thirds of the daylight. With a low Sensitivity
+  there is little light anyway, and there a Build takes less, and beats and Drops bring less.
+- **What goes by close to the camera is held down by how bright it is to the eye** (`cathedralHeld`). At four
+  meters the bars and panes of a window cross the same place of the picture several times a second, and so do the
+  patches of sun on the piers. They may have any color, but only a little luminance. What counts is how many meters
+  of the wall one patch of the picture has in it: at the edges of a 32:9 window that is many, and between the piers a
+  wide one flashed in 48% of its patches before the stone was held down as well. At a crawl it goes for windows
+  further away too, because then a pane stays where it is and flickers with every eighth note of the treble. Above
+  1 the flight gets faster by only three quarters of what the slider says. **Whether it flashes depends on where in
+  the church it is**, so after a change to the light measure from several start places, in every pose, and in a wide
+  window. A visit begins at one of the six that were measured (`CathedralWalk.beginnings`), 17 and 20 being the worst.
+- **White glass is darker than blue, and none is darker than `kDarkest`** (`cathedralGlassIn`). In a pale Palette it
+  would let through three times as much, and every beat would be three times as strong. Ocean and Violet are nearly
+  black in one place, and there a whole row of windows was. Such glass is lifted, with white where the color has none
+  left to give. Gold is never in the middle row, because the air of the nave has the color of that one and
+  would be brown.
+- **The stone is triangles**, one bay of one side, which `CathedralStone` builds in some 10 ms off the main thread
+  and the GPU draws 44 times: 24,000 triangles for the first six bays and 8,000 further away, where nobody sees one
+  take the place of the other. Everything in it is the same pointed arch, wide or narrow: between the piers, around
+  the windows, across the vault. Nothing is stored in the app. Each corner has the share of the windows that it sees,
+  by row and side, which a kernel works out once with 256 rays. So the stone next to a window has its color, and a
+  corner behind a pier is dark.
+- **One must not see through the joints.** Glass is a hundred times as bright as stone, so a gap of a pixel is
+  a spark. Pieces of a molding are joined by themselves, a wall next to a molding has as many steps as the
+  molding, and the wall over the upper windows ends behind the vault. Moldings and the wall beside them go on below
+  the sill and are closed there, the floor goes on under the wall of the aisle, and the glass of the rose under the
+  ring around it. `nobodySeesThroughTheStone` draws a black church in front of a green end, where only the far end of
+  the nave may be green. The normal and the light of a corner are read at the centroid (`centroid_perspective`): at
+  the edge of a narrow triangle they were negative and left black dots.
+- **Which way a surface faces is decided once for all of it.** Many a molding turns back into the wall at its edge.
+  When every corner was asked by itself whether it looks toward the air, the last one of those was turned over, and
+  there was a dotted line of light on every ledge. A strip that is only a few millimeters wide does the same, so
+  pieces that almost meet are moved together. And on a surface that is less than four pixels wide the sun fades
+  out (`broad`). The back of the stone isn't drawn at all, because the light on it shone through along the outline of
+  every ledge. So the way around of a triangle counts, and a test asks it of every one.
+- **The picture of the light has 64 texels for each bay.** All of it moves on by one bay when the camera comes into
+  the next. With 56 the coarse mipmaps were another average each time, and the light on the stone jumped.
+- **The air is read through a cubic B-spline.** Its columns are a dozen pixels wide, and in a straight line from one
+  to the next the edge of a shaft went in steps.
+- **From 88 meters on the church turns into the light at its far end**, whatever Haze is. Without dust one saw where
+  the stone stops.
+- **The first three frames are black.** What is worked out once is split over them, because another visualizer is
+  drawing in the same frames.
+- **With Reduce Motion** it goes at an even pace and nothing leaps, sways or turns. The nave keeps its curve
+  and doesn't become a spiral, only every other beat sends a ring, and the light of a Drop is a third of what
+  it is.
+- **It can run all night.** Which window has which glass goes by the number of the bay, and those start over
+  after 4,080, which is 85 great roses. The dust comes back after four bays, and `drift` starts over as well.
+- **It costs some 2.5 ms at 2880 × 1800 and 120 MB.** Nearly 1 ms of that is what the stone does at every pixel,
+  0.4 the air and 0.15 the picture of the light. The last two don't depend on the size of the window. Fewer triangles
+  far away, fewer suns and leaving out the air outside the walls were all tried and save next to nothing.
+
+**Options.** _Light_ is how bright the windows are, _Haze_ how much dust is in the air, down to none at all,
+and _Stone_ how much pattern the masonry has, from plaster to deep joints. Speed is that of the flight.
 
 ### Lissajous (`LissajousVisualizer` + `Oscilloscope` + `Intervals` + the `scope…` shaders)
 
