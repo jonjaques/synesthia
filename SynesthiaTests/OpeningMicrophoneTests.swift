@@ -6,8 +6,7 @@ import Testing
 
 /// From the click on a microphone until it listens a lot can happen: the old Source has to fall silent, macOS asks about the
 /// permission, and a headset takes seconds to wake up. Whatever somebody does with the devices meanwhile, it ends with the
-/// one listening that they mean, or with a sentence that says why none does (`device-picked-while-opening` and
-/// `mic-dies-silently` in the review of 2.0).
+/// one listening that they mean, or with a sentence that says why none does.
 struct OpeningMicrophoneTests {
     /// How far it has come.
     nonisolated enum Moment: CustomTestStringConvertible {

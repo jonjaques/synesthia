@@ -35,7 +35,7 @@ The fields exist to remove guesses:
   can check each one.
 - **Open questions** is the escape hatch. Anything you put there guarantees the agent asks
   instead of choosing.
-- **Depends on** is honoured: the loop skips an issue until the issues it names are closed.
+- **Depends on** is honored: the loop skips an issue until the issues it names are closed.
 - **Risk** says whether an agent may merge its own PR. It is intent, not permission — see
   below.
 

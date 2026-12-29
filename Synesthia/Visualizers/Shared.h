@@ -62,8 +62,8 @@ struct VizUniforms {
     float centroid;
     float beatHit;        // 1 on the frame in which a Pulse starts, else 0
     float trebleHit;      // 1 on the frame a hi-hat/snare transient landed
-    float beatCount;      // Pulses since launch
-    float frame;          // frames rendered since launch
+    float beatCount;      // Pulses since the canvas was made
+    float frame;          // frames rendered since then
     float reduceMotion;   // 1 when the system Reduce Motion setting is on
     float intro;          // 0 → 1 ramp of the first visualizer; 1 for one that takes over from another
     // where the music is
@@ -175,8 +175,8 @@ static inline float3 tint(constant VizUniforms& u, float t, float3 own) {
     return select(cosPalette(t, u), own, isOwn(u));
 }
 
-// Blue, violet, pink, orange and back, the colors that many of the newer visualizers were
-// designed with. `Palettes.neon` has the four for their swatches.
+// Blue, violet, pink, orange and back, for a visualizer without a gradient of its own to pass to
+// `tint`. None of the built-in ones draws with it. `Palettes.neon` has the four for the swatch.
 static inline float3 neon(float t) {
     t = fract(t) * 4.0;
     float3 blue = float3(0.02, 0.55, 1.00), violet = float3(0.45, 0.12, 1.00);
@@ -386,7 +386,8 @@ static inline float aaFill(float d, float aa) {
 // ---- The finish
 //
 // For visualizers that count in light and not in what a display is sent: `HDRFinish` does all of
-// this, and a picture on paper ends with `displayed` alone.
+// this. A picture on paper does without `filmed`, and ends with `encoded`, `mildRed` from MildRed.h
+// and `dithered`.
 
 // Light of any strength in 0...1, as film takes it: shadows get a little deeper, and what is far
 // too bright turns white and not into a flat patch. K. Narkowicz's fit of the ACES curve. A color
@@ -407,9 +408,4 @@ static inline float3 encoded(float3 light) {
 static inline float dithered(float2 position) {
     int2 pixel = int2(position);
     return (scatter(pixel) + scatter(pixel + int2(7919, 104729)) - 1.0) / 255.0;
-}
-
-// Both, for a picture that needs nothing in between.
-static inline float3 displayed(float3 light, float2 position) {
-    return encoded(light) + dithered(position);
 }

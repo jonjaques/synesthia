@@ -274,7 +274,7 @@ nonisolated struct PulsarChart {
         frame.step = width / frame.columns
         frame.weight = max(0.00098 * height, 0.56)
         frame.reach = Self.reach(aspect: width / height)
-        return (frame, lines(count, beats: beats, pace: pace))
+        return (frame, lines(count, beats: beats))
     }
 
     /// What the user's settings leave of the light. With a high Sensitivity most lines shine, and with a large
@@ -386,7 +386,7 @@ nonisolated struct PulsarChart {
         return start + min(max((beats - one) / max(next - one, 1e-9), 0), 1) * way
     }
 
-    private func lines(_ count: Float, beats: Double, pace: Double) -> [Line] {
+    private func lines(_ count: Float, beats: Double) -> [Line] {
         let marks = (0...Int(count.rounded(.up))).map { mark(at: place - Double($0)) }
         return zip(marks, marks.dropFirst()).enumerated().map { number, pair in
             let (mark, behind) = pair

@@ -490,7 +490,7 @@ final class AppState {
         remote.start()
         remote.askConnectedPlayers()
         // `-logPosition YES` puts the Player's position in the log once a second, to compare
-        // with the Player itself (docs/macos-integration.md, "Player Control").
+        // with the Player itself (docs/macos-integration.md, "Layer 3").
         if defaults.bool(forKey: "logPosition") { Task { await remote.followPosition() } }
         #endif
         #if PLAYER_INTEGRATION

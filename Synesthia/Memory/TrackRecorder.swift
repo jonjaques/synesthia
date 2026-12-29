@@ -50,11 +50,10 @@ nonisolated final class Recording: Sendable {
 
     private final class Reel: WholeSound, @unchecked Sendable {
         let rate = SongSound.rate
-        let length: Double
         private let recording: Recording
         private var position = 0.0
 
-        init(_ recording: Recording) { (self.recording, length) = (recording, recording.length) }
+        init(_ recording: Recording) { self.recording = recording }
 
         func next() throws -> [Float]? {
             guard let window = recording.window(from: position, 1) else { return nil }

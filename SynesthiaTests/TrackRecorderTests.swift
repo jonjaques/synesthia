@@ -76,7 +76,7 @@ nonisolated struct TrackRecorderTests {
         tape.play(30.5)
         let recording = try #require(tape.recorder.finish(at: tape.time))
         let sound = recording.play()
-        #expect(sound.rate == 16_000 && sound.length == recording.length)
+        #expect(sound.rate == 16_000)
         var (blocks, count, loudest) = (0, 0, Float(0))
         while let block = try sound.next() {
             (blocks, count, loudest) = (blocks + 1, count + block.count, max(loudest, block.max() ?? 0))

@@ -135,8 +135,8 @@ cover art, which is a much smaller thing to give up.
 The lesson worth keeping: B5 was framed as a permissions problem for months
 because the search stopped at the two mechanisms already known (MediaRemote,
 dead since 15.4; Apple Events, entitlement-bound). Neither was the one the
-players themselves volunteer. Whether to go back and ask review for the
-exception anyway — to add transport to the store build — is assessed in
+players themselves volunteer. Whether to go back and ask review for
+Apple Events anyway, to add transport to the store build, is assessed in
 [the roadmap](roadmap.md#apple-events-in-the-mac-app-store-build); the current
 answer is no, and later is a better time to ask than now.
 
@@ -182,7 +182,7 @@ certificate is in place.
 
 - [x] Icon — correct in the binary
 - [x] Screenshot tooling — `make screenshots`, driving the real shipping UI
-- [x] **Screenshots at an App Store size.** `make screenshots` now writes an `app-store/` copy of every shot beside the raw one: exactly 2880×1800 (`--appstore-size` picks any of Apple's four), no alpha channel — the window capture has one, from the rounded corners, and it is a rejection — and asserted as such per file. The window defaults to 1440×900 points so the windowed shot is 2880×1800 natively, with no rescaling. Music.app is advanced a track per visualizer so the set isn't one song eight times.
+- [x] **Screenshots at an App Store size.** `make screenshots` now writes an `app-store/` copy of every shot beside the raw one: exactly 2880×1800 (`--appstore-size` picks any of Apple's four), no alpha channel — the window capture has one, from the rounded corners, and it is a rejection — and asserted as such per file. The window defaults to 1440×900 points so the windowed shot is 2880×1800 natively, with no rescaling. Music.app is advanced a track per visualizer so the set isn't one song in every shot.
 - [ ] **Choose and upload the set.** The store takes at most 10 files, and every visualizer has two, windowed and fullscreen. Since the sixth not all of them fit, so pick some with `make screenshots ARGS="--only …"`, add `--gallery` for one of the gallery, and prefer a run taken from the `Release` build so the badge shown is the one store users get.
 - [ ] **App preview video — the high-leverage asset.** A static frame of a visualizer sells nothing. Up to 3, 15–30 s, 16:9 at 1080p or 4K.
 
@@ -191,7 +191,7 @@ certificate is in place.
 - [x] Subtitle, promotional text, description, keywords — all within limits
 - [x] Category: Music; copyright, age rating, App Privacy answers
 - [x] Review notes — lead with the zero-permission repro path, then explain what a music visualizer needs the sound of other apps for
-- [ ] **Price: paid, one-time purchase** (see PRODUCT.md); the amount is undecided. The site advertises free, which is right for the direct download only: update `offers` and "Free." in the hero in `web/src/pages/index.astro`, and `SITE.description` in `web/src/consts.ts`, before `APP_STORE_AVAILABLE` flips
+- [ ] **Price: paid, one-time purchase** (see PRODUCT.md); the amount is undecided. The site advertises free, which is right for the direct download only: update `offers` and "Free." in the hero in `web/src/pages/index.astro`, `SITE.description` in `web/src/consts.ts`, and "Synesthia is free" in `web/src/pages/support.astro`, before `APP_STORE_AVAILABLE` flips
 
 All in `docs/app-store-metadata.md`; re-check with `make check-metadata`.
 
@@ -203,9 +203,9 @@ Ordered by what blocks the most.
 
 1. **Mac Installer Distribution certificate** (§3 B2), then the ASC record and a
    throwaway upload. The only thing between here and a submission.
-2. **Pick the screenshot set and shoot the preview video** (§4). `make screenshots
---configuration Release` produces conforming files; choosing which to upload,
-   and the video, are judgement calls.
+2. **Pick the screenshot set and shoot the preview video** (§4).
+   `make screenshots ARGS="--configuration Release"` produces conforming files;
+   choosing which to upload, and the video, are judgment calls.
 3. **Look at and listen to the app.** Verified structurally, never by eye or ear:
    - the first-run welcome sheet's layout and wording
    - whether the demo track _sounds_ good, as opposed to measuring well

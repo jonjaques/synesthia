@@ -65,8 +65,10 @@ final class HearthRoom {
         /// of its own. Otherwise Render Scale would have the room painted whenever the GPU has too much to do.
         func isFor(_ width: Int, _ height: Int, _ isDecorated: Bool) -> Bool {
             let (view, plate) = (View(width: width, height: height), HearthRoom.size(width, height))
+            // Where the room is smaller than the canvas, another Render Scale can round it to a pixel or two more.
+            let least = plate.width < width ? plate.width - 2 : plate.width
             return self.isDecorated == isDecorated && self.view.contains(view) && view.contains(self.view)
-                && self.width >= plate.width && self.width <= max(plate.width, 2 * width + 2)
+                && self.width >= least && self.width <= max(plate.width, 2 * width + 2)
         }
     }
 

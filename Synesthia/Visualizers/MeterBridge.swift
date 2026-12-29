@@ -95,7 +95,7 @@ struct MeterBridge {
     /// for each hit: when the top went up past it, and when it came back down.
     private nonisolated static let dimming: Float = 0.4
     private nonisolated static let rise: Float = 0.008
-    /// How long a peak hangs at a Peak hold of 1, in seconds, and how it falls then.
+    /// How long a peak hangs at a Peak Hold of 1, in seconds, and how it falls then.
     nonisolated static let hang: Float = 0.85
     private nonisolated static let gravity: Float = 1.6
     /// A needle takes 300 ms to 99% of where it goes and gets 1.3% too far, as IEC 60268-17 wants it.

@@ -17,8 +17,8 @@ import Metal
 /// finish.draw(frame, HDRFinish.Look(bloom: 0.3))
 /// ```
 ///
-/// A picture that brings its own light on paper wants neither the glow nor the curve. It draws
-/// straight into the canvas and ends its fragment function with `displayed` from Shared.h.
+/// A picture on paper wants neither the glow nor the curve. It draws straight into the canvas and ends its
+/// fragment function with `encoded`, `mildRed` and `dithered`, in this order, as Ink and Marbling do.
 final class HDRFinish {
     /// What to build the pipelines of the passes for that draw into `scene`.
     nonisolated static let format = MTLPixelFormat.rgba16Float

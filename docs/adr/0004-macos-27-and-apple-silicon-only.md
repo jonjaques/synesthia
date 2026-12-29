@@ -21,8 +21,8 @@ asked people to let a music visualizer record their screen.
 A floor of 26 would have dropped people and still needed both paths.
 
 Intel went with it. macOS 27 doesn't run on Intel, so an x86_64 half could never be started.
-Without it, Nebula and Spectrum Tunnel can count on what every Apple GPU does, which is
-keeping a target in tile memory and reading it back in the same pass.
+Without it, the visualizers can count on what every Apple GPU does, which is keeping a target
+in tile memory and reading it back in the same pass.
 
 ## Consequences
 

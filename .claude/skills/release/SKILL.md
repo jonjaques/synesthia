@@ -8,7 +8,7 @@ description: Cut, build, merge back and publish a Synesthia release. Use when th
 **Every release is targeted and approved by Jon.** He names the version or the level; he
 approves the notes; he approves the merge; he approves the publish. Your job is to run the
 steps correctly, show him what each one produced, and stop at the gates. Nothing in this file
-is a licence to release without being asked — see _Never_ below.
+is a license to release without being asked — see _Never_ below.
 
 The full reference is `docs/distribution.md`. This is the operating procedure.
 

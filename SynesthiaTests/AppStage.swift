@@ -62,11 +62,10 @@ nonisolated final class MadeUpTaps: Sendable {
     final class Tap: OpenTap {
         let request: TapRequest
         let feed: TapFeed
-        private let intake: SoundIntake
         private let closed = Mutex(false)
 
         init(_ request: TapRequest, _ intake: SoundIntake) {
-            (self.request, self.intake) = (request, intake)
+            self.request = request
             feed = TapFeed(intake: intake)
         }
         var isClosed: Bool { closed.withLock { $0 } }
@@ -104,8 +103,6 @@ final class Door {
         for one in waiting { one.resume() }
         waiting = []
     }
-
-    func close() { isOpen = false }
 }
 
 /// An app on a Mac where nothing is real, with everything that has come of what somebody did with it: what was opened, how

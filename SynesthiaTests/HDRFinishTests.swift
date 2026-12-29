@@ -11,24 +11,25 @@ struct HDRFinishTests {
 
     // MARK: - The curve and the canvas's bytes
 
-    /// `displayed` is the sRGB curve, with less than a step of noise on it.
+    /// `encoded` is the sRGB curve, and `dithered` puts less than a step of noise on it.
     @Test func whatIsDisplayedIsSRGB() throws {
         let levels: [Float] = [0, 0.001, 0.0031, 0.0032, 0.05, 0.18, 0.5, 0.9, 1]
         let answers = try SharedShader.answers(
-            "float4(displayed(float3(x), float2(11.5, 7.5)), 0)", levels.map { (VizUniforms(), $0) })
+            "float4(encoded(float3(x)) + dithered(float2(11.5, 7.5)), 0)", levels.map { (VizUniforms(), $0) })
         for (level, answer) in zip(levels, answers) {
             let encoded = level <= 0.0031308 ? 12.92 * level : 1.055 * pow(level, 1 / 2.4) - 0.055
             #expect(abs(answer.x - encoded) <= 1.01 / 255, "\(level)")
         }
         let beyond = try SharedShader.answers(
-            "float4(displayed(float3(x), float2(11.5, 7.5)), 0)", [(VizUniforms(), -3), (VizUniforms(), 40)])
+            "float4(encoded(float3(x)) + dithered(float2(11.5, 7.5)), 0)",
+            [(VizUniforms(), -3), (VizUniforms(), 40)])
         #expect(beyond[0].x < 0.005 && beyond[1].x > 0.995)
     }
 
     /// The noise is as often above as below, or it would make the picture lighter.
     @Test func theNoiseAddsNothing() throws {
         let answers = try SharedShader.answers(
-            "float4(displayed(float3(0.2), float2(fmod(x, 256.0), floor(x / 256.0)) + 0.5), 0)",
+            "float4(encoded(float3(0.2)) + dithered(float2(fmod(x, 256.0), floor(x / 256.0)) + 0.5), 0)",
             (0..<65536).map { (VizUniforms(), Float($0)) })
         let encoded = 1.055 * pow(Float(0.2), 1 / 2.4) - 0.055
         let noise = answers.map { ($0.x - encoded) * 255 }

@@ -195,7 +195,7 @@ struct MeterBridgeTests {
         machine.go(seconds: 0.2)
         machine.snapshot.bands[0] = 0.1
         machine.go(seconds: 1)
-        #expect(machine.bridge.columns[0].peak < 0.2, "without a Peak hold nothing hangs")
+        #expect(machine.bridge.columns[0].peak < 0.2, "without a Peak Hold nothing hangs")
     }
 
     @Test func sensitivityLiftsWhatIsQuietAndStopsAtTheTop() {

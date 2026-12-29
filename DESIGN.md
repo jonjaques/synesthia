@@ -175,7 +175,7 @@ Black, white, three grays with a little of the icon's magenta in them, and that 
 
 **Character:** Syne was drawn for an art center outside Paris that is called Synesthésies. Its bold is wide and a little wrong in the right places, which is enough of a voice for a page that is otherwise black. Plex Sans does the talking.
 
-In the app there is no custom typography at all: every label uses a SwiftUI semantic text style (`.headline`, `.callout`, `.subheadline`, `.caption`, `.title3`, `.largeTitle`, and `.callout.monospacedDigit()` for the values of the options). That is a deliberate native-first choice — it inherits San Francisco, Dynamic-Type-adjacent behaviour, and the user's own accessibility text settings for free.
+In the app there is no custom typography at all: every label uses a SwiftUI semantic text style (`.headline`, `.callout`, `.subheadline`, `.caption`, `.title3`, `.largeTitle`, and `.callout.monospacedDigit()` for the values of the options). That is a deliberate native-first choice — it inherits San Francisco, Dynamic-Type-adjacent behavior, and the user's own accessibility text settings for free.
 
 ### Hierarchy
 
@@ -227,7 +227,7 @@ Rounded rectangles, and circles only for what is a symbol and nothing else. The 
 
 In the app, both pods have the same 16pt corners (`PodShape`). They used to be a rounded badge between two capsules, which read as three things that had met by accident. Each now begins with a square picture, the cover on the one and the visualizer on the other, and a square needs a corner that its own can follow. The status banner has the same 16pt, and the gallery and the permission card, which are larger, have 24pt. Buttons that are only a symbol are circles.
 
-Borders are hairlines: 1px of Line on the site, `.white.opacity(0.14)` on glass, `0.5pt` white at 16% around artwork, 1pt around the pictures in the gallery, and a 1px soft-white capsule (18% white) instead of a `Divider()` inside pods — the system separator colour reads as a hard dark scratch over glass.
+Borders are hairlines: 1px of Line on the site, `0.5pt` white at 16% around artwork, 1pt around the pictures in the gallery, and a 1px soft-white capsule (18% white) instead of a `Divider()` inside pods — the system separator color reads as a hard dark scratch over glass.
 
 ### Named Rules
 
@@ -264,7 +264,7 @@ Closing that gap is future work with a real constraint: these controls sit on gl
 
 ### Cards / Containers
 
-The site has none. In the app, the card for a missing permission has 24pt corners, glass, `.white.opacity(0.14)` for its border and 28pt by 32pt of padding.
+The site has none. In the app, the card for a missing permission has 24pt corners, glass without a border, and 28pt by 32pt of padding.
 
 ### Rows and lists
 
@@ -297,7 +297,7 @@ The square at the leading edge of the pod for the sound, and the system's one pi
 
 All visualizers at once, in the place of the pods. It is a tray and not a sheet: it covers no more of the canvas than it has to, and what somebody picks is to be seen above it while it stays open for the next one.
 
-- **A picture** is 16:10 with a 10pt corner and its name below it, from 96 to 220pt wide. `GalleryGrid` puts them in as few rows as it can without making them smaller than 130pt, or than 80% of what would fit. Every row covers up to a fifth of the canvas. So six are in one row in any window from 890pt of width on, and in two rows of three below that. Five and one never happens unless they scroll, which is below 440pt of height in a window narrower than 690pt. 22 fit from about 900×550 on, and scroll in most that are narrower. Where they scroll, the last row in sight is cut through the middle of its pictures, or nobody would know that there are more.
+- **A picture** is 16:10 with a 10pt corner and its name below it, from 96 to 220pt wide. `GalleryGrid` puts them in as few rows as it can without making them smaller than 130pt, or than 80% of what would fit. Every row covers up to a fifth of the canvas. So six are in one row in any window from 890pt of width on. Below that they are in two rows of three, or in one where the window is low. Five and one never happens unless they scroll, which is below 440pt of height in a window narrower than 690pt. 22 fit from about 900×550 on, and scroll in most that are narrower. Where they scroll, the last row in sight is cut through the middle of its pictures, or nobody would know that there are more.
 - **The one that is on** has a 3pt white border and a bold name. **The one that the keys or the pointer are on** has a plate at 20% white behind it, and its two buttons on dark discs: the eye at the top leading corner, the heart at the top trailing one. Each has its corner for good, so what is hidden and what is a favorite can be told apart without reading the symbol. What is set stays to be seen on all the others: a filled heart, a crossed-out eye, and a picture at 35%.
 - **The header** says the name and one sentence about it, and has the switch for "Change with the Music". Its text begins where the first picture does. The sentence is never cut: it has the room of the longest one (460pt), or two lines in a gallery that is too narrow for that. The keys are written next to it from 1020pt of gallery on, and otherwise in a line of their own below the pictures. `GalleryLayout` decides by how wide the gallery is, not the window.
 - **Order:** favorites first, then that of the registry. It doesn't change while the gallery is open, or a picture would run away from the hand that marked it.

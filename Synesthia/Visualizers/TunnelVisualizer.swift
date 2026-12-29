@@ -36,7 +36,7 @@ final class TunnelVisualizer: Visualizer {
             VisualizerOption(id: "glow", name: "Glow", range: 0.3...2.5, defaultValue: 1.0, slot: Opt.glow),
             .choice(
                 id: "shape", name: "Shape",
-                choices: ["With the Music", "Triangle", "Square", "Circle", "Hexagon", "Star"],
+                choices: ["With the Song", "Triangle", "Square", "Circle", "Hexagon", "Star"],
                 slot: Opt.shape),
         ],
         make: { try Pipelines(device: $0, library: $1, pixelFormat: $2) })

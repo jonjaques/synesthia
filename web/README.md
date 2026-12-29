@@ -46,7 +46,7 @@ Two files:
   opt-out lives. It checks Do Not Track and Global Privacy Control _before_
   injecting the script, so an opted-out visitor causes no request at all, and
   sets `<html data-analytics="on">` only if it really loaded.
-- **`src/scripts/analytics.ts`** is the behavioural half, loaded by the layout on
+- **`src/scripts/analytics.ts`** is the behavioral half, loaded by the layout on
   every page (including the legal ones — outbound and `mailto:` clicks happen
   there too). It reads that flag and attaches nothing without it.
 
@@ -75,7 +75,7 @@ older Macs have `older` and `support`, and say which version that is in
 `data-release`, or it would be counted as the current one. Every other link falls
 back to which landmark it sits in.
 
-The privacy page enumerates all of this, and promises the DNT behaviour. If you
+The privacy page enumerates all of this, and promises the DNT behavior. If you
 add an event, add it there too.
 
 ## Headers

@@ -151,10 +151,12 @@ nonisolated extension Playlist.Song {
         }
         self.init(name: name, length: time + 1, bars: bars, drops: drops)
         if isKnown {
-            map = try #require(
+            // Into a constant that isn't optional. Straight into `map`, `#require` lets a nil through.
+            let known: SongMap = try #require(
                 SongMap(
                     length: length, beats: beats, bars: bars, sections: sections, drops: drops,
                     builds: drops.map { $0 - 0.1 }, playing: playing, loudness: loudness))
+            map = known
             return
         }
         self.steps = steps

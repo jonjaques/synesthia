@@ -149,7 +149,8 @@ changes, change both plus the privacy page in the same commit.
 Paid, as a one-time purchase; the amount is undecided (PRODUCT.md has the
 commercial model). The site advertises price `0`, which is right for the direct
 download only: update `offers` and "Free." in the hero in
-`web/src/pages/index.astro`, and `SITE.description` in `web/src/consts.ts`, before
+`web/src/pages/index.astro`, `SITE.description` in `web/src/consts.ts`, and
+"Synesthia is free" in `web/src/pages/support.astro`, before
 `APP_STORE_AVAILABLE` flips.
 
 ---
@@ -187,7 +188,7 @@ No account, no network connection, and no content of any kind is required.
 
 HEARING OTHER APPS (OPTIONAL FEATURE)
 
-If you choose the "System audio" source, macOS asks for System Audio Recording.
+If you choose the "System Audio" source, macOS asks for System Audio Recording.
 Synesthia uses a Core Audio process tap, which carries sound only and has
 nothing to do with the screen. The sound is used to compute FFT magnitudes for
 the picture and is never stored or transmitted. See SystemAudioTap in the
@@ -195,7 +196,7 @@ source.
 
 MICROPHONE (OPTIONAL FEATURE)
 
-Requested only if you select the "Audio input" source, so a mic or line-in can
+Requested only if you select the "Audio Input" source, so a mic or line-in can
 drive the visuals. The last 16 seconds are held in memory to find the beat, with
 Apple's Music Understanding framework, on the Mac itself. Input is never saved,
 sent anywhere or played back.

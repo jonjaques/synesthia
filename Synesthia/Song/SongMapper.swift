@@ -233,8 +233,6 @@ nonisolated struct MusicUnderstandingAnalyst: SongAnalyst {
 /// All of a song as one channel, a second at a time. One thread reads it, and never two at once.
 nonisolated protocol WholeSound: AnyObject, Sendable {
     var rate: Double { get }
-    /// In seconds.
-    var length: Double { get }
     /// The next second, or what is left. Nil at the end.
     func next() throws -> [Float]?
 }

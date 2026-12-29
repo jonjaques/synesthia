@@ -157,7 +157,7 @@ These matter with the flag off, too.
     asked for exactly that, instead of at launch.
   - **Two things a broadcast can't carry**, both anticipated poorly. Cover art
     isn't in the payload, so the badge draws a palette-derived gradient tile
-    with the player's icon instead of a grey square — which reads as
+    with the player's icon instead of a gray square — which reads as
     intentional and costs no network request. And a player only posts on a
     _transition_, so launching into already-playing music shows no badge until
     the next song; asking the connected players closes that where Apple Events exist,
@@ -210,7 +210,7 @@ These matter with the flag off, too.
 ### User-defined color palettes
 
 The plumbing for this is in place since the Palette **Cover**, which runs through
-any four colors. They reach the shaders in the last twelve floats of `VizUniforms`,
+any four colors. They reach the shaders in twelve floats of `VizUniforms`,
 and `paletteWave` turns them into a gradient without a corner or a seam. A palette
 of the user's own would be four more colors in the same place, so no shader would
 have to change.
@@ -255,7 +255,7 @@ the project spent effort removing (see
 permanent objection.
 
 The argument for revisiting it gets stronger with time, not weaker: an app with
-a clean review history asking for a scoped exception, whose whole
+a clean review history asking for a scoped entitlement, whose whole
 now-playing feature demonstrably works _without_ it, is a far easier
 conversation than a first submission asking for the same thing as a
 prerequisite. The order matters — ship layer 2, then ask for layer 3.

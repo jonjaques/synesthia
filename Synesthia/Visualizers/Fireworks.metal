@@ -369,7 +369,6 @@ struct FireworksPuffOut {
 
 vertex FireworksPuffOut fireworksPuffVertex(uint vid [[vertex_id]], uint iid [[instance_id]],
                                             constant VizUniforms& u [[buffer(0)]],
-                                            constant FireworksFrame& f [[buffer(3)]],
                                             constant FireworksPuff* puffs [[buffer(5)]]) {
     FireworksPuff puff = puffs[iid];
     float2 corner = float2(vid & 1 ? 1.0 : -1.0, vid & 2 ? 1.0 : -1.0);

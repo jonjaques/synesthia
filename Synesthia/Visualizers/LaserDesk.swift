@@ -388,7 +388,7 @@ nonisolated struct LaserDesk {
     /// Where a head goes while a Build closes. They come together in another way each time, and hop on every beat, less
     /// far the closer the Drop is.
     static func closing(
-        _ number: Int, isUpper: Bool, side: Float, place: SIMD3<Float>, stage: Float, hop: Int, closed: Float
+        _ number: Int, isUpper: Bool, place: SIMD3<Float>, stage: Float, hop: Int, closed: Float
     ) -> Pose {
         var pose = Pose()
         let far = 1 - 0.55 * closed
@@ -579,7 +579,7 @@ nonisolated struct LaserDesk {
         both.second += (frame.second - both.second) * slowly
         air = both
         (frame.airFirst, frame.airSecond) = both
-        var heads = heads(u, frame, aspect: aspect)
+        var heads = heads(frame, aspect: aspect)
         for index in heads.indices {
             let wanted = heads[index].color * (heads[index].beamLight + 0.8 * heads[index].sheetLight)
             let air = states[index].air ?? wanted
@@ -697,7 +697,7 @@ nonisolated struct LaserDesk {
                 cue, isUpper: isUpper, side: side, index: number, place: place, stage: stage, walk: walk,
                 step: step)
             let close = Self.closing(
-                blasts, isUpper: isUpper, side: side, place: place, stage: stage, hop: isCalm ? 0 : hops,
+                blasts, isUpper: isUpper, place: place, stage: stage, hop: isCalm ? 0 : hops,
                 closed: closed)
             let beams = target.beams + (1 - target.beams) * 0.5 * closed
             target = target.mixed(with: close, closed)
@@ -810,7 +810,7 @@ nonisolated struct LaserDesk {
     }
 
     /// All of them, before the lights go out for a Drop and without the light in the fog.
-    private func heads(_ u: VizUniforms, _ frame: Frame, aspect: Float) -> [Head] {
+    private func heads(_ frame: Frame, aspect: Float) -> [Head] {
         let count = Self.count(aspect: aspect)
         return states.enumerated().map { index, state in
             let isUpper = index < count.upper

@@ -44,7 +44,7 @@ struct CanvasChromeTests {
         }
     }
 
-    /// The window hears of it whichever it is (`pods-gone-for-switch-and-voice-control`).
+    /// The window hears of it whichever it is.
     @Test func eachOfTheTwoIsHeardOf() {
         let workspace = MadeUpWorkspace()
         var heard: [Bool] = []
@@ -70,7 +70,7 @@ struct CanvasChromeTests {
     }
 
     /// Somebody has clicked a picture and leans back. The pointer is still on the gallery then, and it closes all the same,
-    /// or it would hold the Director back all evening (`forgotten-gallery-after-a-click`).
+    /// or it would hold the Director back all evening.
     @Test func aPointerThatIsLeftOnTheGalleryDoesntHoldIt() {
         let chrome = CanvasChrome()
         defer { chrome.close() }
@@ -83,7 +83,7 @@ struct CanvasChromeTests {
     }
 
     /// The canvas goes full screen under the pointer, whose place in the window is another one then. Nobody says so
-    /// until it moves, and the pods go all the same (`pods-held-after-full-screen`).
+    /// until it moves, and the pods go all the same.
     @Test func thePodsGoAfterFullScreen() {
         let chrome = CanvasChrome()
         defer { chrome.close() }
@@ -135,8 +135,7 @@ struct CanvasChromeTests {
         chrome.close()
     }
 
-    /// The pods have faded, and there would be nothing for VoiceOver or Switch Control to go to
-    /// (`pods-gone-for-switch-and-voice-control`).
+    /// The pods have faded, and there would be nothing for VoiceOver or Switch Control to go to.
     @Test func turningOnVoiceOverBringsThePodsBack() async {
         let chrome = CanvasChrome(patience: .init(fades: 0.05))
         defer { chrome.close() }
@@ -150,14 +149,13 @@ struct CanvasChromeTests {
         #expect(chrome.idle.end == .fades(at: chrome.idle.lastTouch + 0.05))
     }
 
-    /// With Reduce Motion nothing travels over the canvas (`banner-slides-with-reduce-motion`).
+    /// With Reduce Motion nothing travels over the canvas.
     @Test func nothingTravelsWithReduceMotion() {
         for edge in [VerticalEdge.top, .bottom] { #expect(Arrival(from: edge, true) == .fades) }
         #expect(Arrival(from: .top, false) == .slides && Arrival(from: .bottom, false) == .rises)
     }
 
-    /// The palette Cover has nothing to show yet, and says where covers come from in this build
-    /// (`cover-palette-promises-spotify-covers-in-direct`).
+    /// The palette Cover has nothing to show yet, and says where covers come from in this build.
     @Test func thePaletteCoverPromisesNoMoreThanThereIs() {
         func words(_ players: String...) -> String {
             String(localized: PalettePicker.whereCoversComeFrom(players: players))

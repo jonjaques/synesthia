@@ -28,8 +28,8 @@
 # highest priority), which is both simpler and more deterministic than driving
 # the Visualizer menu — every shot starts from a clean launch.
 #
-# Music.app is driven over Apple Events so the set isn't eight shots of one
-# song: playback is started before the first capture and advanced one track per
+# Music.app is driven over Apple Events so the set isn't one song in every
+# shot: playback is started before the first capture and advanced one track per
 # visualizer (`--music`, `--playlist`). The advance happens *after* the app is up,
 # so the badge is filled by the distributed notification Synesthia listens for
 # rather than by a launch-time poll — which is the only path the App Store build

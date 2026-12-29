@@ -795,7 +795,7 @@ nonisolated struct MedusaSmack {
         if isCalm || flood.age > Self.parting, flood.homes.isEmpty, flood.age < Self.stays {
             let bells = pose.places.prefix(Self.count(u)).map { $0 * SIMD3(1, 1, Self.scale(aspect)) }
             flood.homes = Self.homes(
-                (0..<flood.count).map { Self.size($0, of: flood) }, seed: flood.number, aspect: aspect,
+                (0..<flood.count).map { Self.size($0) }, seed: flood.number, aspect: aspect,
                 bells: bells)
         }
         if near.place != pose.near {
@@ -969,7 +969,7 @@ nonisolated struct MedusaSmack {
     /// When they begin to part. By then the camera is on its way to the next view.
     private static let parting: Float = 2.5
 
-    private static func size(_ index: Int, of flood: Flood) -> Float {
+    private static func size(_ index: Int) -> Float {
         let dice = dice(index, 341)
         return 0.024 + 0.060 * dice * dice * dice
     }
@@ -1009,7 +1009,7 @@ nonisolated struct MedusaSmack {
         return (0..<flood.count).compactMap { index in
             let (a, b) = (Self.dice(index, 41 + flood.number), Self.dice(index, 141 + flood.number))
             let c = Self.dice(index, 241)
-            var place = SIMD3<Float>(0, 0, Self.size(index, of: flood))
+            var place = SIMD3<Float>(0, 0, Self.size(index))
             switch flood.formation {
             case .fountain:
                 // It spreads

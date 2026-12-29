@@ -475,8 +475,8 @@ live at different times and either can be the only one available:
 
 `DownloadOptions.astro` reads both and renders whichever are on — the header
 takes the primary one, the hero and the closing call to action take all of them.
-When both are on the App Store is the filled button and the direct download the
-outlined one. Some copy follows the same flags: the closing heading ("On the Mac App
+When both are on, the App Store is the magenta button and the direct download the
+gray one. Some copy follows the same flags: the closing heading ("On the Mac App
 Store." or "Free for your Mac."), and what the pages say about the difference between the
 two builds, which reads as a broken promise when only one exists.
 

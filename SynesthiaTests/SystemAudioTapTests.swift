@@ -382,7 +382,7 @@ struct SystemAudioTapTests {
         await stop(app)
     }
 
-    // MARK: - The Mac may sleep (`microphone-keeps-the-mac-awake`)
+    // MARK: - The Mac may sleep
 
     /// Whoever reads a device keeps the Mac awake, unless they say that it may sleep. That is said once for the whole app,
     /// so the first one says it, and the last one takes it back.

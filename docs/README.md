@@ -224,9 +224,6 @@ Synesthia/
     ├── StarlingFlight.swift      Where the flock of Murmuration flies, and what each beat, Build and Drop does to it
     ├── WinterDusk.swift          …the light of its evening
     ├── WinterShore.swift         …its trees, reeds and pond, and how each visit begins
-    ├── CathedralVisualizer.swift The nave of a Gothic cathedral, lit by the music through its windows
-    ├── CathedralWalk.swift       Where its camera is, and what each Section, Build and Drop does to the nave
-    ├── CathedralStone.swift      …and its stone, as triangles
     ├── KaleidoVisualizer.swift   A mandala that grows another ring of petals on every beat
     ├── KaleidoScope.swift        How far Kaleido's picture grows in every frame, and which of thirty looks it has
     ├── KaleidoColors.swift       …and its five colors in every Palette, all sets of them about as bright

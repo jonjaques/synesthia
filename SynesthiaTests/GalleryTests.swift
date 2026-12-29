@@ -3,8 +3,8 @@ import Testing
 
 @testable import Synesthia
 
-/// Who is in the gallery, what its keys do and how large its pictures are, for up to the 22 visualizers that there will
-/// be. `ChoosingTests` has the real thing in a window.
+/// Who is in the gallery, what its keys do and how large its pictures are, for up to 22 visualizers, which is all
+/// there are. `ChoosingTests` has the real thing in a window.
 nonisolated struct GalleryTests {
     private static let ids = (1...22).map { "v\($0)" }
 

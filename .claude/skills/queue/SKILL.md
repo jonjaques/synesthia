@@ -72,7 +72,7 @@ Then, before opening anything:
 make healthcheck          # lint, test, and both apps as they ship. Not optional.
 ```
 
-Plus whatever the issue's **Verification command** says. If the issue asks for a behavioural
+Plus whatever the issue's **Verification command** says. If the issue asks for a behavioral
 check you cannot make (something visual, something needing a permission grant), do the rest,
 and say plainly in the PR that this part is unverified and why. Never imply you checked
 something you didn't.
@@ -98,7 +98,7 @@ Merge it yourself **only if all three hold**:
 
 1. Every check is green.
 2. `risk-check.sh` prints `low`.
-3. The issue is labelled `risk:low`.
+3. The issue is labeled `risk:low`.
 
 ```bash
 gh pr merge <pr> --squash --delete-branch

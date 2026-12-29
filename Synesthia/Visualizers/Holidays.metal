@@ -605,8 +605,7 @@ kernel void holidaysColumns(uint2 at [[thread_position_in_grid]],
     columns.write(float4(sum), at);
 }
 
-kernel void holidaysLamps(uint one [[thread_position_in_grid]],
-                          constant float& dt [[buffer(0)]],
+kernel void holidaysLamps(constant float& dt [[buffer(0)]],
                           device float4& lamps [[buffer(1)]],
                           texture2d<float> columns [[texture(0)]]) {
     float3 sum = 0.0;

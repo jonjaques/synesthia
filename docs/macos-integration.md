@@ -265,7 +265,7 @@ sandbox, unlike `NSWorkspace.icon(forFile:)` against `/Applications`).
 
 The hash is hand-rolled FNV-1a rather than `String.hashValue`, because Swift
 seeds its hasher per process: `hashValue` would give the same album a different
-colour on every launch, and stability is the one property the tile most needs.
+color on every launch, and stability is the one property the tile most needs.
 Seeding on the album rather than the track means playing straight through a
 record doesn't strobe through hues.
 

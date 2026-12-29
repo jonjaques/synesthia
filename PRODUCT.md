@@ -191,8 +191,9 @@ on the Mac App Store**. The source is MIT and public, so the store price buys
 convenience, updates through Apple, and support of the project — not access.
 It has a live consequence: the site currently advertises a single free price for
 the product: `offers.price: '0'` in the `softwareApplication` JSON-LD and "Free."
-in the hero, both in `web/src/pages/index.astro`, and `SITE.description` in
-`web/src/consts.ts`. All three are wrong the moment the paid listing exists. Price
+in the hero, both in `web/src/pages/index.astro`, `SITE.description` in
+`web/src/consts.ts`, and "Synesthia is free" in `web/src/pages/support.astro`.
+All four are wrong the moment the paid listing exists. Price
 must be stated per channel before `APP_STORE_AVAILABLE` is flipped.
 
 ## Brand Commitments

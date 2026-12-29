@@ -88,10 +88,8 @@ final class DirectorSettings {
 
     /// Whether 2.0 has never been open with these settings. That is over as soon as there are `DirectorSettings` for
     /// them, so whoever wants to know asks before that.
-    static func isFirstLaunch(
-        with defaults: UserDefaults, domain: String? = Bundle.main.bundleIdentifier
-    ) -> Bool {
-        Stored(defaults: defaults, domain: domain)[isOnKey] == nil
+    static func isFirstLaunch(with defaults: UserDefaults) -> Bool {
+        Stored(defaults: defaults, domain: Bundle.main.bundleIdentifier)[isOnKey] == nil
     }
 
     /// The first launch of 2.0 decides, and writes it down. Up to 1.4 the Automatic Switch was off, and that was only
