@@ -53,11 +53,11 @@ Metal. Bass moves differently from treble, and the drums hit when you hear them.
 
 THE VISUALIZERS
 
-Nebula — a particle cloud in orbit, every particle bound to one frequency band.
-Spectrum Tunnel — a flight through a cave that the music carves as you go.
-Aurora — ribbons of light, one for each register of the music.
+Nebula — a cloud of gas in deep space, lit from inside by young stars.
+Spectrum Tunnel — a flight through rings of glass, one for every beat.
+Aurora — northern lights over snow and a still lake.
 Bars — a hi-fi spectrum analyzer at night, with two VU needles and a stereo scope.
-Holidays — a Yule log in a brick fireplace. Kicks climb the flames and throw sparks.
+Holidays — a log fire on Christmas Eve, with lights that run to the beat.
 Night Drive — a wet road toward a striped sun, through hills made of the last few bars you heard.
 Event Horizon — a black hole with a disk of burning gas. Every beat sends a ring out through it.
 Silk — a cloth made of light that folds over itself. A build wrings it into a rope.
@@ -72,6 +72,7 @@ Laser Show — a club seen from the crowd. On the drop all the lasers open at on
 Medusa — glass jellyfish in the deep that swim to the beat, each with a sound of its own.
 Marbling — paint that falls on water with the beat, combed into hearts, feathers and waves.
 Murmuration — a flock of starlings that folds and pours over a winter sunset.
+Cathedral — a nave without an end, and the music shines through its windows.
 Lissajous — an old oscilloscope that draws every interval as a figure.
 Rain — city lights through a wet window. Every beat runs down the street.
 

@@ -43,7 +43,7 @@ struct SongMemoryTests {
         stage.onStep = { #expect(stage.known == nil) }
         for song in songs {
             await stage.play(song, says: says)
-            #expect(stage.listener.state(at: stage.time).clock.grids > 0)
+            #expect(stage.listener.state(at: stage.time).clock.isRunning)
         }
         for song in songs {
             stage.onStep = {}
@@ -454,7 +454,7 @@ struct SongMemoryTests {
             guard stage.time - start < 24 else { return }
             #expect(stage.known == nil)
             // The Beat Clock carries on.
-            #expect(stage.time - start < 6 || stage.listener.state(at: stage.time).clock.grids > 0)
+            #expect(stage.time - start < 6 || stage.listener.state(at: stage.time).clock.isRunning)
         }
         stage.begin(Self.long, by: playerSays ? .music : .spotify)
         await stage.go(on: 18)
@@ -513,7 +513,7 @@ struct SongMemoryTests {
             // Whoever hasn't been told goes on with the map until the Readings are against it, if they ever are.
             if isBack == nil, isSaid || since > 14 && !landsOnABeat {
                 #expect(stage.known == nil, "\(since)")
-                #expect(stage.listener.state(at: stage.time).clock.grids > 0)
+                #expect(stage.listener.state(at: stage.time).clock.isRunning)
             }
             if isBack != nil { #expect(stage.isRight) }
         }

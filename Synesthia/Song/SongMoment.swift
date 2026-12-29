@@ -24,7 +24,7 @@ nonisolated struct SongMoment: Sendable, Equatable {
     /// How many of the last three Readings fit, from 0 to 1. With a Song Map it is 1 from the start, and two thirds as long
     /// as the last one doesn't fit.
     var confidence = 0.0
-    /// Whether anybody knows the beat.
+    /// Whether anybody knows the beat. The Count can still be on its way there, see `isOnTheBeat`.
     var hasGrid = false
     /// How strong anything may be that a beat sets off. At 0 there is no beat to go by. It changes when one begins and
     /// with a Drop, and is back at 0 as soon as another song or Source begins, also in the middle of a beat.
@@ -68,6 +68,11 @@ nonisolated struct SongMoment: Sendable, Equatable {
             var energy: Double?
         }
     }
+
+    /// Whether there is a beat to go by. When somebody finds it, that begins with the Count's first beat there, a beat and a
+    /// third later at most, and it ends as soon as nobody knows the beat any more. The rest of the time the Hits set off the
+    /// Pulses. Visualizers are told by `clockConfidence`.
+    var isOnTheBeat: Bool { hasGrid && strength > 0 }
 
     var beatPhase: Double { beats - beats.rounded(.down) }
     var barPhase: Double { min((Double(beatInBar) + beatPhase) / Double(beatsPerBar), 0.999) }

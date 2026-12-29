@@ -289,7 +289,8 @@ struct ChoosingTests {
         let sliders = elements.filter { $0.role == .slider }
         #expect(sliders.map(\.label) == ["Sensitivity", "Speed"] + descriptor.options.map(\.name))
         #expect(elements.filter { $0.role == .button && $0.label.isEmpty }.isEmpty)
-        #expect(elements.contains { $0.label == "Prism palette" && $0.isSelected })
+        let palette = "\(Palettes.names[descriptor.palette]) palette"
+        #expect(elements.contains { $0.label == palette && $0.isSelected })
     }
 
     // MARK: - In small windows

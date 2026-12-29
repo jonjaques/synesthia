@@ -479,7 +479,8 @@ fragment float4 nightLandFragment(NightLandIn in [[stage_in]],
 
     // The rows that beats have lit, from one end of the land to the other, and what they throw onto
     // the ground around them.
-    float4 throws = f.litLight * exp(-1.5 * abs(grid.y - f.litRows) * f.rowLength) * mix(0.05, 0.16, onRoad);
+    float4 throws = f.litLight * exp(-1.5 * abs(grid.y - f.litRows) * f.rowLength) * mix(0.05, 0.16, onRoad)
+                  * mix(0.5, 1.0, smoothstep(2.5, 12.0, p.z));
     float4 light = isLit * f.litLight * line.y * mix(1.6, 3.2, onRoad) + throws;
     c += (nightBar(u) * dot(light, f.litFirst) + nightBeat(u) * dot(light, 1.0 - f.litFirst)) * beats;
     // A beat also runs ahead, along the lines alone.

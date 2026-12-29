@@ -116,7 +116,10 @@ nonisolated struct FirstPlayTests {
     }
 
     /// Louder by 6 dB isn't by 12.
-    @Test(arguments: [(-16.1, false, false), (-15.9, true, false), (-3.9, true, true)])
+    @Test(arguments: [
+        (-16.1, false, false), (-15.9, true, false), (-10.1, true, false), (-9.9, true, true),
+        (-3.9, true, true),
+    ])
     func offTheBarLineItTakesMore(level: Double, onBarLine: Bool, offBarLine: Bool) {
         let ear = ear(hears: [Double](repeating: -10, count: 32) + [Double](repeating: -22, count: 16))
         #expect(isDrop(ear, level) == onBarLine && isDrop(ear, level, onBarLine: false) == offBarLine)

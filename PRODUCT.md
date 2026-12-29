@@ -30,8 +30,8 @@ Three confirmed audiences, in priority order:
 2. **VJs and performers.** Live use: sets, streams, events. They care about
    control latency, reachable palette/parameter tuning, and not failing in front
    of an audience.
-3. **Audio-curious tinkerers.** They value that it is a real 64-band FFT running
-   on the GPU, read `docs/`, and may write a visualizer against the plugin
+3. **Audio-curious tinkerers.** They value that a real 64-band FFT drives
+   shaders on the GPU, read `docs/`, and may write a visualizer against the plugin
    contract. Fidelity and technical candor land with them; marketing gloss does
    not.
 
@@ -105,7 +105,7 @@ same work:
 - Five palettes (Prism, Ember, Ocean, Violet, Mono), one of the colors that a visualizer was
   designed with, and one made of the colors of the cover that
   is showing, which in the App Store build only a file can have. Each visualizer keeps a Palette,
-  Sensitivity, Speed and options (at most 8, or 10 for Nebula) of its own.
+  Sensitivity, Speed and options (at most 8) of its own.
 - **The gallery** (⌘G) shows all visualizers at once over the lower part of the canvas. It stays open
   after a pick, so somebody can try one after another. It is also where a visualizer is marked as a
   favorite, which comes on twice as often, or hidden, so that it never comes on by itself. A hidden
@@ -165,7 +165,7 @@ same work:
   Event, and no Sparkle leaked into it.
 - **Plugin contract**: a visualizer is a `Visualizer` class + its `Pipelines` +
   descriptor + shader functions in a `.metal` file of its own. It has at most 8
-  options (10 for Nebula), each delivered to the shader's `p` at the slot it
+  options, each delivered to the shader's `p` at the slot it
   declares. New UI is generated from descriptors, so a visualizer's controls are not
   hand-designed per visualizer.
 - **Audio never publishes into SwiftUI.** The render loop pulls snapshots; only

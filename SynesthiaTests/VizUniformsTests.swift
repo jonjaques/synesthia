@@ -209,24 +209,21 @@ struct VizUniformsTests {
     /// whole point of the plan that added `VisualizerOption.slot`.
     ///
     /// **The table below is hand-transcribed from those files on purpose**
-    /// (`kTunnel…`, `kAurora…`, `kNebula…`, `kBarsOpt…` and `kHolidays…`, near the
-    /// top of each). Do not "simplify" it into
+    /// (`kNebula…`, `kBarsOpt…` and `kHolidays…`, near the top of each), or from
+    /// the Swift that reads the slots, as `RingFlight` does those of the tunnel
+    /// (`u.p0` to `u.p5`). Do not "simplify" it into
     /// `descriptor.options.enumerated()` — that would restate the Swift side
     /// against itself and assert nothing at all.
     @Test func optionSlotsMatchTheShaderConstants() {
         let expected: [String: [String: Int]] = [
             "aurora": ["layers": 0, "height": 1, "stars": 2],
-            "tunnel": ["twist": 0, "glow": 1, "bend": 2, "pulse": 3, "ripple": 4, "fog": 5],
-            "nebula": [
-                "density": 0, "glow": 1, "trails": 2, "turbulence": 3, "swirl": 4,
-                "orbits": 5, "spread": 6, "halos": 7, "impact": 8, "form": 9,
-            ],
+            "tunnel": ["twist": 0, "glow": 1, "bend": 2, "pulse": 3, "ripple": 4, "shape": 5],
+            "nebula": ["density": 0, "glow": 1, "swirl": 2, "stars": 3],
             "bars": [
                 "columns": 0, "segments": 1, "peaks": 2, "display": 3, "deskPanel": 4, "finish": 5,
             ],
             "holidays": [
-                "flameColor": 0, "flameHeight": 1, "flicker": 2, "sparks": 3,
-                "firelight": 4, "decorations": 5,
+                "flameColor": 0, "flameHeight": 1, "snow": 2, "sparks": 3, "decorations": 5,
             ],
             "night-drive": ["hills": 0, "sun": 1, "haze": 2, "grid": 3],
             "event-horizon": ["tilt": 0, "disk": 1, "stars": 2, "rings": 3],
@@ -242,6 +239,7 @@ struct VizUniformsTests {
             "medusa": ["count": 0, "tentacles": 1, "light": 2, "depth": 3],
             "marbling": ["drops": 0, "comb": 1, "grain": 2, "paper": 3],
             "murmuration": ["birds": 0, "hour": 1, "falcon": 2],
+            "cathedral": ["light": 0, "haze": 1, "stone": 2],
             "lissajous": ["tube": 0, "afterglow": 1, "focus": 2, "grid": 3],
             "rain": ["rain": 0, "mist": 1, "lights": 2, "wind": 3],
         ]
@@ -258,44 +256,18 @@ struct VizUniformsTests {
         }
     }
 
-    /// The other structs that exist twice. Nebula's particle state and what the
-    /// camera sees of it are declared in MSL (`NebulaParticle` and `NebulaMote`,
-    /// each with its own `static_assert`) and mirrored in Swift only so the
-    /// buffer strides come from a layout; this pins both sides to the same
-    /// bytes.
-    @Test func nebulaStridesMatchTheShader() {
-        #expect(NebulaVisualizer.particleStride == 80)
-        #expect(NebulaVisualizer.moteStride == 48)
-    }
-
     // MARK: - Numbers that exist twice
 
     // Hand-transcribed from the shaders, like the option slots above. The
     // ones that belong to a type with tests of its own are next to those.
 
-    /// `kNebulaScopeSteps`. Fewer on this side would leave a gap in the ring.
-    @Test func nebulaScopeMatchesTheShader() {
-        #expect(NebulaVisualizer.scopeSteps == 510)
-    }
-
-    /// `kAuroraMaxRibbons`, `kAuroraGroupColumns` and `kAuroraGroupRows`. Every
-    /// thread fills eight rows, and rows that no thread fills stay black.
-    @Test func auroraGridMatchesTheShader() {
-        #expect(AuroraVisualizer.maxRibbons == 8)
-        #expect(AuroraVisualizer.group.width == 8)
-        #expect(AuroraVisualizer.group.height == 40)
-        #expect(Int(AuroraVisualizer.grid.y) == 8 * AuroraVisualizer.group.height)
-        #expect(Int(AuroraVisualizer.grid.x) % AuroraVisualizer.group.width == 0)
-    }
-
-    /// The buffer indices in the signatures of `nebulaSeed` and `nebulaStep`.
+    /// The buffer indices in the signatures of `cymaticsSeed` and `cymaticsStep`.
     @Test func particleBindingsMatchTheKernels() {
         #expect(GPUParticleSystem.Binding.stateIn == 0)
         #expect(GPUParticleSystem.Binding.stateOut == 1)
         #expect(GPUParticleSystem.Binding.uniforms == 2)
         #expect(GPUParticleSystem.Binding.bands == 3)
         #expect(GPUParticleSystem.Binding.waveform == 4)
-        #expect(GPUParticleSystem.Binding.sprites == 5)
         #expect(GPUParticleSystem.Binding.custom == 6)
     }
 

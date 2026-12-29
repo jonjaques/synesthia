@@ -1,29 +1,22 @@
 import Metal
 import simd
 
-/// A night sky where every element is an instrument. Up to eight aurora
-/// ribbons, one per register — sub-bass at the bottom of the sky through air
-/// at the top — each with its own motion personality (lows fat and slow,
-/// jumping on the beat; highs thin and fast, shivering on hi-hats) and each
-/// shaded along its length by the fine spectrum inside its own range. What a
-/// register does runs along its ribbon as waves and light. Above them a
-/// three-depth star field twinkles with the air band, and every hi-hat and
-/// beat lights a different constellation.
+/// A still winter night: mountains in the snow, a lake, firs, and curtains of light over all of it.
 ///
-/// Every ribbon's glow reaches every pixel, and almost all of it is smooth. So
-/// a compute pass works out the smooth part of the picture on a small grid, one
-/// fullscreen triangle stretches it over the canvas, and thin strips along the
-/// curves add the sharp crests at full resolution. The comment at the top of
-/// `Aurora.metal` explains how a glow is split so that its parts add up.
+/// **The curtains are lines on a map.** `AuroraNight` hangs up to eight of them on a map of the sky as seen from
+/// above, and folds that map. Every frame they are drawn into it as thousands of small spots of light, which add up
+/// however often a curtain turns back on itself. The map is a polar one around the point where all rays seem to meet,
+/// so each of its columns is one ray, and `auroraRise` goes once through each of them and lets the light rise from the
+/// lower edges. A pixel of the sky then looks up one place in the map. So there can be any number of rays, and none of
+/// them costs a pixel anything.
 ///
-/// The stars don't move, so they are placed once, here, instead of being
-/// searched for by every pixel; the GPU only decides how bright each one is.
+/// **The land is drawn once**, as which way it faces and how much light it gives back, and is lit by what is in the
+/// sky: `auroraGather` adds up the map. All four places, the firs and the Milky Way are drawn in `prepare`.
+///
+/// **The water** mirrors the land and a small copy of the map that is a moment behind.
 final class AuroraVisualizer: Visualizer {
-    /// Shader slots for this visualizer's options, mirroring the `kAurora…`
-    /// constants in Aurora.metal. `optionSlotsMatchTheShaderConstants` pins
-    /// the two against each other.
-    private enum Opt {
-        static let ribbons = 0
+    enum Opt {
+        static let curtains = 0
         static let height = 1
         static let stars = 2
     }
@@ -31,255 +24,280 @@ final class AuroraVisualizer: Visualizer {
     static let descriptor = VisualizerDescriptor(
         id: "aurora",
         name: "Aurora",
-        tagline: "One ribbon per instrument, under a sky that twinkles with the drums",
+        tagline: "Northern lights over snow and a still lake",
+        palette: Palettes.own,
+        ownColors: [
+            SIMD3(0.98, 0.40, 0.66), SIMD3(0.45, 1.0, 0.50), SIMD3(0.12, 0.88, 0.66), SIMD3(0.62, 0.22, 0.66),
+        ],
         energy: 0...0.65, isBright: false,
         options: [
-            VisualizerOption(id: "layers", name: "Ribbons", range: 2...8, defaultValue: 8, slot: Opt.ribbons),
             VisualizerOption(
-                id: "height", name: "Wave height", range: 0.05...0.6, defaultValue: 0.28, slot: Opt.height),
+                id: "layers", name: "Curtains", range: 2...8, defaultValue: 8, slot: Opt.curtains),
+            VisualizerOption(
+                id: "height", name: "Height", range: 0.05...0.6, defaultValue: 0.28, slot: Opt.height),
             VisualizerOption(
                 id: "stars", name: "Stars", range: 0.0...2.0, defaultValue: 1.0, slot: Opt.stars),
         ],
         make: { try Pipelines(device: $0, library: $1, pixelFormat: $2) })
 
-    /// Cells of the grid the smooth part is computed on, whatever the size of
-    /// the canvas. More rows make the strips shorter and more columns let them
-    /// follow a steep ribbon more closely. Beyond this many, the grid costs as
-    /// much as the strips save.
-    nonisolated static let grid = SIMD2<UInt32>(512, 320)
-    /// Threads in a group: `kAuroraGroupColumns` × `kAuroraGroupRows` in
-    /// Aurora.metal. A group is as tall as the grid, because every thread
-    /// fills eight rows.
-    static let group = MTLSize(width: 8, height: 40, depth: 1)
-    /// How many canvas heights of sky get stars at most. No display is this
-    /// wide, but a window may pass through any shape on its way to its size,
-    /// and the stars for a canvas one pixel high would fill 250 MB.
-    private nonisolated static let widestSky: Float = 16
-
-    /// `kAuroraMaxRibbons` in Aurora.metal.
-    static let maxRibbons = 8
+    /// The map of the sky, and its copy for the water and the snow.
+    nonisolated static let map = (columns: 6144, rows: 1024)
+    nonisolated static let soft = (columns: 1536, rows: 256)
+    /// Along each curtain, and how many of them a thread makes spots of.
+    nonisolated static let points = 8192
+    nonisolated static let together = 8
+    nonisolated static let most = 8
+    /// Of an `AuroraPoint` and an `AuroraSpot`, which only the shaders know.
+    nonisolated static let bytes = (point: 32, spot: 48)
+    /// The picture of a land. There are four of them, and with 64 rows more Aurora takes more than its 250 MB: the GPU
+    /// wants the rows in blocks of 128.
+    nonisolated static let land = (width: 5120, height: 384)
+    nonisolated static let firs = (width: 5 * 384, height: 1024)
+    nonisolated static let stars = 7000
 
     nonisolated struct Pipelines: VisualizerPipelines {
-        fileprivate let field: MTLComputePipelineState
-        fileprivate let sky, crest, star: MTLRenderPipelineState
+        fileprivate let curtains, spots, rise, soften, gather: any MTLComputePipelineState
+        fileprivate let landFar, landFace, firs, milkyWay: any MTLComputePipelineState
+        fileprivate let spot, sky, star, water, land, mist, fir, bank: any MTLRenderPipelineState
+        fileprivate let finish: HDRFinish.Pipelines
 
-        init(device: MTLDevice, library: MTLLibrary, pixelFormat: MTLPixelFormat) throws {
-            field = try makeComputePipeline(device: device, library: library, function: "auroraField")
-            sky = try makeRenderPipeline(
-                device: device, library: library, vertex: "auroraSkyVertex", fragment: "auroraSkyFragment",
-                pixelFormat: pixelFormat)
-            // What `auroraOver` in Aurora.metal returns: the share this takes off
-            // whatever is still missing to white.
-            let light = Blend(source: .oneMinusDestinationColor, destination: .one)
-            crest = try makeRenderPipeline(
-                device: device, library: library, vertex: "auroraRibbonVertex",
-                fragment: "auroraRibbonFragment", pixelFormat: pixelFormat, blend: light)
-            star = try makeRenderPipeline(
-                device: device, library: library, vertex: "auroraStarVertex", fragment: "auroraStarFragment",
-                pixelFormat: pixelFormat, blend: light)
+        init(device: any MTLDevice, library: any MTLLibrary, pixelFormat: MTLPixelFormat) throws {
+            func kernel(_ function: String) throws -> any MTLComputePipelineState {
+                try makeComputePipeline(device: device, library: library, function: function)
+            }
+            func pass(
+                _ vertex: String, _ fragment: String, _ blend: Blend? = nil
+            ) throws -> any MTLRenderPipelineState {
+                try makeRenderPipeline(
+                    device: device, library: library, vertex: vertex, fragment: fragment,
+                    pixelFormat: HDRFinish.format, blend: blend)
+            }
+            curtains = try kernel("auroraCurtains")
+            spots = try kernel("auroraSpots")
+            rise = try kernel("auroraRise")
+            soften = try kernel("auroraSoften")
+            gather = try kernel("auroraGather")
+            landFar = try kernel("auroraLandFar")
+            landFace = try kernel("auroraLandFace")
+            firs = try kernel("auroraFirs")
+            milkyWay = try kernel("auroraMilkyWay")
+            let over = Blend(source: .one, destination: .oneMinusSourceAlpha)
+            spot = try pass("auroraSpotVertex", "auroraSpotFragment", .additive)
+            sky = try pass("auroraBandVertex", "auroraSkyFragment")
+            star = try pass("auroraStarVertex", "auroraStarFragment", .additive)
+            water = try pass("auroraBandVertex", "auroraWaterFragment")
+            land = try pass("auroraBandVertex", "auroraLandFragment", over)
+            mist = try pass("auroraBandVertex", "auroraMistFragment", over)
+            fir = try pass("auroraFirVertex", "auroraFirFragment", over)
+            bank = try pass("auroraBandVertex", "auroraBankFragment", over)
+            finish = try HDRFinish.Pipelines(device: device, library: library, pixelFormat: pixelFormat)
         }
 
-        func prepare(device: MTLDevice, width: Int, height: Int) throws -> any Visualizer {
+        func prepare(device: any MTLDevice, width: Int, height: Int) throws -> any Visualizer {
             try AuroraVisualizer(self, device: device, width: width, height: height)
         }
     }
 
-    private let device: MTLDevice
-    private let pipelines: Pipelines
-
-    private let fieldTarget: OffscreenTarget
-    private var afterglow = Afterglow()
-    private var waves = AuroraWaves()
-
-    /// The stars, and how many canvas heights of sky they fill.
-    private nonisolated(unsafe) var starBuffer: MTLBuffer?
-    private var starsAcross: Int
-
-    private nonisolated init(_ pipelines: Pipelines, device: MTLDevice, width: Int, height: Int) throws {
-        self.device = device
-        self.pipelines = pipelines
-        fieldTarget = try OffscreenTarget(
-            device: device, format: .rgba16Float, usage: [.shaderRead, .shaderWrite], label: "Aurora field",
-            width: Int(Self.grid.x), height: Int(Self.grid.y))
-        starsAcross = Self.heights(aspect: Float(width) / Float(max(height, 1)))
-        starBuffer = Self.stars(across: starsAcross, device: device)
+    /// The picture of a land: which way it faces, and what is there at all.
+    private nonisolated struct Ground {
+        let surface, mask: any MTLTexture
     }
 
-    func draw(_ frame: VisualizerFrame) {
-        let (target, commandBuffer) = (frame.target, frame.commandBuffer)
-        waves.advance(frame.uniforms)
-        // The ribbons' glow reaches all of the canvas, so what they are lit by has to be slow.
-        let (uniforms, snapshot) = afterglow.soften(frame)
-        let grid = Self.grid
-        // Rounded like `auroraRibbonCount` in Aurora.metal.
-        let ribbons = min(max(Int(uniforms[parameter: Opt.ribbons] + 0.5), 2), Self.maxRibbons)
+    private let pipelines: Pipelines
+    private let finish: HDRFinish
+    private nonisolated(unsafe) let points, spots, light: any MTLBuffer
+    private nonisolated(unsafe) let map, soft, firSurface, firMask, milkyWay: any MTLTexture
+    /// In the order of `AuroraNight.places`.
+    private nonisolated(unsafe) let grounds: [Ground]
+    private var night = AuroraNight()
 
-        guard let field = fieldTarget.sized(Int(grid.x), Int(grid.y)),
-            let compute = commandBuffer.makeComputeCommandEncoder()
-        else { return }
-        compute.setInputs(uniforms, snapshot)
-        compute.setBytes(of: grid, index: 4)
-        compute.setBytes(of: waves.values, index: 5)
-        compute.setBytes(of: waves.passed, index: 6)
-        compute.setTexture(field, index: 0)
-        compute.setComputePipelineState(pipelines.field)
-        compute.dispatchThreadgroups(
-            MTLSize(width: Int(grid.x) / Self.group.width, height: 1, depth: 1),
-            threadsPerThreadgroup: Self.group)
-        compute.endEncoding()
-
-        // The sky covers every pixel.
-        guard let pass = target.pass(clear: false),
-            let encoder = commandBuffer.makeRenderCommandEncoder(descriptor: pass)
-        else { return }
-
-        encoder.setVertexInputs(uniforms, snapshot)
-        encoder.setVertexBytes(of: grid, index: 4)
-        encoder.setVertexBytes(of: waves.values, index: 5)
-        encoder.setVertexBytes(of: waves.passed, index: 6)
-        encoder.setFragmentTexture(field, index: 0)
-        encoder.drawFullscreen(pipelines.sky)
-
-        encoder.setRenderPipelineState(pipelines.crest)
-        encoder.drawPrimitives(
-            type: .triangleStrip, vertexStart: 0, vertexCount: Int(grid.x) * 2, instanceCount: ribbons)
-
-        let aspect = uniforms.resolution.x / max(uniforms.resolution.y, 1)
-        if uniforms[parameter: Opt.stars] > 0, let stars = stars(aspect: aspect) {
-            encoder.setVertexBuffer(stars, offset: 0, index: 1)
-            encoder.setRenderPipelineState(pipelines.star)
-            encoder.drawPrimitives(
-                type: .point, vertexStart: 0, vertexCount: stars.length / MemoryLayout<Star>.stride)
+    /// Off the main actor, and it waits for the GPU: a fifth of a second here, before the Lineup brings it on.
+    private nonisolated init(_ pipelines: Pipelines, device: any MTLDevice, width: Int, height: Int) throws {
+        self.pipelines = pipelines
+        finish = try HDRFinish(pipelines.finish, device: device, width: width, height: height)
+        func texture(
+            _ label: String, _ format: MTLPixelFormat, _ width: Int, _ height: Int, hasLevels: Bool = true
+        ) throws -> any MTLTexture {
+            let descriptor = MTLTextureDescriptor.texture2DDescriptor(
+                pixelFormat: format, width: width, height: height, mipmapped: hasLevels)
+            descriptor.usage = [.shaderRead, .shaderWrite, .renderTarget]
+            descriptor.storageMode = .private
+            guard let texture = device.makeTexture(descriptor: descriptor) else {
+                throw VisualizerError.allocationFailed("Aurora: \(label)")
+            }
+            texture.label = "Aurora, \(label)"
+            return texture
         }
+        map = try texture("map", .rgba16Float, Self.map.columns, Self.map.rows, hasLevels: false)
+        soft = try texture("soft map", .rgba16Float, Self.soft.columns, Self.soft.rows)
+        let land = Self.land
+        grounds = try AuroraNight.places.indices.map { index in
+            Ground(
+                surface: try texture("Land \(index)", .rgba8Unorm, land.width, land.height),
+                mask: try texture("Land mask \(index)", .rg8Unorm, land.width, land.height))
+        }
+        let far = try texture("Land distance", .r32Float, land.width, land.height, hasLevels: false)
+        firSurface = try texture("Firs", .rgba8Unorm, Self.firs.width, Self.firs.height)
+        firMask = try texture("Fir mask", .r8Unorm, Self.firs.width, Self.firs.height)
+        milkyWay = try texture("Milky Way", .rg8Unorm, 3072, 1024)
+        guard
+            let points = device.makeBuffer(
+                length: Self.points * Self.most * Self.bytes.point, options: .storageModePrivate),
+            let spots = device.makeBuffer(
+                length: Self.points * Self.most * Self.bytes.spot, options: .storageModePrivate),
+            let light = device.makeBuffer(length: 4 * 16, options: .storageModePrivate),
+            let queue = device.makeCommandQueue()
+        else { throw VisualizerError.allocationFailed("Aurora") }
+        (self.points, self.spots, self.light) = (points, spots, light)
 
+        // In several pieces, so that whoever is on the canvas meanwhile gets a turn between them.
+        var pieces: [any MTLCommandBuffer] = []
+        func piece(_ drawn: [any MTLTexture], _ draw: (any MTLComputeCommandEncoder) -> Void) throws {
+            guard let commands = queue.makeCommandBuffer(), let encoder = commands.makeComputeCommandEncoder()
+            else { throw VisualizerError.allocationFailed("Aurora") }
+            draw(encoder)
+            encoder.endEncoding()
+            if !drawn.isEmpty { Self.level(drawn, commands) }
+            commands.commit()
+            pieces.append(commands)
+        }
+        try piece([firSurface, firMask, milkyWay]) { encoder in
+            encoder.setTexture(firSurface, index: 0)
+            encoder.setTexture(firMask, index: 1)
+            encoder.dispatch(pipelines.firs, width: Self.firs.width, height: Self.firs.height)
+            encoder.setTexture(milkyWay, index: 0)
+            encoder.dispatch(pipelines.milkyWay, width: milkyWay.width, height: milkyWay.height)
+        }
+        for (place, ground) in zip(AuroraNight.places, grounds) {
+            try piece([]) { encoder in
+                encoder.setBytes(of: place.land, index: 0)
+                encoder.setTexture(far, index: 0)
+                encoder.dispatch(pipelines.landFar, width: land.width)
+            }
+            try piece([ground.surface, ground.mask]) { encoder in
+                encoder.setBytes(of: place.land, index: 0)
+                encoder.setTexture(far, index: 0)
+                encoder.setTexture(ground.surface, index: 1)
+                encoder.setTexture(ground.mask, index: 2)
+                encoder.dispatch(pipelines.landFace, width: land.width, height: land.height)
+            }
+        }
+        for commands in pieces {
+            commands.waitUntilCompleted()
+            guard commands.status == .completed else {
+                throw VisualizerError.allocationFailed("Aurora's land")
+            }
+        }
+    }
+
+    private nonisolated static func level(_ textures: [any MTLTexture], _ commands: any MTLCommandBuffer) {
+        guard let encoder = commands.makeBlitCommandEncoder() else { return }
+        for texture in textures { encoder.generateMipmaps(for: texture) }
         encoder.endEncoding()
     }
 
-    /// The stars for a canvas this many times as wide as it is high. A star's
-    /// place doesn't depend on the canvas, so only one wider than any before it
-    /// needs more of them.
-    ///
-    /// All of them are drawn, whatever the canvas has room for. A star whose
-    /// center is just past the right edge still reaches into the picture, and
-    /// those farther out cost next to nothing.
-    private func stars(aspect: Float) -> MTLBuffer? {
-        let wanted = Self.heights(aspect: aspect)
-        if wanted > starsAcross || starBuffer == nil {
-            starsAcross = wanted
-            starBuffer = Self.stars(across: wanted, device: device)
+    func draw(_ frame: VisualizerFrame) {
+        let commands = frame.commandBuffer
+        let night = night.advance(
+            frame.uniforms, palette: frame.uniforms.paletteWave, now: frame.music.now)
+        guard let scene = finish.scene(for: frame.target) else { return }
+        shine(frame, night)
+        if let encoder = commands.makeRenderCommandEncoder(descriptor: .offscreen([scene])) {
+            encoder.label = "Aurora"
+            show(encoder, frame, night)
+            encoder.endEncoding()
         }
-        return starBuffer
+        finish.draw(frame, HDRFinish.Look(exposure: 0.95 * frame.uniforms.intro))
     }
 
-    /// How many canvas heights of sky to fill for a canvas of this shape.
-    private nonisolated static func heights(aspect: Float) -> Int {
-        max(Int(min(aspect, widestSky).rounded(.up)), 4)
+    /// The map of the sky, and what it throws on the snow.
+    private func shine(_ frame: VisualizerFrame, _ night: AuroraNight.Frame) {
+        let commands = frame.commandBuffer, curtains = self.night.curtains
+        if let encoder = commands.makeComputeCommandEncoder() {
+            encoder.label = "Aurora curtains"
+            encoder.setBytes(of: frame.uniforms, index: 0)
+            encoder.setBytes(of: night, index: 3)
+            encoder.setBytes(of: curtains, index: 4)
+            encoder.setBuffer(points, offset: 0, index: 5)
+            encoder.setTexture(frame.music.past, index: 0)
+            encoder.dispatch(pipelines.curtains, width: Self.points, height: curtains.count)
+            encoder.setBuffer(spots, offset: 0, index: 6)
+            encoder.dispatch(pipelines.spots, width: Self.points / Self.together, height: curtains.count)
+            encoder.endEncoding()
+        }
+        let empty = MTLClearColor(red: 0, green: 0, blue: 0, alpha: 0)
+        if let encoder = commands.makeRenderCommandEncoder(descriptor: .offscreen([map], clear: empty)) {
+            encoder.label = "Aurora map"
+            encoder.setRenderPipelineState(pipelines.spot)
+            encoder.setVertexBuffer(spots, offset: 0, index: 6)
+            // In a storm one sees the seam of the map, and there they have to be drawn on both sides of it.
+            let sides = night.magnet.y < 1.15 ? 2 : 1
+            encoder.drawPrimitives(
+                type: .triangleStrip, vertexStart: 0, vertexCount: 4,
+                instanceCount: sides * curtains.count * Self.points)
+            encoder.endEncoding()
+        }
+        if let encoder = commands.makeComputeCommandEncoder() {
+            encoder.label = "Aurora light"
+            encoder.setBytes(of: night, index: 3)
+            encoder.setTexture(map, index: 0)
+            encoder.dispatch(pipelines.rise, width: Self.map.columns)
+            encoder.setTexture(soft, index: 1)
+            encoder.dispatch(pipelines.soften, width: Self.soft.columns, height: Self.soft.rows)
+            encoder.setComputePipelineState(pipelines.gather)
+            encoder.setTexture(soft, index: 0)
+            encoder.setBuffer(light, offset: 0, index: 4)
+            encoder.setThreadgroupMemoryLength(128 * 4 * 16, index: 0)
+            encoder.dispatchThreadgroups(
+                MTLSize(width: 1, height: 1, depth: 1),
+                threadsPerThreadgroup: MTLSize(width: 128, height: 1, depth: 1))
+            encoder.endEncoding()
+        }
+        Self.level([soft], commands)
     }
 
-    private nonisolated static func stars(across heights: Int, device: MTLDevice) -> MTLBuffer? {
-        let stars = Star.field(across: heights)
-        let buffer = stars.withUnsafeBytes { device.makeBuffer(bytes: $0.baseAddress!, length: $0.count) }
-        buffer?.label = "Aurora stars"
-        return buffer
-    }
-}
-
-extension AuroraVisualizer {
-    /// One star, laid out like `AuroraStar` in Aurora.metal.
-    nonisolated struct Star {
-        /// From the bottom left corner of the canvas, in canvas heights.
-        var position: SIMD2<Float>
-        /// The star's unit of size, in canvas heights.
-        var cell: Float
-        var brightness: Float
-        /// Strength of the diffraction cross. Only the brightest have one.
-        var sparkle: Float
-        /// Three numbers of its own, 0…1: its size and tint, when it twinkles,
-        /// and which drum hits light it up.
-        var size: Float
-        var phase: Float
-        var gate: Float
-
-        /// Every star over a stretch of sky this many canvas heights wide.
-        ///
-        /// There are three depths of sky, each a grid with a star in about 10%
-        /// of its cells, off center by a random amount. The stars fade out
-        /// toward the ground.
-        static func field(across width: Int) -> [Star] {
-            // (cells per canvas height, offset into the noise, gain)
-            let depths: [(Float, Float, Float)] = [(40, 0, 1), (75, 5.3, 0.6), (140, 9.1, 0.35)]
-            var stars: [Star] = []
-            for (scale, offset, gain) in depths {
-                let first = Int(offset * scale)
-                for row in first...first + Int(scale) + 1 {
-                    for column in first...first + width * Int(scale) + 1 {
-                        let cell = SIMD2(Float(column), Float(row))
-                        let chance = noise(cell)
-                        guard chance >= 0.90 else { continue }
-                        let jitter = SIMD2(noise(cell + 7.1), noise(cell + 3.7)) - 0.5
-                        let position = (cell + 0.5 + jitter * 0.7) / scale - offset
-                        let rise = min(max((position.y - 0.16) / 0.34, 0), 1)
-                        let fade = rise * rise * (3 - 2 * rise)
-                        guard fade > 0 else { continue }
-                        stars.append(
-                            Star(
-                                position: position, cell: 1 / scale,
-                                brightness: (chance - 0.90) * 10 * gain * fade,
-                                sparkle: max(chance - 0.975, 0) * 40,
-                                size: noise(cell + 11.3), phase: noise(cell + 17.9),
-                                gate: noise(cell + 23.7)))
-                    }
-                }
-            }
-            return stars
+    private func show(
+        _ encoder: any MTLRenderCommandEncoder, _ frame: VisualizerFrame, _ night: AuroraNight.Frame
+    ) {
+        func band(_ pipeline: any MTLRenderPipelineState, _ from: Float, _ to: Float) {
+            guard to > from else { return }
+            encoder.setVertexBytes(of: SIMD2(from, to), index: 5)
+            encoder.setRenderPipelineState(pipeline)
+            encoder.drawPrimitives(type: .triangleStrip, vertexStart: 0, vertexCount: 4)
         }
-
-        /// `hash21` from Shared.h.
-        private static func noise(_ point: SIMD2<Float>) -> Float {
-            var p = point * SIMD2(123.34, 456.21)
-            p -= p.rounded(.down)
-            p += simd_dot(p, p + 45.32)
-            let product = p.x * p.y
-            return product - product.rounded(.down)
+        let horizon = night.horizon, land = AuroraNight.Land()
+        encoder.setVertexBytes(of: frame.uniforms, index: 0)
+        encoder.setVertexBytes(of: night, index: 3)
+        encoder.setFragmentInputs(frame.uniforms, frame.snapshot)
+        encoder.setFragmentBytes(of: night, index: 3)
+        encoder.setFragmentBuffer(light, offset: 0, index: 4)
+        encoder.setFragmentTexture(map, index: 0)
+        encoder.setFragmentTexture(milkyWay, index: 1)
+        band(pipelines.sky, horizon - 0.002, 1)
+        if night.stars > 0 {
+            encoder.setRenderPipelineState(pipelines.star)
+            encoder.drawPrimitives(
+                type: .triangleStrip, vertexStart: 0, vertexCount: 4,
+                instanceCount: Self.stars * (night.skies > 0 ? 2 : 1))
         }
-    }
-}
-
-/// What every register did in the last two seconds, one value every sixtieth of a second and
-/// the newest first. The ribbons show it on its way along them, instead of the waveform, which
-/// is another one in every frame and threw them about.
-nonisolated struct AuroraWaves {
-    /// `kAuroraMoments` and `kAuroraMomentsPerSecond` in Aurora.metal.
-    static let moments = 128
-    static let rate: Float = 60
-
-    /// The eight registers one after another, `moments` values of each.
-    private(set) var values = [Float](repeating: 0, count: 8 * moments)
-    private var last = SIMD8<Float>.zero
-    /// How much of the next moment has passed, 0 to 1. The shader takes it off, or the waves
-    /// would stand still in one frame and move two steps in the next.
-    private(set) var passed: Float = 0
-
-    mutating func advance(_ u: VizUniforms) {
-        let now = SIMD8(u.subBass, u.bass, u.lowMid, u.mid, u.highMid, u.presence, u.treble, u.air)
-        let steps = u.dt * Self.rate
-        // As if the values had gone from those of the last frame to these in a straight line,
-        // so a display with another number of frames makes the same waves.
-        var next = 1 - passed
-        while next <= steps {
-            push(last + (now - last) * (next / steps))
-            next += 1
+        encoder.setFragmentTexture(soft, index: 0)
+        for (index, place) in [self.night.place, self.night.next].enumerated() {
+            encoder.setFragmentTexture(grounds[place].surface, index: 1 + 2 * index)
+            encoder.setFragmentTexture(grounds[place].mask, index: 2 + 2 * index)
         }
-        passed = steps - (next - 1)
-        last = now
-    }
-
-    private mutating func push(_ moment: SIMD8<Float>) {
-        for register in 0..<8 {
-            let first = register * Self.moments
-            values.replaceSubrange(
-                first + 1..<first + Self.moments, with: values[first..<first + Self.moments - 1])
-            values[first] = moment[register]
+        band(pipelines.water, 0, horizon - 0.002)
+        band(
+            pipelines.land, horizon - land.horizon, min(horizon + land.size.y - land.horizon, 1))
+        if night.mist > 0 { band(pipelines.mist, max(horizon - 0.25, 0), min(horizon + 0.65, 1)) }
+        let trees = self.night.trees
+        if !trees.isEmpty {
+            encoder.setVertexBytes(of: trees, index: 4)
+            encoder.setFragmentTexture(firSurface, index: 0)
+            encoder.setFragmentTexture(firMask, index: 1)
+            encoder.setRenderPipelineState(pipelines.fir)
+            encoder.drawPrimitives(
+                type: .triangleStrip, vertexStart: 0, vertexCount: 4, instanceCount: trees.count)
         }
+        band(pipelines.bank, 0, 0.16)
     }
 }

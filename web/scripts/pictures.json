@@ -7,10 +7,10 @@
     "small": { "size": [800, 360], "crf": 54 },
     "scenes": [
       { "id": "silk", "bars": [14, 18] },
-      { "id": "mycelium", "bars": [18, 20] },
+      { "id": "nebula", "bars": [18, 20] },
       { "id": "ink", "bars": [20, 22] },
       { "id": "laser-show", "bars": [22, 24] },
-      { "id": "event-horizon", "bars": [24, 28], "fade": 1 }
+      { "id": "cathedral", "bars": [24, 28], "fade": 1 }
     ]
   },
 
@@ -23,7 +23,7 @@
       { "name": "Drop", "at": 31.6 },
       { "name": "Break", "at": 52.5 }
     ],
-    "rows": ["mycelium", "night-drive", "ink", "lissajous", "laser-show"]
+    "rows": ["mycelium", "night-drive", "ink", "lissajous", "nebula"]
   },
 
   "palettes": {
@@ -39,20 +39,23 @@
   "visualizers": {
     "nebula": {
       "at": 22.05,
-      "alt": "Blue, green and violet points of light in orbit around a dark blue core, inside a thin ring."
+      "alt": "Brown pillars of dust with glowing edges, in front of blue and white gas around a bright star."
     },
     "tunnel": {
-      "alt": "The inside of a winding cave of glowing rock, green, gold and magenta, with rays of light coming from its end."
+      "at": 15,
+      "alt": "Rings of thick glass inside one another, triangles with round corners in magenta, violet, blue and mint."
     },
     "aurora": {
-      "alt": "Eight glowing ribbons, from blue at the top to green at the bottom, across a starry sky."
+      "at": 28.05,
+      "alt": "Green curtains of light with pink edges over snowy mountains, firs and a lake."
     },
     "bars": {
       "at": 15.05,
       "alt": "A black hi-fi on a wooden desk at night, with a wall of turquoise LED columns under two amber VU needles and a small round scope."
     },
     "holidays": {
-      "alt": "A log fire in a brick fireplace, under a mantel with a garland, string lights, candles and two stockings."
+      "at": 15.05,
+      "alt": "A log fire in a stone fireplace, with candles and a garland of colored lights over it, stockings, a tree, and snow outside the windows."
     },
     "night-drive": {
       "alt": "A road of light lines that runs into a low sun, between purple hills drawn in wireframe."
@@ -111,6 +114,9 @@
     "murmuration": {
       "at": 15.05,
       "alt": "A flock of thousands of starlings before a pink and orange sunset, over a pond with reeds and bare trees."
+    },
+    "cathedral": {
+      "alt": "The nave of a Gothic cathedral with glowing blue windows, and shafts of colored light that fall on a checkered floor."
     },
     "lissajous": {
       "at": 14.6,

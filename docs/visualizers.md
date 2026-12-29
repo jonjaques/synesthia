@@ -53,21 +53,15 @@ classDiagram
     class GPUParticleSystem {
         +capacity: Int
         +step(on encoder, count, uniforms, snapshot)
-        +encodeSprites(into encoder, count)
     }
     class VisualizerSettings {
         +tuning(for descriptor) VisualizerTuning
     }
     VisualizerRegistry o-- VisualizerDescriptor
-    VisualizerDescriptor o-- "0..10" VisualizerOption
+    VisualizerDescriptor o-- "0..8" VisualizerOption
     VisualizerDescriptor ..> VisualizerPipelines : make() compiles
     VisualizerPipelines ..> Visualizer : prepare() creates
     Visualizer ..> VisualizerFrame : draws
-    NebulaVisualizer --> GPUParticleSystem : simulates on
-    NebulaVisualizer --> NebulaCloud : counts its motes with
-    TunnelVisualizer --> TunnelFlight : steers by
-    TunnelVisualizer --> TunnelRock : carves what it asks for
-    HolidaysVisualizer --> HearthFire : burns
     NightDriveVisualizer --> NightRide : is driven by
     NightDriveVisualizer --> HDRFinish : ends with
     InkVisualizer --> InkHand : paints by
@@ -86,6 +80,15 @@ classDiagram
     MurmurationVisualizer --> StarlingFlight : follows
     KaleidoVisualizer --> KaleidoScope : turns
     BarsVisualizer --> MeterBridge : shows what it measures
+    CathedralVisualizer --> CathedralWalk : flies
+    CathedralVisualizer --> CathedralStone : is built of
+    AuroraVisualizer --> AuroraNight : hangs and folds the curtains
+    HolidaysVisualizer --> HearthFire : burns by
+    HolidaysVisualizer --> HearthGas : simulates in
+    HolidaysVisualizer --> HearthRoom : paints
+    CymaticsVisualizer --> GPUParticleSystem : simulates on
+    NebulaVisualizer --> StarNursery : wanders by
+    TunnelVisualizer --> RingFlight : steers by
     Visualizer <|.. NebulaVisualizer
     Visualizer <|.. TunnelVisualizer
     Visualizer <|.. AuroraVisualizer
@@ -106,6 +109,7 @@ classDiagram
     Visualizer <|.. MarblingVisualizer
     Visualizer <|.. RainVisualizer
     Visualizer <|.. MurmurationVisualizer
+    Visualizer <|.. CathedralVisualizer
     Visualizer <|.. KaleidoVisualizer
     Visualizer <|.. FullscreenShaderVisualizer
     VisualizerSettings ..> VisualizerDescriptor : persists per id
@@ -114,7 +118,7 @@ classDiagram
 Two pieces, deliberately separated:
 
 - **`VisualizerDescriptor`** — a cheap static _value_: identity, UI strings,
-  its [colors](#colors), at most eight options (Nebula has ten, and there are sixteen
+  its [colors](#colors), at most eight options (there are sixteen
   slots), and a factory closure. Descriptors for every visualizer exist all the time (the
   gallery and the menu are made of them). `energy` and `isBright` say when it is at its best: how much has to be
   going on in the music, from 0 to 1, and whether most of its picture is lit. `month` is for
@@ -174,12 +178,12 @@ which one it lands in**. Name the same numbers at the top of your shader file
 rather than indexing by hand:
 
 ```metal
-constant int kNebulaTurbulence = 3;   // …then u.p[kNebulaTurbulence]
+constant int kNebulaGlow = 1;   // …then u.p[kNebulaGlow]
 ```
 
 ```swift
-VisualizerOption(id: "turbulence", name: "Turbulence",
-                 range: 0.0...2.5, defaultValue: 1.0, slot: 3)
+VisualizerOption(id: "glow", name: "Glow",
+                 range: 0.4...2.5, defaultValue: 1.0, slot: 1)
 ```
 
 `slot` has no default, so a new option cannot silently collide with an existing
@@ -211,7 +215,7 @@ with a hi-hat and with anything that starts to sound, and fall again smoothly.
 | `beatsPerBar`     | 4, or 3 in a waltz                                                                  |
 | `bar`, `barPhase` | bars so far, and the way through this one                                           |
 | `bpm`             | the tempo                                                                           |
-| `clockConfidence` | how many of the last three Readings fit, 0.1 to 1, and 0 if nobody knows the beat   |
+| `clockConfidence` | how many of the last three Readings fit, 0.1 to 1, and 0 without a beat to go by    |
 
 **All of it works while nobody knows the beat, too**, so a visualizer is written once and not
 twice:
@@ -226,6 +230,10 @@ twice:
 - **`clockConfidence` is 0 in both cases, and never while there is a beat to go by.** Ask that if
   you have to know, as Night Drive does before it marks bars ahead. It is low when the clock has just begun and
   after a Reading that misses, and the Count is on the beats all the same.
+- **A beat that has just been found begins with a beat.** The Count takes up to a beat and a third to get there. Until
+  then a Pulse is still a kick, and `beatPhase` doesn't say how old it is, so `clockConfidence` stays at 0 for as long.
+  The first frame in which it is above that is the one of a beat. When nobody knows the beat any more, it is 0 at once,
+  and the next kick sets off a Pulse again.
 
 What a shader mustn't do is work out the bar from the Count. Beat 8 needn't begin one, and a
 waltz has three beats to a bar. Ask `beatInBar`, or `inBar(u, n)` for another beat than this
@@ -290,8 +298,8 @@ dull, and one that only follows the bands misses the beat.
   go by it. But where the kicks lead, it stands still until the next one, for up to two seconds, so
   whatever has to keep moving [needs more than that](#several-passes-light-and-the-past).
 - **Send something off.** `sinceBeat(u)`, `toBeat(u)` and `sinceBar(u)` are in seconds, so a
-  ring that travels by them takes as long at any tempo. Nebula's shockwave, the tunnel's
-  ring of light and the light that runs along Aurora's ribbons are made this way. It has to
+  ring that travels by them takes as long at any tempo. Nebula, Event Horizon, Aurora and
+  Spectrum Tunnel keep the last four on the CPU instead, so theirs can take longer. One in a shader has to
   be gone by the next beat, and earlier where the kicks lead. Nobody knows when the next one
   comes there, so `beatPhase` stops at 0.95 and waits, and a ring would stand still. Multiply
   its light by `underway(u)`, which is `beatStrength` for half of the way and then fades.
@@ -328,13 +336,14 @@ whatever makes it brighter has to stop somewhere:
 - An `Afterglow` already applies a Sensitivity above 1, as a curve that lifts what is quiet and leaves
   what is loud where it is. `uniforms.sensitivity` comes back as 1 at most, so multiply by it as
   always.
-- The faster the tunnel flies, the further ahead its lamp points and the smoother the rock is lit.
-- A mote of Nebula gets less of its light the more of it there is and the faster it goes
-  (`nebulaSpot`).
-- Holidays lets its flames burn at 1.4 times the pace at most, whatever Speed says, and the faster they are, the
-  less they differ. Its sparks go by the slider. Above 1, Flicker does a third as much.
-- The light that runs along Aurora's ribbons gets weaker with fewer of them, because each is more of the
-  picture then, and in a loud one, which is bright without it.
+- Above Speed 1 the rings of Spectrum Tunnel stand further apart, and above Glow 1 more of what is close to the
+  camera is dark (`near`).
+- Gas in Nebula gets less of a beat's light the brighter it is already (`waves`), and Glow doesn't make the shell of
+  a Drop any brighter.
+- Speed counts with an exponent of 0.6 for the fire in Holidays. And each part of the flames is as bright as it was on
+  average over 70 ms (`holidaysEven`), because a flame crosses the same place many times a second.
+- Above 1, Sensitivity does a quarter as much in Aurora. Speed never moves its two largest folds faster, and does
+  nothing at all while a storm opens.
 - The rows of Night Drive's road are bright lines that go by, and above Speed 1 a beat adds less light to them.
 
 **Two lights over the same ground on one beat are two flashes.** On a Drop, Night Drive had the light of the
@@ -347,9 +356,8 @@ what a shipped build shows of system audio.
 
 **A light Palette flashes where a dark one doesn't.** The same beat makes a larger difference in it, and in Mono
 every light is a bright one, where Prism has blue ones between the yellow ones. A narrower ring helps, or less
-light. `paletteRoom(u)` in `Shared.h` is the share of a beat's light that the Palette leaves: 1 up to Prism, half
-in Mono, and in between for a light cover. The Tunnel's ring, the light on Aurora's ribbons and the heavy motes
-of Nebula are multiplied by it. Without it they passed in Mono and passed with every slider, but not with both.
+light. Or a limit for how bright any color may be to the eye: `RingColors` has one for the glass of Spectrum
+Tunnel, and `cathedralHeld` one for whatever goes by close to the camera of Cathedral.
 
 **Red flashes sooner than anything else.** A sixteenth of full red is enough, where white takes a
 tenth, and red is a fifth as bright. What passes in green can have 60% in red. Taking the light
@@ -367,13 +375,12 @@ small red light, or a red that stays, doesn't need it.
 - **After it no pixel is a pure red**, so no Palette, no cover and no slider can make it flash in red.
   Nothing may add light after it or tone it once more, but for the dither, which always comes last. And it
   counts on colors as the display takes them, not on linear light.
-- **What orange is wrong for can get gray.** `kMildGray` in place of `light` keeps it a red. The haze in
-  Nebula gets that, and so do the bricks around the fire in Holidays: flames that lick over a dark, pure
-  red count, although they are orange themselves.
-- **Aurora leaves the dark reds alone** (`auroraMild`), because in Ember they are what glows. `mildRed` takes a
-  `strictness` for that. Below 1 it promises nothing, so it has to be measured.
+- **Flames over dark brick count**, although they are orange themselves: they go from black to red and back. So
+  Holidays gives everything in its firebox some green before the film curve.
+- **A picture whose reds should stay can have less of it.** `mildRed` takes a `strictness` for that, and `HDRFinish` a
+  `mildness`. Holidays has 0.45, so its stockings and bulbs stay red. Below 1 it promises nothing and has to be measured.
 - **A second time changes nothing**, so a picture can be made in two steps with `mildRed` in both. Mixing its
-  result with the old color doesn't have that, and drew an edge around Aurora's stars.
+  result with the old color doesn't have that, and draws an edge around whatever is added.
 
 `make visualizers` counts how much of the picture flashes, also with every slider at either end, and
 `flashes.jpg` shows where.
@@ -447,193 +454,416 @@ float that you hand over yourself. `ago` is in beats, and between two rows it is
 
 ## How the audio maps to visuals
 
-All built-ins follow the same philosophy — _different registers drive
-different elements_, so the picture decomposes the music rather than just
-pulsing with loudness:
-
-| Audio feature               | Nebula                               | Spectrum Tunnel                                      | Aurora                                      | Holidays                             |
-| --------------------------- | ------------------------------------ | ---------------------------------------------------- | ------------------------------------------- | ------------------------------------ |
-| the beat                    | core surges + a shockwave out of it  | a push forward + a ring of light down the tunnel     | a light along each ribbon, stars, low jumps | flare, a shower of sparks            |
-| `bands[64]`                 | one band per particle (~1.4k each)   | how far the wall bulges in, and how bright, by angle | ribbon glow by height                       | flame height by strip, string lights |
-| `waveform[256]`             | the oscilloscope ring                | rings around the bore                                | —                                           | —                                    |
-| `level` (RMS)               | the oscilloscope ring's fade         | scene exposure                                       | —                                           | firelight, coals                     |
-| `trebleBeat` (hi-hat)       | comets from the halo, dust lights up | glitter in the rock                                  | half the stars, a shiver in the highs       | crackle, half the string lights      |
-| `flux` (any onset)          | turbulence opens up                  | —                                                    | —                                           | —                                    |
-| `centroid` (brightness)     | hue shift                            | hue shift                                            | hue shift                                   | flame temperature                    |
-| sub-bands (`subBass`…`air`) | flicker, halos, haze, stars          | width of the bore, ridges, steam, ribs, glitter      | waves along each ribbon, fog, haze, stars   | coals (`subBass`)                    |
-
-Nebula, Spectrum Tunnel and Aurora read the bands, the registers and the level from an
+In all of them different registers drive different things, so the picture takes the music apart and doesn't just
+pulse with its loudness. What drives most of them is less this moment than the last beats and the song. The sections
+below say what each takes from where. Whatever is large in a picture goes by the Pulse or follows an
 [`Afterglow`](#showing-the-beat).
 
-Bars, Night Drive and all that come after it are from after the Beat Clock and the Song Map. What drives them is less
-this moment than the last beats and the song, so they have no column here. Their sections say what they take
-from where.
+### Spectrum Tunnel (`TunnelVisualizer` + `RingFlight` + the `tunnel…` shaders)
 
-### Spectrum Tunnel (`TunnelVisualizer` + the `tunnel…` shaders)
+The app's icon, alive and without an end: a flight through rings of thick glass that stand one behind the other in
+the dark, each turned a little against the one in front. In front they are magenta, then violet, blue and mint, as in
+the icon, and in the middle is a dark opening with the farthest rings around it. Another Section has another shape
+and other colors.
 
-A flight through a cave whose rock is the music. The tunnel is a bore around a
-centerline that snakes through space, so its bends really hide what is behind them.
-Each angular lane of the wall reads one spectrum band (bass at the floor, treble
-overhead, mirror-folded so there is no seam), and loud bands bulge the rock inward.
-The bass widens the bore, the waveform rings it, the low-mids cut spiral ridges,
-and every beat gives the flight a push and sends a ring of light down the tunnel.
+1. **`tunnelOutlines`** works out the outline of every ring at 256 places: how far out it is, how wide, and how
+   bright the sound of this moment makes it there. `tunnelCircles` then finds the two circles between which each ring
+   lies.
+2. **One pass follows the ray of every pixel** from ring to ring. A ring is an outline in a plane with a
+   cross-section, s⁴ + h⁴ = 1, flat in the middle and round at the edges. The ray bends going into the glass and
+   coming out of it, red a little less than blue, takes on the color of the glass, and goes on from there to the next
+   ring that it meets. What the glass mirrors are lamps that nobody sees otherwise.
+3. **`HDRFinish`** makes it glow and brings it to the canvas.
 
-The wall has one radius for each angle and depth, so it unrolls into a texture,
-and the work is done there: per texel of the wall, not per pixel of the canvas.
+- **The rings are the song.** One sets out from the far end with every beat and keeps three numbers, the loudest
+  bass, middle and treble of that beat. Bass pushes its corners out and makes the whole ring up to half as thick
+  again, the middle bows its sides, and treble leaves rays of light in it. So a loud kick is a fat ring that comes
+  up the tunnel. It goes past 26 beats after it set out, 52 with Speed below 0.75, and 104 below 0.38. `frame.music`
+  only knows the last 32, which is why the rings keep the numbers themselves.
+- **What plays now lights them.** Bass lights the corners, the middle the sides, and every ray across the glass has
+  a band of the treble. That runs into the depth, an eighth of a beat later in each ring.
+- **Every beat gives the camera a push and sends off a light** that jumps from ring to ring into the depth, 28 of
+  them in a second. So the whole tunnel never lights up at once. `RingFlight` drives with `NightRide.way` and
+  `NightRide.roll`, as Night Drive does, and with the clock exactly one ring goes past in a beat.
+- **The ring that goes past on the first of a bar is a third thicker and paler.** Which one that is follows from the
+  beat that it will arrive on, and is asked again in every frame. The clock can find the bars, or others, while a ring
+  is on its way, and then the look moves over to the right ones within half a second. As long as it was decided when a
+  ring set out, the first quarter of a minute of a song had them on a wrong beat. By the Hits nobody knows the bars, and
+  there it is every fourth ring.
+- **Quiet and loud are two pictures.** `full` follows the energy over a second or so. A quiet passage has thin rims,
+  far apart, on black. A loud one has thick glass, closer together, full of light. The first frame has all of that
+  already, so whoever comes in during a loud song doesn't see a quiet picture first.
+- **The camera looks around.** It turns its head by up to a twelfth of the picture in every direction, back and forth
+  about once a minute, and the end of the tunnel winds away on top of that. Before that the opening was in the middle
+  for a whole song.
+- **While nothing plays** the glass glows by itself and a slow light wanders into the depth, a new one every seven
+  seconds. A quiet passage doesn't get that light. Thin rims on black are fine between two loud passages, but on a Mac
+  that waits for music the canvas was just black.
+- **A Build twists the tunnel** up to 2.2 times as far, pulls the rings together to half their distance and makes
+  them smaller in the depth, until one looks into a drill. It also fills the tunnel with thick glass, however quiet
+  the song is meanwhile. If a Song Map says when the Drop comes, a star comes nearer in the opening in the second half
+  of the Build and floods it at the end. Without a map the Build doesn't get that far, and the opening stays black.
+- **On a Drop** a whole bar of rings rushes past within half a second, and light comes up in all of the glass at once,
+  in a fifth of a second. The canvas is then more than twice as bright as right before. Next to a loud passage it is
+  1.5 to 1.8 times as bright in house and drum and bass, and 1.15 times in the waltz. After half a second the rings
+  stand further apart than they do in the verse, they come together again over the next few beats, and the tunnel is
+  twisted the other way. Where only the Hits lead, the bass that comes back (`riseHit`) stands in for the Drop with a
+  smaller light, and four rings rush past.
+- **A Section changes the outline**: triangle, square, star, hexagon. The change starts in front and runs into the
+  depth, 18 rings in a second. If the next Section comes during that, it waits. Three ways through the colors take
+  turns with them: from magenta to mint as in the icon, from indigo over red to gold, and from blue over pink to ice.
 
-1. **The rock is carved ahead of the flight**, a stretch at a time, on one frame in
-   twenty or so. It never repeats. Its rows go around in a set of textures, so that
-   new rock replaces what the flight has left behind (`TunnelRock` keeps track).
-   The Ripple slider makes all of it stale, because taller crags also lean over
-   further.
-2. **Kernels carve the wall and light it.** Every texel gets a radius from the rock
-   and this frame's audio. Then a march from the camera to that texel estimates how
-   many steps a sphere trace would have taken to get there, and that count _is_ the
-   light: a ray that grazes the rock takes many, so crevices and crests glow without
-   anything computing a normal.
-3. **A mesh with a depth buffer draws it** at full size. All a pixel does is look up
-   its color, and put back two sets of contour lines that are too fine for the
-   texture. Two samples per pixel take the stairs off the silhouettes. On an Apple
-   GPU they never leave tile memory, and neither do the depths.
+What the next person mustn't undo:
 
-- **The wall has three mip levels**, each for one stretch of depth. A texel far off
-  covers fewer pixels, and coarser levels keep it a few pixels wide.
-- **`TunnelFlight` steers, in `Double`s.** Shaders measure depth from the camera, and
-  what depends on the distance flown reaches them as a phase that is already
-  wrapped. When they were handed the clock itself, single precision ran out after an
-  hour or so and took the layers of the rock with it. Speed and Twist are rates that
-  the flight adds up, so a slider changes how fast things go from here on and not
-  where they are.
-- **A beat makes it faster, and not farther.** The Pulse adds to the speed, so the flight
-  surges and never turns around. Adding it to the place put the camera ahead in one
-  frame and had it slide back afterward.
-- **All of the picture is wall**, so whatever lights the wall lights everything. That is why its
-  light follows an `Afterglow`. The ring sets out three units ahead, because from the camera
-  on it would first sweep over all there is to see, and what is about to go past the camera is
-  dimmed, because bright crags flicker there. With more Speed that goes for more of the rock, and
-  with more Speed, Ripple or Glow the crags get less contrast (`tunnelCrevice`). In red none of that is
-  enough, so [no red there is a pure one](#showing-the-beat).
-- **The mesh slides along the rock in whole steps.** Moving smoothly, its vertices
-  would slip over the crags and make them boil.
-- **Three fences let the frame overlap.** The vertices need only the wall, and the
-  light is the longest kernel, so they can be done by the time the light is. Metal's
-  own hazard tracking holds back the whole pass until everything it reads is
-  finished.
+- **The sound bends a ring as a whole.** At first each place around it had a band of its own that pushed the outline
+  in or out. On the ring in front, which is the largest, every loud band was a dent, and the glass looked broken
+  instead of loud.
+- **Treble is light and no relief.** As flutes in the glass it made a corrugated hose of the tunnel, and what one saw
+  through them fell apart. That only showed after twelve seconds, because it takes a ring so long to come up the
+  tunnel. **Look at this visualizer 20 seconds into a song or later.** In the checks the music begins with the
+  picture, 5 seconds before what they measure, so they mostly see rings that have kept no sound. In the app the first
+  rings know the last 32 beats.
+- **The far end is small, bright and where the eye rests, so its color has to be a clean one.** The third way through the
+  colors once ended in salmon and cream, and many small bent tubes in those look like tissue. A pale stop next to a
+  saturated one of another hue goes through gray, so there is a violet between the pink and the ice.
+- **What rushes past on a Drop is a smear** that reaches from each ring to the next, with streaks where the rays
+  are. As sharp rings they were rims that crossed the same places fifteen times a second, and in Mono nine tenths of
+  a 10° field flashed. The smear is as long as a ring moves in the picture, outward or aside, whichever is more. As
+  long as it only reached outward, the depth of a tunnel with Bend at 2 flickered over half of a field. The rings
+  also have to be apart by the end of the smear (`spaced` goes at 16 for that long), or they cross the same places
+  once more.
+- **The Drop only gets brighter, never darker.** Its flashing used to be kept down by dimming all of the glass, so
+  the canvas went dark when the bass came back. What holds it down now is that everything else gives way: while
+  `blaze` lasts, the beats have less light, what the sound lights is held back, the first of a bar is no paler than
+  the others, Glow and Pulse above 1 don't count, and light colors get less of the light (`room`). By the Hits the
+  next beats also push less, and with Sensitivity above 1 there is less light in the first place, because the glass is
+  bright before the bass comes back. In Mono 30% of a field flashed there. **That needs ten seconds of the song before
+  it**, so a check that begins five seconds earlier can miss it.
+- **Its light takes 0.2 s to come up, and the others go down in the same 0.2 s** (`come`). In one frame it was a flash
+  to macOS's detector, with 50 to 70 of the 100 that it counts to. If the others went down first, there were a few
+  dark frames before the light.
+- **A Drop doesn't come out of the dark.** Two beats of darkness before it made the light look twice as strong, but
+  down and then up is a flash to macOS as well, 75 to 95 of 100 in the waltz with its map. For the same reason a Build
+  fills the tunnel (`0.8 * wound` in `full`): a quiet one was thin rims on black up to the last frame. With Sensitivity
+  below 1 the sound leaves the glass dark, so there a Build lights the glass itself and the Drop has less light
+  (`dampened`).
+- **Ask macOS's detector several times, at the pace of a display.** On the same frames it can say 0 five times and 40
+  the sixth time, more often so while the Mac is busy.
+- **The opening is black or has a star in it.** A light that faded in at its full size looked like a ball stuck in the
+  tunnel, and a gray haze around a point at the edge looked like an eyeball. So the star only shows in the last half
+  of a Build with a map, begins as a point and gets larger, its glow comes last (`w * w`), and it is gone in the first
+  frame of the Drop. It stands in the middle of what one can see of the opening. Where the last ring is it was often
+  half hidden, and it jumped with every beat.
+- **A circle is only an Option.** Nobody sees how far circles are twisted, so a Build in that Section had no drill. It
+  has one side that is thicker for that reason.
+- **What is close is out of focus and dark.** A ring in front of the camera covers most of the picture and is gone
+  half a beat later, with a gap behind it, and as bright as the others it flashed. With Speed above 1 the rings are
+  further apart, and with Glow or Sensitivity above 1 they are brighter, so what counts as close reaches further then
+  (`near`). It has to be the same distance in a wide window. When a ring there stayed bright for longer, to fill the
+  sides, 41% of a field flashed at 2560 × 720. **Measure this one wide as well.**
+- **Glass that is out of focus doesn't bend anything** (`vague`). It veils what is behind it. When it still did, a sharp
+  line ran through the soft ring, where the inside begins to mirror.
+- **The tunnel stays in one piece.** What is far away can wind aside only as far as the opening of the eighth ring
+  reaches (`Bend.at`). Without that limit Bend at 2 left the last rings hanging beside the tunnel like crumbs.
+- **Of what Pulse adds above 1, the rings in front give most back** (`room`), because they are large and would flash. In
+  the depth it adds a crest that runs ahead of the light. When all rings gave it back, nobody could tell 2 from 1.
+- **By the Hits a roll on the snare gets less light and less push** (`share`). With all of it a Build flashed.
+- **What the glass mirrors is tinted** with the color of its ring, and the tint is held to 0.45 in luminance. White
+  edges look more like glass in a still picture. But they were the brightest thing in it and flashed wherever they
+  went by.
+- **Light Palettes have less light in front.** `RingColors` lets a color have a luminance of 0.14 in the nearest ring
+  and 0.8 in the last, because white glass has five to fifteen times the light of blue. With 0.17 in front, and more
+  halfway, the Build of the drum and bass flashed over 36% of a field in Ember by the Hits. A Palette gives the hue
+  and only half of how bright it is, or its dark places would be holes. Ember, Ocean and Violet have ways of their own
+  (`ways`) that keep to the part of the Palette with its name. Otherwise Ember was gray and Violet had an orange end.
+- **The colors of the rings never jump** (`RingColors.follow`). All others go to the brightest place of their Palette.
+  While one cover fades into the next, another place can become the brightest, and then the whole tunnel went from
+  violet to orange in a single frame.
+- **Anti-aliasing goes by the footprint of the ray**, not by derivatives, which are wrong wherever a neighbor's ray
+  took another way. Every ring that bends a ray makes it wider, by how much the glass turns within the pixel, and what
+  a wide ray finds gets softer. A pixel that is only half covered loses its ray instead of bending it half as far,
+  because that found things that aren't there, and every rim had a dotted line around it. Where the glass begins to
+  mirror everything the light fades out on both sides (`leaves`), or there was a bright line as thin as a hair. And where
+  a bent ray meets nothing, it finds a dim version of the glass that it came through (`haze`), or the gap between two
+  rings was a hard dark spot in clean glass.
+- **The outline is a formula, and so is its slope.** Taken from the neighboring places in the table, the slope jumped
+  from one to the next and gave the rims teeth. The sound has a soft limit in it, because with Ripple at 2 and
+  Sensitivity at 3 the glass would fold over in the corners.
+- **The outline is a table and not a texture**, because the hardware blends two texels in 256 steps, and with sides
+  this long that shows. The rays come from the angle, in the fragment shader. There are 60 of them, because they have
+  to go into the corners of every shape.
+- **What made it affordable.** Only the first two rings that a ray meets bend it and mirror anything. Behind them it
+  goes straight on through the color of the rest, and nobody can tell. `tunnelCircles` keeps a ray from looking up
+  outlines that it doesn't touch. It has two circles more for rays that have been bent, because what those find is much
+  softer, and was cut off along the narrow ones. A `TunnelPoint` has 16 bytes because reading two of them for every ring
+  was a sixth of all the time. Looking for the next ring in a loop of its own made it slower.
+- **Rings are stripes**, and so are the rays. Nothing measures that. They all move one way, and more than five pairs
+  stand next to each other over a fifth to a third of a loud passage.
+- **With Reduce Motion** the camera glides, a ring goes past every other beat, only every other beat sends off a
+  light, the Build winds half as far, and a Drop only has its light.
+- **It can run all night.** The road is a `Double`, and shaders only ever get distances from the camera.
+- **What it costs:** 2.1 ms at 2880 × 1800, where Night Drive takes 1.3, and 5.6 ms at 5120 × 2880. It takes 94 MB, the
+  canvas included. For the half second in which rings rush past, the GPU needs about a quarter more.
 
-### Aurora (`AuroraVisualizer` + the `aurora…` shaders)
+It has six Options. **Twist** is how far each ring is turned against the next, up to nearly half of a side, where it
+would begin to look like less. **Bend** is how far the tunnel winds and the camera looks around, **Ripple** how far the
+sound bends the rings, **Pulse** the light of the beats and **Glow** how bright the glass is by itself. **Shape** keeps
+one outline for all Sections, and only there is the circle. Speed changes how far apart the rings are rather than how
+many go past, so there is never more than one in a beat, and below 0.75 it is one every other beat. In a window wider
+than 16:10 the tunnel is nearly as much wider, up to twice as wide at 32:9, and the camera looks around less. A dim
+ring frames both sides there most of the time. For about a beat, between two of them, up to a third of the width can be
+black.
 
-A night sky with haze and ground fog, a star field that twinkles with the
-percussion, and up to eight ribbons, one per register: sub-bass at the bottom of
-the sky, air at the top. Each ribbon moves in its own way (lows fat and slow and
-jumping on the beat, highs thin and fast) and is shaded along its length by the fine
-spectrum inside its register.
+### Aurora (`AuroraVisualizer` + `AuroraNight` + the `aurora…` shaders)
 
-- **A glow is split in two.** A ribbon's glow reaches every pixel, and almost all
-  of it is smooth; only the crest on the curve itself is sharp. So the shader
-  takes a rounded-off version of the glow, which a grid of 512 × 320 cells can
-  carry, and a compute pass adds up all eight for the whole sky. What was rounded
-  off is zero a short way from the curve, and a thin strip per ribbon adds it back
-  at full size. The two halves come to the original glow, not to a blurred copy.
-- **A ribbon's music runs along it.** `AuroraWaves` keeps what every register did in the last
-  two seconds, and a ribbon shows that from one place outward to both sides, as waves and as
-  light. On a beat a light sets out from there as well. So a ribbon never moves or lights up
-  as a whole, which with eight on the canvas would make all of it flash. The ribbons used to
-  follow the waveform, but that is another one in every frame and threw them about.
-- **The stars never move**, so `AuroraVisualizer.Star` places them once, on the
-  CPU, and each is drawn as one point sprite. The vertex shader decides how bright:
-  the air band sets the twinkle, and every hi-hat and beat lights up a different
-  constellation.
+A winter night at a lake: mountains in the snow, a row of firs, stars and the Milky Way, and up to eight curtains of
+light over all of it, with folds that wander and thousands of rays. The land has no light of its own and is as bright as
+what hangs above it.
 
-### Nebula (`NebulaVisualizer` + `NebulaCloud` + `GPUParticleSystem`)
+The curtains are lines on a **map of the sky as seen from above**. 1 on it is as far away as their lower edges are high
+up. [`AuroraNight`](../Synesthia/Visualizers/AuroraNight.swift) hangs them there and folds that map, and what one sees
+is worked out from it:
 
-The one that simulates on the GPU. The CPU encodes a dispatch and touches no
-particle data: the buffers are `.storageModePrivate`, so it _can't_.
+1. **`auroraCurtains`** puts 8,192 points along each line, and says how much light there is at each of them and how high
+   it reaches.
+2. **`auroraSpots`** makes a spot of light of every point, longer or shorter as the points are apart, or one of up to
+   eight points where those lie close together. The spots are added up in a second map of 6,144 × 1,024, which goes
+   around the point where all rays seem to meet. An angle is a column in it, and the distance a row, as its logarithm.
+   So every ray is a column, and straight up.
+3. **`auroraRise`** goes once through each column, from far to near, and lets the light rise from the lower edges. It
+   takes along four kinds of light that last longer the higher up they belong: the pink of the edge, the green above it,
+   the rays and their red ends. Those get their colors only when somebody looks at them. Each step reads 16 rows at
+   once, because a row at a time is mostly waiting for the texture.
+4. **`auroraSoften`** keeps a small copy of that map a moment behind, and **`auroraGather`** adds it up: how much light
+   comes from everywhere, and how much more from the right, from above and from ahead. That is all that the snow needs
+   to know.
+5. **One pass** draws the picture. A pixel of the sky looks up one place in the map, and the lake five in the small one,
+   where the light is that it mirrors.
+6. **`HDRFinish`** makes it glow and brings it to the canvas.
 
-Density asks for up to 131,072 particles, but **only 1,794 of them differ**. Where
-a particle starts comes from its band and a hash of its index, worked out in single
-precision, which can't tell large indices apart. So many start out alike, and those
-feel the same forces and never part. `NebulaCloud` finds the different ones, the
-_motes_, and counts how many particles each stands for at the current Density. A
-mote is simulated and drawn once, with the light of all of them. The pile-ups are
-the look, too: at the default density 64 motes, one per band, hold six in seven of
-the particles, and they are the glowing knots the picture is built around. A hash
-that told every particle apart would draw an even haze of dust.
+- **There can be any number of rays**, because none of them costs a pixel anything. To march through curtains of light,
+  as this is usually done, takes 50 steps or more for each pixel, and the rays are as fine as the steps are short.
+- **Spots and not strips**, because a curtain turns back on itself all the time, and there the pieces of a strip lie on
+  one another. Whichever was drawn last won, so rays that one saw edge-on flickered, and a curtain right overhead became
+  a flat triangle. Spots add up in any order. None is thinner than a pixel of the canvas, or a ray would be a string of
+  beads. `aStormDoesNotFlicker` draws a storm at moments that are an eighth of a millisecond apart.
+- **It gets dark around the point where all rays meet.** Whatever hangs there is seen from right below and has no height
+  to show.
+- **A curtain can't cross itself.** Each of six folds pushes the whole map sideways, by as much as something says that
+  doesn't change along the push. That moves no two places onto each other, so folding makes no crossings, however many
+  folds there are. `noCurtainCrossesItself` asks the GPU. The two largest folds push the first curtain, which is the
+  brightest, only two thirds as far as the others (`loose`). Pushed all the way it hung to one side for a minute, and
+  the rest of the sky was empty.
+- **The sky stays dark, and one curtain is the one to look at.** The others are thinner, dimmer or softer, and what is
+  far up is a dim red veil and not a beam. When all of them had long rays the picture was a fan of searchlights.
+- **Each third of the spectrum has something of its own.** The bass sways the two largest folds and brightens the lower
+  edge. The middle is how high and how bright the rays are, each part of a curtain by a band of its own. The treble is
+  in the finest rays. Each place shows that of a moment up to two beats ago, so a hi-hat runs along the curtain. What is
+  quiet in the middle and the treble counts for more than its share, because at first nobody could see it in the house
+  song. Both are a mean over some of the last beat, because a ray that comes and goes with every hi-hat flashes.
+- **A beat runs along the curtains.** It sets out at one end and is at the other within half a second, by turns, and on
+  the first of a bar it goes from the middle to both. Each next curtain gets it 5 ms later, and the lake a tenth of a
+  second after the sky. So the sky never lights up as a whole. The light makes half of its way in the first 70 ms. When
+  it set out more slowly, the picture changed most 78 to 154 ms after the beat. All Hits are equally strong, so where
+  only they lead, the light goes by the Energy as well, and in a roll each of them gets half.
+- **Before a Drop they draw together into one quiet arc** low over the horizon. Nearly nothing moves in it, the beats
+  get dimmer, and the stars come out. On a first play, where `build` stops at about a half, it is a half of that.
+- **A Drop is a storm.** At once a light breaks out in the middle of the arc and runs over it to both sides (`flare`).
+  It gets to every ray by itself: the lower edge lights up first, and the ray shoots up behind it, red far up. As one
+  straight front it was a trapezoid. Most of it is gone after a second, and by then the curtains run over the whole sky,
+  and the camera looks up, until the point where all rays meet is in the picture. It turns with the arc and not ahead of
+  it, or the arc goes down behind the mountains and the Drop is darker than the Build. Two bars later the storm begins
+  to go. There are two, each also the other way around, and they take turns. By the Hits, where the bass comes back
+  (`u.riseHit`) is six tenths of one.
+- **A storm takes two seconds to open, and that is what doesn't flash.** An edge or a ray that sweeps over a place is a
+  flash there, and the beats have little to do with it. Whatever goes with a storm has a spring or a delay of its own,
+  and nothing jumps with `sinceDrop`. A curtain gets its light when it is nearly where it belongs, because one that
+  sweeps over the others at full strength flashes most. While they are flung through the sky the rays run into one
+  another (`blur`). The light of the Drop has to be on its way out by then: when it stayed for two seconds, single
+  storms flashed on 31% of a 10° field. How much it is depends on where every fold is at that moment, so a single Drop
+  says little. In 112 of them, with both storms both ways (`AuroraNight.kind`), with a clock, a map and by the Hits, in
+  two sizes, in Own and in Mono, the worst had 16% and the mean was 4%.
+- **Two sliders do less than elsewhere.** Above 1, Sensitivity lifts what is quiet a quarter as much, or the waltz
+  flashes at 36% at Sensitivity 3 in Mono. Speed counts with an exponent of 0.7, not at all while a storm opens, and
+  never makes the two largest folds faster. Those move whole curtains, and at Speed 3 that alone was 41%.
+- **How much is going on is how many there are**, from two dim curtains with short rays up to six in a loud part and
+  eight in a storm. In silence the first one still hangs there and wanders.
+- **Another Section is another place**, and one gets there through mist. `AuroraNight.places` has four, with other
+  mountains, another shore, ice or water, and other firs. On the way banks of mist rise from the far shore until they
+  hide the mountains, the firs and the snow in the corners slide out to both sides, and when all of that is gone one
+  land takes the place of the other. That takes 3.6 seconds. The first version let one land fade into the next, and for
+  a second there were two mountain ranges and two rows of firs on top of each other. The mist is lit by the sky above
+  it, so all one sees of the change is that the mountains are other ones afterward. The curtains hang in another way
+  then as well, and the four arrangements are about as bright as each other.
+- **A storm keeps one where one is.** A Section that begins with a Drop gets its place when most of the storm has
+  passed, on the first beat of a bar. On a first play the Drop is heard a few hundredths of a second after its Section,
+  and by the Hits a Section can come seconds after the bass is back. Mist that has just begun to rise draws back then
+  (`turnsBack`), and if the mountains are gone already it lifts at twice the pace.
+- **The land is drawn once**, by the two kernels in [`AuroraLand.metal`](../Synesthia/Visualizers/AuroraLand.metal):
+  which way it faces, how much light it gives back, and how much air is before it. Whether a tree is there goes by where
+  it stands and not by the pixel, or the far woods end in flat dashes. `prepare` draws all four places, the firs and the
+  Milky Way, in nine pieces, so that whoever is on the canvas gets a turn in between. When the first frame drew the one
+  that it needed, that was a frame of 45 ms.
+- **The snow gets used to the light.** The brighter the sky, the smaller the share of it that the land shows, as an eye
+  would have it, and most of it comes from where the sky is bright. Without that the land was a flat, chalky green in a
+  storm.
+- **The land and the lake say themselves how much detail they want**, by how far apart their samples are. Left to the
+  GPU, the mirrored mountains had steps in them, and at the upper edge of the land's picture, where the pixel next to
+  the last one asks nothing, there was a dark line across the sky.
+- **The Milky Way is made of stars**, tens of thousands of them, over a faint glow and with a dark lane through it. As a
+  cloud it looked like dirty smoke. Behind a bright curtain one doesn't see it.
+- **The colors of the four kinds of light come from the Palette, and the night stays a night.** `AuroraNight.paint` has
+  a place in each Palette for each of them and lifts a dark color, because that was no light at all. All of them are
+  about as bright, except the blue ones. Those stay darker, because blue has little brightness of its own, and there
+  would be far too much of it. The visualizer's own ones are those of the real thing.
+- **What wanders goes ahead on a beat and slows down after it.** Between two Hits it goes on at the tempo. All of it is
+  an odometer that starts over after 4,096, where nobody sees it. Each thing that wanders needs one of its own: a part
+  of another one's jumps whenever that one begins a new whole. The waves on the lake are a noise that closes after 256
+  cells, and the clock that moves them starts over after 5,120 seconds, when each of its three speeds has gone around a
+  whole number of times.
+- **With Reduce Motion** the storm comes slowly and is a small one, and the rays don't meet in the picture. The folds
+  don't sway, and every other beat runs along the curtains.
+- **It costs** about 2.4 ms at 2880 × 1800 on an M6, right after a Drop, and 7 ms at 5120 × 2880. The Mac was never
+  quiet while it was measured, so that is the best of many measurements. Drawn in turns with Night Drive, frame by
+  frame, it takes 1.3 to 1.5 times as long as that. It has 201 MB, and with the canvas 244 of the 250 that the tool
+  allows. A third are the four lands and a quarter is the map.
 
-```mermaid
-flowchart LR
-    subgraph SIM["compute, side by side"]
-        A[("state A")] --> STEP["nebulaStep<br>1 thread / mote:<br>orbit → target → forces → integrate<br>→ size, color → what the camera sees"]
-        STEP --> B[("state B")]
-        SKY["nebulaSky, 128 rows tall<br>smoke, halos, dust lane"]
-    end
-    STEP --> REC[("sprite records")]
-    subgraph HAZE["haze pass, a sixth as wide and as tall"]
-        GLOW["a soft glow around the motes and the scope"] --> UNDER["the sky behind them"] --> WIDE["sprites over 96 px wide"]
-    end
-    subgraph FINAL["final pass, full size, in tile memory"]
-        SHARP["stars, scope, the other sprites:<br>additive, float16"] --> TM["add the haze, tone-map, dither<br>→ drawable"]
-    end
-    REC --> GLOW
-    REC --> WIDE
-    REC --> SHARP
-    SKY --> UNDER
-    WIDE --> TM
-```
+**Curtains** is how many there are in a storm, and fewer in proportion when less is going on. **Height** is how far
+their rays reach, and **Stars** how bright the stars and the Milky Way are.
 
-The picture is put together in two passes. The haze pass is small and takes
-whatever has no sharp edge: the glows, the sky, and the sprites so wide that nobody
-can tell. The final pass draws the rest at full size, adds the haze and maps the sum
-to the screen.
+### Nebula (`NebulaVisualizer` + `StarNursery` + the `nebula…` shaders)
 
-Each particle permanently listens to one of the 64 bands (dealt round-robin by
-index, so however many there are, they cover the spectrum evenly) and
-belongs to one of three bodies: bass bands form a tight pulsing core, mids a
-flattened galaxy disc with differential rotation, treble a spherical halo that
-throws comets on hi-hat transients.
+A cloud of gas and dust in deep space, as the great telescopes show them, lit from inside by four young stars.
+The nearest edges of the dust glow, everything behind them is dark, and the gas around the brightest star is
+hot. There are six parts of the cloud: three pillars, cliffs, a bowl, a veil, a ring and a curtain. The app
+begins with any of them, and tests and `make visualizers` with the pillars. `NEBULA_PART=3 make visualizers
+ARGS=nebula` begins with the veil, and so on from 0 to 5.
 
-The simulation is **force-based**, which is the part that matters. The body's
-shape gives every particle a _target position_ from its band's energy; a spring
-pulls it there while three things push it off:
+It really is a volume that a camera wanders through, slowly enough that only the parallax gives it away.
+[`StarNursery`](../Synesthia/Visualizers/StarNursery.swift) is the half on the CPU: which part is there, where
+the camera is, how far the light of the last four beats has got, and what a Drop has blown clear.
 
-- **Divergence-free turbulence**, opened up by the mids and any onset, faster with the treble — what
-  makes the cloud look alive between hits. See [rendering.md](rendering.md#drawing-techniques-used)
-  for why incompressibility is the requirement rather than a nicety.
-- **Comet impulses** on `trebleHit`, flung by a hashed ~30% of the halo's dust.
-- **The shockwave** that every beat sends off. Its front is worked out from the time
-  since that beat (`nebulaShockway`) rather than integrated, so it needs no state
-  _and_ is literally the same wave the background's ring draws. Those two used to be
-  separate constructions that merely resembled each other.
+1. **A part is made** by two kernels, once. `nebulaShape` says for 384 × 224 × 96 places where dust is, and
+   `nebulaLight` how much gas there is, how much of the first star's light gets there and how far the nearest
+   dust is. Far out everything has a little light, for wide windows. The volume is shaped like what the camera
+   sees, so a voxel twice as far away is twice as large. There are two of them. The other one is what comes
+   next, and it is made two slices per frame, in a second and a half.
+2. **`nebulaGas`** adds up the light of the gas on a grid of 288 × 180 × 40 that is shaped like the view too,
+   from the front to the back. Gas is soft, so that is enough, and it is new in every frame.
+3. **`nebulaMarch`** looks for the dust, for one pixel in four of a picture with at most 900 lines. It goes as
+   far as it can without missing any, and where it has gone into some it goes back to where that begins. So
+   the edges are as sharp as the finest noise, and they are in the same place in every frame. The noise has
+   smaller copies of itself, because what is finer than a pixel would be loose dots.
+4. **`nebulaResolve`** puts that together with the frames before, each looked for where the camera was then
+   and where the dust was before it fell in. How far away the dust is counts as much as there is of it.
+   Without that, stars and gas shone through halfway along every edge.
+5. **`nebulaColor`** gives the dust its color and puts it into the gas, with fine threads that the grid has no
+   room for, and it draws the shell that a Drop sends out.
+6. **`nebulaShow`** makes it as large as the canvas, 7,000 stars come on top, and then `HDRFinish`.
 
-So the shapes stay legible while the motion between them becomes weather. Color
-is layered the same way: hue comes from the particle's band (the spectrum laid
-out across the cloud), plus a per-body offset (so core, disc and halo read as
-three materials rather than one gradient), plus its own speed (motion as visible
-iridescence). Energy pushes _saturation and exposure_ up rather than mixing
-toward white — brightness belongs in the magnitude, and the HDR tonemap turns a
-hot enough color white by itself. Only `heat` (comet flares, the shockwave
-front) goes deliberately white-hot.
+The beat and the bands are only in the gas, the colors and the stars. What the last frames are put together
+from has none of it, so nothing the music does is smeared.
 
-Heavy motes cross all the time, and at the default Density each is worth over a
-thousand particles, so simply adding their light would flare at every crossing.
-`nebulaCrowd` makes a spot fill up instead: the more light the others already
-bring to it, the less each of them adds.
+- **On every beat the gas around the star glows up**, within three frames, and light sets out from there. It
+  runs through the cloud and gets weaker, and the edges of the dust flare up one after the other as it comes
+  by. That is where one looks, so it is strongest there. The first beat of a bar is a little stronger. Faster
+  songs get less light per beat.
+- **Bass** is how deep the gas around the star glows. **The middle** comes in eight parts, which take turns
+  around the star, and the edges of the dust and the gas follow the one that they are in. **Treble** has the
+  stars: each has a band of its own, and so do the three smaller stars in the cloud. The gas around those
+  follows it slowly.
+- **A Build is gravity.** Everything falls toward the place where the next part has its star and is wound up
+  on the way (`nebulaSource`). A dark lump gathers there, and red light comes out of the cracks in it. Around
+  it everything gets darker, the stars go out one after the other, and the camera leans in. With a Song Map
+  half of all that is left for the last 14 beats (`late`): then the old star goes out, and the lump gets white
+  hot inside. On a first play nobody knows how long a Build takes, so there most of it comes early.
+- **A Drop is a star that is born there.** The lump goes up in smoke in its light, a torn shell runs out from
+  it, and with that goes the front of the new part, which takes the place of the old one. That stays dark
+  until the front is there. The star blows a cavity, which stays for the whole Section.
+- **Where only the Hits lead there is no Drop.** There [`Rise`](../Synesthia/Visualizers/Rise.swift) hears the
+  bass come back, and that brings a star too, with 0.7 of the light. Nothing falls together before it, so
+  whatever is quieter than what came before is darker instead.
+- **Another Section** is another part as well, but that comes without light, over four seconds: its hills grow
+  from their crests, and the old ones thin out. It waits while a Build is on, when a Song Map says that a Drop
+  is less than nine seconds away, and by the Hits in a quiet stretch for up to half a minute. The Drop takes
+  it along then. If a Section begins within four seconds after one, both are one change.
+- **With Reduce Motion** the first beat of a bar sends light and every other one after it, never two in a row.
+  The camera goes at an even pace and doesn't lean in. The front of a Drop takes six seconds, and no shell of
+  light runs ahead of it.
+- **In silence** the gas breathes and the stars twinkle a little.
+- **`Own` is real**: sulfur at the edges, hydrogen in most of it, oxygen close to the stars, as the telescopes
+  map them, and mixed differently in each of the six parts. In the other Palettes the three gases have places
+  that are picked by hand (`kNebulaPlaces`), and `nebulaTone` makes every color as bright as it has to be. The
+  stars get a hint of them.
 
-For the same reason a heavy mote is slow. It follows its band through an `Afterglow`, and it
-doesn't answer the hi-hats, twinkle, or fly off as a comet. Dust does all of that. The halos
-behind the bodies breathe with their registers and leave the drums to the shockwave. And
-`nebulaSpot` holds every mote back that brings a lot of light to a spot and is gone again quickly.
+What it took, and what somebody who changes it should not undo:
 
-The turbulence scrolls faster with more treble. That used to be a factor of the time since launch, so
-a hi-hat threw the flow further the longer the app had been running. After 100 seconds Nebula
-flashed too much, with 28%, and a check of the first minute didn't show it. **Nothing that the music
-changes may be multiplied by `u.time`.** Add it up over `dt` instead, as `NebulaFlow` does now, and
-`TunnelFlight` and `HearthFire`.
+- **Nothing draws lots.** An earlier version let every pixel choose which part it saw at a front, and moved
+  the first step of each ray a little. That was a screen door over the picture for a second after every Drop.
+  Now everybody finds the same edge.
+- **Dust has to gather behind a front.** When it only stopped there, one looked at the face of a block that
+  had been cut out of the next part, with the light of its star on it. Now it is thin at the front and gets as
+  dense as it is over a whole unit (`fresh`), the densest places first.
+- **`nebulaResolve` holds the last frames to what is seen now.** Where they are too far from it, all four
+  pixels change and not only the one whose turn it is. `nebulaNews` says where something is new or gone,
+  around a front and in a cavity that still grows, and there the last frames count for nothing. When they
+  still counted for half, the first frames of a Drop had a screen of dots and stairs over them.
+- **The near side of a hill is its dark side.** The first cliffs were a black third of the picture. Another
+  star in front of them didn't help, because its light got stuck in the dust as well. Now the hill leans back
+  and shows us its face, with every fold on it (`max(2.4 - q.z, 0.0)`).
+- **What falls together keeps a size.** `kNebulaDepth` is 2.6, so the middle comes 3.6 times as close, and
+  about five times where it is rough. When it had no limit, the end of a Build was a cone with rays around it,
+  like a zoom in a video.
+- **Detail that is pressed together is too small for the march.** One ray steps across it and the next one
+  doesn't, and that was a lump made of pixels, which broke into plus signs on the Drop. So the noise gets
+  coarser with it (`closer`), the lump swallows the rest, and its light goes by where the ray passes the
+  middle and not by how rough the dust is there.
+- **The stars around the first one belong to their part and not to their place in the buffer.** When a part
+  has arrived, it is drawn as the other one, and 44 stars changed places at once.
+- **What has fallen together stays there until the front has passed over it.** If it is let go at once, the
+  gas near the place comes back out of a single point, and there is no last picture of it to go by.
+- **Gas never follows a band as it is.** When the gas around the small stars did, a hi-hat made 47% of a small
+  window flash in the bowl.
+- **Light that only travels isn't a beat.** What gets brighter in one place gets darker in another, and with
+  that alone the beat share in the bowl was 0.2. So all of it has to swell first (`waveFlash`).
+- **Whoever changes the light measures all six parts.** `make visualizers` begins with the pillars, and it was
+  content with both of these mistakes, and with cliffs that were a fifth brighter ten minutes later than at
+  the start. `--draft --only beat,small,bands,long,sliders` with every `NEBULA_PART` finds them, all but what
+  macOS's detector says: the flare at little Density passed in the pillars and failed in the veil.
+- **Bright gas is large, so whatever is added to it gets weaker with it** (`waves`, and `much` in
+  `nebulaColor`). The edges of the dust are thin, so the beat may be nearly three times as strong there. In a
+  Build and on edges that are still coming it is much less (`still`), or 20 to 22% of a small window flashes
+  in the ring and in the bowl. More Glow doesn't make it stronger either, or that is 25%. The shell of a Drop
+  doesn't get brighter with Glow, or at 2.5 it flashes on 23% of the picture in Mono. With little Density it
+  is fainter, and so is the flare of the new star, or macOS's detector says 15 to 30 of 100. And the shell is
+  no brighter than what comes behind it: at one and a half times the light, the picture dipped once it was
+  gone, and the detector counted that when the veil gave way to the ring in Ocean.
+- **Before a Drop the picture is dark, and there the detector minds what it lets pass elsewhere.** After a
+  Build with a Song Map it said up to 87 of 100 in Ocean. The shell was still bright where it left the
+  picture, so its light came and went within a third of a second. Now it gets weaker on the way
+  (`frame.shock`), the old part comes back from the dark so slowly that the front is there first (`dark`), and
+  the beats right after a Drop have less light. The detector doesn't say the same twice about the same frames,
+  so ask it twenty times and look at how often it says more than 10.
+- **Noise is what the march takes its time for**, and fine noise most of all, because every look is somewhere
+  else in memory. A second look at a finer one was half of the march in the ring and in the bowl, and hardly
+  anybody saw it. So there is one, only where `edge` is over 0.42, and the uneven part of a front, of a cavity
+  and of the lump is looked up only close to them. A ray also ends when it has a tenth of its light left, or
+  after 24 steps. Then it sees what is behind the dust that it skims along. With 60 steps there are more
+  crumbs in front of the gas and no better picture.
+- **Edges that are dim keep some green and blue** (`dull`), or [`mildRed`](#colors) makes olive of them.
+- **Nothing of a star's strip may be `[[flat]]`.** With that, the M6 left out stretches of strips.
+- **The volumes are most of the memory**: 33 MB for each part and 8 MB for the dust one is made from. So
+  `nebulaLight` works out the gas a second time instead of reading it from another volume.
+- **A window that gets wider makes the part on the canvas again**, unseen, and then swaps. One that gets a
+  little narrower keeps what it has.
 
-The kernel suggests depth in two ways, both from the perspective factor: far
-particles run cooler and dimmer (atmospheric perspective), while near ones grow
-_and dim_, because a defocused sprite spreads a fixed amount of light over a
-larger area. Without that second half, any particle swinging past the camera
-becomes a solid disc over a third of the frame.
+The second after a Drop is the most expensive. At 2880 × 1800 the GPU needs 1.9 to 2.6 ms for it, depending on
+the part that goes and the one that comes, with the most for the ring and the bowl. Three seconds later it is
+1.6 to 2.2 ms. It takes 249 MB, the canvas included, so there is no room for another texture.
+
+**Options.** Density is how much gas there is and how far the dust reaches. Glow is how bright all of it is,
+Swirl how fast the gas drifts and, above 1, how far it is wound around its star. Stars is how many of those in
+the sky are bright enough to be seen; the four in the cloud always stay.
 
 ### Bars (`BarsVisualizer` + `MeterBridge` + `Faceplate` + `Engraving` + the `bars…` shaders)
 
@@ -768,56 +998,105 @@ off), **Display** (With the Song, or always one of the three layouts), **Finish*
 champagne) and **Show desk panel** (without the desk the machine fills the window). Speed is how fast the
 camera and the studio light wander, and at a low one a row of the scrolling display is a whole beat.
 
-### Holidays (`HolidaysVisualizer` + the `holidays…` shaders)
+### Holidays (`HolidaysVisualizer` + `HearthFire` + `HearthGas` + `HearthRoom` + the `holidays…` shaders)
 
-The Yule log: one fixed shot of a brick fireplace, where the only things that
-move are the fire and what the fire lights. So the picture is made in three
-stages:
+A living room on Christmas Eve, dark but for the fire: a stone fireplace with a garland and candles on the mantel,
+stockings, a tree with glass balls that mirror the flames, and snow outside the windows. The camera never moves. All
+that does is the fire, the lights in the garland, and what both of them throw into the room.
 
-1. **The room and the wood are baked** into textures when the canvas changes size
-   or the decorations are switched. They are signed-distance fields and brickwork;
-   the firebox is a real box, intersected by a ray per pixel so its walls converge.
-   What the bakes store is not how a pixel looks but what it does with light: how
-   much of it comes back, and how much of that is the fire's.
-2. **A compute kernel burns the fire** on a small grid: three sheets of flame,
-   behind, between and in front of the logs.
-3. **Meshes put the two together at full size.** Firelight changes slowly across
-   the room, so the vertices work it out and the pixels multiply it by the bake and
-   lay the flames over the result. Whatever moves by itself is blended on top:
-   stockings, candle flames, string lights, and the sparks, as instanced quads.
+1. **`HearthRoom` paints the room once** for the size of the canvas (HearthRoom.metal). It marches rays through signed
+   distances, three to sixteen for each pixel, the most for needles and edges. What it stores isn't how the room looks
+   but how much of each light gets there: from the left, the middle and the right of the fire, from the embers, from the
+   candles, from each of the four wires of the chain, and from the windows. In every frame a pixel adds those up, as
+   bright and in the color that they have now. So shadows and highlights move and cost next to nothing. A small texture
+   says where in the fire a glossy place looks.
+2. **`HearthGas` burns.** The gas in the firebox is a simulation: speed on a staggered grid of 80 × 72 × 36 cells, and
+   temperature and fuel on one twice as fine, in steps of 1/60 s. Logs, walls, floor and the stones above the arch are
+   in its way, hot gas rises, and Fedkiw's vorticity confinement keeps the small whirls. Every cell has a clock that
+   says how much is left to burn. It runs down by the same amount every second, so the tips of the flames stay sharp.
+3. **One ray per pixel through that gas** gives a picture of the flames, 720 × 500, whatever size the canvas has. What
+   glows is soot, and most of that is where the gas meets the air. So a flame is hollow, and one sees through it. At its
+   foot there is no soot yet, and against the dark one sees that it is blue. Most of the firebox is empty air, so a
+   coarse grid says where a ray needn't look. The picture is the same and takes less than half the time. At 120 frames a
+   second there is a step of the gas in every other one, and the frames in between show the last picture again.
+4. **The logs and the coals** are worked out in every frame, because they glow and because the logs move. How deep they
+   are is remembered in a picture as large as that of the flames, which is only made again while a log moves. So a pixel
+   finds them in a few steps. The cracks in the wood are never thinner than a pixel. Where they would be they are dimmer
+   instead, or they become dotted lines.
+5. **Sparks** go where the gas goes, a thousand of them at the most, and bounce off the stone. One in seven is a flake
+   of ash that turns gray and floats. Then come the candles and `HDRFinish`.
 
-- **The flame carries the music upward.** `HearthFire` (CPU, like the ballistics of Bars)
-  keeps the last 0.8 s of _fuel_, which is how loud a strip's slice of the spectrum
-  was, for sixteen strips across the fire. The shader reads further back in that
-  history the higher up the flame it is drawing. A kick is therefore a bulge that
-  leaves the logs and climbs, where scaling the whole flame at once reads as a bar
-  chart. The history is sampled on a fixed 60 Hz tick so it climbs at the same speed
-  on any display.
-- **Strips are dealt out from the middle.** Bass burns in the center and each
-  register up alternates sides, so the fire keeps a fire's silhouette without
-  the two halves mirroring each other.
-- **Beats and hi-hats throw sparks** from two separate rings of four showers.
-  In one ring a busy hi-hat would evict a beat whose sparks were still rising.
-  Each spark's path is a closed-form function of its age, so there is no
-  simulation buffer.
-- **Two color controls, two jobs.** Flame color is the fire (natural, or
-  red-and-green and friends); the shared Palette is the string lights, unless
-  Flame color is Match Palette. The room's light is taken from the flame's
-  color, so a two-tone fire lights each side of the firebox differently.
-- **The firebox is sooty.** Its bricks are a grayer red than the ones outside, because flames that come
-  and go over a pure red [count as flashing red](#showing-the-beat) (`hearthInside`). The fire in red and
-  green may be a pure red, so it burns more calmly.
-- **It never reads `u.time`.** Somebody will leave this one running all evening,
-  and `hash21` runs out of float precision after a few hours of scrolling. The
-  fire has its own clock, integrated from `dt` and `HearthFire.pace` and wrapped at 1024, over
-  a noise lattice that repeats every 256 cells. The wrap is seamless **only
-  while every scroll rate is a multiple of 0.25** — keep to that when tuning. (The
-  flames themselves read a baked tile that repeats every 32 cells, for which a
-  multiple of 1/32 is enough.) Integrating also means the Speed slider changes the
-  rate without jumping the fire to another frame.
+- **Each third has something of its own.** Bass is how the embers glow, with the cracks in the wood, the logs from below
+  and the slab in front of them. Without any they are nearly black. It also makes the fire a little larger. The middle,
+  from 250 Hz to 2 kHz, feeds the flames, its low bands at the left end of the logs and its high ones at the right.
+  Treble throws sparks, twinkles in the garland, every few centimeters another band, and has the candles burn higher.
+  They light much of the wall, so they follow slowly. A fire never burns twice alike, so the check of the thirds sees 3%
+  in it that aren't the music's. To be seen, a third needs as much again on top of that.
+- **The size of the fire is the Energy's.** The automatic gain makes every part of a song as loud as the next, so a fire
+  that went by the level was at full height all the time. Where only the Hits lead there is an Energy as well.
+- **The beat passes the light in the chain on.** Every fourth bulb is on the same wire, as in the real ones, so four
+  brightnesses are all that a chain can do. `HearthFire` has six patterns for them. A Section has four of those, a bar
+  each. A bulb that is off is only colored glass, because the eye goes by the bulbs and not by what they light. The gas
+  goes at half its pace between two beats and at nearly all of it on one, so the flames lick up with the beat.
+- **On the first beat of a bar a light runs along the garland**, from the middle to both ends in a third of a second and
+  then up the tree, and lights all four wires where it is. For eight beats after a Drop it does that on every one. The
+  rest of the chain holds back meanwhile. It once ran three times as fast over a chain that was as bright as ever, and
+  nobody saw it.
+- **A bulb is glass on a cord.** How much of a pixel it takes up is painted with the room, and so is how thick the glass
+  is, which makes the middle of a lit one pale and its rim deep. It is put together with what is behind it as both come
+  out of the film curve. Mixed as light, the edge of something that bright is a row of steps.
+- **A Build burns the fire down.** What is left are embers that glow more and more, while the chain runs twice and then
+  four times as fast. At that pace its light comes and goes less, or the garland would flash. On the Drop a log breaks:
+  the upper two tumble into another of four poses, some 200 sparks fly up, and the fire is higher than before. If the
+  music stops in the middle of a Build, the fire comes back after 1.5 seconds.
+- **Another Section** has other colors in the chain, other patterns, and other candles lit. One that begins while the
+  colors are still turning waits until they are there.
+- **Where only the Hits lead** a Hit passes the light on, and after 1.1 seconds without one the four wires glow up and
+  down in turn, which is what they do in silence too. A Drop comes from [`Rise`](../Synesthia/Visualizers/Rise.swift).
+  It breaks a log with as many sparks, and the flare after it is four fifths of the other one.
+- **The flames end at the logs that one sees**, with their bark and their broken ends. `holidaysFlames` once asked for
+  smooth ones with round ends, and flames were cut off beside a log as if with scissors. The step of the ray in which
+  the wood begins counts only as far as it is in front of the wood. In whole steps the flames in front of a round log
+  are terraces, like the lines on a map. So are the cells of the gas that are inside of the wood and have nothing in
+  them. For the last 16 mm in front of it a ray therefore takes the gas from before them.
+- **Between the logs the flames are clear.** Seven eighths of what burns under the upper two and behind the front one is
+  left out. Otherwise the gap between them is a flat cream plate with straight edges, the brightest thing in the fire.
+- **How bright the flames are is exposed for 70 ms, and the flames themselves aren't.** A flame crosses the same place
+  many times a second, and that flashes. A long exposure of the picture helps, but then the fire is fog. So
+  `holidaysEven` looks at the flames in 45 × 32 cells and makes each as bright as it was on average a moment ago, on the
+  display and not in the light, or it does too much where the film curve has flattened out already. The tongues stay
+  sharp. The check of the flashes finds up to 19% in a natural fire without it and 33% in a white one. With it that is
+  about 11% and 13%. It goes by `dt`, or the flames are brighter at another frame rate.
+- **High up the flames are dimmer**, at 60 cm by three quarters. There they come and go more than three times a second.
+- **Nothing that a flame crosses is a pure red.** Over dark brick it goes from black to red and back, and that counts
+  [long before an orange does](#showing-the-beat). So the shader gives everything in the firebox some green, before the
+  film curve, and more of it in the dark. The embers and the cracks have less of it where no flame is in front of them.
+  Their light comes and goes slowly, and with that much green they were gravel in mustard. In the rest of the room
+  `mildness` is only 0.45, and stockings and bulbs stay red.
+- **The room gets better while one looks at it.** All of its rays are a second and a half of work for the GPU. So
+  `prepare` paints it with one to four for each pixel, which takes 0.4 seconds of them, and `keepUp` adds the others to
+  what is there, needles first, with 2.5 ms of the GPU's time in every third frame. For 2880 × 1800 that goes on for
+  half a minute, and one has to look for the difference. Two rays at once are all that a tile full of needles gets, and
+  that takes up to 3 ms.
+- **Another window has its room at once.** `prepare` also paints a small one of 300,000 pixels, some six meters wide. If
+  the window shows more than there is, that one is on the canvas in the same frame. As soon as the window keeps its size
+  for 12 frames the real one is painted, which takes two or three seconds. Decorations need another small one first, and
+  `prepare` can't know that Option, so it has one without them ready for the first frame. Render Scale doesn't have
+  anything painted again: that would be more work whenever the GPU has too much of it. The tiles of a portion don't wait
+  for each other (`.concurrent`), or the GPU runs dry after each of them and takes three times as long. For the same
+  reason no tile may be in a portion twice: each adds its rays to what it reads.
+- **It is close to its limits.** In a moment in which nobody else draws, a frame of 2880 × 1800 takes 2.6 ms, and one
+  of Night Drive 1.4. The gas has half a millisecond of that, the picture of the flames a quarter of one, and the logs and
+  the coals, which are a twenty-fifth of the canvas, almost as much as the gas. Of its 246 MB 93 are the room, and while
+  another one is painted for the same shape of window there are two of those. A canvas of 5120 × 2880 has a room of 6
+  million pixels, and stretches it by half.
+- **Colors are never kept in the simulation**, only how hot it is, so another Palette or cover is there at once.
+- **With Reduce Motion** the wires fade into each other, no light runs along them, the gas is slower, and a Drop breaks
+  no log. The fire still burns down and comes up again.
 
-It finishes with an exposure curve rather than the S-curve, because it is a lit
-room and not a glow on black.
+The Options are Flame color (Natural, Red & Green, Blue & Silver, Green, Violet and Match Palette), Flame height,
+Sparks, Snow and Decorations. The Palette is that of the chain, and that of the fire only with Match Palette. Most
+Palettes are dark somewhere. There the fire and the bulbs take the color across from it, or Ember would burn violet.
 
 ### Night Drive (`NightDriveVisualizer` + `NightRide` + the `night…` shaders)
 
@@ -2425,6 +2704,143 @@ Options: _Birds_ is how many there are, up to 208,000. Where there are few they 
 later than the Section has it: at its left end the sun is still on the horizon, and at its right end it is the blue hour. _Falcon_
 is how much they fear it, and at 0 there is none.
 
+### Cathedral (`CathedralVisualizer` + `CathedralStone` + `CathedralWalk` + the `cathedral…` shaders)
+
+A flight down the nave of a Gothic cathedral that never ends, in the light that the music sends through its
+windows. The three rows of windows are the three thirds of the spectrum: bass in the aisles, the middle in the
+gallery, treble under the vault. Their colored light falls in shafts through dusty air onto piers and floor, and
+between the shafts it is dark. What one hears now is next to the camera, and what one heard before runs on ahead,
+so the last four beats can be seen down the nave.
+
+1. **The notes** are a table of 128 pitches by the last five beats, with how bright a note makes the glass and how
+   much light it sends into the nave. Both ask the history of the spectrum over and over, and the glass alone is a
+   few hundred thousand pixels, so it is worked out once per frame.
+2. **The light behind the windows** is a picture of the wall of the nave, 24 bays by 28 meters, with the glass
+   on it as bright as the music makes it (1536 × 512). Its mipmaps are the same light, blurred. All that is lit
+   asks this one picture. The great rose has a second one of its own (256 × 256).
+3. **The air** is a grid of 160 × 100 × 64 over what the camera sees, as wide and as high as the picture and
+   deeper with every slice. A kernel goes down every column and adds up how much light the dust sends back. A
+   place in the air follows the sun of each row of windows back to the wall, and finds there what comes
+   through. Whatever is drawn later only has to look up how far away it is.
+4. **The church** is one pass with a depth buffer and four samples per pixel: stone, floor, glass and grains
+   of dust. The stone finds the sun in the same way as the air.
+5. **`HDRFinish`** makes it glow and brings it to the canvas.
+
+- **There are no shadow maps.** The only thing that could throw a shadow is the wall that the windows are in,
+  and that is what the picture of the light is. The arches between the piers are a formula, and the
+  further a place is from the glass, the blurrier a mipmap it asks for.
+- **The glass is quick and the light is slow.** Glass shows how much louder a note is than it was on average over
+  the last four beats, because most of a song is loud all the time and the windows would only be lamps
+  (`cathedralStruck`). It goes dark within half a beat. The light that falls on stone and hangs in the air is slow
+  to go out (`cathedralLoud`). With one speed for both, the hi-hats in the upper windows lit up half of the
+  picture, and it flashed.
+- **A quiet part is a church at night, not a black picture.** `CathedralWalk.lively` says how much is going on, from
+  `energy`, which the Beat Clock and the Hits each have a range of their own for. The less there is, the less the
+  sun does, but the glass then glows by itself, some daylight stays on the stone, and a Build takes only a third of
+  that away. So piers, ribs and windows are there in silence and in a breakdown as well.
+- **One bay in three is in the sun.** Of the two upper rows only those let a shaft through, two to four bays apart
+  and never two in a row (`cathedralIsSunny`). With light from all of them the air was one bright
+  slab. The lower row has only the seventh of the spectrum in which the kick is, because above that the bass is always
+  loud.
+- **How bright it is goes by the music and not by the place.** When chance alone said which bays are in the sun,
+  there were stretches of half a minute with many and others with few. A song that played again was up to a quarter
+  brighter or darker, and one moment of it had a spread of 15 to 18% over the places in the church. So there are as
+  many shafts everywhere, every Section has its own exposure, and the eye gets used to a shaft that falls right in
+  front of the camera and to a great rose that comes near (`CathedralWalk.pupil`). What is left is 9 to 13%, and that
+  is as it should be: one flies through light and dark.
+- **Every Pulse sends a ring of light down the nave**, five bays a beat, so it is as far as the sound that was
+  heard with it. One can follow it over glass, stone and floor from arch to arch until the next one comes. The
+  first beat of a bar has more of it. It isn't in the picture of the light: that is blurred over several bays, and
+  the whole church blinked.
+- **The great rose** stands in a wall across the nave, and the camera flies through the arch under it. There is
+  one every 48 bays, a minute and a half or two apart, and the first one is in sight from the start. A hand goes
+  around in it once in four beats, bass in the middle and treble at the rim. A petal shows the sixteenth in which
+  the hand was there, brightest right then and darker and darker until it comes again. The polished floor shows the
+  rose as well. That ray goes through the bent nave (`cathedralMirrorRose`), because in a straight one the rose would
+  be in the floor around every corner.
+- **`CathedralWalk` flies.** With the Beat Clock a beat is a bit more than a fifth of a bay, and the camera
+  leaps ahead with it, as in Night Drive. Where only the Hits lead, it goes on at the tempo and every Hit
+  pushes it. On its way it goes from one side of the nave to the other, up and down, and looks where it goes. So
+  something new comes into view within a Section as well.
+- **The shaders bend the church, not the camera.** Everything is worked out in a straight nave. On its way
+  into the picture a place is turned around the axis of the nave, 9 meters up, and then laid on a circle.
+  `cathedralUnbend` is the way back, for the air. So a spiral or a curve costs nothing, and the sun still
+  finds its windows.
+- **A Section is another place in it.** There are six: next to the gallery in a long curve, on the floor, a
+  spiral, under the vault, between the piers, and a spiral that climbs. The camera glides there, the sun goes to
+  the other side, and a front runs down the nave behind which the windows have other colors. The Palette stands in
+  another order on the wall in each of three moods. The next Section waits until the front has come to the end of the
+  nave, three seconds.
+- **Halfway between blue and orange is gray.** So no pane fades from one color to the other: each has a moment of its
+  own and is quick (`cathedralTurnedAt`). In windows so far away that no pane can be told from the next, the new
+  color fills them from the sill up, and the great rose from the middle out. When all of a window went dark in
+  between, every new Section took a third of the light away and the beat with it.
+- **A Build has two halves, because nobody may know how it ends.** On a first play `build` seldom gets above a
+  third. By then the light has gone down, the nave is straight and narrow, the camera has sunk and the ribs of the
+  vault have folded up. If a Song Map knows when the Drop comes, the second half follows: the windows go out from
+  the far end on, and the lens narrows, until only the nearest ones and the great rose are left.
+- **A Drop** throws the camera half a bay ahead, and its light runs down the nave, seven bays a second, and is gone
+  after some three seconds. The windows and the air can't get as bright as that, so the eye opens along with it
+  (`exposure`). The ribs unfold, and the nave swings into its next bend, one Drop to the left and the next to the
+  right. The camera leans into it a moment later, or the corners of the picture would jump. By the Hits alone the
+  bass that comes back does the same, at 0.6 of it (`Rise`).
+- **The light of a Drop takes most of a second to come.** At twice the speed and one and a half times the
+  brightness no patch of the picture flashed, but macOS's detector gave it 20 to 45 of 100 in Mono, and the limit
+  is 10. How dark it is before counts as well, so a Build leaves two thirds of the daylight. With a low Sensitivity
+  there is little light anyway, and there a Build takes less, and beats and Drops bring less.
+- **What goes by close to the camera is held down by how bright it is to the eye** (`cathedralHeld`). At four
+  meters the bars and panes of a window cross the same place of the picture several times a second, and so do the
+  patches of sun on the piers. They may have any color, but only a little luminance. What counts is how many meters
+  of the wall one patch of the picture has in it: at the edges of a 32:9 window that is many, and between the piers a
+  wide one flashed in 48% of its patches before the stone was held down as well. At a crawl it goes for windows
+  further away too, because then a pane stays where it is and flickers with every eighth note of the treble. Above
+  1 the flight gets faster by only three quarters of what the slider says. **Whether it flashes depends on where in
+  the church it is**, so after a change to the light measure from several start places, in every pose, and in a wide
+  window. A visit begins at one of the six that were measured (`CathedralWalk.beginnings`), 17 and 20 being the worst.
+- **White glass is darker than blue, and none is darker than `kDarkest`** (`cathedralGlassIn`). In a pale Palette it
+  would let through three times as much, and every beat would be three times as strong. Ocean and Violet are nearly
+  black in one place, and there a whole row of windows was. Such glass is lifted, with white where the color has none
+  left to give. Gold is never in the middle row, because the air of the nave has the color of that one and
+  would be brown.
+- **The stone is triangles**, one bay of one side, which `CathedralStone` builds in some 10 ms off the main thread
+  and the GPU draws 44 times: 24,000 triangles for the first six bays and 8,000 further away, where nobody sees one
+  take the place of the other. Everything in it is the same pointed arch, wide or narrow: between the piers, around
+  the windows, across the vault. Nothing is stored in the app. Each corner has the share of the windows that it sees,
+  by row and side, which a kernel works out once with 256 rays. So the stone next to a window has its color, and a
+  corner behind a pier is dark.
+- **One must not see through the joints.** Glass is a hundred times as bright as stone, so a gap of a pixel is
+  a spark. Pieces of a molding are joined by themselves, a wall next to a molding has as many steps as the
+  molding, and the wall over the upper windows ends behind the vault. Moldings and the wall beside them go on below
+  the sill and are closed there, the floor goes on under the wall of the aisle, and the glass of the rose under the
+  ring around it. `nobodySeesThroughTheStone` draws a black church in front of a green end, where only the far end of
+  the nave may be green. The normal and the light of a corner are read at the centroid (`centroid_perspective`): at
+  the edge of a narrow triangle they were negative and left black dots.
+- **Which way a surface faces is decided once for all of it.** Many a molding turns back into the wall at its edge.
+  When every corner was asked by itself whether it looks toward the air, the last one of those was turned over, and
+  there was a dotted line of light on every ledge. A strip that is only a few millimeters wide does the same, so
+  pieces that almost meet are moved together. And on a surface that is less than four pixels wide the sun fades
+  out (`broad`). The back of the stone isn't drawn at all, because the light on it shone through along the outline of
+  every ledge. So the way around of a triangle counts, and a test asks it of every one.
+- **The picture of the light has 64 texels for each bay.** All of it moves on by one bay when the camera comes into
+  the next. With 56 the coarse mipmaps were another average each time, and the light on the stone jumped.
+- **The air is read through a cubic B-spline.** Its columns are a dozen pixels wide, and in a straight line from one
+  to the next the edge of a shaft went in steps.
+- **From 88 meters on the church turns into the light at its far end**, whatever Haze is. Without dust one saw where
+  the stone stops.
+- **The first three frames are black.** What is worked out once is split over them, because another visualizer is
+  drawing in the same frames.
+- **With Reduce Motion** it goes at an even pace and nothing leaps, sways or turns. The nave keeps its curve
+  and doesn't become a spiral, only every other beat sends a ring, and the light of a Drop is a third of what
+  it is.
+- **It can run all night.** Which window has which glass goes by the number of the bay, and those start over
+  after 4,080, which is 85 great roses. The dust comes back after four bays, and `drift` starts over as well.
+- **It costs some 2.5 ms at 2880 × 1800 and 120 MB.** Nearly 1 ms of that is what the stone does at every pixel,
+  0.4 the air and 0.15 the picture of the light. The last two don't depend on the size of the window. Fewer triangles
+  far away, fewer suns and leaving out the air outside the walls were all tried and save next to nothing.
+
+**Options.** _Light_ is how bright the windows are, _Haze_ how much dust is in the air, down to none at all,
+and _Stone_ how much pattern the masonry has, from plaster to deep joints. Speed is that of the flight.
+
 ### Lissajous (`LissajousVisualizer` + `Oscilloscope` + `Intervals` + the `scope…` shaders)
 
 An old oscilloscope, whose three beams draw the figures of the intervals that are being played: the bass is the large
@@ -2673,7 +3089,7 @@ are the fastest frames of a Mac that others were drawing on, not a run that had 
    of your visualizer, and make helpers `static`, which keeps them in their file.
 
    For a simulation, write a `kernel` pair instead and read
-   `nebulaSeed`/`nebulaStep` first: `GPUParticleSystem` will run them for you,
+   `cymaticsSeed`/`cymaticsStep` first: `GPUParticleSystem` will run them for you,
    and the buffer indices it binds are fixed
    (see [rendering.md](rendering.md#gpu-compute-simulation-without-the-cpu)).
 
@@ -2873,8 +3289,8 @@ textures, then the picture into `scene`, then the finish.
 ### Checking a visualizer
 
 `make visualizers` compiles the app's shaders and visualizers into a small tool and draws from
-that, so what it shows is what the app will show. All of it takes six to ten minutes for one
-visualizer, most of that for the sliders, and just the pictures take a few seconds.
+that, so what it shows is what the app will show. All of it takes ten to fifteen minutes for one
+visualizer, most of that for the sliders and the evening, and just the pictures take a few seconds.
 
 ```bash
 make visualizers ARGS="ripple --only sheet"           # its contact sheet, to look at
@@ -2882,6 +3298,7 @@ make visualizers ARGS=ripple                          # every check there is
 make visualizers ARGS="ripple --only beat,small"      # beat and flashing again
 make visualizers ARGS="ripple --only palettes"        # flashing in the other Palettes
 make visualizers ARGS="ripple --only sliders"         # … and with every slider at its ends
+make visualizers ARGS="ripple --only evening"         # … and in whole songs, one after another
 make visualizers ARGS="ripple --only beat --draft"    # a number while working, without waiting
 make visualizers ARGS="ripple --only entry --thumbnails"
 make visualizers ARGS=--help
@@ -2914,6 +3331,11 @@ make visualizers ARGS=--help
   other Palette, it can still flash.
 - **The passages come at different times after launch**, from none to fifty minutes, because what
   drifts looks different then.
+- **An evening is all three songs from beginning to end, and once more**, without a break. A visualizer that
+  goes somewhere is somewhere else after some minutes, and every passage begins in the same place. The neon sign
+  that Rain drives past in its second round of the house song lit up a third of a 10° field with every stroke of a
+  roll, and Event Horizon's camera dived into its disk by the Hits as it does on a Drop. Both had passed
+  everything else.
 - **`flashes.jpg` shows where it flashes**, for the second of each passage in which it flashes most, and
   for only the worst passage of each Palette and slider. Red is too often. The remedy is under
   [Showing the beat](#showing-the-beat).
@@ -3065,7 +3487,7 @@ it is [with it](#pulsar-pulsarvisualizer--pulsarchart--pulsarcolors--the-pulsar-
 ### Ground rules
 
 - **At most eight options.** Nobody looks through more, and `VisualizerRegistryTests`
-  holds every visualizer to it, except for Nebula, which had ten before there was a limit.
+  holds every visualizer to it.
   `VizUniforms.parameterCount` slots (16) reach the shader, so a loaded plugin that
   declares more than that silently loses the extras.
 - **Every option names its `slot`, and no two share one.** Both are debug

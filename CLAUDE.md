@@ -60,6 +60,8 @@ Synesthia/
 ├── DirectorSettings.swift        Whether the Director is on, hidden visualizers and favorites, who is on
 │                                 when the app opens, and what the first launch makes of 1.4's settings
 ├── WelcomeView.swift             First-run explainer: sources, permissions, System Settings links
+├── WindowChrome.swift            Strips the title bar off the AppKit window, and fades its three buttons
+│                                 with the rest of the chrome
 ├── Updater.swift                 Sparkle glue, `#if canImport(Sparkle)`; direct build only
 ├── Icon.icon                     App icon (Icon Composer); Release + Direct. `make app-icon` writes it
 ├── IconDebug.icon                …and this one, the same in blue; Debug only, excluded from ship
@@ -163,7 +165,7 @@ Synesthia/
     ├── Afterglow.swift           The bands and levels, falling slowly: what anything large in a
     │                             picture has to follow, or it flashes
     ├── ParticleSystem.swift      GPUParticleSystem: device-private ping-pong particle
-    │                             buffers, GPU seed/step kernels, instanced sprite draw
+    │                             buffers and GPU seed/step kernels. The sand of Cymatics is on it
     ├── Shared.h                  MSL's VizUniforms, palettes, the beat's helpers, noise, bandAt
     │                             and waveAt for any visualizer, bandAgo and sampleAt for the past
     │                             in MusicTextures, and what else more than one uses.
@@ -217,7 +219,6 @@ Synesthia/
     ├── FullscreenShaderVisualizer.swift
     │                             Host for a visualizer that is one fragment function;
     │                             where a new one starts
-    ├── NebulaCloud.swift         Which of Nebula's particles differ, and how many are alike
     ├── NightRide.swift           Where Night Drive's car, sun, camera and gate are
     ├── MyceliumGrowth.swift      What Mycelium's threads do in each step, and its rings
     ├── FireworkShow.swift        Which shells go up in Fireworks, when they open, and what lights the smoke
@@ -240,11 +241,21 @@ Synesthia/
     ├── StarlingFlight.swift      Where the flock of Murmuration flies, and what each beat, Build and Drop does to it
     ├── WinterDusk.swift          …the light of its evening
     ├── WinterShore.swift         …its trees, reeds and pond, and how each visit begins
+    ├── CathedralWalk.swift       Where the camera of Cathedral is, and what each Section, Build and Drop does to the nave
+    ├── CathedralStone.swift      …and its stone, as triangles
     ├── KaleidoScope.swift        How far Kaleido's picture grows in every frame, and which of thirty looks it has
     ├── KaleidoColors.swift       …and its five colors in every Palette, all sets of them about as bright
     ├── MeterBridge.swift         What Bars' columns, needles and lamps show, and where its light and camera are
     ├── Faceplate.swift           …where everything is on its front, in a window of any shape
     ├── Engraving.swift           …and the letters on it
+    ├── CathedralWalk.swift       Where the camera of Cathedral is, how the nave bends, and which light is on its way
+    ├── CathedralStone.swift      …and the stone, one bay of it, out of which the whole church is made
+    ├── AuroraNight.swift         Where Aurora's curtains hang, how they fold, what the beats send along them, and which place it is
+    ├── HearthFire.swift          What the fire of Holidays, its sparks, its logs and the chain of lights do
+    ├── HearthGas.swift           …the gas that burns in it, which is a simulation
+    ├── HearthRoom.swift          …and the room, painted once and lit in every frame. Hearth.h says where things stand
+    ├── StarNursery.swift         Which part of Nebula's cloud is there, how far the light of each beat has got, and its camera
+    ├── RingFlight.swift          Where the camera of Spectrum Tunnel is, and what every ring keeps of its beat
     ├── InkHand.swift             What Ink's five brushes do, and what pushes its water
     └── <Name>Visualizer.swift    …and the class of each: NebulaVisualizer, InkVisualizer, …
 
@@ -266,7 +277,7 @@ SynesthiaTests/                   Swift Testing bundle; AudioAnalyzer DSP, VizUn
                                   RenderScaleLadder, FrameBacklog, DisplayPace, PanelPixels,
                                   Crossfade, Lineup, Director, SharedDirector, Cast, DirectorSettings,
                                   VisualizerWorkshop, VisualizerRegistry, CanvasPower, and the CPU half of
-                                  each visualizer (NebulaCloud, NightRide, InkHand and the others),
+                                  each visualizer (StarNursery, RingFlight, NightRide, InkHand and the others),
                                   MusicTextures, HDRFinish, Gallery, GalleryLayout, SongTimeline, ChromeIdle, Thumbnails and FileTags.
                                   ChoosingTests press the keys in a window that nobody sees and read it as
                                   VoiceOver does (ChromeStage.swift), PlaybackMenuTests read the menus as
@@ -304,8 +315,9 @@ scripts/                          make_demo_loop.py, make-app-icon.mjs,
                                   bump-version.sh, release-notes.py, make-appcast.sh,
                                   check-appcast.py (1.4.0 stays in the feed for macOS 15 and 26),
                                   publish-release.sh, sparkle-keys.sh,
-                                  release.env (shared), check-metadata.py,
-                                  take-screenshots.sh + shotkit.swift
+                                  mirror-github-release.sh, release.env (shared),
+                                  ExportOptions-*.plist, check-metadata.py, risk-check.sh,
+                                  sync-labels.sh, take-screenshots.sh + shotkit.swift
 scripts/visualizers/              `make visualizers`: draws the app's own visualizers without the app
                                   and measures them. build.sh compiles it; a file in Visualizers/,
                                   Song/ or Audio/ that needs the running app goes on its `app_only`
@@ -314,6 +326,8 @@ scripts/songs/                    Writes SynesthiaTests/Songs, and holds the ref
                                   Clock and the First Play, in Python (see its README).
                                   score-clock and song-map are tools made of the app's own sources.
                                   demo-map.sh writes the Demo Track's Song Map and checks it
+scripts/probes/                   `make probes`: the app that asks what only a person can answer (see its
+                                  README)
 Synesthia-Info.plist              NSAudioCaptureUsageDescription (App Store target)
 Synesthia-Direct-Info.plist       The same key and Sparkle's 3 (Direct target)
 Synesthia*.entitlements           One file per configuration (see Entitlements)
@@ -325,9 +339,9 @@ web/functions/                    Pages Functions: /appcast.xml, /download, /dow
                                   version is an upload, not a site rebuild
 ```
 
-Data flow: audio threads → `SoundIntake.take` → `AudioAnalyzer.append` (NSLock; the system-audio tap and files go through `TapFeed`'s lock-free rings and a queue first) → render loop asks `CanvasTime`, which knows which moment the frame is about and pulls everything about it through `SongClock.look`: what the analyzer said then (`latest(at:)`) and where the music was, from the `SongListener`, which gets the sound from the intake too. That of system audio also goes to the `TrackRecorder` of song memory in a local build. Every block of sound comes with its host time, and the analyzer, the listener and the clock never ask what time it is, so tests can play songs faster than they are. The exception is a new song that `AppState` or `FileSource` reports: it begins at the real time (a file asks `SoundIntake.now`, which tests replace), and older sound is thrown away. Beside the sound a file says where in it that is, which is what makes its Song Map worth anything. The sound is a mix of all channels, and everything that is said about a song comes from that. Left and right go along as `stereo`, only as far as the analyzer, which keeps them for visualizers (`AudioSnapshot.stereo`, `frame.music.stereo`). Audio never publishes into SwiftUI; only what changes at human speed is observable: `AppState`, `NowPlayingObserver`, `PlayerRemote`, `WayToTheEar`, `SongNames`, `SongMemory` and the settings.
+Data flow: audio threads → `SoundIntake.take` → `AudioAnalyzer.append` (NSLock; the system-audio tap and files go through `TapFeed`'s lock-free rings and a queue first) → render loop asks `CanvasTime`, which knows which moment the frame is about and pulls everything about it through `SongClock.look`: what the analyzer said then (`latest(at:)`) and where the music was, from the `SongListener`, which gets the sound from the intake too. That of system audio also goes to the `TrackRecorder` of song memory in a local build. Every block of sound comes with its host time, and the analyzer, the listener and the clock never ask what time it is, so tests can play songs faster than they are. The exception is a new song that `AppState` or `FileSource` reports: it begins at the real time (a file asks `SoundIntake.now`, which tests replace), and older sound is thrown away. Beside the sound a file says where in it that is, which is what makes its Song Map worth anything. The sound is a mix of all channels, and everything that is said about a song comes from that. Left and right go along as `stereo`, only as far as the analyzer, which keeps them for visualizers (`AudioSnapshot.stereo`, `frame.music.stereo`). Audio never publishes into SwiftUI; only what changes at human speed is observable: `AppState`, `CanvasChrome`, `NowPlayingObserver`, `PlayerRemote`, `CoverReader`, `WayToTheEar`, `SongNames`, `SongMemory`, the settings and, where Sparkle is linked, `UpdaterController`.
 
-**Plugin contract**: a visualizer = class conforming to `Visualizer` + its `Pipelines` + static `VisualizerDescriptor` (at most 8 options, 10 for Nebula, surfaced automatically in the UI, each delivered to the `p[16]` slot it declares via `VisualizerOption.slot`, and the Palette it starts with) + shader functions in a `.metal` file of its own that includes `Shared.h`. Give it a line in `VisualizerRegistry.swift`, a row in `VizUniformsTests` and a thumbnail. **It is built in two steps**, both `nonisolated` and off the main thread: `make` compiles pipelines and nothing else, because that runs for every visualizer after launch, and `Pipelines.prepare(device:width:height:)` makes the textures, the buffers and the state. A test fails if the first step makes a texture or a buffer. A visualizer may encode compute passes as well as render passes — `GPUParticleSystem` is the reusable scaffolding for GPU-resident simulations (Nebula runs on it), and `RenderPasses.swift` has the plumbing for everything else. A picture made of light draws into half floats and ends with `HDRFinish`; `frame.music` has the last 32 beats of the spectrum and the last 80 to 90 ms of both channels. Before writing a per-pixel effect, read "Keeping it cheap" in `docs/rendering.md`.
+**Plugin contract**: a visualizer = class conforming to `Visualizer` + its `Pipelines` + static `VisualizerDescriptor` (at most 8 options, surfaced automatically in the UI, each delivered to the `p[16]` slot it declares via `VisualizerOption.slot`, and the Palette it starts with) + shader functions in a `.metal` file of its own that includes `Shared.h`. Give it a line in `VisualizerRegistry.swift`, a row in `VizUniformsTests` and a thumbnail. **It is built in two steps**, both `nonisolated` and off the main thread: `make` compiles pipelines and nothing else, because that runs for every visualizer after launch, and `Pipelines.prepare(device:width:height:)` makes the textures, the buffers and the state. A test fails if the first step makes a texture or a buffer. A visualizer may encode compute passes as well as render passes — `GPUParticleSystem` is the reusable scaffolding for GPU-resident simulations (the sand of Cymatics runs on it), and `RenderPasses.swift` has the plumbing for everything else. A picture made of light draws into half floats and ends with `HDRFinish`; `frame.music` has the last 32 beats of the spectrum and the last 4,096 samples of both channels, which are 85 ms at 48 kHz. Before writing a per-pixel effect, read "Keeping it cheap" in `docs/rendering.md`.
 
 **Only the Pulse (`u.beat`) may light up something large.** It comes three times a second at the most. The bands, the levels, `kick` and `trebleBeat` come far more often, and a picture that follows them flashes, however dim it is. Large things follow an `Afterglow` or travel; small ones can follow anything. "Showing the beat" in `docs/visualizers.md` has the ways to do it.
 
@@ -450,11 +464,11 @@ What else is different there: its GPU is a virtual one, so no test goes by GPU t
 
 ### Checking visualizers
 
-**After any change to a visualizer or a shader, run `make visualizers ARGS=<id>` and look at `build/visualizers/latest/<id>/sheet.jpg`.** The tool compiles the app's own sources, draws three test songs frame by frame and puts every number next to its limit in `report.md`. It is deterministic: `--compare previous` proves that a change meant to be invisible is. Beat and flashing are measured with the Beat Clock and by the Hits alone, flashing also into the Drops of songs with a Song Map, and `flashes.jpg` shows where in the picture it flashes. The numbers depend on the Mac, so CI only compiles it (`make healthcheck`). One visualizer at a time is measured on the whole Mac, so runs from several checkouts take turns and each takes longer. `--draft` doesn't wait: it leaves out GPU time and macOS's detector and is the one to iterate with. A run measures what was compiled when it began, so go on editing meanwhile. `docs/visualizers.md` explains how to read it. Things to know before changing it:
+**After any change to a visualizer or a shader, run `make visualizers ARGS=<id>` and look at `build/visualizers/latest/<id>/sheet.jpg`.** The tool compiles the app's own sources, draws three test songs frame by frame and puts every number next to its limit in `report.md`. It is deterministic: `--compare previous` proves that a change meant to be invisible is. Beat and flashing are measured with the Beat Clock and by the Hits alone, flashing also into the Drops of songs with a Song Map and through whole songs one after another, and `flashes.jpg` shows where in the picture it flashes. The numbers depend on the Mac, so CI only compiles it (`make healthcheck`). One visualizer at a time is measured on the whole Mac, so runs from several checkouts take turns and each takes longer. `--draft` doesn't wait: it leaves out GPU time and macOS's detector and is the one to iterate with. A run measures what was compiled when it began, so go on editing meanwhile. `docs/visualizers.md` explains how to read it. Things to know before changing it:
 
 - **The clock is given and the songs are files, so nothing may depend on what time it is.** The Analyzer is told the time of every block and of every question, and fades when a quarter of a second between them had no sound. `Hearing` runs a whole song through it before anything is drawn and keeps what it said.
 - **The songs are played by the app's own code.** `Timeline` runs `SongRehearsal`, which the tests have, through the Beat Clock and `SongFollower`, 120 times a second, with stored Readings. So a change there changes the pictures too.
-- **Apple's AAC decoder doesn't always return the same samples.** The last bit of half of them depends on how the stack is aligned, so on the environment and the arguments, and on what the function that decodes has in its frame. Nebula and the Tunnel make 46 of 255 out of that. `TestSong` decodes on a thread of its own, where the stack always begins in the same place, and `--compare` says so if two runs heard different sounds after all.
+- **Apple's AAC decoder doesn't always return the same samples.** The last bit of half of them depends on how the stack is aligned, so on the environment and the arguments, and on what the function that decodes has in its frame. A simulation can make 46 of 255 out of that. `TestSong` decodes on a thread of its own, where the stack always begins in the same place, and `--compare` says so if two runs heard different sounds after all.
 - **macOS's flash detector prints to stdout from its own code**, addresses included. `Voice` keeps the real stdout for the tool and sends everybody else's to `log.txt`.
 - **`--self-test` checks the checks**: strobes, each with the counts in `Flash.swift` that have to see it and no others, and pulses that have to pass or be late. Run it after touching `Beat.swift`, `Flash.swift` or a limit. A new count needs a strobe that only it finds, or nobody notices when it stops working.
 
@@ -490,7 +504,7 @@ What else is different there: its GPU is a virtual one, so no test goes by GPU t
 
 **Whatever somebody presses starts through `AppState.startActiveSource`.** It notes that they want to hear something, and a Source change that is still under way asks for that when it is done. A file opened after a Pause stayed silent because `chooseFile` started the Source itself.
 
-**Shaders compile at build time.** The Metal Toolchain is a separate download **per Xcode release** — it was installed for 26.6 in 2026-07 and had to be fetched again for 27.1 and for 27.3 (`xcodebuild -downloadComponent MetalToolchain`; `-showComponent MetalToolchain` reports `Status: uninstalled` until then, and the build fails on the `.metal` files with nothing else wrong). Once it is present, they build normally. All shader source lives in `Synesthia/Visualizers/`, a file per visualizer plus `Shared.h`, `MildRed.h` and `Shared.metal`, compiled into the app's default library and loaded via `device.makeDefaultLibrary()`. (Historical: the toolchain used to be missing, so shaders lived in a `ShaderSource.swift` string compiled at launch — don't resurrect that for built-ins; `makeLibrary(source:)` remains the intended path only for future external plugin bundles.)
+**Shaders compile at build time.** The Metal Toolchain is a separate download **per Xcode release** — it was installed for 26.6 in 2026-07 and had to be fetched again for 27.1 and for 27.3 (`xcodebuild -downloadComponent MetalToolchain`; `-showComponent MetalToolchain` reports `Status: uninstalled` until then, and the build fails on the `.metal` files with nothing else wrong). Once it is present, they build normally. All shader source lives in `Synesthia/Visualizers/`, a file per visualizer (two for Aurora and Holidays, whose land and room have their own) plus `Shared.h`, `MildRed.h`, `Shared.metal` and `HDRFinish.metal`, compiled into the app's default library and loaded via `device.makeDefaultLibrary()`. (Historical: the toolchain used to be missing, so shaders lived in a `ShaderSource.swift` string compiled at launch — don't resurrect that for built-ins; `makeLibrary(source:)` remains the intended path only for future external plugin bundles.)
 
 **AVFAudio callbacks must be built in a `nonisolated` context, or they trap.** `SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor` means a closure written inline inside a main-actor method is _itself_ inferred main-actor. AVAudioEngine calls tap blocks and `scheduleFile` completion handlers on a realtime audio thread, so Swift 6's isolation check fires and the app dies with `EXC_BREAKPOINT` in `swift_task_checkIsolatedSwift` — on the very first buffer, with a stack that blames AVFAudio rather than the closure. Build these blocks from a `nonisolated` factory (`makeIntakeTap`, `FileDeck.passEnded`), never inline. Wrapping the body in `Task { @MainActor in … }` does **not** help: the trap happens on entry, before the `Task` is ever reached. Spell the return type `@Sendable () -> Void`; the `AVAudioNodeCompletionHandler` typealias isn't marked `@Sendable` and the call site warns.
 
@@ -568,7 +582,7 @@ Three configurations, two app targets. **`Synesthia`/`Release` is the Mac App St
 | Apple Events entitlements | none                      | automation + exception           | automation + access groups     |
 | `network.client`          | no                        | yes (Sparkle)                    | yes                            |
 
-`#if MUSIC_APP_SOURCE` removes the whole of `PlayerRemote.swift` and every Apple Event with it, so the App Store build needs neither `automation.apple-events` nor any `temporary-exception.apple-events` — the single largest review risk this project had. **What it no longer removes is now-playing:** `NowPlayingObserver` reads distributed notifications, which cost no permission, so the store build shows the badge too. The flag now gates only the buttons, the position and the covers. Despite the name, there is no longer a `.musicApp` audio source. Likewise `#if canImport(Sparkle)` empties `Updater.swift` in the target that doesn't link it, so `SynesthiaApp.swift` needs no conditional at the call site. `scripts/build-appstore.sh` asserts against the built archive that neither leaked (no Apple Events entitlement, no call of `AESendMessage`, no Sparkle framework/link/`SUFeedURL`). **Which Players a build may control is `isScriptable` in the `MediaPlayer` table and nothing else:** `check-build.sh` reads the table and compares the entitlements and the sentence in macOS's dialog with it, and a test fails if `PlayerDialect` lacks a command for one of them. Full rationale in `docs/distribution.md`.
+`#if MUSIC_APP_SOURCE` removes the whole of `PlayerRemote.swift` and every Apple Event with it, so the App Store build needs neither `automation.apple-events` nor any `temporary-exception.apple-events` — the single largest review risk this project had. **What it no longer removes is now-playing:** `NowPlayingObserver` reads distributed notifications, which cost no permission, so the store build shows the badge too. The flag now gates only the buttons, the position and the covers. Despite the name, there is no longer a `.musicApp` audio source. Likewise `#if canImport(Sparkle)` empties `Updater.swift` in the target that doesn't link it, so `AppCommands.swift` needs no conditional at the call site. `scripts/build-appstore.sh` asserts against the built archive that neither leaked (no Apple Events entitlement, no call of `AESendMessage`, no Sparkle framework/link/`SUFeedURL`). **Which Players a build may control is `isScriptable` in the `MediaPlayer` table and nothing else:** `check-build.sh` reads the table and compares the entitlements and the sentence in macOS's dialog with it, and a test fails if `PlayerDialect` lacks a command for one of them. Full rationale in `docs/distribution.md`.
 
 **`PLAYER_INTEGRATION` is for local builds.** What 2.0 adds around Music and Spotify goes behind it until Jon lifts it: the beat clock on system audio, song memory, Shazam and Spotify's covers ([decision record 0005](docs/adr/0005-player-integration-in-local-builds.md)). `SystemAudioScope` isn't behind it, because hearing only the Players only leaves sound out. Ask `PlayerIntegration.isOn` rather than the condition, and hand the answer to whatever decides something, so that tests can try both. Only code that must not be in a shipped app at all stands in `#if PLAYER_INTEGRATION`, and it gets a row in `scripts/check-build.sh`. The launch argument `-playerIntegration NO` makes a local build behave like a shipped one: `open "$(make -s app-path)" --args -playerIntegration NO`. Nothing turns it on where it isn't built in. `SynesthiaTests` defines both conditions in `Debug`, the only configuration it runs in. Without that a test inside `#if` compiles to nothing and passes. Nothing a user reads mentions the flag or what is behind it: not README.md, not the site, not the release notes.
 

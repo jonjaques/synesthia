@@ -843,7 +843,7 @@ struct SilkClothTests {
         var tuning = VisualizerTuning.defaults(for: SilkVisualizer.descriptor)
         tuning.options[option] = value
         var moment = SongMoment()
-        (moment.hasGrid, moment.confidence, moment.energy) = (true, 1, 0.6)
+        (moment.hasGrid, moment.confidence, moment.strength, moment.energy) = (true, 1, 1, 0.6)
         var composer = FrameComposer()
         let music = try MusicTextures(device: context.device)
         for frame in 0..<60 {

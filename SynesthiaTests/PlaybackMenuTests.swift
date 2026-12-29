@@ -33,6 +33,65 @@ struct PlaybackMenuTests {
         return on.intersection(own)
     }
 
+    /// What somebody presses for the items of a menu and of those in it, as in "⇧⌘A".
+    private func keys(_ menu: NSMenu) -> [(title: String, keys: String)] {
+        menu.update()
+        let modifiers: [(NSEvent.ModifierFlags, String)] = [
+            (.control, "⌃"), (.option, "⌥"), (.shift, "⇧"), (.command, "⌘"), (.function, "fn "),
+        ]
+        let names = ["\u{F702}": "←", "\u{F703}": "→", " ": "Space"]
+        return menu.items.flatMap { item in
+            let inside = item.submenu.map(keys) ?? []
+            let key = item.keyEquivalent
+            guard !key.isEmpty else { return inside }
+            var held = item.keyEquivalentModifierMask
+            // One in upper case is another way to say Shift.
+            if key != key.lowercased() { held.insert(.shift) }
+            let presses = modifiers.filter { held.contains($0.0) }.map(\.1).joined()
+            return [(item.title, presses + (names[key] ?? key.uppercased()))] + inside
+        }
+    }
+
+    /// The keys of both menus. None of them may be anywhere else in the menu bar, because only one of the two items would
+    /// ever hear of it. The rest of it, with Open Audio File… and what macOS puts there, is that of the app around the tests.
+    private func allKeys(
+        _ app: AppState, sourceLocation: SourceLocation = #_sourceLocation
+    ) async -> [String: String] {
+        func others() -> [(title: String, keys: String)] {
+            let menus = NSApp.mainMenu?.items.filter { !["Playback", "Visualizer"].contains($0.title) } ?? []
+            return menus.compactMap(\.submenu).flatMap(keys)
+        }
+        await eventually { others().contains { $0.title == "Open Audio File…" } }
+        let own =
+            keys(NSHostingMenu(rootView: PlaybackCommands(appState: app)))
+            + keys(NSHostingMenu(rootView: VisualizerCommands(appState: app) { _ in }))
+        let all = Dictionary(grouping: own + others(), by: \.keys)
+        for (_, keys) in own {
+            let titles = all[keys, default: []].map(\.title)
+            #expect(titles.count == 1, "\(keys) is \(titles)", sourceLocation: sourceLocation)
+        }
+        return Dictionary(own.map { ($0.title, $0.keys) }, uniquingKeysWith: { $1 })
+    }
+
+    /// The timeline and the switch in the gallery take keys only with macOS's keyboard navigation. Everybody else has these.
+    @Test func everythingHasAKeyOfItsOwn() async throws {
+        let app = AppStage(OwnStore()).app
+        try #require(app.source(for: .demo) as? FileSource).load(url: #require(DemoTrack.url))
+        var expected = [
+            "Play": "Space", "Start Over": "⌘←", "Next Drop": "⌘D", "Next Section": "⌥⌘→",
+            "Previous Section": "⌥⌘←", "Skip Forward 5 Seconds": "⇧⌘→", "Skip Back 5 Seconds": "⇧⌘←",
+            "Show Gallery": "⌘G", "Change with the Music": "⇧⌘A", "Show Options": "⌘I",
+            "Reset \(NebulaVisualizer.descriptor.name)": "⇧⌘R",
+        ]
+        for (index, descriptor) in VisualizerRegistry.shared.all.prefix(9).enumerated() {
+            expected[descriptor.name] = "⌘\(index + 1)"
+        }
+        #expect(await allKeys(app) == expected)
+        for kind in [AudioSourceKind.systemAudio, .inputDevice] {
+            #expect(await allKeys(AppStage(OwnStore(kind)).app)["Start Listening"] == "⌘L")
+        }
+    }
+
     /// Every step that can be chosen goes somewhere from one place in the song at least, and every other one from none.
     private func expectSteps(
         _ app: AppState, _ source: FileSource, sourceLocation: SourceLocation
@@ -150,6 +209,8 @@ struct PlaybackMenuTests {
         #expect(playback(stage.app) == buttons)
         stage.memory.isOn = true
         #expect(playback(stage.app) == buttons.union(Self.steps.map(\.0)))
+        let keys = await allKeys(stage.app)
+        #expect(keys["Next Track"] == "⌘→" && keys["Previous Track"] == "⌘←")
     }
     #endif
 

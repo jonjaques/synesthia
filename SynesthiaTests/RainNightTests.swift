@@ -92,7 +92,7 @@ struct RainNightTests {
     }
 
     /// Without a clock a roll sets off as many Pulses as there can be, and each one lights less. With one a
-    /// fast song keeps all of its light.
+    /// fast song keeps all of its light. At more than about 0.4 a neon sign next to the camera flashed in a wide window.
     @Test func aRollLightsLess() {
         func light(every frames: Int, confidence: Float) -> Float {
             var night = RainNight()
@@ -107,7 +107,7 @@ struct RainNightTests {
             return frame.pulseLight[0]
         }
         #expect(light(every: 40, confidence: 0) == 1)
-        #expect((0.4...0.8).contains(light(every: 20, confidence: 0)))
+        #expect((0.2...0.4).contains(light(every: 20, confidence: 0)))
         #expect(light(every: 20, confidence: 1) == 1)
     }
 

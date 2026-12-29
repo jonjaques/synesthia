@@ -171,7 +171,7 @@ Details worth knowing:
   Building one takes two steps, and `VisualizerWorkshop` does both off the main thread.
   The first compiles its shaders for this GPU. After an update of the app or macOS that
   takes up to half a second. The second makes its textures and buffers for the size of the
-  canvas, 2 to 38 MB of them at 2880 × 1800.
+  canvas. Where there is a [finish](#the-finish), that alone is 48 MB at 2880 × 1800.
 - **After launch every visualizer goes through the first step.** Once the first one is
   on screen, the workshop compiles the shaders of the others and throws the pipelines
   away. macOS keeps the compiled shaders, and later builds take a millisecond or two. No
@@ -207,9 +207,11 @@ bar that it changes for.
 - **The light is mixed as light.** The shader squares both colors before it mixes them
   and takes the root afterward. Mixed as they are, two bright pictures sag into a
   muddy middle.
-- **It costs less than it sounds.** On an M6 at 1600 × 1000 the frames of a crossfade
-  take the GPU 0.6 to 0.8 ms, and the frames before it 0.04 to 0.23. Render Scale
-  doesn't move meanwhile, because the fade is over before a smaller canvas could help it.
+- **It costs both visualizers and one more pass.** With the five of 1.4 the frames of a
+  crossfade took the GPU of an M6 0.6 to 0.8 ms at 1600 × 1000, and the frames before it 0.04
+  to 0.23. Most of the newer ones take 1 to 3 ms each at 2880 × 1800, and nobody has measured
+  a crossfade between two of those. Render Scale doesn't move meanwhile, because the fade is
+  over before a smaller canvas could help it.
 
 ### The Director
 
@@ -288,9 +290,9 @@ it had been on for a while.
 - **Whatever somebody picks by hand comes in as soon as it is built.** They are waiting for it.
   If they pick the one that is drawing along, that is right away.
 - **It costs a second visualizer**, as a crossfade does, and one more canvas of memory. On a
-  Mac where that is too much, Render Scale steps down. Drawn at 2880 × 1800 without a
-  display, an M6 took 0.8 ms for a frame with the next one drawing along and 0.5 ms for
-  one without.
+  Mac where that is too much, Render Scale steps down. With the five of 1.4, drawn at
+  2880 × 1800 without a display, an M6 took 0.8 ms for a frame with the next one drawing
+  along and 0.5 ms for one without.
 - **It gets the same music and the same clock** as the one on the canvas, and `intro` is 1,
   because fading in is its entrance. After a Cut it has none.
 - `Lineup` goes by "this one, in about so many seconds" and doesn't know about beats.
@@ -298,7 +300,7 @@ it had been on for a while.
 ## Where shaders live
 
 Each visualizer has a **`.metal` file of its own** next to its Swift file, written in the
-Metal Shading Language (MSL — a C++ dialect). What they have in common is in three more:
+Metal Shading Language (MSL — a C++ dialect). What they have in common is in four more:
 
 - **`Shared.h`** has the uniforms, the palettes, the noise and what reads the spectrum and the
   waveform, for any of them to use, and whatever else more than one of them needs. Every file
@@ -361,15 +363,15 @@ and leave holes, so even the four colors of the cover are twelve floats, which
 `coverColor` puts together again. The option block is the exception to appending — it has to stay contiguous,
 because MSL declares it as `float p[16]` and _indexes_ it:
 
-- Sixteen slots, although a visualizer has at most eight options. Nebula had ten
-  before there was a limit, and a plugin loaded at runtime isn't held to it.
+- Sixteen slots, although a visualizer has at most eight options. A plugin loaded at
+  runtime isn't held to that.
 - Indexable rather than named, because a generic host for data-only plugins
   (see [roadmap](roadmap.md)) has to map a manifest's declared options onto
   slots whose meaning it doesn't know. `VizUniforms.parameterCount` is the one
   number the host, the docs, and the tests all read.
 - Each visualizer names its own slots at the top of its shader file
-  (`constant int kNebulaTurbulence = 3;`), so shader bodies say
-  `u.p[kNebulaTurbulence]` instead of `u.p[3]` plus a comment.
+  (`constant int kNebulaGlow = 1;`), so shader bodies say
+  `u.p[kNebulaGlow]` instead of `u.p[1]` plus a comment.
 
 [What the uniforms know](visualizers.md#what-the-uniforms-know) goes through the fields.
 How they get there:
@@ -424,11 +426,7 @@ is in the other document. How it is made:
   one row. So there they go by the tempo.
 
 A number that both sides build on, such as the size of a grid, is written down on
-both and pinned by a test. Spectrum Tunnel has nine of them that only make sense
-together, so it hands them over as **function constants** when it makes its pipelines
-(`TunnelVisualizer.layout`). Every `.metal` file numbers its function constants from 0
-and doesn't have to care about the others'. A function that uses any has to be made
-with `makeFunction(name:constantValues:)`, which the shared pipeline makers don't do.
+both and pinned by a test.
 
 ## GPU compute: simulation without the CPU
 
@@ -436,14 +434,18 @@ A compute pass is a shader that runs over a grid of threads instead of over
 triangles and pixels, reading and writing GPU memory. `Visualizer.draw` receives
 the `MTLCommandBuffer` itself, so a compute pass is just one more encoder in the
 same frame; `makeComputePipeline` builds the pipeline exactly as
-`makeRenderPipeline` builds a render one. Spectrum Tunnel, Aurora and Holidays
-use one to fill textures that the drawing then reads. Nebula also **simulates**.
+`makeRenderPipeline` builds a render one. Nebula, Spectrum Tunnel and Aurora
+use one to fill volumes and textures that the drawing then reads. Others also
+**simulate**: sand in Cymatics, threads in Mycelium, water in Ink, starlings in Murmuration
+and burning gas in Holidays.
 
 `GPUParticleSystem` (`ParticleSystem.swift`) is the reusable half of a
 simulation: it owns the buffers, the ping-pong, the dispatch sizing and the
 binding convention, while the visualizer owns the state layout and the two
-kernels. A flocking or fluid visualizer would supply a different layout and
-different kernels and reuse the rest.
+kernels. Cymatics runs its sand on it. It is made for particles that know
+nothing of each other. Murmuration's birds look for their neighbors in a grid,
+Mycelium's threads follow what others have left, and Ink's water and the gas in Holidays are textures, so these
+have kernels and memory of their own.
 
 ```mermaid
 flowchart LR
@@ -455,8 +457,7 @@ flowchart LR
     end
     A[("state buffer A")] -- read --> STEP
     STEP -- write --> B[("state buffer B")]
-    STEP -- "write, if there are any" --> R[("sprite records")]
-    R -- "vertex stage reads" --> DRAW
+    B -- "vertex stage reads" --> DRAW
 ```
 
 What it buys, and why the CPU version couldn't:
@@ -469,22 +470,18 @@ What it buys, and why the CPU version couldn't:
   `.storageModePrivate`, memory that only the GPU can reach. The old ones were
   shared with the CPU, so there had to be three sets of them that took turns, or
   the CPU would have overwritten one the GPU was still reading.
-- **No CPU mirrors.** Nebula's body-orbit function used to exist in both Swift
-  and MSL with a "keep these in sync" comment. The simulation and the sky now
-  call the same MSL function.
 
 Two conventions worth knowing:
 
 - **Buffer indices are fixed**, so different visualizers' kernels read the same
   way and the scaffolding can bind the shared ones itself:
   `0` state in (read-only), `1` state out, `2` `VizUniforms`, `3` bands,
-  `4` waveform, `5` sprite records, `6`+ the visualizer's own. See
+  `4` waveform, `6`+ the visualizer's own. See
   `GPUParticleSystem.Binding`. Shaders outside a simulation find the uniforms at
   `0`, the bands at `1` and the waveform at `2` (`setInputs`, `setVertexInputs` and
   `setFragmentInputs` in `RenderPasses.swift`).
 - **The step kernel reads one buffer and writes the other**, then they swap.
-  Any kernel in which particles look at one another needs that (flocking, SPH,
-  and Nebula's heaviest particles), and it costs one extra buffer. Both are
+  Any kernel in which particles look at one another needs that (flocking, SPH), and it costs one extra buffer. Both are
   seeded over the full capacity on the first step, so every slot holds valid
   state even before a density control reaches it.
 
@@ -510,45 +507,25 @@ These are the graphics idioms you'll meet in the shaders, all standard:
 - **Value noise / fBm** (`vnoise`, `fbm`): smoothly interpolated random
   values, then several octaves of it summed. The standard recipe for smoke,
   haze, and clouds.
-- **Signed-distance fields** (`sdRoundBox`, `sdSegment`): a function that returns
+- **Signed-distance fields** (`sdRoundBox`): a function that returns
   how far a point is from the edge of a shape, negative inside it. Compared with
   the size of a pixel (`aaFill`), that gives an edge that is smooth at any
-  resolution. The room in Holidays is drawn this way.
+  resolution. The room in Holidays is such a function in three dimensions, and a ray that
+  goes ahead by what it returns can't miss a wall.
 - **Instanced quads**: one draw call for many four-vertex quads, the corners
   generated from the vertex index and the place worked out from the instance
-  index — no vertex buffer, no draw call per quad. Nebula's particles
+  index — no vertex buffer, no draw call per quad. The stars in Nebula
   and the sparks in Holidays are drawn this way. Metal _can_
   rasterize a single vertex as a screen-aligned square (`point_size`, which
-  Aurora's stars use), but such a sprite is always axis-aligned. A quad can be
+  the sand of Cymatics uses), but such a sprite is always axis-aligned. A quad can be
   **oriented**, which is what lets a particle stretch along its own velocity into a
   motion-blur streak.
 - **Blending** (`Blend`, passed to `makeRenderPipeline`): how a fragment is
   combined with what is already there. Added on (`.additive`), overlapping
-  particles brighten like overlapping lights. Two visualizers use blending to add
-  light to pixels that are already tone-mapped, where a plain sum would be wrong:
-  - Holidays finishes with `1 - exp(-light)`. Exponentials multiply, so a blend that
-    computes `new + (1 - new) * old` (the factors `.one` and `.oneMinusSourceColor`)
-    adds light to a finished pixel exactly as if it had been there before the curve.
-  - Aurora's curve has no such rule. Its shaders work out what share of the way to
-    white the light covers, and the blend goes that far:
-    `old + share * (1 - old)`.
-- **Divergence-free flow** (Nebula's turbulence): each component of the field
-  depends only on the _other_ two axes, which makes its divergence exactly zero
-  (the Arnold–Beltrami–Childress family). Incompressibility is the point — a
-  field with sinks vacuums the whole cloud into a few knots within seconds,
-  while this one shears it into filaments and keeps them moving, for a dozen
-  sin/cos rather than the two dozen noise fetches a curl-of-noise field costs.
-- **Bloom without a blur** (Nebula): blurring the picture means storing it and
-  reading it back several times. But what gets blurred is fewer than two
-  thousand soft dots, and the blur of a dot is another, wider dot. So every mote
-  brings its own glow, a wide faint sprite with the profile the blur would have
-  given it, drawn into a texture a sixth as wide and as tall as the canvas.
-- **Tone mapping**: all that light can add up to more than 1.0. Reinhard
-  (`c/(1+c)`) with an S-curve (a smoothstep, which darkens the dark half and
-  brightens the bright one) rolls it smoothly back into displayable range in
-  Nebula, Spectrum Tunnel and Aurora; Holidays, which is a lit scene and not a
-  glow on black, uses `1 - exp(-c)`, which leaves the dark end alone. All the others end with the
-  [finish](#the-finish).
+  particles brighten like overlapping lights.
+- **Tone mapping**: all that light can add up to more than 1.0. A film curve brings it back to what a display
+  can show, in the [finish](#the-finish). Only Ink and Marbling do without that. They are paint on paper and draw
+  straight into the canvas.
 - **Dither**: smooth gradients near black show their 8-bit steps. A little fixed
   noise, less than one step, hides them.
 
@@ -590,28 +567,27 @@ its own, and works out which triangle is in front at each pixel _before_ it
 shades any. What follows is what turned out to matter on it, with the most
 useful first:
 
-- **Bake what doesn't move.** The room in Holidays is drawn into a texture
-  when the window or a setting changes, and read back one texel to a pixel after
-  that. What it stores is not the finished color but the light, or what the
-  surface does with it, so moving light still falls on it.
-- **Compute smooth things small.** An aurora's glow, a flame and a haze have no
+- **Bake what doesn't move.** The room in Holidays is painted into textures
+  when the window or Decorations change, and only read after
+  that. What they store is not the finished color but how much of each light gets
+  there, so moving light still falls on it.
+- **Compute smooth things small.** A glow, a flame and a haze have no
   fine detail, so a small grid stretched over the canvas looks the same as
-  computing them for every pixel. Aurora's has 512 × 320 cells. Only what is sharp
+  computing them for every pixel. The gas in Nebula has 288 × 180 × 40 cells and the
+  air in Cathedral 160 × 100 × 64. Only what is sharp
   is drawn at full size on top.
-- **Work on the surface, not on the screen.** Spectrum Tunnel used to march up to 60
-  steps through the cave for every pixel. Its wall now unrolls into a texture, kernels
-  light the texels of that, and a mesh puts them on screen. The kernels cost the same
-  however large the canvas is.
+- **Draw what many pixels ask for once.** Each ray of Aurora is a column in one map of the
+  sky, whatever crosses the canvas there, and a pixel looks up one place in it.
+- **Work out once what many pixels ask for.** Everything in Cathedral that is lit
+  looks up one picture of its windows, and Spectrum Tunnel has the outline of each ring in a
+  table. Neither gets larger with the canvas.
 - **Let the corners of triangles do it.** Light that changes slowly across a room
   is worked out at the vertices of a mesh, and the GPU interpolates it for free.
 - **Draw opaque where you can.** Nothing hidden by something opaque is ever
   shaded, so overlapping costs nothing. Blending and `discard_fragment` give that up.
-- **Stay in the tile.** Nebula adds up its light in a target with 16-bit floats per
-  channel, which can go past 1.0, and which never reaches memory (`.memoryless`):
-  the last draw of the same pass reads it back and writes the finished color. A
-  full-size target that one pass stores and another reads costs more than most of
-  what the shaders do with it. The [finish](#the-finish) is such a target and can't do without, because
-  a glow reads its neighbors. Depths and the four samples per pixel of Night Drive do stay in the tile: an
+- **Stay in the tile.** A full-size target that one pass stores and another reads costs more than most of
+  what the shaders do with it. The [finish](#the-finish) needs one, because
+  a glow reads its neighbors. Depths and the four samples per pixel of Night Drive never reach memory: an
   `OffscreenTarget` with `samples:` or a depth format is `.memoryless`.
 - **Give each kind of thing its own small shader.** Code that a pixel skips still
   slows it down, because the GPU sets registers aside for the longest path.
@@ -631,33 +607,32 @@ Two traps when measuring:
 
 ## Where the pixels come from, per visualizer
 
-| Visualizer      | CPU work per frame                                                                                            | When something changes                                                                              | GPU passes, every frame                                                                                                                                                                                        |
-| --------------- | ------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Nebula          | an `Afterglow`                                                                                                | how many particles each mote stands for, on a new Density                                           | compute (simulation, sky) → haze, a sixth as wide and as tall → sharp light at full size, tone-mapped in the same pass                                                                                         |
-| Spectrum Tunnel | an `Afterglow`, the flight and the camera                                                                     | the rock, a stretch ahead of the flight                                                             | compute (the wall and the steam, then the light on every texel of it) → a mesh of the wall, with a depth buffer                                                                                                |
-| Aurora          | an `Afterglow`, the last two seconds of each register → one buffer                                            | more stars, on a canvas wider than any before                                                       | compute (512 × 320 grid) → that grid over the canvas, a crest strip per ribbon, a sprite per star                                                                                                              |
-| Bars            | the columns, needles, lamps, the light and the camera                                                         | the letters, the dial and the wear of the surfaces, once                                            | the segments, the scope and a small picture of all that gives off light, then the machine with four samples per pixel, the lens, the glow and the film curve                                                   |
-| Holidays        | fuel history → one buffer                                                                                     | the room and the wood, on a new size or Decorations                                                 | compute (three sheets of flame) → meshes that light the bakes, then candles, bulbs and up to 232 sparks blended over them                                                                                      |
-| Night Drive     | where the car, the sun and the camera are                                                                     | nothing                                                                                             | the air, a quarter as wide and as tall → the land, the sky and the fences, with depths and four samples per pixel → the finish                                                                                 |
-| Event Horizon   | where the camera is, how hot the disk is, the rings and the front of a Section                                | the sky, one side of a cube in each of the first six frames                                         | compute (1,024 rays around the hole, the disk by distance and by angle) → one pass at full size → the finish                                                                                                   |
-| Silk            | which figure the cloth is, how far it is wrung, and the camera, which goes after 121 points of it             | –                                                                                                   | compute (the folds at every corner of the mesh, and what every thread has of the music) → the cloth out of focus, an eighth as wide and as tall → the cloth, over what is left of the last frames → the finish |
-| Cymatics        | when the plate is struck, which figure it rings in and what the lamps look like                               | the figure, a few times in a bar while it changes; more grains, on a larger canvas                  | compute (some 210,000 grains) → the sand added up and blurred, a third as wide and as tall → grains and plate, four samples per pixel → the finish                                                             |
-| Fireworks       | an `Afterglow`, the crew: up to 72 shells, 96 puffs and 16 lights                                             | the skyline, on a new size or new City                                                              | smoke and air, a quarter as wide and as tall → sky, city and a strip per star → that at a half, an eighth and a thirty-second of the size → water → the finish                                                 |
-| Mycelium        | the rings, the clearings and how the threads grow, in steps of 1/60 s                                         | more tips, on a larger canvas                                                                       | compute (490,000 tips, what they leave, its spreading, the rings) → haze, a quarter as wide and as tall → the threads at full size → the finish                                                                |
-| Ink             | what the brushes do, in steps of 1/60 s                                                                       | five seconds of painting again, on another Palette or cover                                         | compute (the water: pushes, eddies, pressure) → the water's own velocity → two layers of pigment and the marks on them → the paper over the canvas                                                             |
-| Ferrofluid      | the magnet, the lamps and the camera                                                                          | how high each of 9,216 spikes is                                                                    | late in a Build the spikes upside down, half as wide and as tall → the spikes and the pool, four samples a pixel and a depth buffer → a depth of field, a third as wide and as tall → the finish               |
-| Pulsar          | how far the paper has moved, up to 90 lines, the camera                                                       | –                                                                                                   | compute (the height and the light of every line at every column) → the lines from the last to the first, each hiding what is behind it → the finish                                                            |
-| Kaleido         | how far each beat, Build and Drop moves the picture, and which folds, waves and colors a Section has          | the light of six figures into the last picture, which is kept as angle by logarithm of the distance | its mipmaps, then the folds and the colors, the heart and the spokes, the glow and the film curve                                                                                                              |
-| Laser Show      | where up to 13 lasers point and what they draw, and which clip is on the wall                                 | a cube of noise, for the fog                                                                        | the LED wall, a pixel for each LED → fog and sheets of light, a quarter as wide and as tall → stage, beams, jets of fog and the crowd, with a depth buffer → the finish                                        |
-| Medusa          | where every jellyfish is, how far it is closed, and where the edge of its bell was up to 17 seconds ago       | –                                                                                                   | the deep and the far ones, a quarter as wide and as tall, and a blur → those that are too close → the water, the snow and the glass of each from back to front, four samples a pixel → the finish              |
-| Marbling        | what falls, which comb goes through it, and what can come off the list                                        | a strip of the sheet with everything that has come to rest, the net with what is still moving       | the page, with the edges as wide as its pixels                                                                                                                                                                 |
-| Murmuration     | the way of the flock, of the falcon and of the light                                                          | up to six steps of every bird, against a grid that says who is around it                            | the sky and its clouds at half size, then the pond, the birds and the reeds, the glow and the film curve                                                                                                       |
-| Lissajous       | the two strongest notes in each third of both channels (a transform of 4,096 samples, 11 µs), and the figures | –                                                                                                   | the phosphor, half as wide and as tall, with the light of three beams → the tube: glass, grid, phosphor, and the beams once more → the finish                                                                  |
-| Rain            | the drops on the pane, which cars and people are out, and how bright each light of the street is              | the street and its lights, once for the eye and once small for the drops                            | the water, the mist and the glass, then the glow and the film curve                                                                                                                                            |
+| Visualizer      | CPU work per frame                                                                                            | When something changes                                                                                     | GPU passes, every frame                                                                                                                                                                                                            |
+| --------------- | ------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Nebula          | which part of the cloud is there, how far the light of the last four beats has got, and the camera            | another part of the cloud, two slices in a frame                                                           | compute (the gas, on a grid of 288 × 180 × 40) → the dust, for one pixel in four, and put together with the frames before → its colors → the stars → the finish                                                                    |
+| Spectrum Tunnel | the flight, what each ring keeps of its beat, and its colors                                                  | –                                                                                                          | compute (the outline of every ring, and the two circles that it lies between) → the ray of each pixel from ring to ring → the finish                                                                                               |
+| Aurora          | where the curtains hang, how they fold, and what the beats send along them                                    | four lands, their firs and the Milky Way, once                                                             | the curtains' points, spots of light added up in a map around the point where all rays meet, the light rising through it, a small copy for the lake and the snow, one pass for the picture, the glow and the film curve            |
+| Bars            | the columns, needles, lamps, the light and the camera                                                         | the letters, the dial and the wear of the surfaces, once                                                   | the segments, the scope and a small picture of all that gives off light, then the machine with four samples per pixel, the lens, the glow and the film curve                                                                       |
+| Holidays        | how large the fire is and what feeds it, the chain of lights, the logs, up to 1,024 sparks and the candles    | the room, in portions, on a new size or Decorations                                                        | compute (the gas in the firebox, in steps of 1/60 s) → a picture of the flames, 720 × 500, and how bright each part of it is on average → the room under its lights, with logs and coals → the sparks and the candles → the finish |
+| Night Drive     | where the car, the sun and the camera are                                                                     | nothing                                                                                                    | the air, a quarter as wide and as tall → the land, the sky and the fences, with depths and four samples per pixel → the finish                                                                                                     |
+| Event Horizon   | where the camera is, how hot the disk is, the rings and the front of a Section                                | the sky, one side of a cube in each of the first six frames                                                | compute (1,024 rays around the hole, the disk by distance and by angle) → one pass at full size → the finish                                                                                                                       |
+| Silk            | which figure the cloth is, how far it is wrung, and the camera, which goes after 121 points of it             | –                                                                                                          | compute (the folds at every corner of the mesh, and what every thread has of the music) → the cloth out of focus, an eighth as wide and as tall → the cloth, over what is left of the last frames → the finish                     |
+| Cymatics        | when the plate is struck, which figure it rings in and what the lamps look like                               | the figure, a few times in a bar while it changes; more grains, on a larger canvas                         | compute (some 210,000 grains) → the sand added up and blurred, a third as wide and as tall → grains and plate, four samples per pixel → the finish                                                                                 |
+| Fireworks       | an `Afterglow`, the crew: up to 72 shells, 96 puffs and 16 lights                                             | the skyline, on a new size or new City                                                                     | smoke and air, a quarter as wide and as tall → sky, city and a strip per star → that at a half, an eighth and a thirty-second of the size → water → the finish                                                                     |
+| Mycelium        | the rings, the clearings and how the threads grow, in steps of 1/60 s                                         | more tips, on a larger canvas                                                                              | compute (490,000 tips, what they leave, its spreading, the rings) → haze, a quarter as wide and as tall → the threads at full size → the finish                                                                                    |
+| Ink             | what the brushes do, in steps of 1/60 s                                                                       | five seconds of painting again, on another Palette or cover                                                | compute (the water: pushes, eddies, pressure) → the water's own velocity → two layers of pigment and the marks on them → the paper over the canvas                                                                                 |
+| Ferrofluid      | the magnet, the lamps and the camera                                                                          | how high each of 9,216 spikes is                                                                           | late in a Build the spikes upside down, half as wide and as tall → the spikes and the pool, four samples a pixel and a depth buffer → a depth of field, a third as wide and as tall → the finish                                   |
+| Pulsar          | how far the paper has moved, up to 90 lines, the camera                                                       | –                                                                                                          | compute (the height and the light of every line at every column) → the lines from the last to the first, each hiding what is behind it → the finish                                                                                |
+| Kaleido         | how far each beat, Build and Drop moves the picture, and which folds, waves and colors a Section has          | the light of six figures into the last picture, which is kept as angle by logarithm of the distance        | its mipmaps, then the folds and the colors, the heart and the spokes, the glow and the film curve                                                                                                                                  |
+| Laser Show      | where up to 13 lasers point and what they draw, and which clip is on the wall                                 | a cube of noise, for the fog                                                                               | the LED wall, a pixel for each LED → fog and sheets of light, a quarter as wide and as tall → stage, beams, jets of fog and the crowd, with a depth buffer → the finish                                                            |
+| Medusa          | where every jellyfish is, how far it is closed, and where the edge of its bell was up to 17 seconds ago       | –                                                                                                          | the deep and the far ones, a quarter as wide and as tall, and a blur → those that are too close → the water, the snow and the glass of each from back to front, four samples a pixel → the finish                                  |
+| Marbling        | what falls, which comb goes through it, and what can come off the list                                        | a strip of the sheet with everything that has come to rest, the net with what is still moving              | the page, with the edges as wide as its pixels                                                                                                                                                                                     |
+| Murmuration     | the way of the flock, of the falcon and of the light                                                          | up to six steps of every bird, against a grid that says who is around it                                   | the sky and its clouds at half size, then the pond, the birds and the reeds, the glow and the film curve                                                                                                                           |
+| Cathedral       | where the camera is, and how far each light has come                                                          | the stone (once), then 128 pitches by five beats and the wall of windows as one small picture with mipmaps | the air as a grid of 160 × 100 × 64, the church with four samples per pixel, then the glow and the film curve                                                                                                                      |
+| Lissajous       | the two strongest notes in each third of both channels (a transform of 4,096 samples, 11 µs), and the figures | –                                                                                                          | the phosphor, half as wide and as tall, with the light of three beams → the tube: glass, grid, phosphor, and the beams once more → the finish                                                                                      |
+| Rain            | the drops on the pane, which cars and people are out, and how bright each light of the street is              | the street and its lights, once for the eye and once small for the drops                                   | the water, the mist and the glass, then the glow and the film curve                                                                                                                                                                |
 
-On an M6 at 2880 × 1800 a frame takes the GPU 1.3 ms in Night Drive, where every pixel is made of light, up to
-3 ms in those that simulate something, and 0.09 to 0.13 ms in Nebula, Spectrum Tunnel, Aurora and Holidays. Before the
-work described under "Keeping it cheap" it took an M5 up to 24 ms (Spectrum Tunnel), and 0.11 to
-0.19 ms after it. Filling the canvas with one flat color took 0.09 there.
+On an M6 at 2880 × 1800 a frame takes the GPU 1.3 ms in Night Drive and up to 3 ms in the most expensive ones.
+Filling the canvas with one flat color took an M5 0.09 ms.
 
 See [Visualizers](visualizers.md) for how each one turns audio into imagery.

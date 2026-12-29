@@ -1,1006 +1,1016 @@
-// Nebula
-//
-// The one that simulates: a particle cloud that lives in device-private memory
-// and is advanced entirely on the GPU. The CPU encodes a dispatch and otherwise
-// never touches it (see NebulaVisualizer.swift and ParticleSystem.swift for the
-// buffers, and docs/rendering.md for why).
-//
-// Density asks for up to 131,072 particles, but nebulaSeed tells only 1,794 of
-// them apart (NebulaCloud.swift finds them). Those are the *motes*: each is
-// simulated and drawn once, with the light of every particle it stands for.
-// Per frame:
-//
-//   1. nebulaStep      one thread per mote: forces, integration, and what the
-//                      camera sees of it
-//   2. nebulaSky       at the same time, the smoke, halos and dust lane, small,
-//                      because nothing in them is sharp
-//   3. the haze pass   a sixth as wide and as tall as the canvas: the glow of
-//                      the motes and the scope, then nebulaHazeFragment puts the
-//                      sky behind it, then the sprites wide enough to look no
-//                      different this small
-//   4. the final pass  what has to be sharp (stars, scope, the other sprites),
-//                      added up in HDR; then nebulaResolveFragment adds the haze
-//                      and takes the sum to the display
-//
-// Two kernels run on the first frame alone: nebulaSeed puts the motes in their
-// places, and nebulaSmoke fills the tile that nebulaSky takes its smoke from.
-//
-// The simulation is *force-based*, not kinematic. The three bodies (bass core,
-// mid disc, treble halo) define a target position for every particle, and the
-// particle is pulled toward it by a spring while turbulence, comet impulses
-// and the beat's shockwave push it off — so it overshoots, lags, and streams,
-// instead of tracking a formula exactly. The shapes stay legible while the
-// motion between them becomes weather.
-//
-// The bands and the levels come from an Afterglow, which lets them down slowly.
-// Most of the light is in 64 motes, so when they jumped with every onset, a
-// large part of the picture flashed. Between the beats, only dust jumps. And
-// nebulaSpot holds the options back where they would make it flash after all.
-// Red flashes sooner than that, so the last step takes the purity out of it, see
-// MildRed.h.
-
-#include "MildRed.h"
 #include "Shared.h"
 
-// Nebula's option slots, in the order NebulaVisualizer.descriptor declares
-// them.
+// Nebula: a cloud of gas and dust around a few young stars. NebulaVisualizer.swift explains the passes, and
+// StarNursery.swift works out where everything is.
+
+// Swirl goes through StarNursery.
 constant int kNebulaDensity = 0;
 constant int kNebulaGlow = 1;
-constant int kNebulaTrails = 2;
-constant int kNebulaTurbulence = 3;
-constant int kNebulaSwirl = 4;
-constant int kNebulaOrbits = 5;
-constant int kNebulaSpread = 6;
-constant int kNebulaHalos = 7;
-constant int kNebulaImpact = 8;
-constant int kNebulaForm = 9;
+constant int kNebulaStars = 3;
 
-// The first motes, one per band and in band order, hold most of the cloud: up
-// to 1,854 particles each, where no other holds more than about a hundred.
-constant uint kNebulaHeavyMotes = 64;
-// How many particles' worth of light one spot can take before it stops getting
-// much brighter (see nebulaCrowd).
-constant float kNebulaCrowdLimit = 1800.0;
-// How much light a heavy mote, and a mote of dust, brings to the spot it is over
-// before more of it stops adding much. See nebulaSpot. The heavy ones follow one
-// another along the disc, and in a light palette all of them are bright, so there
-// it is less.
-constant float kNebulaHeavyLight = 1.25;
-constant float kNebulaDustLight = 0.4;
+// The stars of the sky. The eight of the cloud come after them. NebulaVisualizer.field.
+constant int kNebulaField = 7000;
+// How many of them are a cluster around the brightest star of a part. NebulaVisualizer.young.
+constant int kNebulaYoung = 40;
 
-// The camera's zoom, the half width of a sprite of size 1 at distance 1, and
-// the seconds of motion a trail shows.
-constant float kNebulaZoom = 1.6;
-constant float kNebulaSpriteScale = 0.012;
-constant float kNebulaShutter = 0.035;
+// The volumes: where they begin and end, half their height in pictures, and what StarNursery.lens is.
+constant float kNebulaLens = 1.9;
+constant float kNebulaNear = 0.9;
+constant float kNebulaFar = 6.5;
+constant float kNebulaDeep = 1.97712;  // log(far / near)
+constant float kNebulaHigh = 1.25;
 
-// Bloom is drawn, not blurred: every mote brings its own glow, the shape a
-// Gaussian blur of this many pixels would have given it, holding this share of
-// its light. What doesn't rise above the floor isn't shown, or the whole frame
-// would haze over.
-constant float kNebulaGlowPixels = 17.4;
-constant float kNebulaGlowGain = 0.554;
-constant half kNebulaGlowFloor = 0.08h;
+// How far things fall together in a Build: within which distance, and how much closer they get in the middle.
+constant float kNebulaWell = 0.55;
+constant float kNebulaDepth = 2.6;
 
-// Sprites and glows are drawn out to where they add less light than this, which
-// is a tenth of a level at the steepest part of the tone curve. The glows are
-// wide and mostly faint: with the options at their defaults, this leaves less
-// than a quarter of their area to draw.
-constant float kNebulaCutoff = 0.0005;
+// What StarNursery has worked out for this frame. Mirrored by its Frame, which says what each of them is.
+struct NebulaFrame {
+    float4 eye, right, up, ahead;
+    float4 eyeBefore, rightBefore, upBefore, aheadBefore;
+    float4 birth;      // and how far the front of the new part has got
+    float4 inner;      // how much is blown clear, how fast that grows, how wide it was made, which site
+    float4 outer;
+    float4 fall;       // now, before, how dark it is behind the front, the glow of the place
+    float4 shock;      // which star it is from, how far it has got, how wide and how bright it is
+    float4 waveAt, waveWide, waveLight, waveFlash, waveFrom;
+    float4 lowMiddle, highMiddle, glints;
+    float frontSoft;
+    float stir;
+    float flow;
+    float bass;
+    float glow;
+    float blaze;
+    float swirl;
+    float fresh;
+    float turnX, turnY;
+    float jitterX, jitterY;
+    float dark;        // before the front
+    float late;
+};
+static_assert(sizeof(NebulaFrame) == 400, "NebulaFrame must stay the same as StarNursery.Frame");
 
-// How far from the middle of a sprite its profile reaches zero, in half widths;
-// the profile's integral; and its variance along either axis.
-constant float kNebulaSpriteReach = 1.15;
-constant float kNebulaSpriteFlux = 0.677;
-constant float kNebulaSpriteVariance = 0.0919;
-
-// A sprite with a half width of more pixels than this goes into the haze pass,
-// where its tight core is still three and a half texels across. With Sensitivity
-// and Glow high and Density low, such sprites are most of the pixels to fill.
-constant float kNebulaWidePixels = 48.0;
-
-// Which body a band belongs to: 0 = bass core (bands 0–11), 1 = mid disc
-// (12–46), 2 = treble halo (47–63).
-static int nebulaBody(int band) {
-    return band < 12 ? 0 : (band >= 47 ? 2 : 1);
-}
-
-// One mote's simulation state, 80 bytes, living in device-private memory for
-// the whole life of the visualizer. Mirrored by NebulaVisualizer.GPUParticle —
-// not because the CPU reads one (it never does), but so the Swift side derives
-// the buffer stride from a layout instead of a hand-written byte count.
-struct NebulaParticle {
-    float4 position;   // xyz world position, w spare
-    float4 velHeat;    // xyz velocity, w heat (0…1, decays)
-    float4 dirSpin;    // xyz orbit direction (unit), w spin rate
-    float4 axisBand;   // xyz orbit axis, w band index 0…63
-    float4 traits;     // x phase, y radius bias, z per-particle seed, w spare
+// One part of the cloud, for the kernels that make it. Mirrored by NebulaVisualizer.Part.
+struct NebulaPart {
+    float4 star;
+    float wide;
+    float site;
+    float2 padding;
 };
 
-static_assert(sizeof(NebulaParticle) == 80,
-              "NebulaParticle must stay byte-identical to NebulaVisualizer.GPUParticle");
+constexpr sampler nebulaTile(filter::linear, address::repeat);
+constexpr sampler nebulaSmall(filter::linear, mip_filter::nearest, address::repeat);
+constexpr sampler nebulaClamp(filter::linear, address::clamp_to_edge);
 
-// What the camera sees of one mote. The step kernel writes it, so nothing that
-// draws the mote has to project it again. Positions and lengths are in square
-// space: y half-height 1, x before aspect correction. Mirrored by
-// NebulaVisualizer.GPUMote, for its stride.
-struct NebulaMote {
-    float2 center;
-    float2 along;      // unit direction it streaks in
-    float2 extent;     // half length and half width of its sprite
-    float2 glowExtent; // the same for its glow
-    half4 light;       // rgb of its sprite, and how many extents out to draw it
-    half4 glow;        // the same for its glow
+// ---- noise
+
+// Perlin's, with a lattice that repeats
+static float3 nebulaSlope(uint3 c, uint period, uint seed) {
+    c %= period;
+    uint h = scramble(c.x + period * (c.y + period * c.z) + seed * 65537u);
+    return float3(h & 1023u, (h >> 10u) & 1023u, (h >> 20u) & 1023u) / 511.5 - 1.0;
+}
+
+static float nebulaPerlin(float3 p, uint period, uint seed) {
+    float3 cell = floor(p), f = p - cell;
+    uint3 c = uint3(cell);
+    float3 w = f * f * f * (f * (f * 6.0 - 15.0) + 10.0);
+    float sum[2];
+    for (uint z = 0; z < 2; z++) {
+        float a = dot(nebulaSlope(c + uint3(0, 0, z), period, seed), f - float3(0, 0, z));
+        float b = dot(nebulaSlope(c + uint3(1, 0, z), period, seed), f - float3(1, 0, z));
+        float d = dot(nebulaSlope(c + uint3(0, 1, z), period, seed), f - float3(0, 1, z));
+        float e = dot(nebulaSlope(c + uint3(1, 1, z), period, seed), f - float3(1, 1, z));
+        sum[z] = mix(mix(a, b, w.x), mix(d, e, w.x), w.y);
+    }
+    return mix(sum[0], sum[1], w.z);
+}
+
+// Lumps like those of a cumulus, ridges, and two that are only there to bend other things, all of it
+// seamless. `grain` is the lumps alone.
+kernel void nebulaNoise(texture3d<float, access::write> tile [[texture(0)]],
+                        texture3d<float, access::write> grain [[texture(1)]],
+                        constant uint& first [[buffer(0)]],
+                        uint3 at [[thread_position_in_grid]]) {
+    at.z += first;
+    float3 p = (float3(at) + 0.5) / float(tile.get_width());
+    float lumps = 0.0, ridges = 0.0, one = 0.0, two = 0.0, share = 0.5, held = 1.0;
+    uint period = 4;
+    for (uint i = 0; i < 5; i++) {
+        float3 q = p * float(period);
+        lumps += share * (1.0 - 2.2 * fabs(nebulaPerlin(q, period, i + 1u)));
+        float ridge = 1.0 - 1.9 * fabs(nebulaPerlin(q, period, i + 11u));
+        ridge = max(ridge, 0.0); ridge *= ridge;
+        ridges += share * ridge * held;
+        held = saturate(ridge * 1.6);
+        one += share * nebulaPerlin(q, period, i + 21u);
+        two += share * nebulaPerlin(q, period, i + 31u);
+        share *= 0.5;
+        period *= 2;
+    }
+    lumps = 0.5 + 1.1 * (lumps - 0.5);
+    tile.write(saturate(float4(lumps, ridges * 1.25, 0.5 + 0.85 * one, 0.5 + 0.85 * two)), at);
+    grain.write(saturate(lumps), at);
+}
+
+// ---- where a voxel is
+
+// The volume is as the camera sees it: a voxel that is twice as far away is twice as large.
+static float3 nebulaPlace(float3 uvw, float wide) {
+    float z = kNebulaNear * exp(kNebulaDeep * uvw.z);
+    float2 at = float2((uvw.x * 2.0 - 1.0) * wide, (1.0 - uvw.y * 2.0) * kNebulaHigh);
+    return float3(at * z / kNebulaLens, z);
+}
+
+static float3 nebulaVoxel(float3 p, float wide) {
+    float s = kNebulaLens / p.z;
+    return float3(0.5 + 0.5 * p.x * s / wide, 0.5 - 0.5 * p.y * s / kNebulaHigh,
+                  log(p.z / kNebulaNear) / kNebulaDeep);
+}
+
+// ---- the parts of the cloud
+
+static float nebulaColumn(float3 p, float3 a, float3 b, float ra, float rb) {
+    float3 along = b - a;
+    float t = saturate(dot(p - a, along) / dot(along, along));
+    return mix(ra, rb, t) - length(p - a - along * t);
+}
+
+static float nebulaJoin(float a, float b, float k) {
+    float h = saturate(0.5 + 0.5 * (a - b) / k);
+    return mix(b, a, h) + k * h * (1.0 - h);
+}
+
+// x: how far inside the dust `p` is. y: how much gas there is that glows. `StarNursery.sites` has the stars.
+static float2 nebulaSolid(int site, float3 p, texture3d<float> tile, float3 star) {
+    float3 warp = tile.sample(nebulaTile, p * 0.15 + 0.31 + 0.17 * float(site), level(0)).bar - float3(0.5);
+    float3 q = p + 0.6 * warp;
+    float lumps = tile.sample(nebulaTile, q * 0.30 + 0.23 * float(site), level(0)).r - 0.5;
+    float fine = tile.sample(nebulaTile, q.zxy * 1.15 + 0.2, level(0)).r - 0.5;
+    float ridge = tile.sample(nebulaTile, q.yzx * 0.36 + 0.7, level(0)).g;
+    float ridge2 = tile.sample(nebulaTile, (p + 0.9 * warp).xzy * 0.75 + 0.1, level(0)).g;
+    float h = -1.0, rough = 1.0;
+    float gas = 0.10 + 1.1 * ridge * ridge + 0.55 * ridge2 * ridge2 + 0.5 * max(lumps, 0.0);
+    // No horizon: dust far behind everything would be a flat patch.
+    float sinks = 0.9 * max(q.z - 2.9, 0.0);
+    if (site == 0) {
+        // Three pillars that stand up toward the star
+        h = nebulaColumn(q, float3(-1.35, -2.0, 2.3), float3(-0.62, 0.35, 2.25), 0.42, 0.13);
+        float second = nebulaColumn(q, float3(-0.45, -2.1, 2.2), float3(-0.02, -0.12, 2.2), 0.28, 0.10);
+        float third = nebulaColumn(q, float3(0.40, -2.2, 2.6), float3(0.50, -0.55, 2.5), 0.24, 0.09);
+        h = nebulaJoin(nebulaJoin(h, second, 0.10), third, 0.10);
+        h = nebulaJoin(h, -1.35 - q.y + 0.25 * sin(q.x * 1.3) - sinks, 0.3);
+    } else if (site == 1) {
+        // Cliffs that face us. If the hill went on toward us, a third of the picture would be its dark side.
+        h = -0.74 + 0.34 * sin(q.x * 1.1 + 0.9) + 0.14 * sin(q.x * 2.7 + 0.4) - q.y
+          + 0.12 * (min(q.z, 3.4) - 2.4) - max(2.4 - q.z, 0.0) - 1.2 * max(q.z - 3.6, 0.0)
+          - 0.3 * max(fabs(q.x) - 2.0, 0.0);
+    } else if (site == 2) {
+        // A bowl that is open to us, and a tongue of dust in front of it
+        h = length(float3(q.x + 0.1, q.y * 1.25, (q.z - 2.4) * 0.8)) - 1.25;
+        h = min(h, q.z - 1.75 + 0.9 * lumps);
+        h = max(h, nebulaColumn(q, float3(-1.9, 0.9, 2.0), float3(-0.45, 0.28, 2.1), 0.35, 0.10));
+        // Far outside the picture it is thin again, for wide windows.
+        float out = max(length(float2(q.x, 1.25 * q.y)) * 2.6 / q.z - 1.9, 0.0);
+        h -= 2.2 * out;
+        gas *= 1.0 + 2.5 * min(out, 1.0);
+    } else if (site == 3) {
+        // The shreds of shells that went off long ago: nothing but sheets of gas, seen from the edge
+        float r = length(q - float3(-1.6, -1.5, 3.0)) - 0.5 * lumps;
+        float one = r - 2.2, two = r - 2.75, three = r - 3.5;
+        float fold = pow(ridge, 5.0) + 0.7 * pow(ridge2, 5.0), hair = pow(ridge2, 4.0);
+        gas = 0.03 + (14.0 * fold + 0.3 * ridge) * exp(-one * one * 50.0)
+            + 20.0 * hair * exp(-two * two * 70.0) + 16.0 * (hair + 0.4 * fold) * exp(-three * three * 40.0);
+    } else if (site == 4) {
+        // A ring that the stars in it have blown, dark globules on its inside
+        float3 d = q - star;
+        float r = length(float2(length(d.xy * float2(1.0, 1.08)), 0.55 * d.z));
+        h = 0.62 * (r - 1.30);
+        h = min(h, 1.1 - fabs(d.z));
+        gas *= 0.03 + 1.7 * exp(-pow((r - 1.0) * 3.0, 2.0)) + 0.4 * smoothstep(1.0, 1.4, r);
+        gas += 0.16 * exp(-2.0 * r * r);
+        // Thin on our side, or it would be red in front of all of it
+        gas *= mix(0.25, 1.0, smoothstep(-0.9, -0.2, d.z));
+        float out = max(length(d.xy) * 2.7 / q.z - 1.7, 0.0);
+        h -= 1.5 * out;
+        gas *= 1.0 + 4.0 * min(out, 1.0);
+        h = max(h, nebulaColumn(q, float3(1.05, -0.95, 2.3), float3(0.52, -0.34, 2.4), 0.16, 0.05));
+        h = max(h, nebulaColumn(q, float3(-1.0, 0.9, 2.3), float3(-0.50, 0.42, 2.45), 0.14, 0.05));
+    } else {
+        // A bright curtain, and a head of dust that rises in front of it
+        h = nebulaColumn(q, float3(-0.35, -1.9, 1.9), float3(-0.32, -0.05, 2.0), 0.36, 0.16);
+        float brow = nebulaColumn(q, float3(-0.32, 0.0, 2.0), float3(0.10, 0.10, 2.0), 0.19, 0.10);
+        h = nebulaJoin(h, brow, 0.14);
+        h = nebulaJoin(h, -0.95 - q.y + 0.18 * sin(q.x * 1.9 + 1.0) - sinks, 0.25);
+        float rays = tile.sample(nebulaTile, float3(q.x * 0.85, q.y * 0.10, q.z * 0.3), level(0)).g;
+        gas = (0.25 + 1.5 * rays * rays + 0.4 * ridge) * exp(-pow((q.z - 3.7) * 1.1, 2.0));
+        rough = 0.7;
+    }
+    h += rough * (0.40 * lumps + 0.15 * fine + 0.10 * (ridge - 0.4));
+    return float2(h, 0.7 * gas);
+}
+
+kernel void nebulaShape(constant NebulaPart& f [[buffer(0)]], constant uint& first [[buffer(1)]],
+                        texture3d<float, access::write> solid [[texture(0)]],
+                        texture3d<float> tile [[texture(1)]],
+                        uint3 at [[thread_position_in_grid]]) {
+    at.z += first;
+    float3 size = float3(solid.get_width(), solid.get_height(), solid.get_depth());
+    float3 p = nebulaPlace((float3(at) + 0.5) / size, f.wide);
+    solid.write(saturate(0.5 + 1.1 * nebulaSolid(int(f.site), p, tile, f.star.xyz).x), at);
+}
+
+// `close`: where everything has come closer, an edge would be too sharp for a pixel.
+static float nebulaDust(float s, float close = 0.0) {
+    return smoothstep(0.50, 0.57 + 0.25 * close, s);
+}
+
+// How much light there would be so far from a star without any dust
+static float nebulaFall(float3 away) {
+    float r2 = dot(away, away);
+    return 1.15 / (0.20 + r2 * (1.0 + 0.12 * r2));
+}
+
+kernel void nebulaLight(constant NebulaPart& f [[buffer(0)]], constant uint& first [[buffer(1)]],
+                        texture3d<float, access::write> world [[texture(0)]],
+                        texture3d<float> solid [[texture(1)]],
+                        texture3d<float> tile [[texture(2)]],
+                        uint3 at [[thread_position_in_grid]]) {
+    at.z += first;
+    float3 size = float3(solid.get_width(), solid.get_height(), solid.get_depth());
+    float3 p = nebulaPlace((float3(at) + 0.5) / size, f.wide);
+    // Worked out a second time, because to keep it from the first one takes 8 MB.
+    float2 gas = nebulaSolid(int(f.site), p, tile, f.star.xyz);
+    float3 way = f.star.xyz - p;
+    float far = length(way), reach = min(far, 2.2), thick = 0.0;
+    float3 step = way / far * reach / 40.0, on = p + step * 0.7;
+    for (int i = 0; i < 40; i++) {
+        thick += nebulaDust(solid.sample(nebulaClamp, nebulaVoxel(on, f.wide), level(0)).r);
+        on += step;
+    }
+    float seen = exp(-14.0 * thick * reach / 40.0);
+    // Far out other stars light it a little, or a wide window would have black sides.
+    seen += 0.6 * smoothstep(1.7, 3.0, length(p.xy - f.star.xy));
+    world.write(float4(solid.read(at).r, saturate(seen), gas.y, saturate(-0.5 * gas.x)), at);
+}
+
+// ---- what is where
+
+// While everything falls together: where what is at `p` was before. The middle gets a few times as dense and
+// no more, so it stays a lump and doesn't turn into a point with rays around it, and it is wound up on the
+// way.
+static float3 nebulaDrawn(float3 away, float fallen, float rough) {
+    float deep = fallen / (1.0 + dot(away, away) / (kNebulaWell * kNebulaWell));
+    away.xy = rot2(away.xy, deep * (1.0 + 2.4 * rough));
+    return away * (1.0 + kNebulaDepth * deep * (1.0 + 1.2 * rough));
+}
+
+static float3 nebulaSource(float3 p, constant NebulaFrame& f, float fallen, texture3d<float> grain) {
+    float rough = grain.sample(nebulaTile, p * 0.55 + 0.19, level(0)).r - 0.5;
+    return f.birth.xyz + nebulaDrawn(p - f.birth.xyz, fallen, rough);
+}
+
+// Wound around its star, and most of all close to it
+static float3 nebulaWound(float3 p, float3 star, float swirl) {
+    float3 away = p - star;
+    away.xy = rot2(away.xy, swirl * exp(-0.9 * dot(away, away)));
+    return star + away;
+}
+
+// What makes a front and the wall of a cavity uneven
+static float nebulaRough(float3 p, texture3d<float> grain) {
+    return grain.sample(nebulaTile, p * 0.34 + 0.37, level(0)).r - 0.5;
+}
+
+// How far `p` is outside the front of the new part. Without a front, far outside of it.
+static float nebulaOutside(float3 p, constant NebulaFrame& f, texture3d<float> grain) {
+    if (f.birth.w <= 0.0) { return 100.0; }
+    float off = length(p - f.birth.xyz) - f.birth.w;
+    // Only close to it, and without a step where that ends
+    float near = saturate(2.5 * (0.9 - fabs(off)));
+    return near <= 0.0 ? off : off + 0.8 * near * min(f.birth.w, 1.0) * nebulaRough(p, grain);
+}
+
+// How much there is of a star at `p`: those of the new part come with its front, and the others go.
+static float nebulaThere(float3 p, bool isNew, constant NebulaFrame& f) {
+    if (f.birth.w <= 0.0) { return isNew ? 0.0 : 1.0; }
+    float inside = smoothstep(-0.1, 0.2, f.birth.w - length(p - f.birth.xyz));
+    return isNew ? inside : 1.0 - inside;
+}
+
+// What the light of a star has made of the gas is drawn out away from it. `small` is how many texels of the
+// grain a pixel is wide there, as a power of two: what is finer than a pixel would be loose dots.
+static float nebulaStreaks(float3 p, float3 star, float flow, float small, texture3d<float> grain) {
+    float3 away = p - star;
+    float tight = log2(max(dot(away, away), 4e-4)) * -0.275 + 1.2;
+    float3 q = away * exp2(tight) + float3(0.013, 0.021, -0.017) * flow;
+    return grain.sample(nebulaSmall, q, level(small + tight)).r - 0.5;
+}
+
+// How far `p` is outside of what a star has blown clear. It is open to us, or what is in front would hide it.
+// Close to its wall only, because nobody asks for more than that.
+static float nebulaCleared(float3 away, float3 p, float room, texture3d<float> grain) {
+    float r = length(away * float3(1.0, 1.0, away.z < 0.0 ? 0.45 : 1.0));
+    if (r < 0.55 * room - 0.15) { return r - 0.7 * room; }
+    if (r > 1.8 * room + 0.5) { return 0.6 * r - room; }
+    return r * (1.0 + 0.8 * nebulaRough(p, grain)) - room;
+}
+
+static float3 nebulaRay(float2 ndc, constant NebulaFrame& f) {
+    return f.ahead.xyz * f.eye.w + f.right.xyz * ndc.x * f.right.w + f.up.xyz * ndc.y * f.up.w;
+}
+
+static float3 nebulaPoint(float2 ndc, float z, constant NebulaFrame& f) {
+    float3 ray = nebulaRay(ndc, f);
+    return f.eye.xyz + ray * (z - f.eye.z) / ray.z;
+}
+
+// ---- the dust
+
+struct NebulaDust {
+    float edge;     // it begins at 0.5
+    float dense;    // how much of it there is behind that, 0 to 1
+    float seen;     // how much of the star's light gets here
+    float streaks;
+    float room;     // how far one can go from here without missing any
+    float small;    // what `nebulaStreaks` takes
+    float close;    // how much closer than before everything has got here, 0 to 1
+    float3 at;      // in the volume, before it was moved
+    float3 star;
 };
 
-static_assert(sizeof(NebulaMote) == 48,
-              "NebulaMote must stay byte-identical to NebulaVisualizer.GPUMote");
-
-// The axis the mid disc orbits: tilted off vertical and slowly precessing, so
-// the disc leans and wanders over the course of a song. Shared by the kernel
-// (which flattens the disc onto this plane) and the background (whose dust
-// lane runs along it).
-static float3 nebulaGalacticAxis(constant VizUniforms& u) {
-    float precession = u.time * 0.02;
-    return normalize(float3(0.30 * cos(precession), 1.0, 0.30 * sin(precession)));
-}
-
-// The nebula's three bodies: 0 = bass core, 1 = mid disc, 2 = treble halo.
-// Each drifts on its own slow orbit — the heavy core lurches on the beat, the
-// disc and halo counter-orbit around it, swinging wider as their register
-// gets louder. The Orbit speed slider scales how fast they travel, Spread how
-// far they roam — 0 collapses them back into one centered cloud.
-//
-// The step kernel, the halos and the dust lane all get a body's place from here,
-// so it can't come apart from what belongs to it.
-static float3 nebulaOrbCenter(int body, constant VizUniforms& u) {
-    float t = u.time * u.speed * u.p[kNebulaOrbits];
-    float spread = u.p[kNebulaSpread];
-    if (body == 0) {
-        float3 c = float3(0.20 * sin(t * 0.42), 0.10 * sin(t * 0.31 + 1.7), 0.16 * cos(t * 0.36));
-        float3 lurch = float3(sin(t * 0.5), 0.3 * cos(t * 0.37), cos(t * 0.5));
-        return (c + normalize(lurch) * (0.10 * u.beat)) * spread;
+static NebulaDust nebulaDustAt(float3 p, float outside, constant NebulaFrame& f, constant float4* stars,
+                               float more, float small, texture3d<float> world,
+                               texture3d<float> grain) {
+    bool isInner = outside < 0.0;
+    float4 part = isInner ? f.inner : f.outer;
+    bool falls = !isInner && f.fall.x > 0.0;
+    NebulaDust m;
+    m.star = stars[0].xyz;
+    m.at = falls ? nebulaSource(p, f, f.fall.x, grain) : p;
+    if (f.swirl > 0.0) { m.at = nebulaWound(m.at, m.star, f.swirl); }
+    float4 here = world.sample(nebulaClamp, nebulaVoxel(m.at, part.z), level(0));
+    float edge = here.r + more, born = 10.0;
+    m.dense = 1.0;
+    m.small = small;
+    m.close = 0.0;
+    float room = max(0.8 * (max((0.5 - here.r) / 1.1, 2.0 * here.a) - 0.9 * more - 0.07), 0.0);
+    if (falls) {
+        float3 away = p - f.birth.xyz;
+        m.close = f.fall.x / (1.0 + dot(away, away) / (kNebulaWell * kNebulaWell));
+        float closer = 1.0 + (kNebulaDepth + 1.0) * m.close;
+        room /= closer;
+        m.small += log2(closer);
+        // A Drop doesn't cut it to pieces. It is smoke that vanishes in the light.
+        m.dense = 1.0 - m.close * smoothstep(0.0, 0.4, f.birth.w);
+        // A dark lump of its own gathers there, and swallows what gets to it. That would be so small and so
+        // close together that one ray would step across it, and the one next to it wouldn't.
+        edge = mix(edge, 0.3, smoothstep(0.35, 0.70, m.close));
+        born = length(away) - 0.46 * f.fall.x;
+        if (born < 0.15) { born += (0.20 - 0.40 * nebulaRough(p * 2.6, grain)) * f.fall.x; }
+        room = min(room, 0.7 * max(born - 0.10, 0.0));
     }
-    if (body == 1) {
-        float a = t * 0.23;
-        float radius = (0.45 + 0.30 * u.mid) * spread;
-        return float3(cos(a), 0.22 * sin(a * 1.3), sin(a)) * radius;
+    m.seen = here.g;
+    if (part.x > 0.0) {
+        float off = nebulaCleared(p - m.star, p, part.x, grain);
+        float open = smoothstep(-0.12, 0.02, off), wall = exp(-(off - 0.04) * (off - 0.04) * 160.0);
+        edge = mix(0.15, edge + 0.07 * wall, open);
+        m.seen = max(m.seen, 1.0 - smoothstep(-0.1, 0.2, off));
+        room = off < -0.12 ? -0.7 * off : max(room - 0.06, 0.0);
     }
-    float a = -t * 0.35 + 2.1;
-    float radius = (0.70 + 0.45 * u.treble) * spread;
-    return float3(radius * cos(a), 0.30 * sin(t * 0.55) * spread, radius * sin(a));
-}
-
-// How far the shockwave has come, 0 to 1: a beat sends it off, and it slows down
-// on its way. `beat` won't do for this, because a soft one doesn't start at 1.
-static float nebulaShockway(constant VizUniforms& u) {
-    return 1.0 - exp(-7.0 * sinceBeat(u));
-}
-
-// The shared nebula camera: yaw/pitch orbit, centroid lean, a nudge on the beat,
-// perspective divide, slow roll. Returns square-space coordinates (y
-// half-height 1, x before aspect correction) in xy and the perspective factor
-// in z. The particle pass, the background halos and the dust lane all project
-// through this, so everything sits in the same space.
-static float3 nebulaProject(float3 world, constant VizUniforms& u) {
-    float t = u.time * u.speed;
-    // A non-uniform orbit around the whole cluster: the yaw speeds up and
-    // slows down instead of turning at a constant rate, the pitch swings
-    // from below the disc to high above it (leaned further by the spectral
-    // centroid — bright music looks down, dark music up), and the distance
-    // breathes in and out, so every pass frames the bodies differently.
-    float yaw = t * 0.14 + 0.55 * sin(t * 0.047);
-    float pitch = 0.55 * sin(t * 0.043) + 0.18 * (u.centroid - 0.5);
-    float cy = cos(yaw), sy = sin(yaw);
-    float cp = cos(pitch), sp = sin(pitch);
-    float3x3 rotY = float3x3(float3(cy, 0.0, -sy), float3(0.0, 1.0, 0.0), float3(sy, 0.0, cy));
-    float3x3 rotX = float3x3(float3(1.0, 0.0, 0.0), float3(0.0, cp, sp), float3(0.0, -sp, cp));
-    float3 pos = rotX * (rotY * world);
-    // Push the scene in front of the camera, then perspective-divide:
-    // farther things land closer to center and draw smaller. The beat pulls the
-    // camera in, but not far: everything that is bright moves with it.
-    pos.z += 3.4 + 0.7 * sin(t * 0.037) - 0.18 * u.beat;
-    float persp = 1.0 / max(pos.z, 0.25);
-    float2 clip = pos.xy * persp * kNebulaZoom;
-    // slow two-frequency roll so the scene never feels locked upright
-    clip = rot2(clip, 0.09 * sin(t * 0.05) + 0.04 * sin(t * 0.013));
-    return float3(clip, persp);
-}
-
-// Rodrigues' rotation: turn v around a unit axis by `angle`. The CPU
-// simulation used a quaternion for this; in a kernel the closed form is
-// cheaper and there is no quaternion type to reach for.
-static float3 rotateAround(float3 v, float3 axis, float angle) {
-    float c = cos(angle), s = sin(angle);
-    return v * c + cross(axis, v) * s + axis * dot(axis, v) * (1.0 - c);
-}
-
-// The turbulence field the particles are stirred by, evaluated per particle
-// per frame.
-//
-// Every component depends only on the *other* two axes, which makes the
-// divergence ∂x/∂x + ∂y/∂y + ∂z/∂z exactly zero — this is the
-// Arnold–Beltrami–Childress family of flows, and being divergence-free is the
-// point. A field with sinks would vacuum the whole cloud into a few knots
-// within seconds; an incompressible one shears it into filaments and sheets
-// and keeps them moving. Two octaves, each incompressible, so their sum is
-// too, for a dozen sin/cos — where the usual curl-of-noise field costs two
-// dozen noise fetches per particle.
-//
-// NebulaFlow wraps `t` after ten turns, so every factor of it has to be a multiple
-// of a tenth.
-static float3 nebulaFlow(float3 p, float t) {
-    float3 v = float3(sin(p.y * 1.7 + t) - cos(p.z * 1.3 - t * 0.7),
-                      sin(p.z * 1.9 - t * 0.8) - cos(p.x * 1.5 + t * 0.6),
-                      sin(p.x * 1.3 + t * 0.9) - cos(p.y * 1.7 - t * 0.5));
-    float3 q = p * 2.7;
-    v += 0.45 * float3(sin(q.y - t * 1.3) - cos(q.z + t * 1.1),
-                       sin(q.z + t * 1.5) - cos(q.x - t * 1.2),
-                       sin(q.x - t * 1.1) - cos(q.y + t * 1.4));
-    return v;
-}
-
-// The linear half of the display transform: exposure lifted by 1.15, vibrance by
-// 1.3. Being linear, it can be applied to each light before the lights are added
-// up, which leaves the final pass only the curve to work out per pixel. A channel
-// can come out negative; the curve clamps the sum.
-static float3 nebulaVivid(float3 light) {
-    return light * (1.15 * 1.30) - dot(light, float3(0.299, 0.587, 0.114)) * (1.15 * 0.30);
-}
-
-// Keeps one light small enough that a pile of a hundred still fits a half float.
-static float3 nebulaCap(float3 light) {
-    return light * min(1.0, 256.0 / max(max3(light.r, light.g, light.b), 1e-6));
-}
-
-// Trails: a sprite stretches along its own motion, which is what a camera does
-// with a moving light in a long exposure. `travel` is how far it moved while the
-// shutter was open, in half widths, capped so a comet stays a streak rather than
-// a line across the frame.
-static float nebulaStretch(float travel, constant VizUniforms& u) {
-    return 1.0 + min(travel, 16.0) * 0.45 * u.p[kNebulaTrails];
-}
-
-// The light of one mote, in particles.
-//
-// Heavy motes cross all the time, each of them over a thousand particles at the
-// default density. If their light simply added up, the bloom would flare at every
-// crossing. So a spot fills up: the more light the heavy motes already bring to
-// it, the less each of them adds. The others are too light to matter.
-static float nebulaCrowd(uint self, float3 vel, float size, const device NebulaParticle* state,
-                         constant ushort* weights, constant VizUniforms& u) {
-    float own = float(weights[self]);
-    if (self >= kNebulaHeavyMotes) { return own; }
-    // The sprite's half width in world units, where the distance to the camera
-    // cancels out, and its streak.
-    float extent = max(size, 0.5) * (kNebulaSpriteScale / kNebulaZoom);
-    float speed = length(vel);
-    float3 heading = vel / max(speed, 1e-4);
-    float stretch = nebulaStretch(speed * kNebulaShutter / extent, u);
-    float crowd = own;
-    for (uint i = 0; i < kNebulaHeavyMotes; i++) {
-        float3 d = (state[i].position.xyz - state[self].position.xyz) / extent;
-        float along = dot(d, heading);
-        float d2 = dot(d, d) - along * along * (1.0 - 1.0 / (stretch * stretch));
-        crowd += i == self ? 0.0 : float(weights[i]) * exp(-2.0 * d2);
+    if (f.birth.w > 0.0) {
+        // Behind the front dust thickens, first where there is most of it, and ahead of it what is there
+        // thins out in the same way. If either ended at the front, one would look at the face of a block.
+        float wide = isInner ? f.fresh : 0.5 * f.fresh;
+        float young = 1.0 - saturate(fabs(outside) / wide);
+        young *= young;
+        edge -= 0.75 * young;
+        m.dense *= exp(-6.0 * young);
+        if (!isInner) {
+            // The shell of a Drop lights what it comes up to.
+            float d = outside / 0.3;
+            m.seen = max(m.seen, saturate(1.5 * f.shock.w) * exp(-d * d));
+        }
+        room = min(room, max(0.9 * fabs(outside), 0.15 * wide));
     }
-    float full = crowd / kNebulaCrowdLimit;
-    return own / sqrt(1.0 + full * full);
-}
-
-// How close a light comes to the cutoff at its brightest: at 1 it is too faint
-// to draw at all.
-static float nebulaFaintness(float3 light) {
-    return min(kNebulaCutoff / max(max3(light.r, light.g, light.b), 1e-6), 1.0);
-}
-
-// The share of its light that a mote keeps, so that what it passes over doesn't
-// flash. Every pass lights a spot up once and leaves it dark once. So what
-// counts is how much light the mote brings to a spot and how fast it goes, and the
-// options can make that ten times as much and twelve times as fast. The more there
-// is of both, the less a mote gets of what is asked for. With the options at their
-// defaults only the loudest heavy motes lose some of their glare, on a Drop above
-// all.
-//
-// A spot is about 3° of the view, a twentieth of the canvas to either side. What is
-// larger than that doesn't bring more light to it.
-static float nebulaSpot(float3 light, float2 extent, float limit, constant VizUniforms& u) {
-    float covered = min(extent.x, 0.05) * min(extent.y, 0.05) / (0.04 * 0.05) * kNebulaSpriteFlux;
-    float haste = max(u.speed, 1.0) * max(u.p[kNebulaSwirl], 1.0);
-    return 1.0 / (1.0 + dot(light, float3(0.2126, 0.7152, 0.0722)) * covered * haste / limit);
-}
-
-// What the camera sees of a mote with this much light. `limit` is for nebulaSpot.
-static NebulaMote nebulaSeen(float3 pos, float3 vel, float size, float3 light, float limit,
-                             constant VizUniforms& u) {
-    float3 proj = nebulaProject(pos, u);
-    // Where the mote was a moment ago, through the same camera. The difference
-    // is its direction of travel *on screen*, which is what the sprite
-    // stretches along — projecting the offset rather than rotating the
-    // velocity by hand keeps the streak correct through the perspective divide
-    // and the camera roll for free.
-    float2 travel = proj.xy - nebulaProject(pos - vel * kNebulaShutter, u).xy;
-    float travelLen = length(travel);
-    float persp = proj.z;
-    float pixel = 2.0 / max(u.resolution.y, 1.0);
-
-    // Half width in square-space units. Floored at about a pixel so distant
-    // dust doesn't flicker in and out between frames, and capped so a single
-    // near mote can't cost a full-screen fill.
-    //
-    // The perspective factor is *itself* clamped before it scales the sprite:
-    // it reaches 4 for a mote that swings right up to the camera, against ~0.3
-    // for one out in the cloud, and letting that through unchecked turns every
-    // close pass into a solid disc over a third of the frame.
-    float halfSize = clamp(size * min(persp, 1.0) * kNebulaSpriteScale, 0.6 * pixel, 0.11);
-    float stretch = nebulaStretch(travelLen / halfSize, u);
-    // A streak spreads the same light over more pixels rather than adding
-    // light, so its intensity comes down with the square root of its length.
-    light /= sqrt(stretch);
-    // Atmospheric perspective: the perspective factor stands in for how near
-    // the mote is, so near ones run warm and bright, far ones cool and dim —
-    // the cue that makes an additive cloud read as a volume with a front and a
-    // back instead of a flat spray. Kept deliberately gentle: push the far tint
-    // any bluer and the whole back half of the cloud goes one color, throwing
-    // away the band-by-band hue the kernel just computed.
-    float near = clamp((persp - 0.20) * 3.4, 0.0, 1.0);
-    light *= mix(float3(0.74, 0.82, 1.02), float3(1.08, 1.00, 0.92), near);
-    // …and then defocus takes over. A sprite this close is spreading a fixed
-    // amount of light over a much larger area, so it has to dim as it grows,
-    // the same argument as the streak above. Together these two make a close
-    // pass read as a soft out-of-focus bokeh ball rather than a spotlight.
-    light *= (0.40 + 0.60 * near) * min(1.0, 0.45 / max(persp, 0.02));
-
-    NebulaMote m;
-    m.center = proj.xy;
-    m.along = travelLen > 1e-6 ? travel / travelLen : float2(1.0, 0.0);
-    m.extent = halfSize * float2(stretch, 1.0);
-    light *= nebulaSpot(light, m.extent, limit, u);
-    // The sprite ends where its two lobes, 1.45 high together, fall to the
-    // cutoff. They have no inverse to solve for that radius, so this is a fit,
-    // good to 2%.
-    float3 vivid = nebulaVivid(nebulaCap(light));
-    float reach = kNebulaSpriteReach * (1.0 - pow(nebulaFaintness(1.45 * vivid), 0.35));
-    m.light = half4(half3(vivid), half(reach));
-
-    // Blurring adds variances, so the glow is wider than the blur by the
-    // sprite it came from. Its profile is (1 - r²)^8, a Gaussian that ends:
-    // √20 sigmas out, with 20π/9 sigma² under it. This one can be solved for
-    // the radius where it falls to the cutoff.
-    float2 sigma = kNebulaGlowPixels * pixel;
-    sigma = sqrt(sigma * sigma + kNebulaSpriteVariance * m.extent * m.extent);
-    float3 glow = light * (kNebulaGlowGain * kNebulaSpriteFlux * m.extent.x * m.extent.y
-                           / (6.98 * sigma.x * sigma.y));
-    m.glowExtent = 4.472 * sigma;
-    m.glow = half4(half3(nebulaCap(glow)), half(sqrt(1.0 - pow(nebulaFaintness(glow), 1.0 / 8.0))));
+    m.streaks = 0.0;
+    if (edge > 0.42 || born < 0.10) {
+        // Close enough for the finer grain to matter
+        m.streaks = nebulaStreaks(m.at, m.star, f.flow, m.small, grain);
+        edge += 0.23 * m.streaks * (1.0 - 0.7 * m.close);
+        if (born < 0.10) {
+            float lump = 0.5 - 2.5 * born + 0.62 * m.streaks * min(3.0 * f.fall.x, 1.0);
+            edge = max(edge, lump) + 0.04 * f.fall.x * exp(-40.0 * (edge - lump) * (edge - lump));
+        }
+        room = 1.1 * max(0.5 - edge, 0.0);
+    }
+    m.edge = edge;
+    m.room = room;
     return m;
 }
 
-// Cheap 3D → pseudo-random hash in 0…1. Which particles are alike follows from
-// this function, so NebulaCloud.swift has to change along with it.
-static float nebulaHash(float3 p) {
-    p = fract(p * float3(443.897, 441.423, 437.195));
-    p += dot(p, p.yzx + 19.19);
-    return fract((p.x + p.y) * p.z);
+// What is seen of the dust: light from its edges, light from the rest of it, how far away that is times how
+// much there is of it, and how much of what is behind it all gets through
+fragment float4 nebulaMarch(FSQuadOut in [[stage_in]], constant NebulaFrame& f [[buffer(0)]],
+                            constant float4* stars [[buffer(1)]], constant float4& size [[buffer(2)]],
+                            texture3d<float> inner [[texture(0)]], texture3d<float> outer [[texture(1)]],
+                            texture3d<float> grain [[texture(2)]]) {
+    // One of four pixels each time
+    float2 at = floor(in.position.xy) * 2.0 + float2(f.turnX, f.turnY) + 0.5 + float2(f.jitterX, f.jitterY);
+    float3 ray = nebulaRay(float2(at.x / size.x * 2.0 - 1.0, 1.0 - at.y / size.y * 2.0), f);
+    ray /= ray.z;
+    float slant = length(ray);
+    float rims = 0.0, body = 0.0, through = 1.0, deep = 0.0;
+    float z = kNebulaNear, last = z, before = 0.0, stride = 0.0;
+    bool isIn = false;
+    // It takes as many steps for the last tenth as for all the rest, so that counts as nothing.
+    const float cut = 0.1;
+    // Whoever skims along a lot of thin dust gives up at some point and sees what is behind it. With more
+    // steps there are more crumbs in front of the gas, and on a Drop in the bowl they take the most time.
+    for (int i = 0; i < 24 && z < kNebulaFar && through > cut; i++) {
+        float3 p = f.eye.xyz + ray * (z - f.eye.z);
+        float outside = nebulaOutside(p, f, grain), small = log2(z * float(grain.get_width()) / size.y);
+        NebulaDust m = outside < 0.0 ? nebulaDustAt(p, outside, f, stars, size.z, small, inner, grain)
+                                     : nebulaDustAt(p, outside, f, stars + 4, size.z, small, outer, grain);
+        if (m.edge < (isIn ? 0.49 : 0.5)) {
+            (last = z, before = m.edge, isIn = false);
+            z += max(m.room / slant, m.edge > 0.45 ? 0.009 * z : 0.014 * z);
+            continue;
+        }
+        if (!isIn) {
+            // Back to where it begins. Everybody who looks this way finds the same place, so there is no
+            // grain.
+            isIn = true;
+            stride = 0.011 * z;
+            if (i > 0) { z = mix(last, z, saturate((0.5 - before) / (m.edge - before))) + 0.3 * stride; }
+            continue;
+        }
+        float dust = nebulaDust(m.edge, m.close);
+        // Darker where there is more of it on the side of the star
+        float3 nearer = m.at + normalize(m.star - m.at) * 0.03;
+        float rise = 0.20 * (nebulaStreaks(nearer, m.star, f.flow, m.small, grain) - m.streaks);
+        float shade = exp(-4.0 * nebulaDust(m.edge + 1.6 * rise, m.close));
+        float opaque = through * (1.0 - exp(-34.0 * dust * m.dense * stride * slant));
+        float fall = nebulaFall(p - m.star);
+        rims += opaque * m.seen * fall * shade;
+        body += opaque * (0.035 * saturate(0.5 + 2.5 * m.streaks) + 0.16 * sqrt(m.seen) * fall);
+        deep += opaque * z;
+        through -= opaque;
+        z += stride;
+        stride *= 1.25;
+    }
+    return float4(rims, body, deep, max(through - cut, 0.0)) / (1.0 - cut);
 }
 
-// Seeds one mote, from the index of a particle it stands for.
-kernel void nebulaSeed(device NebulaParticle* out [[buffer(1)]],
-                       constant ushort* seeds [[buffer(6)]],
-                       uint gid [[thread_position_in_grid]]) {
-    uint index = seeds[gid];
-    float fi = float(index);
-    float h1 = nebulaHash(float3(fi, 1.7, 9.2));
-    float h2 = nebulaHash(float3(fi, 5.1, 2.3));
-    float h3 = nebulaHash(float3(fi, 8.9, 4.4));
-    float h4 = nebulaHash(float3(fi, 3.3, 7.7));
-    float h5 = nebulaHash(float3(fi, 6.6, 1.1));
-    float h6 = nebulaHash(float3(fi, 2.2, 5.5));
-
-    // A uniform direction on the sphere, analytically: z uniform in -1…1 and
-    // the azimuth uniform gives equal area per band of z. (The CPU version
-    // rejection-sampled the unit cube; a kernel wants no loops.)
-    float z = h1 * 2.0 - 1.0;
-    float a = h2 * 6.28318;
-    float ring = sqrt(max(1.0 - z * z, 0.0));
-    float3 dir = float3(ring * cos(a), z, ring * sin(a));
-
-    // Orbit axis: perpendicular to the direction, so the particle circles its
-    // body's center in its own plane.
-    float3 axis = cross(dir, normalize(float3(h3, h4, h5) - 0.5 + 1e-3));
-    axis = length(axis) > 0.01 ? normalize(axis) : float3(0.0, 1.0, 0.0);
-
-    float radius = mix(0.6, 1.4, h4);
-    NebulaParticle p;
-    p.position = float4(dir * radius, 0.0);
-    p.velHeat = float4(0.0);
-    p.dirSpin = float4(dir, mix(0.15, 0.9, h5) * (h6 < 0.5 ? -1.0 : 1.0));
-    // Bands are dealt round-robin by index, so however many particles there
-    // are, they cover the whole spectrum evenly — which is what makes the
-    // Density control safe to move at will.
-    p.axisBand = float4(axis, float(index % 64u));
-    p.traits = float4(h3 * 6.28318, mix(0.7, 1.35, h6), h2, 0.0);
-    out[gid] = p;
+// How far away the dust is that `nebulaMarch` has seen. That goes along with how much there is, because these
+// pictures are mixed and filtered: halfway between an edge and the open sky there is still the edge, and not
+// something in between that has neither.
+static float nebulaFarOff(float4 dust) {
+    return dust.w < 0.999 ? clamp(dust.z / (1.0 - dust.w), kNebulaNear, kNebulaFar) : kNebulaFar;
 }
 
-// Advances one mote. This is the whole simulation; there is no CPU side.
-kernel void nebulaStep(const device NebulaParticle* inState [[buffer(0)]],
-                       device NebulaParticle* out [[buffer(1)]],
-                       constant VizUniforms& u [[buffer(2)]],
-                       constant float* bands [[buffer(3)]],
-                       device NebulaMote* motes [[buffer(5)]],
-                       constant ushort* weights [[buffer(7)]],
-                       constant float& flowTime [[buffer(8)]],
-                       uint gid [[thread_position_in_grid]]) {
-    NebulaParticle p = inState[gid];
-    // One hitch (a window drag, a debugger pause) must not fling the cloud
-    // apart; the host already clamps dt to 100 ms, this clamps it to a step
-    // the spring below is unconditionally stable at.
-    float dt = min(u.dt, 1.0 / 20.0);
+// ---- the last picture and this one
 
-    // Clamped rather than trusted: the band index is the one field that
-    // indexes another buffer, and the seed is the only thing that ever sets it.
-    int band = clamp(int(p.axisBand.w), 0, 63);
-    int body = nebulaBody(band);
-    // In silence the cloud goes on glowing by itself.
-    float rest = 0.3 * smoothstep(0.15, 0.0, u.level);
-    float energy = min(bands[band] * u.sensitivity + rest, 1.4);
-    float phase = p.traits.x;
-    float bias = p.traits.y;
-    float seed = p.traits.z;
-
-    float swirl = u.p[kNebulaSwirl];
-    float form = u.p[kNebulaForm];
-    float impact = u.p[kNebulaImpact];
-    float density = clamp(u.p[kNebulaDensity], 0.0, 1.0);
-    // Reduce Motion damps the transient features on the CPU, but turbulence
-    // and impulses are structural — they have to be told.
-    float calm = mix(1.0, 0.35, u.reduceMotion);
-    // What twinkles, answers the hi-hats and flies off as a comet is dust. A heavy
-    // mote lights up several degrees of the view, and if it did all that, it would
-    // flash.
-    float dust = gid < kNebulaHeavyMotes ? 0.0 : 1.0;
-    float hats = u.trebleBeat * dust;
-
-    float3 pos = p.position.xyz;
-    float3 vel = p.velHeat.xyz;
-    float heat = p.velHeat.w;
-    float3 gAxis = nebulaGalacticAxis(u);
-    float3 coreCenter = nebulaOrbCenter(0, u);
-    float3 center = body == 0 ? coreCenter : nebulaOrbCenter(body, u);
-    float here = length(pos - center);
-
-    // ---- orbit: rotate the particle's direction around its own axis
-    float3 axis = p.axisBand.xyz;
-    float spin = p.dirSpin.w;
-    float rate = 0.25 + energy * (0.6 + 0.4 * dust);
-    if (body == 0) {
-        rate *= 0.55;
-    } else if (body == 2) {
-        rate *= 1.6;
-    } else {
-        // Mids share the galactic axis (blended with a little per-particle
-        // tilt for disc thickness) and all turn the same way; inner particles
-        // orbit faster than outer ones, shearing the disc into spiral streaks
-        // like a galaxy's differential rotation.
-        axis = normalize(gAxis + axis * 0.22);
-        spin = fabs(spin);
-        rate *= 1.5 / (0.45 + here);
-    }
-    float3 dir = normalize(rotateAround(p.dirSpin.xyz, axis, spin * rate * dt * swirl * u.speed));
-
-    // ---- where this particle would like to be: its band's energy sets a
-    // distance from its body's center, and the body's shape bends the offset.
-    float target;
-    if (body == 0) {
-        target = 0.40 + 0.9 * energy + 0.6 * u.beat;
-    } else if (body == 2) {
-        target = 0.80 + 1.3 * energy + 0.5 * hats;
-    } else {
-        target = 0.60 + 1.2 * energy + 0.35 * u.beat;
-    }
-    // Per-particle radius bias (Form): shells become ragged clouds instead of
-    // crisp spheres.
-    target *= 1.0 + (bias - 1.0) * form;
-
-    float3 offset = dir * target;
-    if (body == 1) {
-        // Flatten the mid shell into a disc by squashing the component along
-        // the galactic axis...
-        offset -= gAxis * dot(offset, gAxis) * 0.55;
-        // ...then warp it like a real galaxy: an m=2 corrugation that slowly
-        // precesses, lifting opposite edges out of the plane (Form).
-        float azimuth = atan2(offset.z, offset.x);
-        offset += gAxis * (0.14 * form * sin(2.0 * azimuth + u.time * 0.35) * target);
-    } else if (body == 0) {
-        // The core's stretch axis tumbles slowly; beats elongate the core
-        // along it, so it reads as a pulsing ellipsoid, not a static ball.
-        float3 stretchAxis = normalize(float3(sin(u.time * 0.11), 0.35, cos(u.time * 0.13)));
-        offset += stretchAxis * dot(offset, stretchAxis) * (form * (0.30 + 0.35 * u.beat));
-    }
-    float3 goal = center + offset;
-
-    // ---- forces
-    // A spring toward the goal, so the body's shape is a destination rather
-    // than a position: heavier for the core, looser for the disc and halo.
-    float stiffness = body == 0 ? 26.0 : 16.0;
-    vel += (goal - pos) * stiffness * dt;
-
-    // Incompressible turbulence, opened up by the mids and any onset, its
-    // scroll rate set by the treble (NebulaFlow adds that up). This is what makes
-    // the cloud look alive between hits.
-    float flowAmp = u.p[kNebulaTurbulence] * calm
-                  * (0.30 + 1.1 * min(u.mid * u.sensitivity, 1.2) + 0.9 * u.flux);
-    vel += nebulaFlow(pos * (0.9 + 0.35 * seed) + float3(0.0, seed * 7.0, 0.0), flowTime)
-         * flowAmp * dt;
-
-    // Comets: every hi-hat/snare transient flings a hashed ~30% of the halo
-    // outward. An impulse, not a force — the drag below is what reels it in.
-    float3 outward = normalize(pos - center + 1e-4);
-    if (body == 2 && dust > 0.5 && u.trebleHit > 0.5 && fract(phase) < 0.3) {
-        vel += outward * (2.2 + 2.8 * energy) * impact * calm;
-        heat = max(heat, 0.9);
-    }
-
-    // The shockwave: a front expanding out of the core and fading as it goes —
-    // stateless, and the same construction the background's ring uses, so the
-    // particles and the background ride the same wave.
-    float shockway = nebulaShockway(u);
-    float shockD = length(pos - coreCenter) - shockway * 3.0;
-    float shock = exp(-shockD * shockD * 3.0) * (1.0 - shockway) * (1.0 - shockway) * u.beatStrength * impact;
-    vel += normalize(pos - coreCenter + 1e-4) * shock * 12.0 * calm * dt;
-    heat = max(heat * exp(-dt * 3.0), shock);
-
-    // Drag: without it the spring rings forever and the turbulence keeps
-    // accumulating. Tuned with the stiffness above for a slightly
-    // underdamped, springy settle.
-    vel *= exp(-dt * (body == 0 ? 6.0 : 4.2));
-    pos += vel * dt;
-
-    // Nothing escapes: a particle blown far enough out is pulled back to the
-    // shell rather than left to fly off forever.
-    float3 rel = pos - center;
-    float far = length(rel);
-    if (far > 6.0) {
-        pos = center + rel * (6.0 / far);
-        vel *= 0.4;
-    }
-
-    // ---- appearance
-    // Sprites shrink as the count rises: a dense cloud should read as fine
-    // dust, a sparse one as distinct motes.
-    //
-    // Glow above 1 grows them by its square root: at two and a half times the
-    // size, every mote that passed lit up a sixth of the canvas.
-    float glow = u.p[kNebulaGlow];
-    float sizeScale = min(glow, sqrt(glow)) * mix(1.5, 0.45, density);
-    float size;
-    if (body == 0) {
-        // no more than this on the beat: the heavy ones are most of the light
-        size = sizeScale * (1.4 + 4.5 * energy) * (1.0 + 0.25 * u.beat);
-    } else if (body == 2) {
-        float flicker = 0.55 + 0.45 * sin(phase + u.time * 30.0);
-        size = sizeScale * (0.9 + 2.6 * energy + 2.2 * hats * flicker);
-    } else {
-        float flicker = 0.75 + 0.25 * sin(phase + u.time * 18.0) * dust;
-        size = sizeScale * (1.1 + 3.6 * energy + 1.6 * u.presence * u.sensitivity * flicker);
-    }
-    size *= 1.0 + 0.9 * heat;
-
-    // Hue comes from three things rather than one. The particle's *band* lays
-    // the spectrum out across the cloud; its *body* gets its own arc of the
-    // palette, so core, disc and halo read as three materials instead of one
-    // gradient; and its own *speed* shifts it forward along the palette, which
-    // turns motion itself into visible iridescence.
-    float speedNow = length(vel);
-    float bodyHue = body == 0 ? -0.06 : (body == 1 ? 0.16 : 0.42);
-    float hue = float(band) / 64.0 * 0.55 + bodyHue
-              + u.time * 0.012 + u.centroid * 0.35
-              + min(speedNow, 6.0) * 0.045 + 0.04 * sin(phase);
-    float3 col = cosPalette(hue, u);
-    // Saturate rather than wash out. The CPU version mixed toward white as a
-    // band got loud, which is backwards in an HDR pipeline: brightness belongs
-    // in the magnitude, and the tonemap turns a hot enough color white by
-    // itself. Here energy pushes vibrance *up* and exposure with it, so a loud
-    // cloud gets more colorful instead of less.
-    float luma = dot(col, float3(0.299, 0.587, 0.114));
-    col = max(mix(float3(luma), col, 1.15 + 0.35 * energy), 0.0);
-    col *= 0.45 + 1.5 * energy;
-    // Heat is the one thing that does go white-hot: comet flares and the
-    // shockwave front.
-    col = mix(col, float3(1.0, 0.94, 0.86), min(heat * 0.8, 0.8));
-
-    float alpha;
-    if (body == 0) {
-        alpha = 0.16 + 0.84 * energy;
-    } else if (body == 2) {
-        alpha = 0.06 + 0.94 * min(energy + hats * 0.6 + heat * 0.5, 1.2);
-    } else {
-        alpha = 0.10 + 0.90 * min(energy + 0.25 * u.flux * dust, 1.1);
-    }
-    // The additive pile-up scales with the count, so per-particle intensity
-    // has to come down as Density goes up or a dense cloud is just a white
-    // disc with a rim.
-    alpha *= mix(0.90, 0.30, density);
-    alpha *= nebulaCrowd(gid, vel, size, inState, weights, u);
-    motes[gid] = nebulaSeen(
-        pos, vel, size, col * alpha,
-        dust > 0.5 ? kNebulaDustLight : kNebulaHeavyLight * paletteRoom(u), u);
-
-    p.position = float4(pos, 0.0);
-    p.velHeat = float4(vel, heat);
-    p.dirSpin = float4(dir, p.dirSpin.w);
-    out[gid] = p;
+// Sharp between the texels: Catmull and Rom, in five looks.
+static float4 nebulaSharp(texture2d<float> from, float2 uv, float2 size) {
+    float2 at = uv * size, middle = floor(at - 0.5) + 0.5, t = at - middle;
+    float2 w0 = t * (-0.5 + t * (1.0 - 0.5 * t)), w1 = 1.0 + t * t * (-2.5 + 1.5 * t);
+    float2 w2 = t * (0.5 + t * (2.0 - 1.5 * t)), w3 = t * t * (-0.5 + 0.5 * t);
+    float2 w12 = w1 + w2, p12 = (middle + w2 / w12) / size;
+    float2 p0 = (middle - 1.0) / size, p3 = (middle + 2.0) / size;
+    float4 c = from.sample(nebulaClamp, float2(p12.x, p0.y)) * w12.x * w0.y
+             + from.sample(nebulaClamp, float2(p0.x, p12.y)) * w0.x * w12.y
+             + from.sample(nebulaClamp, p12) * w12.x * w12.y
+             + from.sample(nebulaClamp, float2(p3.x, p12.y)) * w3.x * w12.y
+             + from.sample(nebulaClamp, float2(p12.x, p3.y)) * w12.x * w3.y;
+    float all = w12.x * w0.y + w0.x * w12.y + w12.x * w12.y + w3.x * w12.y + w12.x * w3.y;
+    return max(c / all, 0.0);
 }
 
-// The disc's dust lane: a dark band lying in the disc's own plane, like the
-// obscuring dust in an edge-on galaxy. It *removes* light instead of adding it,
-// which is what gives the particle field somewhere to be dense — and it tracks
-// the disc's tilt for free, because its direction is the projected galactic axis
-// rather than a fixed screen angle. Returns the share of the light behind it that
-// gets through at a point in square space.
-static float nebulaDust(float2 at, constant VizUniforms& u) {
-    float3 disc = nebulaOrbCenter(1, u);
-    float2 center = nebulaProject(disc, u).xy;
-    float2 tilt = nebulaProject(disc + nebulaGalacticAxis(u) * 0.6, u).xy - center;
-    float2 across = length(tilt) > 1e-4 ? normalize(tilt) : float2(0.0, 1.0);
-    float2 rel = at - center;
-    float lane = dot(rel, across);
-    float along = length(rel - across * lane);
-    return 1.0 - 0.45 * exp(-lane * lane * 30.0) * smoothstep(1.7, 0.15, along)
-         * (0.35 + 0.65 * u.p[kNebulaHalos]);
+// Where `p` was in the last picture
+static float2 nebulaBefore(float3 p, constant NebulaFrame& f) {
+    float3 from = p - f.eyeBefore.xyz;
+    float2 ndc = float2(dot(from, f.rightBefore.xyz) / f.rightBefore.w,
+                        dot(from, f.upBefore.xyz) / f.upBefore.w)
+               * f.eyeBefore.w / max(dot(from, f.aheadBefore.xyz), 0.01);
+    return float2(0.5 + 0.5 * ndc.x, 0.5 - 0.5 * ndc.y);
 }
 
-// The smoke is fbm that repeats, which lets one small tile hold all of it. The
-// tile is 16 of fbm's cells wide, and the part of the sky the vignette leaves lit
-// is never more than twelve and a half across, so no frame shows a cell twice.
-constant float kNebulaSmokeCells = 16.0;
-
-kernel void nebulaSmoke(texture2d<half, access::write> target [[texture(0)]],
-                        uint2 gid [[thread_position_in_grid]]) {
-    float2 at = (float2(gid) + 0.5) / float(target.get_width());
-    float v = 0.0, amp = 0.5, cells = kNebulaSmokeCells;
-    for (int i = 0; i < 4; i++) {
-        // Every octave has exactly twice the cells of the last one, or it would
-        // not meet itself at the edge of the tile. The shift keeps the grids of
-        // the octaves from lining up.
-        float2 p = (at + 0.37) * cells;
-        float2 f = fract(p);
-        f = f * f * (3.0 - 2.0 * f);
-        // Two opposite corners of the cell, wrapped at the edge of the tile, and
-        // counted from `cells` up so that no two octaves share a random value.
-        float2 a = cells + fmod(floor(p), cells), b = cells + fmod(floor(p) + 1.0, cells);
-        v += amp * mix(mix(hash21(a), hash21(float2(b.x, a.y)), f.x),
-                       mix(hash21(float2(a.x, b.y)), hash21(b), f.x), f.y);
-        cells *= 2.0;
-        amp *= 0.5;
+// How new it is what is at `p`: 1 around the front, where dust comes and goes, and at the wall of a cavity
+static float nebulaNews(float3 p, constant NebulaFrame& f, constant float4* stars, texture3d<float> grain) {
+    float news = 0.0, outside = nebulaOutside(p, f, grain);
+    if (f.birth.w > 0.0) {
+        news = smoothstep(-f.fresh - 0.3, -f.fresh, outside)
+             * (1.0 - smoothstep(0.5 * f.fresh, 0.5 * f.fresh + 0.1, outside));
     }
-    target.write(half4(half(v)), gid);
-}
-
-// The tile's stand-in for fbm(p).
-static float nebulaSmokeAt(texture2d<half> tile, float2 p) {
-    constexpr sampler s(filter::linear, address::repeat);
-    return tile.sample(s, p / kNebulaSmokeCells).r;
-}
-
-// Everything behind the cloud but the stars and the scope. The finest thing here
-// is the last octave of the smoke, two and a half texels to a lump, so a target
-// much smaller than this one could no longer hold it.
-kernel void nebulaSky(texture2d<half, access::write> target [[texture(0)]],
-                      texture2d<half> tile [[texture(1)]],
-                      constant VizUniforms& u [[buffer(0)]],
-                      uint2 gid [[thread_position_in_grid]]) {
-    float2 uv = (float2(gid) + 0.5) / float2(target.get_width(), target.get_height()) * 2.0 - 1.0;
-    uv.y = -uv.y; // texture rows run top-down
-    uv.x *= u.resolution.x / max(u.resolution.y, 1.0);
-    float r = length(uv);
-    float halos = u.p[kNebulaHalos];
-
-    // Where the three bodies are on screen this frame, through the same camera
-    // the particles use, so every background feature sits behind the right orb.
-    float2 orbC[3];
-    for (int i = 0; i < 3; i++) {
-        orbC[i] = nebulaProject(nebulaOrbCenter(i, u), u).xy;
+    bool isInner = outside < 0.0;
+    float4 part = isInner ? f.inner : f.outer;
+    if (part.y > 0.0) {
+        float off = nebulaCleared(p - stars[isInner ? 0 : 4].xyz, p, part.x, grain);
+        news = max(news, part.y * (1.0 - smoothstep(0.15, 0.4, off)));
     }
-
-    // near-black base that slowly cycles hue instead of sitting on a fixed
-    // navy, so even quiet passages drift through color
-    float3 col = float3(0.004) + cosPalette(u.time * 0.006 + 0.5 * u.centroid, u) * 0.014;
-
-    // slow smoky nebula, breathing with the bass (two fbm fields multiplied and
-    // drifting in different directions gives the billowing look)
-    float t = u.time * u.speed;
-    float smoke = nebulaSmokeAt(tile, uv * 1.6 + float2(t * 0.06, -t * 0.04));
-    smoke *= nebulaSmokeAt(tile, uv * 3.1 - float2(0.0, t * 0.08));
-    col += cosPalette(0.15 + u.centroid * 0.3 + u.time * 0.008, u) * smoke
-         * (0.22 + 0.42 * u.bass * u.sensitivity);
-
-    // A second cloud half a palette away from the first, riding the high-mids
-    // and drifting the other way. One hue is a tinted fog; two interleaved
-    // hues is a nebula — this is the cheapest big win in the whole frame.
-    float veil = nebulaSmokeAt(tile, rot2(uv, 2.1) * 2.4 - float2(t * 0.017, t * 0.011));
-    col += cosPalette(0.65 + u.centroid * 0.3 + u.time * 0.008, u) * veil * veil
-         * (0.16 + 0.38 * clamp(u.highMid * u.sensitivity, 0.0, 1.2));
-
-    // counter-drifting wisp layer riding the low-mids
-    float wisp = nebulaSmokeAt(tile, rot2(uv, 0.7) * 2.2 + float2(-t * 0.025, t * 0.018));
-    col += cosPalette(0.45 + u.centroid * 0.2, u) * wisp * wisp
-         * (0.12 + 0.32 * u.lowMid * u.sensitivity);
-
-    // one colored halo behind each body, which breathes with its register. Each
-    // halo's hue drifts on its own. They are far too wide to follow a drum.
-    float3 lobeGain = float3(0.30 * u.bass, 0.32 * u.mid, 0.30 * u.treble) * u.sensitivity;
-    for (int i = 0; i < 3; i++) {
-        float2 d = uv - orbC[i];
-        float lobe = exp(-dot(d, d) * (i == 0 ? 2.2 : 3.0));
-        // Saturated before it is added: a wash this broad is the frame's main
-        // source of color, and the palette's raw value is too pale to survive
-        // the tone curve.
-        float3 wash = cosPalette(0.08 + 0.38 * float(i) + u.time * 0.012 + u.centroid * 0.25, u);
-        float washLuma = dot(wash, float3(0.299, 0.587, 0.114));
-        wash = max(mix(float3(washLuma), wash, 1.25), 0.0);
-        // the Halos slider fades the washes from off to double strength
-        col += wash * lobe * (0.035 + lobeGain[i]) * 0.45 * halos;
-    }
-
-    col *= nebulaDust(uv, u);
-
-    // soft core glow riding along with the bass orb. Only its middle pulses on the
-    // beat: all of it is wide enough to flash in a light palette.
-    float rb = length(uv - orbC[0]);
-    col += cosPalette(0.5, u)
-         * ((0.05 + 0.20 * u.bass * u.sensitivity) * smoothstep(0.9, 0.0, rb)
-            + 0.30 * u.beat * smoothstep(0.45, 0.0, rb)) * 0.35;
-
-    // shockwave: a ring that expands outward from the core after every beat and
-    // fades as it goes — the flat-screen half of the wave the kernel drives
-    // through the particles, erupting from the same bass orb. Its way begins where
-    // the picture is brightest already, and twice as wide it flashed there in Mono
-    // and with a light cover.
-    float shockway = nebulaShockway(u);
-    float shock = exp(-pow((rb - shockway * 1.5) * 14.0, 2.0))
-                * (1.0 - shockway) * (1.0 - shockway) * u.beatStrength;
-    // the Impact slider scales the ring along with the particle wave, but a light
-    // palette takes less of what is above 1
-    float impact = u.p[kNebulaImpact];
-    shock *= min(impact, 1.0) + max(impact - 1.0, 0.0) * paletteRoom(u);
-    // nebulaHaze blooms the sky, and this keeps the ring from growing brighter with Glow
-    float bloom = 0.85 * float(kNebulaGlowGain);
-    shock *= (1.0 + bloom) / (1.0 + bloom * max(u.p[kNebulaGlow], 1.0));
-    col += cosPalette(0.12 + u.centroid * 0.25, u) * shock * 0.45;
-
-    col *= smoothstep(2.0, 0.5, r);
-    target.write(half4(half3(col), 1.0h), gid);
+    return news;
 }
 
-// Every light below is a quad or a ribbon with a profile that ends at its edge,
-// added to whatever else falls on the pixel.
-struct NebulaLightOut {
-    float4 position [[position]];
-    // Where in the profile this is: 0 in the middle of the light.
-    half2 local [[center_no_perspective]];
-    half3 light [[flat]];
+fragment float4 nebulaResolve(FSQuadOut in [[stage_in]], constant NebulaFrame& f [[buffer(0)]],
+                              constant float4* stars [[buffer(1)]], constant float4& size [[buffer(2)]],
+                              texture2d<float> fresh [[texture(0)]], texture2d<float> past [[texture(1)]],
+                              texture3d<float> grain [[texture(2)]]) {
+    float2 at = floor(in.position.xy), turn = float2(f.turnX, f.turnY);
+    float2 freshSize = float2(fresh.get_width(), fresh.get_height());
+    float2 uvFresh = ((at - turn) * 0.5 + 0.5) / freshSize;
+    bool isMine = all(fmod(at, 2.0) == turn);
+    float4 now = fresh.sample(nebulaClamp, uvFresh);
+    if (f.stir >= 1.0) { return now; }
+    float2 ndc = float2((at.x + 0.5) / size.x * 2.0 - 1.0, 1.0 - (at.y + 0.5) / size.y * 2.0);
+    float3 p = nebulaPoint(ndc, nebulaFarOff(now), f);
+    bool isInner = f.birth.w > 0.0 && length(p - f.birth.xyz) < f.birth.w;
+    float3 was = p;
+    if (!isInner && f.fall.x != f.fall.y) {
+        // What is here now was a little further out, or in. That is found in one step, because it is so
+        // little.
+        was += nebulaSource(p, f, f.fall.x, grain) - nebulaSource(p, f, f.fall.y, grain);
+    }
+    float2 uv = nebulaBefore(was, f);
+    if (any(uv < 0.0) || any(uv > 1.0)) { return now; }
+    float4 then = nebulaSharp(past, uv, float2(past.get_width(), past.get_height()));
+    then.zw = past.sample(nebulaClamp, uv).zw;
+    float share = isMine ? f.stir : 0.0, news = 0.0;
+    if (f.birth.w > 0.0 || max(f.inner.y, f.outer.y) > 0.0) {
+        // Something new, or something that is gone
+        news = max(nebulaNews(p, f, stars, grain),
+                   nebulaNews(nebulaPoint(ndc, nebulaFarOff(then), f), f, stars, grain));
+    }
+    // What is left of the last picture can't be far from everything that is seen around here now. Where it
+    // is, all four pixels change and not only the one whose turn it is, or there would be a screen of dots.
+    float4 sum = 0.0, squares = 0.0;
+    for (int i = 0; i < 9; i++) {
+        float2 d = float2(i % 3 - 1, i / 3 - 1);
+        float4 next = fresh.sample(nebulaClamp, uvFresh + d / freshSize);
+        float share = (2.0 - fabs(d.x)) * (2.0 - fabs(d.y)) / 16.0;
+        sum += share * next;
+        squares += share * next * next;
+    }
+    float4 room = sqrt(max(squares - sum * sum, 0.0)) * mix(2.2, 1.4, news) + 0.006;
+    then = clamp(then, sum - room, sum + room);
+    if (news > 0.01) {
+        now = mix(now, sum, news);
+        share = max(share, news);
+    }
+    return mix(then, now, share);
+}
+
+// ---- the picture
+
+// What the three gases look like in one part of the cloud: sulfur at the edges of the dust, hydrogen in most
+// of it and oxygen close to the stars, as the telescopes map them.
+struct NebulaMix {
+    float3 rims, pale, gas, hot;
+    float3 ember;  // of the place where a star will be born
+    float3 share;  // of the light that each of the three has
 };
 
-static float4 nebulaPosition(float2 at, constant VizUniforms& u) {
-    return float4(at.x * u.resolution.y / max(u.resolution.x, 1.0), at.y, 0.0, 1.0);
+// In the order of StarNursery.sites
+constant NebulaMix kNebulaOwn[6] = {
+    { float3(1.00, 0.50, 0.17), float3(1.00, 0.84, 0.62), float3(0.66, 0.25, 0.11),
+      float3(0.01, 0.30, 0.50), float3(0.0), float3(1.02, 0.52, 0.37) },
+    { float3(1.00, 0.42, 0.14), float3(1.00, 0.80, 0.58), float3(0.76, 0.27, 0.16),
+      float3(0.04, 0.26, 0.60), float3(0.0), float3(0.84, 0.44, 0.26) },
+    { float3(1.00, 0.36, 0.26), float3(1.00, 0.78, 0.74), float3(0.72, 0.12, 0.22),
+      float3(0.08, 0.30, 0.62), float3(0.0), float3(0.79, 0.84, 0.17) },
+    { float3(1.00, 0.40, 0.16), float3(1.00, 0.84, 0.64), float3(0.84, 0.28, 0.13),
+      float3(0.02, 0.44, 0.56), float3(0.0), float3(0.85, 0.62, 0.35) },
+    { float3(1.00, 0.44, 0.20), float3(1.00, 0.84, 0.66), float3(0.74, 0.19, 0.17),
+      float3(0.04, 0.42, 0.48), float3(0.0), float3(0.85, 0.66, 0.32) },
+    { float3(1.00, 0.46, 0.22), float3(1.00, 0.80, 0.60), float3(0.76, 0.12, 0.16),
+      float3(0.20, 0.24, 0.60), float3(0.0), float3(1.55, 1.55, 0.66) },
+};
+
+// Where in each Palette the colors of the rims, of the gas and of the hot gas are, and how far the next part
+// goes on from there. Prism is good everywhere, and the four colors of a cover take turns. The others have
+// stretches that are dark or gray.
+constant float4 kNebulaPlaces[7] = {
+    float4(0.05, 0.32, 0.62, 0.13), float4(0.94, 0.44, 0.07, 0.002), float4(0.03, 0.57, 0.86, 0.01),
+    float4(0.10, 0.47, 0.62, 0.005), float4(0.00, 0.26, 0.12, 0.00), float4(0.0),
+    float4(0.25, 0.00, 0.50, 0.25),
+};
+
+// The color of a Palette as that of a light: as bright as `light` if its hue can be, and with less gray in
+// it. A pure blue has hardly any light that would show its shape, so none is quite pure.
+static float3 nebulaTone(float t, float light, float top, constant VizUniforms& u) {
+    float3 c = max(cosPalette(t, u), 0.0);
+    float most = max(c.r, max(c.g, c.b));
+    c = mix(c - 0.6 * min(c.r, min(c.g, c.b)), float3(most), 0.10);
+    return c * min(light / max(dot(c, float3(0.2126, 0.7152, 0.0722)), 0.001),
+                   top / max(max(c.r, max(c.g, c.b)), 0.001));
 }
 
-// Corner `vid` of a quad that reaches `reach` times `extent` from its center.
-//
-// A quad rather than a Metal point sprite, so that it can be *oriented*. A point
-// sprite is always an axis-aligned square, and never wider than 511 pixels,
-// which rules out the streaks.
-static NebulaLightOut nebulaQuad(uint vid, float2 center, float2 along, float2 extent, float reach,
-                                 half3 light, constant VizUniforms& u) {
-    float2 local = float2((vid & 1u) != 0u ? reach : -reach, (vid & 2u) != 0u ? reach : -reach);
-    float2 offset = local * extent;
-    NebulaLightOut out;
-    out.position = nebulaPosition(center + along * offset.x + float2(-along.y, along.x) * offset.y, u);
-    out.local = half2(local);
-    out.light = light;
+static NebulaMix nebulaMix(constant VizUniforms& u, int site) {
+    NebulaMix m = kNebulaOwn[clamp(site, 0, 5)];
+    // As much blue as green, or `mildRed` makes a yellow of it.
+    m.ember = float3(0.90, 0.08, 0.13);
+    if (!isOwn(u)) {
+        float4 at = kNebulaPlaces[clamp(int(u.palette + 0.5), 0, 6)];
+        at += at.w * float(site);
+        m.rims = nebulaTone(at.x, 0.55, 1.0, u);
+        m.pale = mix(m.rims, float3(max(m.rims.r, max(m.rims.g, m.rims.b))), 0.6);
+        m.gas = nebulaTone(at.y, 0.25, 0.75, u);
+        m.hot = nebulaTone(at.z, 0.27, 0.65, u);
+        m.ember = m.gas * m.gas / max(max(m.gas.r, max(m.gas.g, m.gas.b)), 0.05);
+    }
+    return m;
+}
+
+// How loud the middle of the spectrum is at `x`, 0 to 1
+static float nebulaMiddle(constant NebulaFrame& f, float x) {
+    float at = saturate(x) * 7.0, i = min(floor(at), 6.0);
+    int k = int(i);
+    float a = k < 4 ? f.lowMiddle[k] : f.highMiddle[k - 4];
+    float b = k < 3 ? f.lowMiddle[k + 1] : f.highMiddle[k - 3];
+    return mix(a, b, smoothstep(0.0, 1.0, at - i));
+}
+
+// The band that a star of the cloud follows. StarNursery.glints has it for the gas around it.
+static float nebulaOwnBand(constant float* bands, int star) {
+    float x = 0.66 + 0.09 * float(star);
+    return 0.5 * (bandAt(bands, x) + bandAt(bands, x + 0.045));
+}
+
+// How strong the light of the beats is at `p`. x: on its way out from the star, y: around the star, where it
+// comes from. `blur` is how far `p` stands for, and `thin` how wide the front is, from 0 to 1.
+static float2 nebulaWave(float3 p, constant NebulaFrame& f, constant float4* stars, float blur, float thin) {
+    float2 wave = 0.0;
+    for (int i = 0; i < 4; i++) {
+        float away = length(p - stars[int(f.waveFrom[i])].xyz);
+        float own = f.waveWide[i] * thin, wide = sqrt(own * own + blur * blur);
+        float d = (away - f.waveAt[i]) / wide;
+        wave += float2(f.waveLight[i] * own / wide * exp(-d * d),
+                       f.waveFlash[i] * exp(-1.2 * away * away));
+    }
+    return wave;
+}
+
+// The eighth of the middle that `p` follows. They take turns around the star.
+static float nebulaMiddleAt(float3 away, constant NebulaFrame& f) {
+    float angle = atan2(away.y, away.x) / 6.2831853;
+    return nebulaMiddle(f, 0.5 + 0.5 * sin(6.2831853 * (angle * 3.0 + length(away) * 0.45 + away.z * 0.3)));
+}
+
+static float nebulaLit(constant VizUniforms& u, constant NebulaFrame& f, float near) {
+    return u.p[kNebulaGlow] * (0.34 + 0.74 * f.glow) * (1.0 + 0.8 * f.blaze * near);
+}
+
+// What a Build leaves of that light.
+static float nebulaDim(bool isNew, constant NebulaFrame& f) {
+    float dark = isNew ? f.fall.z : f.dark;
+    return 1.0 - dark * (0.50 + 0.23 * dark);
+}
+
+// And what the last bars before a Drop that somebody knows of leave of the light of the star that is there
+static float nebulaLast(bool isNew, constant NebulaFrame& f) { return isNew ? 1.0 : 1.0 - 0.72 * f.late; }
+
+// The red light from the place where a star is born: deeper than its gas, and hotter in the middle
+static float3 nebulaEmber(thread const NebulaMix& m, float heat) {
+    return mix(m.ember, m.rims, saturate(heat));
+}
+
+// The light of the gas, as much of it as there is between us and every one of these places. It is soft, so a
+// grid as coarse as that will do, and there is no grain in it. Nothing in here waits for the frames before:
+// the beats and the bands are in it.
+kernel void nebulaGas(constant VizUniforms& u [[buffer(0)]], constant NebulaFrame& f [[buffer(3)]],
+                      constant float4* stars [[buffer(4)]], constant float4& size [[buffer(5)]],
+                      texture3d<float, access::write> to [[texture(0)]],
+                      texture3d<float> inner [[texture(1)]], texture3d<float> outer [[texture(2)]],
+                      texture3d<float> grain [[texture(3)]], uint2 at [[thread_position_in_grid]]) {
+    float2 ndc = (float2(at) + 0.5) / float2(to.get_width(), to.get_height()) * 2.0 - 1.0;
+    float3 ray = nebulaRay(float2(ndc.x, -ndc.y), f);
+    ray /= ray.z;
+    float slant = length(ray);
+    NebulaMix mixes[2] = { nebulaMix(u, int(f.inner.w)), nebulaMix(u, int(f.outer.w)) };
+    float3 sum = 0.0;
+    int count = int(to.get_depth());
+    float grow = exp(kNebulaDeep / float(count)), z = kNebulaNear;
+    for (int i = 0; i < count; i++) {
+        float thick = z * (grow - 1.0), middle = z + 0.5 * thick;
+        z += thick;
+        float3 p = f.eye.xyz + ray * (middle - f.eye.z);
+        float outside = nebulaOutside(p, f, grain);
+        bool isInner = outside < 0.0;
+        constant float4* own = isInner ? stars : stars + 4;
+        float4 part = isInner ? f.inner : f.outer;
+        float3 star = own[0].xyz, source = p;
+        if (!isInner && f.fall.x > 0.0) { source = nebulaSource(p, f, f.fall.x, grain); }
+        if (f.swirl > 0.0) { source = nebulaWound(source, star, f.swirl); }
+        float3 voxel = nebulaVoxel(source, part.z);
+        float4 here = isInner ? inner.sample(nebulaClamp, voxel, level(0))
+                              : outer.sample(nebulaClamp, voxel, level(0));
+        float edge = here.r + size.z, seen = here.g;
+        float gas = saturate(1.3 * here.b - 0.12);
+        gas *= gas;
+        float3 away = p - star;
+        if (part.x > 0.0) {
+            float off = nebulaCleared(away, p, part.x, grain);
+            float open = smoothstep(-0.12, 0.02, off), wall = exp(-(off - 0.04) * (off - 0.04) * 60.0);
+            edge = mix(0.15, edge, open);
+            gas = gas * (0.06 + 0.94 * open) + 0.11 * wall * smoothstep(0.0, 0.3, part.x);
+            seen = max(seen, 1.0 - smoothstep(-0.1, 0.2, off));
+        }
+        if (f.birth.w > 0.0) {
+            float d = outside / f.frontSoft;
+            gas *= 1.0 - exp(-d * d);
+            // Behind a shock it is thin at first.
+            if (isInner) { gas *= 1.0 - 0.5 * f.shock.w * smoothstep(0.1, 0.5, length(away)); }
+        }
+        gas *= (1.0 - nebulaDust(edge)) * smoothstep(-0.1, 0.5, edge + 0.25 * seen) * size.w;
+        // Oxygen close to the star, hydrogen further out, and not much of a stretch that has both, or it
+        // would be gray.
+        float burn = seen * nebulaFall(away), hot = burn * burn;
+        hot *= hot;
+        hot /= hot + 0.045;
+        float cool = gas * (burn * (1.0 - hot) * (1.0 - 0.6 * hot) * 2.4 + 0.008);
+        hot *= gas * burn * 2.0;
+        NebulaMix m = mixes[isInner ? 0 : 1];
+        float near = exp(-0.9 * dot(away, away)), lit = nebulaLit(u, f, near), loud = nebulaMiddleAt(away, f);
+        float2 waves = nebulaWave(p, f, stars, 0.4 * thick, 1.0) / (1.0 + float2(2.0, 1.1) * burn);
+        float wave = waves.x + waves.y;
+        float3 light = m.gas * cool * m.share.y * (0.21 + 0.58 * f.bass + 0.66 * loud + 4.4 * wave)
+                     + m.hot * hot * m.share.z * (0.20 + 1.05 * f.bass * near + 0.42 * loud + 3.9 * wave);
+        // The smaller ones light what is close to them, each with its own band.
+        float3 glint = 0.0;
+        for (int k = 0; k < 3; k++) {
+            float3 d = p - own[k + 1].xyz;
+            glint[k] = exp(-4.0 * dot(d, d));
+        }
+        light += mix(m.hot, m.pale, 0.35) * dot(glint, f.glints.yzw) * (3.0 * cool + 2.0 * hot + 0.012);
+        // Next to the star it is nearly white.
+        light = mix(light, float3(dot(light, float3(0.4))), 0.55 * smoothstep(1.0, 4.5, burn));
+        light *= lit * nebulaDim(isInner, f) * nebulaLast(isInner, f);
+        if (f.fall.w > 0.0) {
+            // Red light from the place where a star is born
+            float3 q = p - f.birth.xyz;
+            float q2 = dot(q, q);
+            float glow = 0.25 / (0.03 + q2 * (1.0 + 3.0 * q2));
+            light += nebulaEmber(mixes[1], 0.12 * glow) * f.fall.w * (0.02 + 2.0 * gas) * glow;
+        }
+        sum += light * thick * slant;
+        to.write(float4(sum, 1.0), uint3(at, i));
+    }
+}
+
+// Soft between its places: a cubic B-spline, in four looks
+static float4 nebulaGasAt(texture3d<float> gas, float2 uv, float z) {
+    float3 size = float3(gas.get_width(), gas.get_height(), gas.get_depth());
+    float2 at = uv * size.xy - 0.5, base = floor(at), t = at - base;
+    float2 t2 = t * t, t3 = t2 * t;
+    float2 w1 = (3.0 * t3 - 6.0 * t2 + 4.0) / 6.0, w3 = t3 / 6.0;
+    float2 g1 = w3 + (-3.0 * t3 + 3.0 * t2 + 3.0 * t + 1.0) / 6.0, g0 = 1.0 - g1;
+    float2 a = (base - 0.5 + w1 / g0) / size.xy, b = (base + 1.5 + w3 / g1) / size.xy;
+    float d = log(z / kNebulaNear) / kNebulaDeep - 0.5 / size.z;
+    return g0.y * (g0.x * gas.sample(nebulaClamp, float3(a, d), level(0))
+                   + g1.x * gas.sample(nebulaClamp, float3(b.x, a.y, d), level(0)))
+         + g1.y * (g0.x * gas.sample(nebulaClamp, float3(a.x, b.y, d), level(0))
+                   + g1.x * gas.sample(nebulaClamp, float3(b, d), level(0)));
+}
+
+// What a Drop sends out from its star: a thin shell of gas, sharp on its outside, brightest where one looks
+// along it, torn into threads and nowhere round. Here and not in the grid, which is too coarse for anything
+// this thin. x: its edge, y: its face.
+static float2 nebulaShock(float3 ray, float4 g, constant NebulaFrame& f, constant float4* stars,
+                          texture3d<float> tile) {
+    float3 star = stars[int(f.shock.x)].xyz, to = star - f.eye.xyz;
+    float along = dot(to, ray), beside = length(ray * along - to), far = f.shock.y;
+    if (beside > far * 1.4 + 0.05) { return 0.0; }
+    float3 side = (ray * along - to) / max(beside, 1e-3);
+    // Its shape is looked up on a sphere that isn't any smaller than this, or it would have a corner at every
+    // texel. Only the two smooth ones will do, because the lumps have creases.
+    float3 on = star + side * max(far, 0.5);
+    float4 torn = tile.sample(nebulaTile, on * 0.33 + 0.13, level(0)) - 0.5;
+    float here = far * (1.0 + (0.50 * torn.b + 0.35 * torn.a) * smoothstep(0.0, 0.6, far));
+    float x = beside / here, thin = f.shock.z, open = mix(g.w, 1.0, smoothstep(-0.05, 0.10, g.z - star.z));
+    float inside = max(1.0 - x * x, 0.0);
+    float edge = x < 1.0 ? pow(thin / (inside + thin), 1.2) : exp(-pow((x - 1.0) / (0.35 * thin), 2.0));
+    // In places there is hardly any of it.
+    float3 by = (star + side * max(beside, 0.35)) * 0.8 + 0.5 * torn.baa;
+    float line = tile.sample(nebulaTile, by, level(0)).g;
+    float some = smoothstep(-0.16, 0.16, torn.a + 0.5 * torn.b);
+    float face = 0.0;
+    if (x < 1.0) {
+        for (int i = -1; i <= 1; i += 2) {
+            float3 p = f.eye.xyz + ray * (along + float(i) * here * sqrt(inside));
+            float vein = tile.sample(nebulaTile, p * 0.5 + 0.4 * torn.baa, level(0)).g;
+            vein *= vein;
+            face += vein * vein * g.w;
+        }
+        // The larger it is, the less of a line there may be around it.
+        face *= smoothstep(0.0, 0.3 * saturate(far - 0.5), inside);
+    }
+    // As long as it is small it is only a glow. A thin line around that would be a ring.
+    float isShell = smoothstep(0.28, 0.80, far) * (1.0 - smoothstep(0.9, 1.7, far));
+    return float2(edge * open * (0.08 + 1.6 * line * line) * (0.25 + some) * isShell,
+                  face * min(sqrt(thin / (inside + thin)), 0.7) * smoothstep(0.05, 0.4, far)
+                      * mix(inside * inside, 1.0, smoothstep(0.25, 0.7, far))) * f.shock.w;
+}
+
+// What color all of it has in this frame. At the size of the dust: nothing in here is finer than that, and at
+// that of the canvas it took a third of the frame.
+fragment float4 nebulaColor(FSQuadOut in [[stage_in]], constant VizUniforms& u [[buffer(0)]],
+                            constant NebulaFrame& f [[buffer(3)]], constant float4* stars [[buffer(4)]],
+                            texture2d<float> seen [[texture(0)]], texture3d<float> gases [[texture(1)]],
+                            texture3d<float> grain [[texture(2)]], texture3d<float> tile [[texture(3)]]) {
+    float4 g = seen.read(uint2(in.position.xy));
+    g.z = nebulaFarOff(g);
+    float2 ndc = in.uv * 2.0 - 1.0, uv = float2(in.uv.x, 1.0 - in.uv.y);
+    float3 c = 0.0;
+    if (g.w < 0.98) {
+        float3 p = nebulaPoint(ndc, g.z, f);
+        float outside = nebulaOutside(p, f, grain);
+        bool isInner = outside < 0.0;
+        constant float4* own = isInner ? stars : stars + 4;
+        NebulaMix m = nebulaMix(u, int(isInner ? f.inner.w : f.outer.w));
+        float3 away = p - own[0].xyz;
+        float lit = nebulaLit(u, f, exp(-0.9 * dot(away, away))) * nebulaDim(isInner, f)
+                  * nebulaLast(isInner, f);
+        // Edges are small, so they show best that light comes by. It is on one after the other. In a Build
+        // everything around them is dark, and those of a part that is still coming get brighter anyway. There
+        // they would flash with all of it. More Glow has made them bright already, so it doesn't count twice.
+        float2 waves = nebulaWave(p, f, stars, 0.0, 0.5);
+        float still = isInner ? mix(0.35, 1.0, smoothstep(0.8, 2.5, -outside)) : 1.0 - 0.75 * f.dark;
+        float wave = 2.6 * still * waves.x / max(u.p[kNebulaGlow], 1.0) + 0.5 * waves.y;
+        float loud = nebulaMiddleAt(away, f);
+        float d = (length(p - stars[int(f.shock.x)].xyz) - f.shock.y) / (2.0 * f.shock.z);
+        wave += 1.5 * f.shock.w * exp(-d * d);
+        float2 e = g.xy * g.xy / (g.xy + float2(0.10, 0.16));
+        float rims = e.x * (0.12 + 2.5 * loud + 9.0 * wave) * lit * m.share.x;
+        float body = e.y * (0.46 + 0.58 * f.bass + 0.50 * loud) * lit * m.share.y;
+        // The brighter an edge, the paler. Where it is dim, more than its red has to be left, or `mildRed`
+        // makes olive of it.
+        float3 dull = m.rims * float3(0.95, 0.80, 0.70) + float3(0.0, 0.03, 0.09);
+        c = mix(dull, m.pale, rims / (rims + 0.5)) * rims + m.gas * body;
+        if (f.fall.w > 0.0) {
+            // What is in there shines through where the dust is thin, and most of all in the middle: a rim of
+            // light around it would make a ball of it.
+            float3 q = p - f.birth.xyz, ahead = normalize(nebulaRay(ndc, f)), to = f.birth.xyz - f.eye.xyz;
+            // It comes from further in, so how rough the dust is there doesn't count for much.
+            q -= 0.75 * dot(q, ahead) * ahead;
+            float q2 = dot(q, q), vein = tile.sample(nebulaTile, (f.birth.xyz + q) * 0.7, level(0)).g;
+            vein *= vein;
+            float beside = dot(to, to) - dot(to, ahead) * dot(to, ahead);
+            float glow = f.fall.w * (0.12 + 3.0 * vein * vein) / (1.0 + 30.0 * q2 + 300.0 * q2 * q2)
+                       * (1.0 + 5.0 * f.late * exp(-25.0 * beside)) * mix(1.0, exp(-6.0 * beside), f.late);
+            c += nebulaEmber(m, 0.5 * glow) * glow * (1.0 - g.w);
+        }
+    }
+    float4 all = nebulaGasAt(gases, uv, kNebulaFar);
+    float4 gas = all;
+    if (g.w < 0.98) {
+        float4 front = nebulaGasAt(gases, uv, g.z);
+        gas = front + g.w * (all - front);
+    }
+    // The grid has no room for threads. So they are looked up where most of the light is.
+    float3 middle = nebulaPoint(ndc, 3.0, f);
+    float4 bend = tile.sample(nebulaTile, middle * 0.21 + float3(0.0, 0.0, 0.004) * f.flow, level(0)) - 0.5;
+    float3 place = middle * 0.62 + 0.55 * bend.baa + float3(0.004, 0.006, 0.0) * f.flow;
+    float2 threads = tile.sample(nebulaTile, place, level(0)).rg;
+    gas.rgb *= max(0.45 + 1.9 * threads.g * threads.g + 1.3 * (threads.r - 0.5) + 0.8 * bend.r, 0.08);
+    float much = dot(gas.rgb, float3(1.0));
+    c += 0.9 * gas.rgb * much / (much + 0.22) / (1.0 + 0.4 * much);
+    // The star itself, through what is in front of it
+    float3 ray = normalize(nebulaRay(ndc, f));
+    for (int part = 0; part < 2; part++) {
+        float4 own = stars[4 * part];
+        float3 to = own.xyz - f.eye.xyz;
+        float along = dot(to, ray), r2 = dot(to, to) - along * along;
+        float there = nebulaThere(own.xyz, part == 0, f);
+        if (there <= 0.0) { continue; }
+        float open = there * mix(g.w, 1.0, smoothstep(-0.05, 0.10, g.z - own.z));
+        c += float3(0.80, 0.92, 1.0) * open * nebulaDim(part == 0, f) * nebulaLast(part == 0, f)
+           * nebulaLit(u, f, 1.0) * 0.005
+           / (0.004 + r2) * exp(-3.0 * r2);
+    }
+    if (f.shock.w > 0.0) {
+        NebulaMix m = nebulaMix(u, int(f.shock.x < 4.0 ? f.inner.w : f.outer.w));
+        // It is gas that has been swept up, so there is less of it where there is little. With a lot of Glow
+        // it has no room to be brighter than the rest. Without either of these it would only flash.
+        float some = min(0.2 + 1.2 * u.p[kNebulaDensity], 1.0);
+        float2 shell = nebulaShock(ray, g, f, stars, tile) * nebulaLit(u, f, 0.0)
+                     * some / max(0.8 * u.p[kNebulaGlow], 1.0);
+        c += mix(m.rims, m.pale, saturate(shell.x)) * shell.x * 2.4 + m.hot * shell.y * 2.6;
+        // And before that there is a flare. That is gas as well: where there is little of it or little light,
+        // the sky is black again at once, and that was a flash.
+        float flare = f.blaze * some * min(0.2 + 0.8 * u.p[kNebulaGlow], 1.0);
+        float3 to = stars[int(f.shock.x)].xyz - f.eye.xyz;
+        float along = dot(to, ray), beside = dot(to, to) - along * along;
+        c += m.pale * flare * (1.0 - smoothstep(0.1, 0.9, f.shock.y)) * 0.06 / (0.03 + beside)
+           * exp(-4.0 * beside) * mix(g.w, 1.0, smoothstep(-0.05, 0.10, g.z - stars[int(f.shock.x)].z));
+    }
+    c = max(mix(float3(dot(c, float3(0.2126, 0.7152, 0.0722))), c, 1.15), 0.0);
+    return float4(c, 1.0);
+}
+
+fragment float4 nebulaShow(FSQuadOut in [[stage_in]], texture2d<float> colored [[texture(0)]]) {
+    return nebulaSharp(colored, float2(in.uv.x, 1.0 - in.uv.y),
+                       float2(colored.get_width(), colored.get_height()));
+}
+
+struct NebulaStar {
+    float4 position [[position]];
+    float2 at [[center_no_perspective]];     // in pixels from its middle
+    float3 light [[center_no_perspective]];
+    float3 halo [[center_no_perspective]];
+    // How wide the core is, how much of the spikes there is and how far they reach, and how wide the halo is.
+    // None of these can be [[flat]]: with that, the M6 leaves out stretches of strips.
+    float4 shape [[center_no_perspective]];
+};
+
+vertex NebulaStar nebulaStarVertex(uint corner [[vertex_id]], uint id [[instance_id]],
+                                   constant VizUniforms& u [[buffer(0)]], constant float* bands [[buffer(1)]],
+                                   constant NebulaFrame& f [[buffer(3)]],
+                                   constant float4* stars [[buffer(4)]],
+                                   texture2d<float> seen [[texture(0)]]) {
+    // The eight that light the cloud come last, and the first ones are the clusters around the brightest of
+    // them. Both belong to a part of it and come with its front. The sky is behind all of them and stays.
+    int own = int(id) - kNebulaField;
+    int young = own < 0 && id < uint(2 * kNebulaYoung) ? int(id) / kNebulaYoung : -1;
+    bool isSky = own < 0 && young < 0, isNew = own >= 0 ? own < 4 : young == 0;
+    // Which one it is of its part, and not of all instances: when that part has arrived, it is drawn as the
+    // other one, and nobody may change places then.
+    uint which = own >= 0 ? kNebulaField + uint(own % 4) : young >= 0 ? id % uint(kNebulaYoung) : id;
+    uint seed = which * 6u + (isSky ? 0u : 900001u * uint((isNew ? f.inner.w : f.outer.w) + 1.0));
+    float a = scatter(seed + 1u), b = scatter(seed + 2u), c = scatter(seed + 3u), d = scatter(seed + 4u);
+    float e = scatter(seed + 5u), g = scatter(seed + 6u);
+    // Most are far behind it all, and some of them in it.
+    float far = id % 5u == 0u ? mix(1.4, 6.0, e) : 9.0;
+    float2 sky = (float2(a, b) * 2.0 - 1.0) * 1.12 * float2(f.right.w, f.up.w);
+    float3 p = float3(sky * far / kNebulaLens, far);
+    // Each is a little brighter than the next, so a handful stand out and thousands are dust. They like
+    // company.
+    float strength = min(0.028 * pow(c, -0.9), 12.0) * u.p[kNebulaStars];
+    float crowd = 0.6 * vnoise(sky * 1.7 + 11.0) + 0.4 * vnoise(sky * 4.3 + 5.0);
+    strength *= 0.25 + 1.5 * smoothstep(0.32, 0.68, crowd);
+    if (!isSky) {
+        float3 home = stars[own >= 0 ? own : 4 * young].xyz;
+        if (own >= 0) {
+            strength = 26.0 * stars[own].w * (own % 4 == 0 ? 1.0 : 4.0);
+            p = home;
+            d = 0.85;
+        } else {
+            float r = 0.05 + 0.50 * a * sqrt(a), angle = 6.2831853 * b;
+            p = home + float3(r * cos(angle), r * sin(angle), 0.4 * r * (2.0 * e - 1.0));
+            strength = min(0.35 * pow(c, -0.7), 5.0) * u.p[kNebulaStars];
+            d = 0.55 + 0.45 * d;
+        }
+        strength *= nebulaThere(p, isNew, f);
+    }
+    float3 from = p - f.eye.xyz;
+    float z = dot(from, f.ahead.xyz);
+    float2 ndc = float2(dot(from, f.right.xyz) / f.right.w, dot(from, f.up.xyz) / f.up.w) * f.eye.w / z;
+    float2 uv = float2(0.5 + 0.5 * ndc.x, 0.5 - 0.5 * ndc.y);
+    float4 front = seen.sample(nebulaClamp, uv, level(0));
+    // Wide, because how far away thin dust is changes a little with every frame.
+    float through = mix(front.w * front.w, 1.0, smoothstep(-0.15, 0.25, nebulaFarOff(front) - p.z));
+    float px = u.resolution.y / 1200.0;
+    float band = heard(u, own >= 0 ? nebulaOwnBand(bands, own % 4) : bandAt(bands, 0.64 + 0.36 * g));
+    // Also in silence they aren't quite still.
+    if (own < 0) { strength *= 0.40 + 2.1 * band + 0.10 * sin(u.time * (0.9 + 1.7 * e) + 40.0 * g); }
+    // They go out one after the other while everything falls together.
+    strength *= through * (1.0 - smoothstep(0.0, 0.25, (isNew || isSky ? f.fall.z : f.dark) * 1.3 - e));
+    // The brighter it is, the wider it glows. Most of them only are a point.
+    float glow = own % 4 == 0 && own >= 0 ? 0.0 : 0.016 * smoothstep(0.5, 3.0, strength) * sqrt(strength);
+    if (own >= 0) { glow *= 1.0 + 4.0 * band; }
+    float wide = px * (2.0 + 3.4 * sqrt(strength));
+    float core = max(0.60 * px, 0.60) * (1.0 + 0.5 * saturate(log2(max(strength, 0.01) * 20.0) * 0.12));
+    if (own >= 0) { core *= 1.6; }
+    float spikes = smoothstep(1.6, 6.0, strength);
+    float size = max(core * 4.0 + spikes * 90.0 * px * sqrt(strength / 8.0), glow > 0.0 ? 2.8 * wide : 0.0);
+    float2 at = float2(corner & 1u, corner >> 1u) * 2.0 - 1.0;
+    NebulaStar out;
+    out.at = at * size;
+    out.position = float4(ndc + out.at * 2.0 / u.resolution, 0.0, 1.0);
+    if (strength < 0.002) { out.position = float4(2.0, 2.0, 0.0, 1.0); }
+    float3 warm = float3(1.0, 0.55, 0.28), white = float3(1.0, 0.93, 0.85), blue = float3(0.62, 0.78, 1.0);
+    float3 color = mix(mix(warm, white, smoothstep(0.0, 0.55, d)), blue, smoothstep(0.55, 1.0, d));
+    if (!isOwn(u)) {
+        // The same photograph, developed in another way: their colors are a hint of those of the gas.
+        float3 hue = max(cosPalette(0.32 + 0.3 * d, u), 0.0);
+        color = mix(float3(1.0), hue / max(max(hue.r, max(hue.g, hue.b)), 0.05), 0.55);
+    }
+    // In a small window a star can't get smaller than a pixel, so it gets dimmer.
+    float tiny = min(px, 1.0);
+    out.light = color * min(strength, 30.0) * tiny;
+    out.halo = color * glow;
+    out.shape = float4(core, spikes, 11.0 * core * tiny, wide);
     return out;
 }
 
-static bool nebulaIsWide(const device NebulaMote& m, constant VizUniforms& u) {
-    return m.extent.y * u.resolution.y > 2.0 * kNebulaWidePixels;
-}
-
-// Draws the sprites that aren't wide. The quads of the others reach nowhere.
-vertex NebulaLightOut nebulaSpriteVertex(uint vid [[vertex_id]],
-                                         uint iid [[instance_id]],
-                                         const device NebulaMote* motes [[buffer(0)]],
-                                         constant VizUniforms& u [[buffer(1)]]) {
-    const device NebulaMote& m = motes[iid];
-    float reach = nebulaIsWide(m, u) ? 0.0 : float(m.light.w);
-    return nebulaQuad(vid, m.center, m.along, m.extent, reach, m.light.rgb, u);
-}
-
-// Draws the ones nebulaSpriteVertex leaves out.
-vertex NebulaLightOut nebulaWideSpriteVertex(uint vid [[vertex_id]],
-                                             uint iid [[instance_id]],
-                                             const device NebulaMote* motes [[buffer(0)]],
-                                             constant VizUniforms& u [[buffer(1)]]) {
-    const device NebulaMote& m = motes[iid];
-    float reach = nebulaIsWide(m, u) ? float(m.light.w) : 0.0;
-    return nebulaQuad(vid, m.center, m.along, m.extent, reach, m.light.rgb, u);
-}
-
-vertex NebulaLightOut nebulaGlowVertex(uint vid [[vertex_id]],
-                                       uint iid [[instance_id]],
-                                       const device NebulaMote* motes [[buffer(0)]],
-                                       constant VizUniforms& u [[buffer(1)]]) {
-    const device NebulaMote& m = motes[iid];
-    return nebulaQuad(vid, m.center, m.along, m.glowExtent, m.glow.w, m.glow.rgb, u);
-}
-
-// Deep-space stars, twinkling harder as the air band opens up. One in five is
-// large; the others are half as wide and half as bright, and twinkle twice as
-// fast. They are numbered outward from the middle of the frame to where the
-// vignette ends, so a canvas narrower than that draws only the first of them.
-vertex NebulaLightOut nebulaStarVertex(uint vid [[vertex_id]],
-                                       uint iid [[instance_id]],
-                                       constant uint& count [[buffer(0)]],
-                                       constant VizUniforms& u [[buffer(1)]]) {
-    uint a = scramble(iid), b = scramble(a);
-    float2 at = float2((float(iid) + 0.5) / float(count) * 2.0, float(a & 0xffffu) / 32767.5 - 1.0);
-    at.x = (a & 0x10000u) != 0u ? at.x : -at.x;
-    float bright = float(b & 0xffffu) / 65535.0;
-    float phase = float(b >> 16u) / 65535.0 * 6.28318;
-    float large = iid % 5u == 0u ? 1.0 : 0.5;
-
-    float light = large * bright * (0.55 + 0.45 * sin(u.time * 2.9 / large + phase));
-    light *= 0.20 + 0.80 * clamp(u.air * u.sensitivity, 0.0, 1.0);
-    light *= nebulaDust(at, u) * smoothstep(2.0, 0.5, length(at));
-
-    // Never narrower than a pixel, or it could fall between two of them. It gets
-    // dimmer for that, but by less than it grows, or a small canvas would lose
-    // most of its stars.
-    float radius = 0.0024 * large;
-    float drawn = max(radius, 2.0 / max(u.resolution.y, 1.0));
-    light *= sqrt(radius / drawn);
-    return nebulaQuad(vid, at, float2(1.0, 0.0), float2(drawn), 1.0, half3(nebulaVivid(float3(light))), u);
-}
-
-// The scope: the live waveform wrapped in a ring around the cloud, mirrored
-// left/right so the wrap point has no seam; overall loudness fades it in.
-//
-// The steps around the ring, once through the waveform and once back. Must match
-// NebulaVisualizer.scopeSteps.
-constant int kNebulaScopeSteps = 510;
-// Half the width of its line.
-constant float kNebulaScopeWidth = 0.028;
-
-// Vertex `vid` of a ribbon around that ring, with the waveform averaged over
-// `taps` samples to either side.
-static NebulaLightOut nebulaRibbon(uint vid, int taps, float halfWidth, float3 light,
-                                   constant VizUniforms& u, constant float* wave) {
-    int k = int(vid / 2u) % kNebulaScopeSteps;
-    int i = min(k, kNebulaScopeSteps - 1 - k);
-    float w = 0.0;
-    for (int j = -taps; j <= taps; j++) { w += wave[clamp(i + j, 0, 255)]; }
-    float middle = 0.85 + 0.30 * w / float(2 * taps + 1) * u.sensitivity;
-    float r = max(middle + ((vid & 1u) != 0u ? halfWidth : -halfWidth), 0.0);
-    float angle = ((float(k) + 0.5) / float(kNebulaScopeSteps) - 0.5) * 6.28318;
-    NebulaLightOut out;
-    out.position = nebulaPosition(float2(cos(angle), sin(angle)) * r, u);
-    out.local = half2(half((r - middle) / halfWidth), 0.0h);
-    out.light = half3(light * smoothstep(2.0, 0.5, middle));
-    return out;
-}
-
-static float3 nebulaScopeColor(constant VizUniforms& u) {
-    return cosPalette(0.35 + u.centroid * 0.4, u) * (0.04 + 0.35 * u.level);
-}
-
-vertex NebulaLightOut nebulaScopeVertex(uint vid [[vertex_id]],
-                                        constant VizUniforms& u [[buffer(1)]],
-                                        constant float* wave [[buffer(2)]]) {
-    return nebulaRibbon(vid, 1, kNebulaScopeWidth, nebulaVivid(nebulaScopeColor(u)), u, wave);
-}
-
-// The ring's glow, by the same reasoning as a mote's. Across a line, the profile
-// nebulaSoftFragment draws has a variance of 1/7 and an integral of 16/15, and
-// (1 - x²)^8 ends √19 sigmas out and has an integral of 0.6. The blur smooths the
-// waveform along the ring as well: there are 95 steps to a unit of length, and a
-// box has the blur's variance when it reaches √3 sigmas to either side.
-vertex NebulaLightOut nebulaScopeGlowVertex(uint vid [[vertex_id]],
-                                            constant VizUniforms& u [[buffer(1)]],
-                                            constant float* wave [[buffer(2)]]) {
-    float blur = kNebulaGlowPixels * 2.0 / max(u.resolution.y, 1.0);
-    float halfWidth = 4.36 * sqrt(blur * blur + kNebulaScopeWidth * kNebulaScopeWidth / 7.0);
-    float peak = kNebulaGlowGain * (16.0 / 15.0) * kNebulaScopeWidth / (0.6 * halfWidth);
-    int taps = clamp(int(1.732 * 95.0 * blur), 1, 32);
-    return nebulaRibbon(vid, taps, halfWidth, nebulaScopeColor(u) * peak, u, wave);
-}
-
-// Shades a sprite. Two lobes rather than one Gaussian: a tight core inside a wide
-// halo is what an out-of-focus point of light actually looks like, and it is what
-// makes a cloud of these read as stars rather than cotton wool.
-fragment half4 nebulaSpriteFragment(NebulaLightOut in [[stage_in]]) {
-    half d2 = dot(in.local, in.local);
-    half halo = exp(-d2 * 3.2h);
-    half core = exp(-d2 * 14.0h);
-    half a = (halo * 0.55h + core * 0.90h) * smoothstep(half(kNebulaSpriteReach), 0.55h, sqrt(d2));
-    return half4(in.light * a, 0.0h);
-}
-
-// Shades a star or the scope: a dot or a line with soft edges.
-fragment half4 nebulaSoftFragment(NebulaLightOut in [[stage_in]]) {
-    half t = saturate(1.0h - dot(in.local, in.local));
-    return half4(in.light * (t * t), 0.0h);
-}
-
-// Shades a glow.
-fragment half4 nebulaGlowFragment(NebulaLightOut in [[stage_in]]) {
-    half t = saturate(1.0h - dot(in.local, in.local));
-    t *= t;
-    t *= t;
-    t *= t;
-    return half4(in.light * t, 0.0h);
-}
-
-// ---- from light to display
-
-// The sky with the bloom on it: the glows drawn so far, the sky's own (which is
-// too broad for a blur to change its shape), less the floor. Comes out as
-// nebulaDisplay wants it, vivid and with 1 added.
-static half3 nebulaHaze(half3 sky, half3 glow, constant VizUniforms& u) {
-    half3 bloom = max(sky * half(kNebulaGlowGain) + glow - kNebulaGlowFloor, 0.0h);
-    return half3(nebulaVivid(float3(sky + bloom * half(0.85 * u.p[kNebulaGlow])))) + 1.0h;
-}
-
-// Reinhard, then an S-curve: additive pile-ups roll into highlights instead of
-// clipping hard at white. With c the light and y = 1 / (1 + c), Reinhard's
-// c / (1 + c) is 1 - y, and the smoothstep of that is 1 - y²(3 - 2y).
-//
-// The whole scene rises out of black at launch rather than popping in mid-motion
-// (see VizUniforms.intro; after that, crossfadeFragment does this job). The
-// fade is a factor on every term, in steps of 1/512, because then a half holds
-// its multiples exactly and black comes out black all the way up.
-static half3 nebulaDisplay(half3 light, half3 haze, constant VizUniforms& u) {
-    float fade = round(512.0 * smoothstep(0.0, 1.0, u.intro)) / 512.0;
-    half3 y = 1.0h / max(light + haze, 1.0h);
-    return half(fade) - y * y * (half(3.0 * fade) - half(2.0 * fade) * y);
-}
-
-// The sky is mostly gradients of a few levels a thumb's width apart, and a noise
-// one level wide keeps them from showing as contours. It goes on last. mildRed
-// would take most of it away again where it decides what green and blue are.
-//
-// It reaches 0.63 of a level down and only 0.37 up. nebulaDisplay takes halves
-// close to 1 from one another, which are up to a quarter of a level apart, and
-// what should be black must not round to a lit pixel here and there.
-static half nebulaDither(float2 pixel) {
-    return half((fract(dot(pixel, float2(0.7548777, 0.5698403))) - 0.63) / 255.0);
-}
-
-// Ends the haze pass by putting the sky under the glows already in the tile.
-fragment half4 nebulaHazeFragment(FSQuadOut in [[stage_in]],
-                                  half4 glow [[color(0)]],
-                                  constant VizUniforms& u [[buffer(0)]],
-                                  texture2d<half> sky [[texture(0)]]) {
-    constexpr sampler s(filter::linear);
-    return half4(nebulaHaze(sky.sample(s, float2(in.uv.x, 1.0 - in.uv.y)).rgb, glow.rgb, u), 1.0h);
-}
-
-struct NebulaDisplayOut { half4 color [[color(1)]]; };
-
-// Ends the final pass: reads the light the tile has gathered in attachment 0 and
-// writes the drawable, attachment 1.
-fragment NebulaDisplayOut nebulaResolveFragment(FSQuadOut in [[stage_in]],
-                                                half4 light [[color(0)]],
-                                                constant VizUniforms& u [[buffer(0)]],
-                                                texture2d<half> haze [[texture(0)]]) {
-    constexpr sampler s(filter::linear);
-    float2 pixel = in.position.xy;
-    half3 behind = haze.sample(s, pixel / u.resolution).rgb;
-    half3 color = nebulaDisplay(light.rgb, behind, u);
-
-    // In Ember, motes fly over a haze as red as they are. They turn orange, and the haze
-    // would be khaki with that, so it gets gray.
-    half3 own = light.rgb + behind - 1.0h;
-    half3 lean = mix(kMildGray, own / max(own.r, 1e-3h), smoothstep(0.2h, 0.6h, color.r));
-    return { half4(mildRed(color, lean) + nebulaDither(pixel), 1.0h) };
+fragment float4 nebulaStarFragment(NebulaStar in [[stage_in]]) {
+    float2 p = in.at;
+    float r2 = dot(p, p), w2 = in.shape.x * in.shape.x;
+    float light = exp(-r2 / (2.0 * w2));
+    if (in.shape.y > 0.0) {
+        float2 q = rot2(p, 0.32);
+        float2 across = fabs(q.yx), along = fabs(q);
+        float2 arm = exp(-across * across / (1.6 * w2)) * exp(-along / in.shape.z);
+        light += 0.10 * in.shape.y * (arm.x + arm.y) + 0.02 / (1.0 + r2 / (20.0 * w2));
+    }
+    return float4(in.light * light + in.halo * exp(-r2 / (2.0 * in.shape.w * in.shape.w)), 1.0);
 }

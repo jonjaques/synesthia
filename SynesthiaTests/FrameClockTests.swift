@@ -31,27 +31,34 @@ struct FrameClockTests {
     }
 
     /// The beat is found, lost twice at no particular moment, and found again. Through all of that, a Pulse starts on a
-    /// beat of the Count and nowhere else while there is a beat to go by, and on a Hit while there is none.
+    /// beat of the Count and nowhere else while there is a beat to go by, and on a Hit while there is none. Every visualizer
+    /// tells the two apart by `clockConfidence`. On a new grid that comes with the first beat of the Count, and not before.
     @Test(arguments: TestSong.all)
     func aPulseStartsOnABeatOrElseOnAHit(song: TestSong) async throws {
         let played = try await played(song, hasClock: true)
         var (onBeats, onHits, passedOver) = ([] as [Double], [] as [Double], 0)
+        var found = 0
         for (last, now) in played.steps {
             let (before, u) = (last.uniforms, now.uniforms)
             let isBeat = u.beats.rounded(.down) > before.beats.rounded(.down)
+            #expect((u.beatStrength > 0) == (u.clockConfidence > 0), "\(now.time)")
+            if u.clockConfidence > 0, before.clockConfidence == 0 {
+                found += 1
+                #expect(isBeat, "the Count isn't on the beat yet at \(now.time)")
+            }
             guard u.beatHit == 1 else {
                 #expect(u.beat <= before.beat, "it grew at \(now.time)")
                 #expect(u.beatCount == before.beatCount)
-                if u.beatStrength > 0, isBeat {
+                if u.clockConfidence > 0, isBeat {
                     // Left out, because it came too soon after the last.
                     let previous = try #require((onBeats + onHits).max())
                     #expect(now.time - previous < 0.34 + 0.02, "no Pulse at \(now.time)")
                 }
-                if u.beatStrength > 0, u.kickHit == 1 { passedOver += 1 }
+                if u.clockConfidence > 0, u.kickHit == 1 { passedOver += 1 }
                 continue
             }
             #expect(u.beatCount == before.beatCount + 1)
-            if u.beatStrength > 0 {
+            if u.clockConfidence > 0 {
                 #expect(isBeat, "no beat of the Count at \(now.time)")
                 let since = age(u, strength: u.beatStrength)
                 // As far into the beat as the Count is.
@@ -67,7 +74,7 @@ struct FrameClockTests {
         for (one, next) in zip(starts, starts.dropFirst()) { #expect(next - one >= 0.34 - 0.0005, "\(next)") }
         // All of it did happen.
         #expect(onBeats.count > 30 && onHits.count > 6, "\(onBeats.count) on beats, \(onHits.count) on Hits")
-        #expect(passedOver > 10, "\(passedOver) Hits without a Pulse")
+        #expect(found == 3 && passedOver > 10, "found \(found) times, \(passedOver) Hits without a Pulse")
         #expect(played.frames.contains { $0.uniforms.clockConfidence == 1 })
     }
 
@@ -129,21 +136,68 @@ struct FrameClockTests {
 
     // MARK: - Night Drive
 
-    /// The clock begins without any confidence, and here it begins three times. From its first beat on, a row of the road
-    /// lights up on every Pulse, and the pink ones are those on the first beat of a bar.
+    /// The clock begins without any confidence, and here it begins three times. A row of the road lights up on every Pulse,
+    /// whether a Hit or a beat has set it off, and from the clock's first beat on the pink ones are those that begin a bar.
     @Test(arguments: TestSong.all)
     func nightDriveKnowsTheBarsAsSoonAsTheClockDoes(song: TestSong) async throws {
         let played = try await played(song, hasClock: true)
-        var (ride, lit) = (NightRide(), 0)
+        var (ride, onBeats, onHits) = (NightRide(), 0, 0)
         for (_, now) in played.steps {
             let u = now.uniforms
             let frame = ride.advance(u)
-            guard u.beatHit == 1, u.beatStrength > 0 else { continue }
-            #expect(u.clockConfidence > 0)
+            guard u.beatHit == 1 else { continue }
+            #expect(frame.litLight[0] >= u.beat && u.beat > 0.1, "a dark row at \(now.time)")
+            guard u.clockConfidence > 0 else {
+                onHits += 1
+                continue
+            }
             #expect(frame.litFirst[0] == (u.beatInBar == 0 ? 1 : 0), "\(now.time)")
-            lit += 1
+            onBeats += 1
         }
-        #expect(lit > 30)
+        #expect(onBeats > 30 && onHits > 6)
+    }
+
+    /// The Demo Track begins with a kick, and its map is there from the first moment. The Count can be anywhere by then, and
+    /// takes a moment to get to a beat. A row that is as bright as `beatStrength` stayed dark until then, and a wave that is
+    /// as old as `beatPhase` says was half gone when it began.
+    @Test(arguments: [0, 0.3, 0.6, 0.9])
+    func theFirstKickOfAKnownSongIsThereToSee(count: Double) throws {
+        let url = try #require(DemoTrack.url), sound = try StereoSound(contentsOf: url)
+        var (state, follower, composer) = (SongListener.State(), SongFollower(), FrameComposer())
+        var (ride, chart, hits) = (NightRide(), PulsarChart(), 0)
+        let (analyzer, start, block) = (AudioAnalyzer(), 1_000.0, Int(sound.rate / 60))
+        // Two beats a second as long as there is no grid.
+        for time in [start - 2 - count / 2, start] {
+            follower.advance(
+                to: time, hearing: AudioSnapshot(), of: .init(state: state, levels: HeardLevels()), most: 1)
+        }
+        state.song = 1
+        state.known = KnownSong(
+            try #require(SongMapper().bundledMap(of: url)), number: 1,
+            at: SongPlace(position: 0, time: start),
+            repeats: true)
+        for frame in 0..<60 {
+            let samples = sound.middle[frame * block..<(frame + 1) * block]
+            let (began, now) = (Double(frame * block) / sound.rate, Double((frame + 1) * block) / sound.rate)
+            samples.withUnsafeBufferPointer {
+                analyzer.append($0.baseAddress!, count: block, sampleRate: sound.rate, at: start + began)
+            }
+            let snapshot = analyzer.latest(at: start + now)
+            follower.advance(
+                to: start + now, hearing: snapshot, of: .init(state: state, levels: HeardLevels()), most: 1)
+            composer.advance(
+                snapshot: snapshot, moment: follower.moment, time: Float(now), dt: Float(now - began),
+                reduceMotion: false, music: nil)
+            let u = composer.uniforms(
+                tuning: VisualizerTuning(), descriptor: PulsarVisualizer.descriptor,
+                resolution: SIMD2(1920, 1200), sinceBuild: 1)
+            let (road, paper) = (ride.advance(u), chart.advance(u, beats: Double(u.beats), now: 0).frame)
+            guard u.beatHit == 1 else { continue }
+            if hits == 0 { #expect(now < 0.05 && u.beat == 1 && u.clockConfidence == 0) }
+            hits += 1
+            #expect(road.litLight[0] >= u.beat && paper.waveLight[0] > 0.9 * u.beat, "\(now)")
+        }
+        #expect(hits > 1 && follower.moment.isOnTheBeat)
     }
 
     // MARK: - Bars
@@ -162,7 +216,9 @@ struct FrameClockTests {
         let played = try await SongFrames(song, seconds: 72)
         var (questions, expected) = ([] as [(u: VizUniforms, x: Float)], [] as [(time: Double, place: Int)])
         var beats = 0
-        for (last, now) in played.steps where now.time > 16 {
+        // The clock needs some Readings to find out how long a bar is. It takes this one for four and for six beats at first,
+        // and the last beat with a wrong place is at 12.4 s.
+        for (last, now) in played.steps where now.time > 14 {
             let u = now.uniforms
             guard u.beats.rounded(.down) > last.uniforms.beats.rounded(.down) else { continue }
             let start = now.time - Double(u.beatPhase * 60 / u.bpm)

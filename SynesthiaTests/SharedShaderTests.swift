@@ -60,30 +60,6 @@ struct SharedShaderTests {
         }
     }
 
-    /// Mono flashes where the others don't, so it alone takes something away from the beat. The rest look as they did.
-    @Test func onlyALightPaletteLeavesLessRoom() throws {
-        func answer(
-            _ palette: Int, _ cover: CoverColors = Self.cover
-        ) throws -> (u: VizUniforms, SIMD4<Float>) {
-            var u = VizUniforms()
-            u.palette = Float(palette)
-            u.cover = cover
-            let answers = try SharedShader.answers(
-                "float4(paletteLightness(u), paletteRoom(u), 0, 0)", [(u, 0)])
-            return (u, try #require(answers.first))
-        }
-        for palette in 0..<Palettes.own {
-            let (u, said) = try answer(palette)
-            let lights = (0..<360).map {
-                simd_dot(u.paletteWave.color(Float($0) / 360), [0.2126, 0.7152, 0.0722])
-            }
-            #expect(abs(said.x - lights.max()!) < 1e-3, "\(Palettes.names[palette])")
-            #expect(abs(said.y - (Palettes.names[palette] == "Mono" ? 0.512 : 1)) < 1e-3)
-        }
-        let black = CoverColors(.zero, .zero, .zero, .zero)
-        #expect(try answer(Palettes.cover, black).1.y == 1)
-    }
-
     /// Four stops and back to the first, which `Palettes.neon` repeats for the swatches.
     @Test func neonHasTheColorsOfItsSwatch() throws {
         let swatch = PaletteSwatch(palette: Palettes.own, own: Palettes.neon)

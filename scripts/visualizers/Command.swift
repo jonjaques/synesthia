@@ -2,7 +2,8 @@ import Foundation
 
 /// A kind of work, in the order it is done in.
 enum Kind: String, CaseIterable {
-    case cost, sheet, options, beat, small, palettes, sliders, bands, rates, silence, long, start, entry
+    case cost, sheet, options, beat, small, palettes, sliders, evening, bands, rates, silence, long, start,
+        entry
 
     var explanation: String {
         switch self {
@@ -17,6 +18,9 @@ enum Kind: String, CaseIterable {
         case .sliders:
             "2  flashing in nearly all of those at that size, with every slider at either end, and in the "
                 + "Builds in Mono as well"
+        case .evening:
+            "2  flashing in all three songs from beginning to end, twice, without a break: at 480 × 480, and by "
+                + "the Hits in a window of 2560 × 720"
         case .bands: "3  what changes without the bass, the middle or the treble"
         case .rates: "5  the same at 30 and at 120 frames a second"
         case .silence: "6  whether it moves when there is nothing to hear"
@@ -45,6 +49,7 @@ enum Kind: String, CaseIterable {
                 "flashing with a slider moved in other Palettes than its own and Mono",
                 "flashing with a slider moved in the Builds, with a clock and no map, in other Palettes than Mono",
             ]
+        case .evening: ["what macOS's detector says about a whole evening"]
         case .entry: ["whether the CPU half has tests, if there is one"]
         default: []
         }

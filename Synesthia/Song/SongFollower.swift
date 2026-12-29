@@ -116,9 +116,12 @@ nonisolated struct SongFollower: Sendable {
         } else {
             beat = followClock(heard, to: time, passed: passed, most: most)
         }
-        // Until the first beat that is known, and when there is none any more, the Hits set off the Pulses.
-        let start = moment.strength > 0 ? beat : hit ? 0 : nil
-        pulse.step(passed: seen, start: start, strength: moment.strength > 0 ? moment.strength : most)
+        // On a new grid the Hits go on setting off the Pulses until the Count gets to its first beat there. Without that a
+        // song that begins with a kick, as the Demo Track does, has no Pulse on it.
+        let isOnTheBeat = moment.isOnTheBeat
+        pulse.step(
+            passed: seen, start: isOnTheBeat ? beat : hit ? 0 : nil,
+            strength: isOnTheBeat ? moment.strength : most)
     }
 
     private mutating func beginSection() {

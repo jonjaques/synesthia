@@ -30,7 +30,7 @@ struct RenderScaleLadder {
     /// The drawable renders at this fraction of the display's pixels per axis,
     /// so the bottom rung has a quarter of the top one's pixels. It costs a
     /// quarter at best, because part of a frame is the same on any canvas: the
-    /// light on Spectrum Tunnel's wall, for one.
+    /// outlines of Spectrum Tunnel's rings, for one.
     static let scales: [CGFloat] = [0.5, 0.625, 0.75, 0.875, 1.0]
 
     /// Calm windows before a climb: at first, and at most, once lost bets have

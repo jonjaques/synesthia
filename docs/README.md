@@ -70,6 +70,7 @@ Synesthia/
 │   ├── Announcement.swift        What VoiceOver says when nobody has asked
 │   ├── ArtworkTile.swift         The cover, or a gradient in its place
 │   └── PermissionCard.swift      What is missing, and where to allow it
+├── SettingsView.swift            The Settings window
 ├── WelcomeView.swift             First-run explainer: sources and permissions
 ├── WindowChrome.swift            Strips the title bar off the AppKit window
 ├── Updater.swift                 Sparkle glue; direct-download build only
@@ -137,7 +138,7 @@ Synesthia/
     ├── Palettes.swift            The colors to choose from
     ├── CoverColors.swift         …and how four of them come out of a cover
     ├── Afterglow.swift           The music, slowly enough for something large to follow
-    ├── ParticleSystem.swift      GPU-resident particle simulation scaffolding
+    ├── ParticleSystem.swift      A particle simulation that stays on the GPU
     ├── Shared.h                  What all shaders have in common (build-time compiled)
     ├── MildRed.h                 A red that doesn't flash as soon as a pure one
     ├── Shared.metal              The functions every pass can use
@@ -166,15 +167,20 @@ Synesthia/
     ├── FullscreenShaderVisualizer.swift
     │                             One fragment shader, nothing else — where a
     │                             new visualizer starts
-    ├── NebulaVisualizer.swift    GPU-compute particle-cloud visualizer
-    ├── NebulaCloud.swift         Which of its particles differ from one another
-    ├── TunnelVisualizer.swift    Spectrum-tunnel visualizer
-    ├── AuroraVisualizer.swift    One ribbon per register, under a night sky
+    ├── NebulaVisualizer.swift    A cloud of gas and dust with young stars in it
+    ├── StarNursery.swift         Which part of Nebula's cloud is there, how far the light of each beat has got, and its camera
+    ├── TunnelVisualizer.swift    A flight through rings of thick glass, one for every beat
+    ├── RingFlight.swift          Where the camera of Spectrum Tunnel is, and what every ring keeps of its beat
+    ├── AuroraVisualizer.swift    Northern lights over a winter lake
+    ├── AuroraNight.swift         Where Aurora's curtains hang, how they fold, what the beats send along them, and which place it is
     ├── BarsVisualizer.swift      A hi-fi spectrum analyzer at night, with two needles and a stereo scope
     ├── MeterBridge.swift         What Bars' columns, needles and lamps show, and where its light and camera are
     ├── Faceplate.swift           …where everything is on its front, in a window of any shape
     ├── Engraving.swift           …and the letters on it
-    ├── HolidaysVisualizer.swift  Yule-log visualizer
+    ├── HolidaysVisualizer.swift  A living room on Christmas Eve, with a fire that is a simulation
+    ├── HearthFire.swift          What the fire of Holidays, its sparks, its logs and the chain of lights do
+    ├── HearthGas.swift           …the gas that burns in it, which is a simulation
+    ├── HearthRoom.swift          …and the room, painted once and lit in every frame. Hearth.h says where things stand
     ├── NightDriveVisualizer.swift
     │                             A road at night, through hills made of the last beats
     ├── NightRide.swift           Where its car, its sun and its camera are
@@ -218,9 +224,16 @@ Synesthia/
     ├── StarlingFlight.swift      Where the flock of Murmuration flies, and what each beat, Build and Drop does to it
     ├── WinterDusk.swift          …the light of its evening
     ├── WinterShore.swift         …its trees, reeds and pond, and how each visit begins
+    ├── CathedralVisualizer.swift The nave of a Gothic cathedral, lit by the music through its windows
+    ├── CathedralWalk.swift       Where its camera is, and what each Section, Build and Drop does to the nave
+    ├── CathedralStone.swift      …and its stone, as triangles
     ├── KaleidoVisualizer.swift   A mandala that grows another ring of petals on every beat
     ├── KaleidoScope.swift        How far Kaleido's picture grows in every frame, and which of thirty looks it has
     ├── KaleidoColors.swift       …and its five colors in every Palette, all sets of them about as bright
+    ├── CathedralVisualizer.swift
+    │                             A flight down a Gothic nave, in the light of its windows
+    ├── CathedralWalk.swift       Where the camera of Cathedral is, how the nave bends, and which light is on its way
+    ├── CathedralStone.swift      …and the stone, one bay of it, out of which the whole church is made
     ├── InkVisualizer.swift       Watercolor on wet paper
     └── InkHand.swift             What its brushes do, and what pushes the water
 

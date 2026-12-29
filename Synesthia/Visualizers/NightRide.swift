@@ -270,8 +270,8 @@ nonisolated struct NightRide {
     /// Where only the Hits lead, the Count waits for the next one, and the car goes on without it.
     private mutating func drive(_ u: VizUniforms, _ dt: Double, perBeat: Double, isCalm: Bool) {
         let (count, phase) = (Double(u.beats.rounded(.down)), Double(u.beatPhase))
-        // The strength of a beat for as long as it takes. Between two songs `beatStrength` goes
-        // away in the middle of one, and the car would roll back.
+        // The strength of a beat for as long as it takes. A Drop that is heard a moment late
+        // changes `beatStrength` in the middle of one, and the car would leap ahead.
         if count != beat { (beat, strength) = (count, u.beatStrength) }
 
         guard u.clockConfidence > 0 else {

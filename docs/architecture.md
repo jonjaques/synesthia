@@ -58,7 +58,8 @@ flowchart LR
     HW -- "inputs, another output" --> AS
     FT --> MVV
     AS -- "start/stop" --> sources
-    AS --- MC
+    AS --- NP
+    AS --- PR
     CV --- AS
     CV -- selects visualizer --> MVV
 ```
@@ -171,8 +172,9 @@ keeping audio data out of the observation system entirely:
 - The audio thread never blocks on anything slower than a short lock.
 
 Only `AppState`, `CanvasChrome` (what is open over a canvas), `NowPlayingObserver`, `PlayerRemote`,
-`VisualizerSettings`, `DirectorSettings`, `WayToTheEar` and, with `PLAYER_INTEGRATION`, `SongNames` and `SongMemory` are
-`@Observable`, and they hold _control_ state, which changes at human speed.
+`CoverReader`, `VisualizerSettings`, `DirectorSettings`, `WayToTheEar`, where Sparkle is linked `UpdaterController`
+and, with `PLAYER_INTEGRATION`, `SongNames` and `SongMemory` are `@Observable`, and they hold
+_control_ state, which changes at human speed.
 Now-playing is event-driven rather than polled, so it invalidates views once
 per track change — a handful of times an hour, not per frame. The position in the
 song is the exception: `PlayerRemote` reads it once a second, while something needs it. The timeline
@@ -199,7 +201,9 @@ sequenceDiagram
     AS->>HW: devices() — the answer comes when it comes
     AS->>NP: start()
     Note over NP: registers for every known player's<br>distributed notifications — no permission,<br>regardless of the active source
-    alt source == Demo (first launch)
+    alt first launch
+        Note over AS: nothing starts until the welcome sheet is answered
+    else source == Demo
         AS->>AS: startDemo()  — needs no permission at all
     else source == System audio
         AS->>SC: start()  (may trigger permission prompt)

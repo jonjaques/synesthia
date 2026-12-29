@@ -141,9 +141,11 @@ struct FrameComposer {
         shared.barPhase = Float(moment.barPhase)
         shared.bpm = Float(moment.bpm)
         // The clock has none when it has just begun, and after every Reading that misses. It goes on all
-        // the same, and so do the Count and the Pulses. Only 0 says that there is no beat to go by.
+        // the same, and so do the Count and the Pulses. Only 0 says that there is no beat to go by. It also
+        // says so while the Count is on its way to a new grid, because a Pulse is a Hit until it gets
+        // there, and a visualizer would take that for one on the beat.
         shared.clockConfidence =
-            moment.hasGrid ? max(Float(moment.confidence), VizUniforms.leastConfidence) : 0
+            moment.isOnTheBeat ? max(Float(moment.confidence), VizUniforms.leastConfidence) : 0
         shared.section = Float(moment.section)
         shared.sectionPhase = Float(moment.sectionPhase)
 
@@ -226,9 +228,9 @@ struct FrameComposer {
     ///
     /// Damping the *inputs* covers most of it, and it needs no cooperation
     /// from any shader. Some effects can only be toned down structurally,
-    /// though — a particle sim's turbulence has no audio feature to damp —
-    /// so `uniforms.reduceMotion` also tells them outright (see `calm` in
-    /// `nebulaStep`).
+    /// though — a camera that leans in has no audio feature to damp — so
+    /// `uniforms.reduceMotion` also tells them outright (see `isCalm` in
+    /// `StarNursery`).
     private mutating func calm() {
         // Transients are the flash source; keep a hint of them, no punch. `beatStrength` is
         // what a shader scales its own by, and with little of it `leaps` hardly leaps.

@@ -2,20 +2,20 @@
   {
     "id": "nebula",
     "name": "Nebula",
-    "tagline": "A particle cloud orbiting a bass core, galaxy disc, and comet halo",
-    "alt": "Blue, green and violet points of light in orbit around a dark blue core, inside a thin ring."
+    "tagline": "A cloud of gas in deep space, lit from inside by young stars",
+    "alt": "Brown pillars of dust with glowing edges, in front of blue and white gas around a bright star."
   },
   {
     "id": "tunnel",
     "name": "Spectrum Tunnel",
-    "tagline": "Fly through a winding cave the music carves as you go",
-    "alt": "The inside of a winding cave of glowing rock, green, gold and magenta, with rays of light coming from its end."
+    "tagline": "Fly through rings of glass, one for every beat",
+    "alt": "Rings of thick glass inside one another, triangles with round corners in magenta, violet, blue and mint."
   },
   {
     "id": "aurora",
     "name": "Aurora",
-    "tagline": "One ribbon per instrument, under a sky that twinkles with the drums",
-    "alt": "Eight glowing ribbons, from blue at the top to green at the bottom, across a starry sky."
+    "tagline": "Northern lights over snow and a still lake",
+    "alt": "Green curtains of light with pink edges over snowy mountains, firs and a lake."
   },
   {
     "id": "bars",
@@ -26,8 +26,8 @@
   {
     "id": "holidays",
     "name": "Holidays",
-    "tagline": "A Yule log that burns on the music, in natural or festive colors",
-    "alt": "A log fire in a brick fireplace, under a mantel with a garland, string lights, candles and two stockings."
+    "tagline": "A log fire on Christmas Eve, with lights that run to the beat",
+    "alt": "A log fire in a stone fireplace, with candles and a garland of colored lights over it, stockings, a tree, and snow outside the windows."
   },
   {
     "id": "night-drive",
@@ -112,6 +112,12 @@
     "name": "Murmuration",
     "tagline": "A flock of starlings that folds and pours over a winter sunset",
     "alt": "A flock of thousands of starlings before a pink and orange sunset, over a pond with reeds and bare trees."
+  },
+  {
+    "id": "cathedral",
+    "name": "Cathedral",
+    "tagline": "A nave without an end, and the music shines through its windows",
+    "alt": "The nave of a Gothic cathedral with glowing blue windows, and shafts of colored light that fall on a checkered floor."
   },
   {
     "id": "lissajous",

@@ -63,7 +63,8 @@ struct VisualizerSettingsTests {
     }
 
     /// Somebody who has set a visualizer up keeps the palette, whatever its descriptor names by now. That goes for
-    /// Prism too, which is stored as 0 and mustn't pass for "nothing". The JSON is what 1.4 has written.
+    /// Prism too, which is stored as 0 and mustn't pass for "nothing". The JSON is what 1.4 has written. Only the first
+    /// launch of 2.0 takes a 0 out of it, because 1.4 wrote one with every slider (`From14Tests`).
     @Test(arguments: [0, 3])
     func aStoredPaletteStays(stored: Int) {
         let store = OwnDefaults()
@@ -120,7 +121,7 @@ struct VisualizerSettingsTests {
         store.set(Data("not json".utf8), forKey: "VisualizerTunings")
 
         let settings = VisualizerSettings(defaults: store)
-        #expect(settings.tuning(for: nebula) == VisualizerTuning())
+        #expect(settings.tuning(for: nebula) == VisualizerTuning(paletteIndex: nebula.palette))
     }
 
     /// A choice is persisted as the index of the chosen name. An index this

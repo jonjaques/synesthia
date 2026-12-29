@@ -29,6 +29,7 @@ the whole song first, so a drop comes in the picture at the moment it comes in t
 <img src="Synesthia/Resources/Thumbnails/medusa.jpg" width="32%" alt="Medusa">
 <img src="Synesthia/Resources/Thumbnails/marbling.jpg" width="32%" alt="Marbling">
 <img src="Synesthia/Resources/Thumbnails/murmuration.jpg" width="32%" alt="Murmuration">
+<img src="Synesthia/Resources/Thumbnails/cathedral.jpg" width="32%" alt="Cathedral">
 <img src="Synesthia/Resources/Thumbnails/lissajous.jpg" width="32%" alt="Lissajous">
 <img src="Synesthia/Resources/Thumbnails/rain.jpg" width="32%" alt="Rain">
 
@@ -91,29 +92,30 @@ over the cover. There are none from Spotify. macOS asks once for each.
 
 ### Visualizers
 
-| Name                | What you see                                                                                          |
-| ------------------- | ----------------------------------------------------------------------------------------------------- |
-| **Nebula**          | A particle cloud orbiting a bass core, galaxy disc, and comet halo                                    |
-| **Spectrum Tunnel** | Fly through a winding cave the music carves as you go                                                 |
-| **Aurora**          | One ribbon per instrument, under a sky that twinkles with the drums                                   |
-| **Bars**            | A hi-fi spectrum analyzer at night, with LED columns, a needle for each channel and a stereo scope    |
-| **Holidays**        | A Yule log that burns on the music, in natural or festive colors. Comes on by itself in December only |
-| **Night Drive**     | An endless road into the sun, through hills the music raises                                          |
-| **Event Horizon**   | A black hole that bends the light of its burning disk                                                 |
-| **Silk**            | A cloth woven out of light, folded and unfolded by the music                                          |
-| **Cymatics**        | Sand that jumps from figure to figure with the bars                                                   |
-| **Fireworks**       | Fireworks on the beat over a city by the water                                                        |
-| **Mycelium**        | Living threads that branch, meet and feed on the music                                                |
-| **Ink**             | Watercolor that five brushes paint on wet paper                                                       |
-| **Ferrofluid**      | A mirror-black liquid that the music pulls up into spikes                                             |
-| **Pulsar**          | Fine lines on black, where the music rises and travels away                                           |
-| **Kaleido**         | A mandala that grows another ring of petals on every beat                                             |
-| **Laser Show**      | Lasers in the fog, seen from the crowd                                                                |
-| **Medusa**          | Glass jellyfish that swim to the beat, each with a sound of its own                                   |
-| **Marbling**        | Paint on water, dropped on the beat and combed                                                        |
-| **Murmuration**     | A flock of starlings that folds and pours over a winter sunset                                        |
-| **Lissajous**       | An old oscilloscope that draws every interval as a figure                                             |
-| **Rain**            | City lights through a wet window                                                                      |
+| Name                | What you see                                                                                       |
+| ------------------- | -------------------------------------------------------------------------------------------------- |
+| **Nebula**          | A cloud of gas in deep space, lit from inside by young stars                                       |
+| **Spectrum Tunnel** | Fly through rings of glass, one for every beat                                                     |
+| **Aurora**          | Northern lights over snow and a still lake                                                         |
+| **Bars**            | A hi-fi spectrum analyzer at night, with LED columns, a needle for each channel and a stereo scope |
+| **Holidays**        | A log fire on Christmas Eve, with lights that run to the beat. Comes on by itself in December only |
+| **Night Drive**     | An endless road into the sun, through hills the music raises                                       |
+| **Event Horizon**   | A black hole that bends the light of its burning disk                                              |
+| **Silk**            | A cloth woven out of light, folded and unfolded by the music                                       |
+| **Cymatics**        | Sand that jumps from figure to figure with the bars                                                |
+| **Fireworks**       | Fireworks on the beat over a city by the water                                                     |
+| **Mycelium**        | Living threads that branch, meet and feed on the music                                             |
+| **Ink**             | Watercolor that five brushes paint on wet paper                                                    |
+| **Ferrofluid**      | A mirror-black liquid that the music pulls up into spikes                                          |
+| **Pulsar**          | Fine lines on black, where the music rises and travels away                                        |
+| **Kaleido**         | A mandala that grows another ring of petals on every beat                                          |
+| **Laser Show**      | Lasers in the fog, seen from the crowd                                                             |
+| **Medusa**          | Glass jellyfish that swim to the beat, each with a sound of its own                                |
+| **Marbling**        | Paint on water, dropped on the beat and combed                                                     |
+| **Murmuration**     | A flock of starlings that folds and pours over a winter sunset                                     |
+| **Cathedral**       | A nave without an end, and the music shines through its windows                                    |
+| **Lissajous**       | An old oscilloscope that draws every interval as a figure                                          |
+| **Rain**            | City lights through a wet window                                                                   |
 
 Each has a palette and up to six options of its own, and Synesthia remembers them. There are five
 fixed palettes. **Cover** takes four colors from the cover in your file, or from Music once it is

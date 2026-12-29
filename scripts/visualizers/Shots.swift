@@ -126,11 +126,13 @@ enum Thumbnail {
     static let height = 400
     /// Seconds into the house. Where nothing is said, it is the usual one.
     static let moments = [
+        "aurora": 28.05,
         "bars": 15.05,
         "cymatics": 20.05,
         "event-horizon": 15.05,
         "ferrofluid": 22.05,
         "fireworks": 40.2,
+        "holidays": 15.05,
         "kaleido": 39.1,
         "lissajous": 14.6,
         "marbling": 56.0,
@@ -140,6 +142,7 @@ enum Thumbnail {
         "pulsar": 15.5,
         "rain": 20.2,
         "silk": 42,
+        "tunnel": 15.0,
     ]
     static let usual = 38.4
 

@@ -41,8 +41,8 @@ struct VizUniforms {
     var mid: Float = 0
     var treble: Float = 0
     var level: Float = 0
-    /// The Pulse. It starts on a beat at `beatStrength`, or on a Hit at 1 while no beat
-    /// is known, and falls to a third within 0.16 s. There are never more than three in
+    /// The Pulse. It starts on a beat at `beatStrength`, or on a Hit at 1 while there is
+    /// no beat to go by, and falls to a third within 0.16 s. There are never more than three in
     /// a second. The bass itself is `kick`.
     var beat: Float = 0
     // User tuning from the options popover.
@@ -120,9 +120,10 @@ struct VizUniforms {
     var bar: Float = 0
     var barPhase: Float = 0
     var bpm: Float = 120
-    /// How many of the last three Readings fit, 0 to 1. It is 0 only while nobody knows the
-    /// beat, and otherwise never less than `leastConfidence`, so that a visualizer can go by
-    /// that. `beatStrength` doesn't tell, because it is up where the Hits lead as well.
+    /// How many of the last three Readings fit, 0 to 1. It is 0 only while there is no beat to
+    /// go by (`SongMoment.isOnTheBeat`), and otherwise never less than `leastConfidence`, so
+    /// that a visualizer can go by that. `beatStrength` doesn't tell, because it is up where
+    /// the Hits lead as well.
     var clockConfidence: Float = 0
     // What the song is doing. All but `section` are at rest where nobody knows, see `SongMoment`.
     /// How much is going on, 0 to 1.
