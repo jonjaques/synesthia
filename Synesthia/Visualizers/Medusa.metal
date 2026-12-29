@@ -455,12 +455,6 @@ fragment float4 medusaOrganFragment(MedusaSkinOut in [[stage_in]],
 
 // ---- What hangs from it
 
-// Where something is that left the bell at `root` some time ago: the bell has moved on since, and it hasn't.
-struct MedusaTrail {
-    float3 at;        // in the water, seen from the middle of the bell as it is now
-    MedusaPast past;
-};
-
 // Slow waves that stand in the water, so whatever is drawn through it passes through them.
 static float3 medusaSway(constant MedusaFrame& f, float down, float seed, float own) {
     float a = 1.9 * down + seed, b = 3.7 * down + 2.3 * own, slow = 0.35 * f.sway, fast = 0.6 * f.sway;
