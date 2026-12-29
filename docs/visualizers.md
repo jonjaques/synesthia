@@ -62,8 +62,6 @@ classDiagram
     VisualizerDescriptor ..> VisualizerPipelines : make() compiles
     VisualizerPipelines ..> Visualizer : prepare() creates
     Visualizer ..> VisualizerFrame : draws
-    TunnelVisualizer --> TunnelFlight : steers by
-    TunnelVisualizer --> TunnelRock : carves what it asks for
     NightDriveVisualizer --> NightRide : is driven by
     NightDriveVisualizer --> HDRFinish : ends with
     InkVisualizer --> InkHand : paints by
@@ -83,12 +81,14 @@ classDiagram
     KaleidoVisualizer --> KaleidoScope : turns
     BarsVisualizer --> MeterBridge : shows what it measures
     CathedralVisualizer --> CathedralWalk : flies
+    CathedralVisualizer --> CathedralStone : is built of
     AuroraVisualizer --> AuroraNight : hangs and folds the curtains
     HolidaysVisualizer --> HearthFire : burns by
     HolidaysVisualizer --> HearthGas : simulates in
     HolidaysVisualizer --> HearthRoom : paints
     CymaticsVisualizer --> GPUParticleSystem : simulates on
     NebulaVisualizer --> StarNursery : wanders by
+    TunnelVisualizer --> RingFlight : steers by
     Visualizer <|.. NebulaVisualizer
     Visualizer <|.. TunnelVisualizer
     Visualizer <|.. AuroraVisualizer
@@ -298,9 +298,8 @@ dull, and one that only follows the bands misses the beat.
   go by it. But where the kicks lead, it stands still until the next one, for up to two seconds, so
   whatever has to keep moving [needs more than that](#several-passes-light-and-the-past).
 - **Send something off.** `sinceBeat(u)`, `toBeat(u)` and `sinceBar(u)` are in seconds, so a
-  ring that travels by them takes as long at any tempo. The tunnel's
-  ring of light is made this way. Nebula, Event Horizon and Aurora keep the last four on the CPU
-  instead, so theirs can take longer. One in a shader has to
+  ring that travels by them takes as long at any tempo. Nebula, Event Horizon, Aurora and
+  Spectrum Tunnel keep the last four on the CPU instead, so theirs can take longer. One in a shader has to
   be gone by the next beat, and earlier where the kicks lead. Nobody knows when the next one
   comes there, so `beatPhase` stops at 0.95 and waits, and a ring would stand still. Multiply
   its light by `underway(u)`, which is `beatStrength` for half of the way and then fades.
@@ -330,7 +329,8 @@ whatever makes it brighter has to stop somewhere:
 - An `Afterglow` already applies a Sensitivity above 1, as a curve that lifts what is quiet and leaves
   what is loud where it is. `uniforms.sensitivity` comes back as 1 at most, so multiply by it as
   always.
-- The faster the tunnel flies, the further ahead its lamp points and the smoother the rock is lit.
+- Above Speed 1 the rings of Spectrum Tunnel stand further apart, and above Glow 1 more of what is close to the
+  camera is dark (`near`).
 - Gas in Nebula gets less of a beat's light the brighter it is already (`waves`), and Glow doesn't make the shell of
   a Drop any brighter.
 - Speed counts with an exponent of 0.6 for the fire in Holidays. And each part of the flames is as bright as it was on
@@ -349,9 +349,8 @@ what a shipped build shows of system audio.
 
 **A light Palette flashes where a dark one doesn't.** The same beat makes a larger difference in it, and in Mono
 every light is a bright one, where Prism has blue ones between the yellow ones. A narrower ring helps, or less
-light. `paletteRoom(u)` in `Shared.h` is the share of a beat's light that the Palette leaves: 1 up to Prism, half
-in Mono, and in between for a light cover. The Tunnel's ring
-is multiplied by it. Without it that passed in Mono and passed with every slider, but not with both.
+light. Or a limit for how bright any color may be to the eye: `RingColors` has one for the glass of Spectrum
+Tunnel, and `cathedralHeld` one for whatever goes by close to the camera of Cathedral.
 
 **Red flashes sooner than anything else.** A sixteenth of full red is enough, where white takes a
 tenth, and red is a fifth as bright. What passes in green can have 60% in red. Taking the light
@@ -453,56 +452,160 @@ pulse with its loudness. What drives most of them is less this moment than the l
 below say what each takes from where. Whatever is large in a picture goes by the Pulse or follows an
 [`Afterglow`](#showing-the-beat).
 
-### Spectrum Tunnel (`TunnelVisualizer` + the `tunnel…` shaders)
+### Spectrum Tunnel (`TunnelVisualizer` + `RingFlight` + the `tunnel…` shaders)
 
-A flight through a cave whose rock is the music. The tunnel is a bore around a
-centerline that snakes through space, so its bends really hide what is behind them.
-Each angular lane of the wall reads one spectrum band (bass at the floor, treble
-overhead, mirror-folded so there is no seam), and loud bands bulge the rock inward.
-The bass widens the bore, the waveform rings it, the low-mids cut spiral ridges,
-and every beat gives the flight a push and sends a ring of light down the tunnel.
+The app's icon, alive and without an end: a flight through rings of thick glass that stand one behind the other in
+the dark, each turned a little against the one in front. In front they are magenta, then violet, blue and mint, as in
+the icon, and in the middle is a dark opening with the farthest rings around it. Another Section has another shape
+and other colors.
 
-The wall has one radius for each angle and depth, so it unrolls into a texture,
-and the work is done there: per texel of the wall, not per pixel of the canvas.
+1. **`tunnelOutlines`** works out the outline of every ring at 256 places: how far out it is, how wide, and how
+   bright the sound of this moment makes it there. `tunnelCircles` then finds the two circles between which each ring
+   lies.
+2. **One pass follows the ray of every pixel** from ring to ring. A ring is an outline in a plane with a
+   cross-section, s⁴ + h⁴ = 1, flat in the middle and round at the edges. The ray bends going into the glass and
+   coming out of it, red a little less than blue, takes on the color of the glass, and goes on from there to the next
+   ring that it meets. What the glass mirrors are lamps that nobody sees otherwise.
+3. **`HDRFinish`** makes it glow and brings it to the canvas.
 
-1. **The rock is carved ahead of the flight**, a stretch at a time, on one frame in
-   twenty or so. It never repeats. Its rows go around in a set of textures, so that
-   new rock replaces what the flight has left behind (`TunnelRock` keeps track).
-   The Ripple slider makes all of it stale, because taller crags also lean over
-   further.
-2. **Kernels carve the wall and light it.** Every texel gets a radius from the rock
-   and this frame's audio. Then a march from the camera to that texel estimates how
-   many steps a sphere trace would have taken to get there, and that count _is_ the
-   light: a ray that grazes the rock takes many, so crevices and crests glow without
-   anything computing a normal.
-3. **A mesh with a depth buffer draws it** at full size. All a pixel does is look up
-   its color, and put back two sets of contour lines that are too fine for the
-   texture. Two samples per pixel take the stairs off the silhouettes. On an Apple
-   GPU they never leave tile memory, and neither do the depths.
+- **The rings are the song.** One sets out from the far end with every beat and keeps three numbers, the loudest
+  bass, middle and treble of that beat. Bass pushes its corners out and makes the whole ring up to half as thick
+  again, the middle bows its sides, and treble leaves rays of light in it. So a loud kick is a fat ring that comes
+  up the tunnel. It goes past 26 beats after it set out, 52 with Speed below 0.75, and 104 below 0.38. `frame.music`
+  only knows the last 32, which is why the rings keep the numbers themselves.
+- **What plays now lights them.** Bass lights the corners, the middle the sides, and every ray across the glass has
+  a band of the treble. That runs into the depth, an eighth of a beat later in each ring.
+- **Every beat gives the camera a push and sends off a light** that jumps from ring to ring into the depth, 28 of
+  them in a second. So the whole tunnel never lights up at once. `RingFlight` drives with `NightRide.way` and
+  `NightRide.roll`, as Night Drive does, and with the clock exactly one ring goes past in a beat.
+- **The ring that goes past on the first of a bar is a third thicker and paler.** Which one that is follows from the
+  beat that it will arrive on, and is asked again in every frame. The clock can find the bars, or others, while a ring
+  is on its way, and then the look moves over to the right ones within half a second. As long as it was decided when a
+  ring set out, the first quarter of a minute of a song had them on a wrong beat. By the Hits nobody knows the bars, and
+  there it is every fourth ring.
+- **Quiet and loud are two pictures.** `full` follows the energy over a second or so. A quiet passage has thin rims,
+  far apart, on black. A loud one has thick glass, closer together, full of light. The first frame has all of that
+  already, so whoever comes in during a loud song doesn't see a quiet picture first.
+- **The camera looks around.** It turns its head by up to a twelfth of the picture in every direction, back and forth
+  about once a minute, and the end of the tunnel winds away on top of that. Before that the opening was in the middle
+  for a whole song.
+- **While nothing plays** the glass glows by itself and a slow light wanders into the depth, a new one every seven
+  seconds. A quiet passage doesn't get that light. Thin rims on black are fine between two loud passages, but on a Mac
+  that waits for music the canvas was just black.
+- **A Build twists the tunnel** up to 2.2 times as far, pulls the rings together to half their distance and makes
+  them smaller in the depth, until one looks into a drill. It also fills the tunnel with thick glass, however quiet
+  the song is meanwhile. If a Song Map says when the Drop comes, a star comes nearer in the opening in the second half
+  of the Build and floods it at the end. Without a map the Build doesn't get that far, and the opening stays black.
+- **On a Drop** a whole bar of rings rushes past within half a second, and light comes up in all of the glass at once,
+  in a fifth of a second. The canvas is then more than twice as bright as right before. Next to a loud passage it is
+  1.5 to 1.8 times as bright in house and drum and bass, and 1.15 times in the waltz. After half a second the rings
+  stand further apart than they do in the verse, they come together again over the next few beats, and the tunnel is
+  twisted the other way. Where only the Hits lead, the bass that comes back (`riseHit`) stands in for the Drop with a
+  smaller light, and four rings rush past.
+- **A Section changes the outline**: triangle, square, star, hexagon. The change starts in front and runs into the
+  depth, 18 rings in a second. If the next Section comes during that, it waits. Three ways through the colors take
+  turns with them: from magenta to mint as in the icon, from indigo over red to gold, and from blue over pink to ice.
 
-- **The wall has three mip levels**, each for one stretch of depth. A texel far off
-  covers fewer pixels, and coarser levels keep it a few pixels wide.
-- **`TunnelFlight` steers, in `Double`s.** Shaders measure depth from the camera, and
-  what depends on the distance flown reaches them as a phase that is already
-  wrapped. When they were handed the clock itself, single precision ran out after an
-  hour or so and took the layers of the rock with it. Speed and Twist are rates that
-  the flight adds up, so a slider changes how fast things go from here on and not
-  where they are.
-- **A beat makes it faster, and not farther.** The Pulse adds to the speed, so the flight
-  surges and never turns around. Adding it to the place put the camera ahead in one
-  frame and had it slide back afterward.
-- **All of the picture is wall**, so whatever lights the wall lights everything. That is why its
-  light follows an `Afterglow`. The ring sets out three units ahead, because from the camera
-  on it would first sweep over all there is to see, and what is about to go past the camera is
-  dimmed, because bright crags flicker there. With more Speed that goes for more of the rock, and
-  with more Speed, Ripple or Glow the crags get less contrast (`tunnelCrevice`). In red none of that is
-  enough, so [no red there is a pure one](#showing-the-beat).
-- **The mesh slides along the rock in whole steps.** Moving smoothly, its vertices
-  would slip over the crags and make them boil.
-- **Three fences let the frame overlap.** The vertices need only the wall, and the
-  light is the longest kernel, so they can be done by the time the light is. Metal's
-  own hazard tracking holds back the whole pass until everything it reads is
-  finished.
+What the next person mustn't undo:
+
+- **The sound bends a ring as a whole.** At first each place around it had a band of its own that pushed the outline
+  in or out. On the ring in front, which is the largest, every loud band was a dent, and the glass looked broken
+  instead of loud.
+- **Treble is light and no relief.** As flutes in the glass it made a corrugated hose of the tunnel, and what one saw
+  through them fell apart. That only showed after twelve seconds, because it takes a ring so long to come up the
+  tunnel. **Look at this visualizer 20 seconds into a song or later.** In the checks the music begins with the
+  picture, 5 seconds before what they measure, so they mostly see rings that have kept no sound. In the app the first
+  rings know the last 32 beats.
+- **The far end is small, bright and where the eye rests, so its color has to be a clean one.** The third way through the
+  colors once ended in salmon and cream, and many small bent tubes in those look like tissue. A pale stop next to a
+  saturated one of another hue goes through gray, so there is a violet between the pink and the ice.
+- **What rushes past on a Drop is a smear** that reaches from each ring to the next, with streaks where the rays
+  are. As sharp rings they were rims that crossed the same places fifteen times a second, and in Mono nine tenths of
+  a 10° field flashed. The smear is as long as a ring moves in the picture, outward or aside, whichever is more. As
+  long as it only reached outward, the depth of a tunnel with Bend at 2 flickered over half of a field. The rings
+  also have to be apart by the end of the smear (`spaced` goes at 16 for that long), or they cross the same places
+  once more.
+- **The Drop only gets brighter, never darker.** Its flashing used to be kept down by dimming all of the glass, so
+  the canvas went dark when the bass came back. What holds it down now is that everything else gives way: while
+  `blaze` lasts, the beats have less light, what the sound lights is held back, the first of a bar is no paler than
+  the others, Glow and Pulse above 1 don't count, and light colors get less of the light (`room`). By the Hits the
+  next beats also push less, and with Sensitivity above 1 there is less light in the first place, because the glass is
+  bright before the bass comes back. In Mono 30% of a field flashed there. **That needs ten seconds of the song before
+  it**, so a check that begins five seconds earlier can miss it.
+- **Its light takes 0.2 s to come up, and the others go down in the same 0.2 s** (`come`). In one frame it was a flash
+  to macOS's detector, with 50 to 70 of the 100 that it counts to. If the others went down first, there were a few
+  dark frames before the light.
+- **A Drop doesn't come out of the dark.** Two beats of darkness before it made the light look twice as strong, but
+  down and then up is a flash to macOS as well, 75 to 95 of 100 in the waltz with its map. For the same reason a Build
+  fills the tunnel (`0.8 * wound` in `full`): a quiet one was thin rims on black up to the last frame. With Sensitivity
+  below 1 the sound leaves the glass dark, so there a Build lights the glass itself and the Drop has less light
+  (`dampened`).
+- **Ask macOS's detector several times, at the pace of a display.** On the same frames it can say 0 five times and 40
+  the sixth time, more often so while the Mac is busy.
+- **The opening is black or has a star in it.** A light that faded in at its full size looked like a ball stuck in the
+  tunnel, and a gray haze around a point at the edge looked like an eyeball. So the star only shows in the last half
+  of a Build with a map, begins as a point and gets larger, its glow comes last (`w * w`), and it is gone in the first
+  frame of the Drop. It stands in the middle of what one can see of the opening. Where the last ring is it was often
+  half hidden, and it jumped with every beat.
+- **A circle is only an Option.** Nobody sees how far circles are twisted, so a Build in that Section had no drill. It
+  has one side that is thicker for that reason.
+- **What is close is out of focus and dark.** A ring in front of the camera covers most of the picture and is gone
+  half a beat later, with a gap behind it, and as bright as the others it flashed. With Speed above 1 the rings are
+  further apart, and with Glow or Sensitivity above 1 they are brighter, so what counts as close reaches further then
+  (`near`). It has to be the same distance in a wide window. When a ring there stayed bright for longer, to fill the
+  sides, 41% of a field flashed at 2560 × 720. **Measure this one wide as well.**
+- **Glass that is out of focus doesn't bend anything** (`vague`). It veils what is behind it. When it still did, a sharp
+  line ran through the soft ring, where the inside begins to mirror.
+- **The tunnel stays in one piece.** What is far away can wind aside only as far as the opening of the eighth ring
+  reaches (`Bend.at`). Without that limit Bend at 2 left the last rings hanging beside the tunnel like crumbs.
+- **Of what Pulse adds above 1, the rings in front give most back** (`room`), because they are large and would flash. In
+  the depth it adds a crest that runs ahead of the light. When all rings gave it back, nobody could tell 2 from 1.
+- **By the Hits a roll on the snare gets less light and less push** (`share`). With all of it a Build flashed.
+- **What the glass mirrors is tinted** with the color of its ring, and the tint is held to 0.45 in luminance. White
+  edges look more like glass in a still picture. But they were the brightest thing in it and flashed wherever they
+  went by.
+- **Light Palettes have less light in front.** `RingColors` lets a color have a luminance of 0.14 in the nearest ring
+  and 0.8 in the last, because white glass has five to fifteen times the light of blue. With 0.17 in front, and more
+  halfway, the Build of the drum and bass flashed over 36% of a field in Ember by the Hits. A Palette gives the hue
+  and only half of how bright it is, or its dark places would be holes. Ember, Ocean and Violet have ways of their own
+  (`ways`) that keep to the part of the Palette with its name. Otherwise Ember was gray and Violet had an orange end.
+- **The colors of the rings never jump** (`RingColors.follow`). All others go to the brightest place of their Palette.
+  While one cover fades into the next, another place can become the brightest, and then the whole tunnel went from
+  violet to orange in a single frame.
+- **Anti-aliasing goes by the footprint of the ray**, not by derivatives, which are wrong wherever a neighbor's ray
+  took another way. Every ring that bends a ray makes it wider, by how much the glass turns within the pixel, and what
+  a wide ray finds gets softer. A pixel that is only half covered loses its ray instead of bending it half as far,
+  because that found things that aren't there, and every rim had a dotted line around it. Where the glass begins to
+  mirror everything the light fades out on both sides (`leaves`), or there was a bright line as thin as a hair. And where
+  a bent ray meets nothing, it finds a dim version of the glass that it came through (`haze`), or the gap between two
+  rings was a hard dark spot in clean glass.
+- **The outline is a formula, and so is its slope.** Taken from the neighboring places in the table, the slope jumped
+  from one to the next and gave the rims teeth. The sound has a soft limit in it, because with Ripple at 2 and
+  Sensitivity at 3 the glass would fold over in the corners.
+- **The outline is a table and not a texture**, because the hardware blends two texels in 256 steps, and with sides
+  this long that shows. The rays come from the angle, in the fragment shader. There are 60 of them, because they have
+  to go into the corners of every shape.
+- **What made it affordable.** Only the first two rings that a ray meets bend it and mirror anything. Behind them it
+  goes straight on through the color of the rest, and nobody can tell. `tunnelCircles` keeps a ray from looking up
+  outlines that it doesn't touch. It has two circles more for rays that have been bent, because what those find is much
+  softer, and was cut off along the narrow ones. A `TunnelPoint` has 16 bytes because reading two of them for every ring
+  was a sixth of all the time. Looking for the next ring in a loop of its own made it slower.
+- **Rings are stripes**, and so are the rays. Nothing measures that. They all move one way, and more than five pairs
+  stand next to each other over a fifth to a third of a loud passage.
+- **With Reduce Motion** the camera glides, a ring goes past every other beat, only every other beat sends off a
+  light, the Build winds half as far, and a Drop only has its light.
+- **It can run all night.** The road is a `Double`, and shaders only ever get distances from the camera.
+- **What it costs:** 2.1 ms at 2880 × 1800, where Night Drive takes 1.3, and 5.6 ms at 5120 × 2880. It takes 94 MB, the
+  canvas included. For the half second in which rings rush past, the GPU needs about a quarter more.
+
+It has six Options. **Twist** is how far each ring is turned against the next, up to nearly half of a side, where it
+would begin to look like less. **Bend** is how far the tunnel winds and the camera looks around, **Ripple** how far the
+sound bends the rings, **Pulse** the light of the beats and **Glow** how bright the glass is by itself. **Shape** keeps
+one outline for all Sections, and only there is the circle. Speed changes how far apart the rings are rather than how
+many go past, so there is never more than one in a beat, and below 0.75 it is one every other beat. In a window wider
+than 16:10 the tunnel is nearly as much wider, up to twice as wide at 32:9, and the camera looks around less. A dim
+ring frames both sides there most of the time. For about a beat, between two of them, up to a third of the width can be
+black.
 
 ### Aurora (`AuroraVisualizer` + `AuroraNight` + the `aurora…` shaders)
 

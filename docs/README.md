@@ -169,7 +169,8 @@ Synesthia/
     │                             new visualizer starts
     ├── NebulaVisualizer.swift    A cloud of gas and dust with young stars in it
     ├── StarNursery.swift         Which part of Nebula's cloud is there, how far the light of each beat has got, and its camera
-    ├── TunnelVisualizer.swift    Spectrum-tunnel visualizer
+    ├── TunnelVisualizer.swift    A flight through rings of thick glass, one for every beat
+    ├── RingFlight.swift          Where the camera of Spectrum Tunnel is, and what every ring keeps of its beat
     ├── AuroraVisualizer.swift    Northern lights over a winter lake
     ├── AuroraNight.swift         Where Aurora's curtains hang, how they fold, what the beats send along them, and which place it is
     ├── BarsVisualizer.swift      A hi-fi spectrum analyzer at night, with two needles and a stereo scope

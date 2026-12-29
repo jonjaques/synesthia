@@ -5,7 +5,8 @@ true with every commit, so that the next session can go on from here.
 
 **Now:** packages 0 to 7, 9, 10, 12 to 15 and 17 are done, and of the visualizers Night Drive, Event Horizon,
 Silk, Cymatics, Fireworks, Mycelium, Ink, Pulsar, Lissajous, Laser Show, Ferrofluid, Medusa, Marbling, Murmuration,
-Rain, Kaleido, Cathedral, and Nebula, Aurora, Bars and Holidays anew. Spectrum Tunnel is being reviewed on a local branch on the mini, anew. The first half of package 18, which needs no finished visualizers, is in draft PR #93 on
+Rain, Kaleido and Cathedral, and Nebula, Spectrum Tunnel, Aurora, Bars and Holidays anew. That is all 22. The first half
+of package 18 is in draft PR #93 on
 `synesthia-2-release`. What a review of the whole app found between the packages is settled.
 
 On December 27, 2026, Jon wrote: "Keep in mind that you are smarter and better than those who
@@ -25,7 +26,7 @@ plan, the lines under "Done when" and people's stored settings stay.
 |       7 | The song                                             | done    | see below              |
 |      8a | Night Drive                                          | done    | see below              |
 |      8b | Event Horizon, Silk, Cymatics, Fireworks, Mycelium   | done    | see below              |
-|      8c | Nebula, Spectrum Tunnel, Aurora, Bars, Holidays anew | in work | all but the Tunnel     |
+|      8c | Nebula, Spectrum Tunnel, Aurora, Bars, Holidays anew | done    | see below              |
 |       9 | Player Control                                       | done    | see below              |
 |      10 | Naming songs                                         | done    | see below              |
 |      11 | Ink, Ferrofluid, Pulsar, Kaleido, Laser Show, Medusa | done    | see below              |
@@ -244,29 +245,30 @@ more. What it does with the music is in [visualizers.md](../../visualizers.md), 
 is there too. The GPU times were taken while others were drawing, so they are too high rather than too low.
 All of them are measured once more at the end, with nothing else running.
 
-| Visualizer    | GPU at 2880 × 1800 and 5120 × 2880 | Memory | Beat, worst passage | Flashing: large, small, Palettes, sliders | Bass, middle, treble |
-| ------------- | ---------------------------------- | ------ | ------------------- | ----------------------------------------- | -------------------- |
-| Limits        | 3 ms at the first                  | 250 MB | 0.40, 50 ms         | 25% each                                  | 3% each              |
-| Ink           | at most 1.9 and 2.7 ms             | 142 MB | 0.71, 14 ms         | 3.1, 3.1, 9.4 and 10.9%                   | 7.4, 4.7 and 5.1%    |
-| Mycelium      | 2.6 to 3.2 ms for the first        | 153 MB | 0.86, 20 ms         | 4.7, 14.1, 15.6 and 21.9%                 | 16.2, 13.4 and 13.8% |
-| Fireworks     | about 1.7 ms, estimated            | 121 MB | 0.70, 14 ms         | 0.0, 2.0, 2.0 and 6.0%                    | 6.5, 5.2 and 4.2%    |
-| Event Horizon | at least 2.1 and 5.8 ms            | 112 MB | 0.66, 14 ms         | 15.6, 4.7, 7.8 and 18.8%                  | 10.7, 7.4 and 4.0%   |
-| Cymatics      | about 2.1 ms, estimated            | 127 MB | 0.68, 0 ms          | 15.6, 10.9, 10.9 and 17.2%                | 4.6, 6.0 and 4.3%    |
-| Pulsar        | about 1 ms, estimated              | 95 MB  | 0.83, 14 ms         | 4.0, 10.9, 10.9 and 15.6%                 | 3.9, 5.5 and 4.8%    |
-| Lissajous     | about 1.1 ms, estimated            | 105 MB | 0.78, 0 ms          | 4.7, 7.8, 10.9 and 10.9%                  | 7.7, 10.5 and 7.6%   |
-| Silk          | about 2.3 ms, estimated            | 75 MB  | 0.46, 14 ms         | 7.8, 9.4, 10.9 and 15.6%                  | 7.5, 4.5 and 4.3%    |
-| Laser Show    | about 1.7 ms, estimated            | 56 MB  | 0.65, 0 ms          | 3.1, 7.8, 12.5 and 15.6%                  | 6.6, 4.4 and 5.1%    |
-| Ferrofluid    | about 2.4 ms, estimated            | 73 MB  | 0.77, 0 ms          | 10.9, 10.0, 12.5 and 15.6%                | 6.6, 12.4 and 8.9%   |
-| Medusa        | about 2.1 ms, estimated            | 71 MB  | 0.53, 28 ms         | 7.8, 4.7, 4.7 and 6.2%                    | 17.3, 7.4 and 4.7%   |
-| Marbling      | about 2 ms, estimated              | 134 MB | 0.73, 20 ms         | 10.9, 7.8, 9.4 and 14.1%                  | 17.2, 20.6 and 20.9% |
-| Rain          | about 2.4 ms, estimated            | 106 MB | 0.69, 14 ms         | 6.2, 4.7, 9.4 and 15.6%                   | 9.2, 13.9 and 8.2%   |
-| Murmuration   | about 2.3 ms, estimated            | 79 MB  | 0.69, 0 ms          | 3.1, 3.1, 6.2 and 12.5%                   | 4.8, 6.7 and 5.0%    |
-| Kaleido       | 1.6 to 2 ms, estimated             | 139 MB | 0.68, 14 ms         | 7.8, 15.6, 15.6 and 18.8%                 | 8.2, 4.0 and 4.2%    |
-| Bars          | 1.5 to 2 ms, estimated             | 112 MB | 0.61, 0 ms          | 7.8, 6.2, 6.2 and 12.5%                   | 15.8, 30.5 and 16.6% |
-| Cathedral     | 2.5 ms, estimated                  | 120 MB | 0.75, 14 ms         | 1.6, 4.7, 10.9 and 9.4%                   | 6.6, 6.8 and 6.0%    |
-| Aurora        | about 2.4 and 7 ms, estimated      | 244 MB | 0.67, 29 ms         | 4.7, 15.6, 15.6 and 21.9%                 | 13.3, 5.0 and 5.7%   |
-| Holidays      | about 2.6 ms, estimated            | 246 MB | 0.51, 0 ms          | 6.2, 7.8, 9.4 and 10.9%                   | 7.0, 9.1 and 7.0%    |
-| Nebula        | 2.20 and 3.36 ms                   | 249 MB | 0.47, 21 ms         | 6.2, 17.2, 7.8 and 23.4%                  | 4.3, 4.5 and 5.3%    |
+| Visualizer      | GPU at 2880 × 1800 and 5120 × 2880 | Memory | Beat, worst passage | Flashing: large, small, Palettes, sliders | Bass, middle, treble |
+| --------------- | ---------------------------------- | ------ | ------------------- | ----------------------------------------- | -------------------- |
+| Limits          | 3 ms at the first                  | 250 MB | 0.40, 50 ms         | 25% each                                  | 3% each              |
+| Ink             | at most 1.9 and 2.7 ms             | 142 MB | 0.71, 14 ms         | 3.1, 3.1, 9.4 and 10.9%                   | 7.4, 4.7 and 5.1%    |
+| Mycelium        | 2.6 to 3.2 ms for the first        | 153 MB | 0.86, 20 ms         | 4.7, 14.1, 15.6 and 21.9%                 | 16.2, 13.4 and 13.8% |
+| Fireworks       | about 1.7 ms, estimated            | 121 MB | 0.70, 14 ms         | 0.0, 2.0, 2.0 and 6.0%                    | 6.5, 5.2 and 4.2%    |
+| Event Horizon   | at least 2.1 and 5.8 ms            | 112 MB | 0.66, 14 ms         | 15.6, 4.7, 7.8 and 18.8%                  | 10.7, 7.4 and 4.0%   |
+| Cymatics        | about 2.1 ms, estimated            | 127 MB | 0.68, 0 ms          | 15.6, 10.9, 10.9 and 17.2%                | 4.6, 6.0 and 4.3%    |
+| Pulsar          | about 1 ms, estimated              | 95 MB  | 0.83, 14 ms         | 4.0, 10.9, 10.9 and 15.6%                 | 3.9, 5.5 and 4.8%    |
+| Lissajous       | about 1.1 ms, estimated            | 105 MB | 0.78, 0 ms          | 4.7, 7.8, 10.9 and 10.9%                  | 7.7, 10.5 and 7.6%   |
+| Silk            | about 2.3 ms, estimated            | 75 MB  | 0.46, 14 ms         | 7.8, 9.4, 10.9 and 15.6%                  | 7.5, 4.5 and 4.3%    |
+| Laser Show      | about 1.7 ms, estimated            | 56 MB  | 0.65, 0 ms          | 3.1, 7.8, 12.5 and 15.6%                  | 6.6, 4.4 and 5.1%    |
+| Ferrofluid      | about 2.4 ms, estimated            | 73 MB  | 0.77, 0 ms          | 10.9, 10.0, 12.5 and 15.6%                | 6.6, 12.4 and 8.9%   |
+| Medusa          | about 2.1 ms, estimated            | 71 MB  | 0.53, 28 ms         | 7.8, 4.7, 4.7 and 6.2%                    | 17.3, 7.4 and 4.7%   |
+| Marbling        | about 2 ms, estimated              | 134 MB | 0.73, 20 ms         | 10.9, 7.8, 9.4 and 14.1%                  | 17.2, 20.6 and 20.9% |
+| Rain            | about 2.4 ms, estimated            | 106 MB | 0.69, 14 ms         | 6.2, 4.7, 9.4 and 15.6%                   | 9.2, 13.9 and 8.2%   |
+| Murmuration     | about 2.3 ms, estimated            | 79 MB  | 0.69, 0 ms          | 3.1, 3.1, 6.2 and 12.5%                   | 4.8, 6.7 and 5.0%    |
+| Kaleido         | 1.6 to 2 ms, estimated             | 139 MB | 0.68, 14 ms         | 7.8, 15.6, 15.6 and 18.8%                 | 8.2, 4.0 and 4.2%    |
+| Bars            | 1.5 to 2 ms, estimated             | 112 MB | 0.61, 0 ms          | 7.8, 6.2, 6.2 and 12.5%                   | 15.8, 30.5 and 16.6% |
+| Cathedral       | 2.5 ms, estimated                  | 120 MB | 0.75, 14 ms         | 1.6, 4.7, 10.9 and 9.4%                   | 6.6, 6.8 and 6.0%    |
+| Aurora          | about 2.4 and 7 ms, estimated      | 244 MB | 0.67, 29 ms         | 4.7, 15.6, 15.6 and 21.9%                 | 13.3, 5.0 and 5.7%   |
+| Holidays        | about 2.6 ms, estimated            | 246 MB | 0.51, 0 ms          | 6.2, 7.8, 9.4 and 10.9%                   | 7.0, 9.1 and 7.0%    |
+| Nebula          | 2.20 and 3.36 ms                   | 249 MB | 0.47, 21 ms         | 6.2, 17.2, 7.8 and 23.4%                  | 4.3, 4.5 and 5.3%    |
+| Spectrum Tunnel | 2.11 and 5.6 ms                    | 94 MB  | 0.86, 28 ms         | 7.8, 12.5, 20.3 and 20.3%                 | 4.1, 4.2 and 4.1%    |
 
 **Ink** is watercolor on wet paper, on simulated water, and the first bright picture in the app. On a
 Drop it throws a flower of paint. In drum and bass a beat still moves less than half as much of the page as in
@@ -390,6 +392,11 @@ it together into a dark lump with red light in its cracks, and a Drop is a star 
 the cloud behind its front. The app begins with any of the six. `make visualizers` begins with the pillars, and the numbers in the
 table, but for the first two, are the worst of all six. Seven of the ten Options are gone, Stars is new, and Density, Glow and
 Swirl keep their stored values. It uses 249 of its 250 MB, so nothing more fits in.
+
+**Spectrum Tunnel** is the app's icon, alive and without an end: a flight through rings of thick glass, one for every beat. Each
+ring keeps the loudest bass, middle and treble of the beat it set out on, so a loud kick is a fat ring that comes up the tunnel.
+A Build winds the tunnel up until one looks into a drill, on a Drop a whole bar of rings rushes past, and another Section has
+another outline and other colors. Fog is gone and Shape is new. The other five Options keep their stored values.
 
 ### 9. Player Control
 
@@ -620,8 +627,7 @@ What was decided along the way, and where it is in the code.
   energy all the way through (`Timeline.swift`).
 - **5.** Sliders do less at their upper ends, so that no single one makes a picture flash. Two of them at
   their ends together can still go over the limit. The tool moves one at a time.
-- **5.** In a light Palette there is less of the light that comes with a beat, down to half in Mono: the Tunnel's
-  ring (`paletteRoom` in `Shared.h`).
+- **5.** In a light Palette there is less of the light that comes with a beat, in every visualizer that needs it.
 - **5.** One cover turns into the next in 0.8 s, and its colors stay for 4 s after it has gone. The App
   Store build doesn't offer Cover, because it has none.
 - **5.** On a new grid the Hits still set off the Pulses until the Count's first beat there, and `clockConfidence` is 0
@@ -701,6 +707,11 @@ What was decided along the way, and where it is in the code.
   Map says that a Drop is less than nine seconds away (`StarNursery.hasToWait`). By the Hits, where the bass comes back is a star
   with 0.7 of the light, and nothing falls together before it. More Glow than 1 doesn't make the beat on the edges of the dust any
   stronger, or a small window flashes on 25%.
+- **8c, Spectrum Tunnel.** Sections go triangle, square, star, hexagon, and the circle is only an Option, because nobody sees
+  how far circles are twisted. Speed changes how far apart the rings are, and how many go past only below 0.75
+  (`RingFlight.rings`). It doesn't get darker before a Drop, or macOS's detector sees a flash. The Drop in the waltz is
+  only 1.15 times as bright as its loud passages for the same reason. Bend at 2 is one to two times as much as at 1, and not four
+  times, so that the tunnel stays in one piece.
 - **9.** After a no, the badge stops offering that Player. The menus and Settings still do. Settings has
   a new section for it, because there was no place to disconnect one.
 - **9.** Whoever comes from 1.4 with Spotify connected gets its covers in a local build only after turning

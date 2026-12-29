@@ -55,11 +55,9 @@ along near it.
 
 THE VISUALIZERS
 
-Nebula — a cloud of gas in deep space, lit from inside by young stars. A build
-pulls it together, and on the drop a new star is born.
+Nebula — a cloud of gas in deep space, lit from inside by young stars.
 
-Spectrum Tunnel — flight through a tube whose angular slices are the live
-spectrum, loud frequencies pushing the walls inward.
+Spectrum Tunnel — a flight through rings of glass, one for every beat.
 
 Aurora — northern lights over a winter lake. Beats run along the curtains, and
 a drop breaks out of the quietest one as a storm.

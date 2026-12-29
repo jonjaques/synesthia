@@ -164,22 +164,6 @@ static inline float3 paletteColor(PaletteWave w, float t) {
 // The chosen palette at t. Where that is Own, it runs through four colors of the swatch.
 static inline float3 cosPalette(float t, constant VizUniforms& u) { return paletteColor(paletteWave(u), t); }
 
-// How bright the chosen palette is at its lightest: 1 in Mono, 0.8 in Prism, 0.6 in the others,
-// and whatever a cover has.
-static inline float paletteLightness(constant VizUniforms& u) {
-    PaletteWave w = paletteWave(u);
-    const float3 weights = float3(0.2126, 0.7152, 0.0722);
-    return dot(w.middle, weights) + length(float2(dot(w.cosine, weights), dot(w.sine, weights)))
-         + fabs(dot(w.twice, weights));
-}
-
-// The share that a light palette leaves of something that comes and goes with the beat: all of
-// it up to Prism, and half in Mono. There a blue light is as bright as a yellow one, so what
-// flashes in one color at a time in another palette does it everywhere at once.
-static inline float paletteRoom(constant VizUniforms& u) {
-    return pow(0.8 / max(paletteLightness(u), 0.8), 3.0);
-}
-
 // Whether the Palette is Own, the colors that the visualizer was designed with.
 static inline bool isOwn(constant VizUniforms& u) { return int(u.palette + 0.5) == 5; }
 

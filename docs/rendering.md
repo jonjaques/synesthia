@@ -426,11 +426,7 @@ is in the other document. How it is made:
   one row. So there they go by the tempo.
 
 A number that both sides build on, such as the size of a grid, is written down on
-both and pinned by a test. Spectrum Tunnel has nine of them that only make sense
-together, so it hands them over as **function constants** when it makes its pipelines
-(`TunnelVisualizer.layout`). Every `.metal` file numbers its function constants from 0
-and doesn't have to care about the others'. A function that uses any has to be made
-with `makeFunction(name:constantValues:)`, which the shared pipeline makers don't do.
+both and pinned by a test.
 
 ## GPU compute: simulation without the CPU
 
@@ -527,11 +523,9 @@ These are the graphics idioms you'll meet in the shaders, all standard:
 - **Blending** (`Blend`, passed to `makeRenderPipeline`): how a fragment is
   combined with what is already there. Added on (`.additive`), overlapping
   particles brighten like overlapping lights.
-- **Tone mapping**: all that light can add up to more than 1.0. Reinhard
-  (`c/(1+c)`) with an S-curve (a smoothstep, which darkens the dark half and
-  brightens the bright one) rolls it smoothly back into displayable range in
-  Spectrum Tunnel. All the others end with the
-  [finish](#the-finish), except Ink and Marbling, which are paint on paper and draw straight into the canvas.
+- **Tone mapping**: all that light can add up to more than 1.0. A film curve brings it back to what a display
+  can show, in the [finish](#the-finish). Only Ink and Marbling do without that. They are paint on paper and draw
+  straight into the canvas.
 - **Dither**: smooth gradients near black show their 8-bit steps. A little fixed
   noise, less than one step, hides them.
 
@@ -557,8 +551,7 @@ flowchart LR
 - **The film curve** (`filmed` in `Shared.h`) is K. Narkowicz's fit of ACES. Shadows get a little deeper, and what is
   far too bright turns white and not into a flat patch.
 - **sRGB**: the canvas is `bgra8Unorm`, so nobody else turns light into what a display expects. `displayed` does
-  it, and adds the dither. Spectrum Tunnel adds up light too, but its own tone curve goes straight to the
-  bytes of the canvas, without this step. So a shader of its that is moved into `scene` comes out too bright.
+  it, and adds the dither.
 - **No red is a pure one**, because that flashes sooner than any other color. `mildRed` from `MildRed.h` turns one a
   little toward orange or pink, whichever it leans to, and `Look.mildness` switches it off.
 - **It costs** 48 MB at 2880 × 1800 and about two fifths of the 1.3 ms that the GPU needs for a frame of Night
@@ -582,10 +575,9 @@ useful first:
   is drawn at full size on top.
 - **Draw what many pixels ask for once.** Each ray of Aurora is a column in one map of the
   sky, whatever crosses the canvas there, and a pixel looks up one place in it.
-- **Work on the surface, not on the screen.** Spectrum Tunnel used to march up to 60
-  steps through the cave for every pixel. Its wall now unrolls into a texture, kernels
-  light the texels of that, and a mesh puts them on screen. The kernels cost the same
-  however large the canvas is.
+- **Work out once what many pixels ask for.** Everything in Cathedral that is lit
+  looks up one picture of its windows, and Spectrum Tunnel has the outline of each ring in a
+  table. Neither gets larger with the canvas.
 - **Let the corners of triangles do it.** Light that changes slowly across a room
   is worked out at the vertices of a mesh, and the GPU interpolates it for free.
 - **Draw opaque where you can.** Nothing hidden by something opaque is ever
@@ -615,7 +607,7 @@ Two traps when measuring:
 | Visualizer      | CPU work per frame                                                                                            | When something changes                                                                                     | GPU passes, every frame                                                                                                                                                                                                            |
 | --------------- | ------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Nebula          | which part of the cloud is there, how far the light of the last four beats has got, and the camera            | another part of the cloud, two slices in a frame                                                           | compute (the gas, on a grid of 288 × 180 × 40) → the dust, for one pixel in four, and put together with the frames before → its colors → the stars → the finish                                                                    |
-| Spectrum Tunnel | an `Afterglow`, the flight and the camera                                                                     | the rock, a stretch ahead of the flight                                                                    | compute (the wall and the steam, then the light on every texel of it) → a mesh of the wall, with a depth buffer                                                                                                                    |
+| Spectrum Tunnel | the flight, what each ring keeps of its beat, and its colors                                                  | –                                                                                                          | compute (the outline of every ring, and the two circles that it lies between) → the ray of each pixel from ring to ring → the finish                                                                                               |
 | Aurora          | where the curtains hang, how they fold, and what the beats send along them                                    | four lands, their firs and the Milky Way, once                                                             | the curtains' points, spots of light added up in a map around the point where all rays meet, the light rising through it, a small copy for the lake and the snow, one pass for the picture, the glow and the film curve            |
 | Bars            | the columns, needles, lamps, the light and the camera                                                         | the letters, the dial and the wear of the surfaces, once                                                   | the segments, the scope and a small picture of all that gives off light, then the machine with four samples per pixel, the lens, the glow and the film curve                                                                       |
 | Holidays        | how large the fire is and what feeds it, the chain of lights, the logs, up to 1,024 sparks and the candles    | the room, in portions, on a new size or Decorations                                                        | compute (the gas in the firebox, in steps of 1/60 s) → a picture of the flames, 720 × 500, and how bright each part of it is on average → the room under its lights, with logs and coals → the sparks and the candles → the finish |
@@ -637,9 +629,7 @@ Two traps when measuring:
 | Lissajous       | the two strongest notes in each third of both channels (a transform of 4,096 samples, 11 µs), and the figures | –                                                                                                          | the phosphor, half as wide and as tall, with the light of three beams → the tube: glass, grid, phosphor, and the beams once more → the finish                                                                                      |
 | Rain            | the drops on the pane, which cars and people are out, and how bright each light of the street is              | the street and its lights, once for the eye and once small for the drops                                   | the water, the mist and the glass, then the glow and the film curve                                                                                                                                                                |
 
-On an M6 at 2880 × 1800 a frame takes the GPU 1.3 ms in Night Drive, where every pixel is made of light, up to
-3 ms in those that simulate something, and 0.13 ms in Spectrum Tunnel. Before the
-work described under "Keeping it cheap" it took an M5 up to 24 ms (Spectrum Tunnel), and 0.11 to
-0.19 ms after it. Filling the canvas with one flat color took 0.09 there.
+On an M6 at 2880 × 1800 a frame takes the GPU 1.3 ms in Night Drive and up to 3 ms in the most expensive ones.
+Filling the canvas with one flat color took an M5 0.09 ms.
 
 See [Visualizers](visualizers.md) for how each one turns audio into imagery.

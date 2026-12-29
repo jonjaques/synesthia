@@ -209,14 +209,15 @@ struct VizUniformsTests {
     /// whole point of the plan that added `VisualizerOption.slot`.
     ///
     /// **The table below is hand-transcribed from those files on purpose**
-    /// (`kTunnel…`, `kNebula…`, `kBarsOpt…` and `kHolidays…`, near the
-    /// top of each). Do not "simplify" it into
+    /// (`kNebula…`, `kBarsOpt…` and `kHolidays…`, near the top of each), or from
+    /// the Swift that reads the slots, as `RingFlight` does those of the tunnel
+    /// (`u.p0` to `u.p5`). Do not "simplify" it into
     /// `descriptor.options.enumerated()` — that would restate the Swift side
     /// against itself and assert nothing at all.
     @Test func optionSlotsMatchTheShaderConstants() {
         let expected: [String: [String: Int]] = [
             "aurora": ["layers": 0, "height": 1, "stars": 2],
-            "tunnel": ["twist": 0, "glow": 1, "bend": 2, "pulse": 3, "ripple": 4, "fog": 5],
+            "tunnel": ["twist": 0, "glow": 1, "bend": 2, "pulse": 3, "ripple": 4, "shape": 5],
             "nebula": ["density": 0, "glow": 1, "swirl": 2, "stars": 3],
             "bars": [
                 "columns": 0, "segments": 1, "peaks": 2, "display": 3, "deskPanel": 4, "finish": 5,

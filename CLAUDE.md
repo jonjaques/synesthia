@@ -253,6 +253,7 @@ Synesthia/
     ├── HearthGas.swift           …the gas that burns in it, which is a simulation
     ├── HearthRoom.swift          …and the room, painted once and lit in every frame. Hearth.h says where things stand
     ├── StarNursery.swift         Which part of Nebula's cloud is there, how far the light of each beat has got, and its camera
+    ├── RingFlight.swift          Where the camera of Spectrum Tunnel is, and what every ring keeps of its beat
     ├── InkHand.swift             What Ink's five brushes do, and what pushes its water
     └── <Name>Visualizer.swift    …and the class of each: NebulaVisualizer, InkVisualizer, …
 
@@ -274,7 +275,7 @@ SynesthiaTests/                   Swift Testing bundle; AudioAnalyzer DSP, VizUn
                                   RenderScaleLadder, FrameBacklog, DisplayPace, PanelPixels,
                                   Crossfade, Lineup, Director, SharedDirector, Cast, DirectorSettings,
                                   VisualizerWorkshop, VisualizerRegistry, CanvasPower, and the CPU half of
-                                  each visualizer (StarNursery, NightRide, InkHand and the others),
+                                  each visualizer (StarNursery, RingFlight, NightRide, InkHand and the others),
                                   MusicTextures, HDRFinish, Gallery, GalleryLayout, SongTimeline, ChromeIdle, Thumbnails and FileTags.
                                   ChoosingTests press the keys in a window that nobody sees and read it as
                                   VoiceOver does (ChromeStage.swift), PlaybackMenuTests read the menus as

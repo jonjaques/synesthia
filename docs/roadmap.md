@@ -203,8 +203,8 @@ The same itch is better scratched by an in-app **ambient mode** (fullscreen
   the contiguity of the option block, the parameter mapping, and that every
   registered descriptor fits the slot count (with a `static_assert` doing the
   same on the MSL side). The CPU half of every visualizer now has tests of its
-  own: which part of Nebula's cloud is there, the tunnel's flight, its rock
-  and its mesh, Aurora's folds and storms, what Bars' columns and needles do, Holidays' fire, its
+  own: which part of Nebula's cloud is there, how fast the tunnel's rings come and what
+  they look like, Aurora's folds and storms, what Bars' columns and needles do, Holidays' fire, its
   gas and its room, and what each of the new ones does.
 
 ## Sources (July 2026)
