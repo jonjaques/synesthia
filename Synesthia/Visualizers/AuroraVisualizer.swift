@@ -150,38 +150,44 @@ final class AuroraVisualizer: Visualizer {
         else { throw VisualizerError.allocationFailed("Aurora") }
         (self.points, self.spots, self.light) = (points, spots, light)
 
-        // In several pieces, so that whoever is on the canvas meanwhile gets a turn between them.
+        // A strip at a time, and each takes an M6 5 ms or so. So whoever is on the canvas meanwhile gets a turn
+        // between them, and macOS doesn't stop a slow GPU because it seems to hang, as it did with a whole land.
         var pieces: [any MTLCommandBuffer] = []
-        func piece(_ drawn: [any MTLTexture], _ draw: (any MTLComputeCommandEncoder) -> Void) throws {
-            guard let commands = queue.makeCommandBuffer(), let encoder = commands.makeComputeCommandEncoder()
-            else { throw VisualizerError.allocationFailed("Aurora") }
-            draw(encoder)
-            encoder.endEncoding()
-            if !drawn.isEmpty { Self.level(drawn, commands) }
-            commands.commit()
+        func commands() throws -> any MTLCommandBuffer {
+            guard let commands = queue.makeCommandBuffer() else {
+                throw VisualizerError.allocationFailed("Aurora")
+            }
             pieces.append(commands)
+            return commands
         }
-        try piece([firSurface, firMask, milkyWay]) { encoder in
-            encoder.setTexture(firSurface, index: 0)
-            encoder.setTexture(firMask, index: 1)
-            encoder.dispatch(pipelines.firs, width: Self.firs.width, height: Self.firs.height)
-            encoder.setTexture(milkyWay, index: 0)
-            encoder.dispatch(pipelines.milkyWay, width: milkyWay.width, height: milkyWay.height)
+        func paint(
+            _ pipeline: any MTLComputePipelineState, _ textures: [any MTLTexture],
+            _ size: (width: Int, height: Int),
+            in strips: Int, of place: AuroraNight.Land = .init()
+        ) throws {
+            let width = size.width / strips
+            for strip in 0..<strips {
+                let commands = try commands()
+                guard let encoder = commands.makeComputeCommandEncoder() else {
+                    throw VisualizerError.allocationFailed("Aurora")
+                }
+                encoder.setBytes(of: place, index: 0)
+                encoder.setBytes(of: UInt32(strip * width), index: 1)
+                encoder.setTextures(textures, range: 0..<textures.count)
+                encoder.dispatch(pipeline, width: width, height: size.height)
+                encoder.endEncoding()
+                commands.commit()
+            }
         }
+        try paint(pipelines.firs, [firSurface, firMask], Self.firs, in: 8)
+        try paint(pipelines.milkyWay, [milkyWay], (milkyWay.width, milkyWay.height), in: 8)
         for (place, ground) in zip(AuroraNight.places, grounds) {
-            try piece([]) { encoder in
-                encoder.setBytes(of: place.land, index: 0)
-                encoder.setTexture(far, index: 0)
-                encoder.dispatch(pipelines.landFar, width: land.width)
-            }
-            try piece([ground.surface, ground.mask]) { encoder in
-                encoder.setBytes(of: place.land, index: 0)
-                encoder.setTexture(far, index: 0)
-                encoder.setTexture(ground.surface, index: 1)
-                encoder.setTexture(ground.mask, index: 2)
-                encoder.dispatch(pipelines.landFace, width: land.width, height: land.height)
-            }
+            try paint(pipelines.landFar, [far], (land.width, 1), in: 4, of: place.land)
+            try paint(pipelines.landFace, [far, ground.surface, ground.mask], land, in: 8, of: place.land)
         }
+        let last = try commands()
+        Self.level([firSurface, firMask, milkyWay] + grounds.flatMap { [$0.surface, $0.mask] }, last)
+        last.commit()
         for commands in pieces {
             commands.waitUntilCompleted()
             guard commands.status == .completed else {

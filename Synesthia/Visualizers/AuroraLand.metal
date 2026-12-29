@@ -87,7 +87,9 @@ static float landWay(float x, constant AuroraPlace& place, float across) {
 // piece of land only if it is higher in the picture than all before it.
 kernel void auroraLandFar(uint x [[thread_position_in_grid]],
                           constant AuroraPlace& place [[buffer(0)]],
+                          constant uint& first [[buffer(1)]],
                           texture2d<float, access::write> far [[texture(0)]]) {
+    x += first;
     float2 size = float2(far.get_width(), far.get_height());
     float way = landWay(float(x), place, size.x);
     int filled = 0, rows = int(size.y);
@@ -153,9 +155,11 @@ static float landForest(float2 p, constant AuroraPlace& place) {
 // What it looks like there.
 kernel void auroraLandFace(uint2 texel [[thread_position_in_grid]],
                            constant AuroraPlace& place [[buffer(0)]],
+                           constant uint& first [[buffer(1)]],
                            texture2d<float> far [[texture(0)]],
                            texture2d<float, access::write> surface [[texture(1)]],
                            texture2d<float, access::write> mask [[texture(2)]]) {
+    texel.x += first;
     float2 size = float2(far.get_width(), far.get_height());
     float z = far.read(texel).x;
     if (z <= 0.0) {
@@ -238,8 +242,10 @@ constant int kFirWhorls = 44, kFirBranches = 11;
 // Five of them side by side. For each pixel it looks through the branches that can reach it, and the one
 // closest to the camera is what one sees.
 kernel void auroraFirs(uint2 id [[thread_position_in_grid]],
+                       constant uint& first [[buffer(1)]],
                        texture2d<float, access::write> surface [[texture(0)]],
                        texture2d<float, access::write> mask [[texture(1)]]) {
+    id.x += first;
     uint which = id.x / kFirWide, tree = which * 1009u + 31u;
     // In heights of the tree, from its foot.
     float2 p = float2((float(id.x % kFirWide) + 0.5 - 0.5 * float(kFirWide)) / float(kFirHigh),
@@ -330,7 +336,9 @@ static float landStars(float2 p, float density, uint seed) {
 // light, and green how warm that is. It is made of its stars, over the faint light of those that nobody can
 // tell apart.
 kernel void auroraMilkyWay(uint2 id [[thread_position_in_grid]],
+                           constant uint& first [[buffer(1)]],
                            texture2d<float, access::write> out [[texture(0)]]) {
+    id.x += first;
     float2 size = float2(out.get_width(), out.get_height());
     float2 p = (float2(id) + 0.5) / size.y - float2(0.5 * size.x / size.y, 0.5);  // -0.5 to 0.5 across
     float2 bent = p + 0.05 * float2(landNoise(p * 3.1 + 4.0), landNoise(p * 3.1 - 8.0))

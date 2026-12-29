@@ -135,7 +135,9 @@ Two pieces, deliberately separated:
    `VisualizerPipelines`, usually a struct called `Pipelines` inside the class.
 2. `prepare` makes the visualizer from those: every texture and buffer, and whatever
    state it begins with. It gets the size of the canvas, so that the first frame finds
-   its textures there.
+   its textures there. Whatever it has the GPU draw ahead goes into command buffers of 5 ms
+   or so each. The visualizer on the canvas can't draw while one of them runs, and a slow
+   GPU gets stopped by macOS in the middle of a long one.
 
 Only the first step runs for every visualizer there is, once shortly after launch. What
 it makes is thrown away, but by then macOS has compiled the shaders, so picking one later
@@ -702,7 +704,7 @@ is worked out from it:
 - **The land is drawn once**, by the first two kernels in [`AuroraLand.metal`](../Synesthia/Visualizers/AuroraLand.metal):
   which way it faces, how much light it gives back, and how much air is before it. Whether a tree is there goes by where
   it stands and not by the pixel, or the far woods end in flat dashes. `prepare` draws all four places, the firs and the
-  Milky Way, in nine pieces, so that whoever is on the canvas gets a turn in between. When the first frame drew the one
+  Milky Way, in strips of some 5 ms, so that whoever is on the canvas gets a turn in between. When the first frame drew the one
   that it needed, that was a frame of 45 ms.
 - **The snow gets used to the light.** The brighter the sky, the smaller the share of it that the land shows, as an eye
   would have it, and most of it comes from where the sky is bright. Without that the land was a flat, chalky green in a
