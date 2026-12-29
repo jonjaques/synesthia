@@ -225,10 +225,13 @@ struct LissajousPictureTests {
             (frame.start, frame.span) = (SIMD4(repeating: 3_000), SIMD4(repeating: 2_000))
             frame.fine = SIMD4(repeating: 6)
             let values =
-                withUnsafeBytes(of: frame) { Array($0.bindMemory(to: SIMD4<Float>.self)) }
+                [frame].withUnsafeBytes { Array($0.bindMemory(to: SIMD4<Float>.self)) }
                 + Array(repeating: Oscilloscope.figure(.init(low: 2, high: 3), turn: 0.1), count: 3).flatMap {
                     $0
                 }
+            // As an array, because on its own the frame ends before its padding, and then every wave was one too far on and
+            // the last one was whatever came after the buffer.
+            try #require(values.count == 12 + 3 * Oscilloscope.waves)
             let here = "*(constant ScopeFrame*)structs, structs + 12"
             return try SharedShader.answers(
                 "scopePoint(\(here), \(here), stereo, \(beam), x)",
