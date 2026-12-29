@@ -17,12 +17,10 @@ struct TimelineJumpTests {
     /// An app that has this file open, or its Demo Track, in an engine that draws into memory.
     private func app(
         _ kind: AudioSourceKind, _ deck: FileSourceTests.Deck
-    ) -> (app: AppState, clean: () -> Void) {
-        let name = "TimelineJumpTests.\(UUID().uuidString)"
-        let store = UserDefaults(suiteName: name)!
-        store.set(kind.rawValue, forKey: "sourceKind")
-        let app = AppState.madeUp(store, songClock: { _ in deck.clock }, fileSource: { _ in deck.source })
-        return (app, { UserDefaults.standard.removePersistentDomain(forName: name) })
+    ) -> AppState {
+        AppState.madeUp(
+            OwnDefaults(["sourceKind": kind.rawValue]), songClock: { _ in deck.clock },
+            fileSource: { _ in deck.source })
     }
 
     /// To every Drop and every Section, one after the other and from the last to the first, while it plays. The Demo Track
@@ -32,8 +30,7 @@ struct TimelineJumpTests {
         let isDemo = name == "the Demo Track"
         let deck = try FileSourceTests.Deck(
             isDemo ? NobodyAsks() : FileSourceTests.Knowledge(analysis: TestSong(name: name).analysis()))
-        let (app, clean) = app(isDemo ? .demo : .audioFile, deck)
-        defer { clean() }
+        let app = app(isDemo ? .demo : .audioFile, deck)
         #expect(app.songOnTimeline(at: deck.now) == nil)
         try await deck.source.play(url: isDemo ? #require(DemoTrack.url) : TestSong(name: name).file())
         await eventually { deck.source.map != nil }
@@ -89,8 +86,7 @@ struct TimelineJumpTests {
     /// first has done anything, and before it is where the music goes.
     @Test func clicksThatComeTooSoonDoNotStopTheMusic() async throws {
         let deck = try FileSourceTests.Deck(NobodyAsks())
-        let (app, clean) = app(.demo, deck)
-        defer { clean() }
+        let app = app(.demo, deck)
         try deck.source.load(url: #require(DemoTrack.url))
         func isPlaying(from place: Double) async throws {
             await eventually {
@@ -114,8 +110,7 @@ struct TimelineJumpTests {
     /// The button says Pause while the file is on its way to another place, so that is what a click on it does.
     @Test func aPauseDuringAJumpIsAPause() async throws {
         let deck = try FileSourceTests.Deck(NobodyAsks())
-        let (app, clean) = app(.demo, deck)
-        defer { clean() }
+        let app = app(.demo, deck)
         try deck.source.load(url: #require(DemoTrack.url))
         app.togglePlay()
         await eventually { deck.source.isRunning && app.isPlaying }
@@ -138,8 +133,7 @@ struct TimelineJumpTests {
     /// waits on the mark for the music from there.
     @Test func theLineShowsWhatIsHeard() async throws {
         let deck = try FileSourceTests.Deck(NobodyAsks())
-        let (app, clean) = app(.demo, deck)
-        defer { clean() }
+        let app = app(.demo, deck)
         app.ear.follow(.madeUp("speaker", way: 2, isAirPlay: true))
         func shown() throws -> Double { try #require(app.songOnTimeline(at: deck.now)).position }
         func onTheCanvas() throws -> Double {
@@ -172,12 +166,12 @@ struct TimelineJumpTests {
 
     /// `house` has a Drop, and has been heard before.
     private func stage(
-        connected: [MediaPlayer] = [], _ name: String = #function
+        connected: [MediaPlayer] = []
     ) async throws -> (
         stage: MemoryStage, song: StageSong
     ) {
         let song = try StageSong(TestSong(name: "house"))
-        let stage = await MemoryStage(connected: connected, test: name)
+        let stage = await MemoryStage(connected: connected)
         try stage.remember(song, TestSong(name: "house").map())
         #expect(stage.files.count == 1)
         return (stage, song)
@@ -190,7 +184,7 @@ struct TimelineJumpTests {
     /// The Player gets there, the canvas has the beat of the new place at once, and the timeline shows it.
     @Test(arguments: [MediaPlayer.music, .spotify])
     func aClickTakesAPlayerThere(player: MediaPlayer) async throws {
-        let (stage, song) = try await stage(connected: [player], "\(#function).\(player.id)")
+        let (stage, song) = try await stage(connected: [player])
         stage.begin(song, by: player)
         #expect(stage.app.songOnTimeline(at: stage.time) == nil, "nobody knows yet which song it is")
         await stage.go(on: 14)

@@ -400,7 +400,7 @@
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.music";
 				INFOPLIST_KEY_NSAppleEventsUsageDescription = "Synesthia controls Music and Spotify to play, pause and skip songs, and to show what is playing.";
 				INFOPLIST_KEY_NSHumanReadableCopyright = "Copyright © 2026 Jon Jaques. MIT licensed.";
-				INFOPLIST_KEY_NSMicrophoneUsageDescription = "Synesthia listens to the selected audio input to drive the visualizer.";
+				INFOPLIST_KEY_NSMicrophoneUsageDescription = "Synesthia draws the sound of the input you choose. It keeps the last 16 seconds in memory to find the beat. The sound is never saved or sent anywhere.";
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/../Frameworks",
@@ -439,7 +439,7 @@
 				INFOPLIST_KEY_ITSAppUsesNonExemptEncryption = NO;
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.music";
 				INFOPLIST_KEY_NSHumanReadableCopyright = "Copyright © 2026 Jon Jaques. MIT licensed.";
-				INFOPLIST_KEY_NSMicrophoneUsageDescription = "Synesthia listens to the selected audio input to drive the visualizer.";
+				INFOPLIST_KEY_NSMicrophoneUsageDescription = "Synesthia draws the sound of the input you choose. It keeps the last 16 seconds in memory to find the beat. The sound is never saved or sent anywhere.";
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/../Frameworks",
@@ -534,7 +534,7 @@
 				INFOPLIST_KEY_ITSAppUsesNonExemptEncryption = NO;
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.music";
 				INFOPLIST_KEY_NSHumanReadableCopyright = "Copyright © 2026 Jon Jaques. MIT licensed.";
-				INFOPLIST_KEY_NSMicrophoneUsageDescription = "Synesthia listens to the selected audio input to drive the visualizer.";
+				INFOPLIST_KEY_NSMicrophoneUsageDescription = "Synesthia draws the sound of the input you choose. It keeps the last 16 seconds in memory to find the beat. The sound is never saved or sent anywhere.";
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/../Frameworks",
@@ -573,7 +573,7 @@
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.music";
 				INFOPLIST_KEY_NSAppleEventsUsageDescription = "Synesthia controls Music and Spotify to play, pause and skip songs, and to show what is playing.";
 				INFOPLIST_KEY_NSHumanReadableCopyright = "Copyright © 2026 Jon Jaques. MIT licensed.";
-				INFOPLIST_KEY_NSMicrophoneUsageDescription = "Synesthia listens to the selected audio input to drive the visualizer.";
+				INFOPLIST_KEY_NSMicrophoneUsageDescription = "Synesthia draws the sound of the input you choose. It keeps the last 16 seconds in memory to find the beat. The sound is never saved or sent anywhere.";
 				INFOPLIST_FILE = "Synesthia-Direct-Info.plist";
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
@@ -613,7 +613,7 @@
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.music";
 				INFOPLIST_KEY_NSAppleEventsUsageDescription = "Synesthia controls Music and Spotify to play, pause and skip songs, and to show what is playing.";
 				INFOPLIST_KEY_NSHumanReadableCopyright = "Copyright © 2026 Jon Jaques. MIT licensed.";
-				INFOPLIST_KEY_NSMicrophoneUsageDescription = "Synesthia listens to the selected audio input to drive the visualizer.";
+				INFOPLIST_KEY_NSMicrophoneUsageDescription = "Synesthia draws the sound of the input you choose. It keeps the last 16 seconds in memory to find the beat. The sound is never saved or sent anywhere.";
 				INFOPLIST_FILE = "Synesthia-Direct-Info.plist";
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
@@ -653,7 +653,7 @@
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.music";
 				INFOPLIST_KEY_NSAppleEventsUsageDescription = "Synesthia controls Music and Spotify to play, pause and skip songs, and to show what is playing.";
 				INFOPLIST_KEY_NSHumanReadableCopyright = "Copyright © 2026 Jon Jaques. MIT licensed.";
-				INFOPLIST_KEY_NSMicrophoneUsageDescription = "Synesthia listens to the selected audio input to drive the visualizer.";
+				INFOPLIST_KEY_NSMicrophoneUsageDescription = "Synesthia draws the sound of the input you choose. It keeps the last 16 seconds in memory to find the beat. The sound is never saved or sent anywhere.";
 				INFOPLIST_FILE = "Synesthia-Direct-Info.plist";
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",

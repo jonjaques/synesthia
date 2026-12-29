@@ -64,6 +64,25 @@ struct PlaybackPolicy {
         return .banner("Couldn't start listening to system audio: \(error.localizedDescription)")
     }
 
+    // MARK: - Files
+
+    /// Why a file can't be played, and what to do about it. What the system says about one it can't read is a code.
+    static func words(for error: any Error, about file: String) -> String {
+        guard let error = error as? AudioSourceError else {
+            return "Synesthia can't play “\(file)”. Choose another file (⌘O)."
+        }
+        return "Couldn't play “\(file)”: \(error.localizedDescription)"
+    }
+
+    /// For one that isn't where it was. It can be on a drive that isn't plugged in, and is found again when that is.
+    static func words(forMissing file: String) -> String {
+        "“\(file)” isn't where it was. Connect the drive it is on, or choose a file again (⌘O)."
+    }
+
+    /// The same words for the welcome sheet, in the row that asks for a file. There the row is what to press, and at the
+    /// first launch ⌘O does nothing until the sheet is answered.
+    static func inTheSheet(_ words: String) -> String { words.replacing(" (⌘O)", with: "") }
+
     // MARK: - Coming back to the foreground
 
     enum ActivationAction: Equatable {
@@ -91,6 +110,8 @@ struct PlaybackPolicy {
 
     enum StartupAction: Equatable {
         case start
+        /// See whether the file from last time is still there, and leave playing it to the user.
+        case findFile
         case waitForWelcome
         case doNothing
     }
@@ -107,11 +128,15 @@ struct PlaybackPolicy {
     /// nothing and earns the explainer card, or, once per Mac, asks for it.
     /// A microphone that starts listening the moment the app opens, and a file
     /// that starts playing, both wait to be asked.
+    ///
+    /// A launch is once in the life of the app. `AppState.launch` sees to that, or
+    /// every window would start again what somebody has stopped.
     func startupAction() -> StartupAction {
         if showsWelcome { return .waitForWelcome }
         switch sourceKind {
         case .demo, .systemAudio: return .start
-        case .inputDevice, .audioFile: return .doNothing
+        case .audioFile: return hasFile ? .findFile : .doNothing
+        case .inputDevice: return .doNothing
         }
     }
 
@@ -154,7 +179,7 @@ struct PlaybackPolicy {
     /// and must still show the app working — and the demo is the answer to it.
     /// `docs/app-store-metadata.md` describes that path and depends on this
     /// staying true. The ordering matters just as much: an explicit choice
-    /// retires the pending demo, so `WelcomeView.SourceRow` calls
+    /// retires the pending demo, so `AppState.answerWelcome` calls
     /// `selectSource` *before* `completeWelcome`, and the reverse order would
     /// start the demo and immediately tear it down to switch sources.
     func welcomeResolution(chose kind: AudioSourceKind?) -> WelcomeResolution {

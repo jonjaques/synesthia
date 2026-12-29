@@ -6,20 +6,14 @@ import Testing
 /// What the first launch of 2.0 makes of what 1.4 has left behind, and what stays from then on.
 @MainActor
 struct DirectorSettingsTests {
-    /// A real store of its own, and what the command line says on top of it. The real argument domain belongs to the
-    /// whole process, so a test can't put anything there.
-    private nonisolated final class Store: UserDefaults, @unchecked Sendable {
-        let domain: String
+    /// What is stored, and what the command line says on top of it. The real argument domain belongs to the whole
+    /// process, so a test can't put anything there.
+    private nonisolated final class Store: OwnDefaults, @unchecked Sendable {
+        let domain = "What is stored"
         /// Strings, as whoever types them has them.
         var arguments: [String: String] = [:]
 
-        init(_ stored: [String: Any?]) {
-            domain = "DirectorSettingsTests.\(UUID().uuidString)"
-            super.init(suiteName: domain)!
-            for (key, value) in stored { set(value, forKey: key) }
-        }
-
-        deinit { UserDefaults.standard.removePersistentDomain(forName: domain) }
+        init(_ stored: [String: Any?]) { super.init(stored.compactMapValues(\.self)) }
 
         override func object(forKey key: String) -> Any? { arguments[key] ?? super.object(forKey: key) }
         override func bool(forKey key: String) -> Bool {
@@ -28,7 +22,10 @@ struct DirectorSettingsTests {
         override func volatileDomain(forName name: String) -> [String: Any] {
             name == UserDefaults.argumentDomain ? arguments : super.volatileDomain(forName: name)
         }
-        func written(_ key: String) -> Any? { persistentDomain(forName: domain)?[key] }
+        override func persistentDomain(forName name: String) -> [String: Any]? {
+            name == domain ? stored : nil
+        }
+        func written(_ key: String) -> Any? { stored[key] }
     }
 
     private func launch(_ store: Store) -> DirectorSettings {
@@ -132,6 +129,74 @@ struct DirectorSettingsTests {
         let settings = launch(store)
         #expect(!settings.directs(reduceMotion: true) && settings.directs(reduceMotion: false) == isOn)
         #expect(settings.isOn == isOn && store.written("director") as? Bool == isOn)
+    }
+
+    // MARK: - Who is on at the start (`hidden-opens-at-launch`)
+
+    private static func day(_ month: Int) throws -> Date {
+        try Date("2026-\(month)-15T12:00:00Z", strategy: .iso8601)
+    }
+
+    /// Nobody hidden and nobody out of season comes on by themselves.
+    @Test func theFirstOneThatMayComeOnOpens() throws {
+        let settings = launch(Store([:]))
+        let december = try Self.day(12)
+        #expect(settings.opening(at: december) == "nebula")
+        settings.setHidden("nebula", true)
+        #expect(settings.opening(at: december) == "tunnel")
+        let ids = VisualizerRegistry.shared.all.map(\.id)
+        for id in ids where id != "holidays" { settings.setHidden(id, true) }
+        #expect(
+            try settings.opening(at: december) == "holidays" && settings.opening(at: Self.day(11)) == ids[0])
+        // Somebody has to be on, even if they are all hidden.
+        settings.setHidden("holidays", true)
+        #expect(settings.opening(at: december) == ids[0])
+    }
+
+    /// What somebody has picked by hand comes on again in any month, until they hide it. Picking it although it is hidden
+    /// says that they want it after all.
+    @Test func whatWasPickedOpensUnlessItWasHiddenSince() throws {
+        let store = Store([:])
+        let june = try Date("2026-06-15T12:00:00Z", strategy: .iso8601)
+        func opens() -> String { launch(store).opening(at: june) }
+        launch(store).pick("holidays")
+        #expect(opens() == "holidays")
+        launch(store).setHidden("nebula", true)
+        #expect(opens() == "holidays")
+        launch(store).setHidden("holidays", true)
+        #expect(opens() == "tunnel")
+        launch(store).pick("holidays")
+        #expect(opens() == "holidays")
+        launch(store).setHidden("holidays", false)
+        #expect(opens() == "holidays")
+        launch(store).setHidden("holidays", true)
+        #expect(opens() == "tunnel")
+    }
+
+    /// `make screenshots` names each of them on the command line, whoever is hidden on that Mac.
+    @Test func whoeverIsNamedOnTheCommandLineOpens() {
+        let store = Store(["visualizerID": "nebula", "hiddenVisualizers": ["bars", "nebula"]])
+        #expect(launch(store).opening() == "tunnel")
+        store.arguments = ["visualizerID": "bars"]
+        #expect(launch(store).opening() == "bars")
+    }
+
+    /// Whoever turns "Change with the Music" off likes what is on. It stays, and it is there after the next launch, as is
+    /// the one that somebody clicks in the gallery although it is on already (`keep-the-one-that-is-on`).
+    @Test(arguments: [true, false])
+    func turningItOffKeepsWhatIsOn(withTheSwitch: Bool) {
+        let store = Store(["hasSeenWelcome": true, "sourceKind": "demo", "director": true])
+        store.set("bars", forKey: "visualizerID")
+        func launchApp() -> AppState { AppState.madeUp(store) }
+        let app = launchApp()
+        app.directVisualizer("tunnel")
+        #expect(launchApp().visualizerID == "bars")
+        if withTheSwitch { app.letDirectorChoose(false) } else { app.chooseVisualizer(app.visualizerID) }
+        #expect(!app.director.isOn && app.visualizerID == "tunnel")
+        let next = launchApp()
+        #expect(next.visualizerID == "tunnel" && !next.director.isOn)
+        next.letDirectorChoose(true)
+        #expect(next.director.isOn && next.visualizerID == "tunnel" && launchApp().visualizerID == "tunnel")
     }
 
     // MARK: - Whom it can choose from

@@ -35,17 +35,32 @@ struct TransportPresentationTests {
     @Test func thePodAlwaysSaysSomething() {
         func words(
             _ kind: AudioSourceKind, _ live: Bool, _ scope: SystemAudioScope = .everything,
-            _ device: String? = nil, blocked: PrivacyPermission? = nil
+            _ device: String? = nil, blocked: PrivacyPermission? = nil, isHeard: Bool = false,
+            missing: String? = nil, awaited: String? = nil
         ) -> String {
             String(
                 localized: presentation(kind, live: live).situation(
-                    scope: scope, device: device, blocked: blocked))
+                    scope: scope, device: device, blocked: blocked, isHeard: isHeard, missingFile: missing,
+                    awaitedFile: awaited))
         }
         for kind in AudioSourceKind.allCases {
             for live in [true, false] { #expect(!words(kind, live).isEmpty, "\(kind) live=\(live)") }
         }
         #expect(words(.systemAudio, true) == "Play something on your Mac")
         #expect(words(.systemAudio, true, .players) == "Play something in Music or Spotify")
+        // A browser says nowhere what it plays, and nobody need be asked for music that the canvas already moves to
+        // (`pod-says-play-something-while-it-plays`).
+        #expect(words(.systemAudio, true, isHeard: true) == "Listening to your Mac")
+        #expect(words(.systemAudio, true, .players, isHeard: true) == "Listening to Music and Spotify")
+        #expect(words(.systemAudio, false, isHeard: true) == "Not listening")
+        #expect(words(.audioFile, false) == "No file chosen")
+        #expect(words(.audioFile, false, missing: "Song.flac") == "Can't find Song.flac")
+        // Somebody has chosen the file, or pressed Play, and whatever is on until it is there says nothing about that.
+        for kind in AudioSourceKind.allCases {
+            #expect(
+                words(kind, true, blocked: .microphone, missing: "Song.flac", awaited: "Song.flac")
+                    == "Looking for Song.flac…")
+        }
         #expect(words(.inputDevice, true, .everything, "Scarlett 2i2") == "Listening to Scarlett 2i2")
         #expect(words(.inputDevice, false, .everything, "Scarlett 2i2") == "Not listening")
         // The card says what to do then, and two things to do at once would be one too many.

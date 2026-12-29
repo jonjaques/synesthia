@@ -71,18 +71,19 @@ nonisolated struct GalleryTests {
 
     @Test func everyOtherKeyIsAboutTheOneInFocus() {
         var gallery = Self.gallery(on: "v2")
-        #expect(gallery.press(.pick, on: "v2") == .close)
+        // The Director may have brought it on, so the app has to hear that somebody wants to keep it.
+        #expect(gallery.press(.pick, on: "v2") == .keep("v2"))
         _ = gallery.press(.right, on: "v2")
         #expect(gallery.press(.pick, on: "v2") == .pick("v3"))
         // Once more, and it goes.
-        #expect(gallery.press(.pick, on: "v3") == .close)
+        #expect(gallery.press(.pick, on: "v3") == .keep("v3"))
         #expect(gallery.press(.favorite, on: "v3") == .toggleFavorite("v3"))
         #expect(gallery.press(.hide, on: "v3") == .toggleHidden("v3"))
         #expect(gallery.press(.close, on: "v3") == .close)
         // The pointer has moved it.
         gallery.select("v9")
         #expect(gallery.press(.hide, on: "v3") == .toggleHidden("v9"))
-        #expect(gallery.pick("v9", on: "v3") == .pick("v9") && gallery.pick("v3", on: "v3") == .close)
+        #expect(gallery.pick("v9", on: "v3") == .pick("v9") && gallery.pick("v3", on: "v3") == .keep("v3"))
     }
 
     /// An arrow key goes on for as long as it is held down. The others would do the opposite of what they have just done.
@@ -228,5 +229,20 @@ nonisolated struct GalleryTests {
         #expect(Gallery.words(isOn: true, isFavorite: false, isHidden: false) == "On")
         #expect(Gallery.words(isOn: true, isFavorite: true, isHidden: true) == "On, Favorite, Hidden")
         #expect(Gallery.words(isOn: false, isFavorite: true, isHidden: false) == "Favorite")
+    }
+
+    /// With macOS's keyboard navigation the focus goes along with the arrows, and VoiceOver reads the picture that gets it.
+    /// Nobody has to hear every name twice. What F, H and Return do only the app can say.
+    @Test func voiceOverSaysEverythingOnce() {
+        for movesFocus in [false, true] {
+            #expect(Gallery.hasToSay(moved: true, nil, movesFocus: movesFocus) == !movesFocus)
+            #expect(!Gallery.hasToSay(moved: false, nil, movesFocus: movesFocus))
+            for action in [Gallery.Action.pick("v1"), .toggleFavorite("v1"), .toggleHidden("v1")] {
+                #expect(Gallery.hasToSay(moved: false, action, movesFocus: movesFocus))
+            }
+            // The gallery goes with these two, and VoiceOver says where it is then.
+            #expect(!Gallery.hasToSay(moved: false, .keep("v1"), movesFocus: movesFocus))
+            #expect(!Gallery.hasToSay(moved: false, .close, movesFocus: movesFocus))
+        }
     }
 }

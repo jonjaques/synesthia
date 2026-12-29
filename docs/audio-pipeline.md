@@ -103,15 +103,20 @@ What to know before changing it:
   once when a tap goes silent although there is something to hear, and `recheck` lets it try
   again when a canvas comes back into view, the app comes to the front, or a Player starts.
 - **The prompt holds up whoever reads the tap first**, for a minute if nobody answers. So
-  nothing may wait for `start()` that shouldn't happen a minute late.
+  nothing may wait for `start()` that shouldn't happen a minute late. A `stop()` in the meantime counts, as with the
+  other Sources: the tap is closed as soon as it is there, unless somebody has started it once more.
 - **The aggregate holds the tap alone**, without the speakers. A headset would bring its
   microphone along.
 - **The aggregate is set to 48 kHz.** The analyzer works in blocks of samples, so at
   96 kHz it would miss kicks.
-- **`kAudioHardwarePropertySleepingIsAllowed`** is on while the tap runs. Without it
-  reading any device keeps the Mac awake.
+- **`kAudioHardwarePropertySleepingIsAllowed`** is on while the tap runs, and while a microphone
+  does. Without it reading any device keeps the Mac awake. It is one switch for the whole
+  app, so `DevicesBeingRead` counts who is reading.
 - **The tap rests when no canvas is visible.** Nobody sees what the sound would do then,
-  and macOS shows its recording indicator for as long as a tap is read.
+  and macOS shows its recording indicator for as long as a tap is read. A microphone goes on:
+  it takes up to a second to open and a headset switches to its other profile for it, so
+  whoever comes back to the window would see it start each time, and macOS's orange dot
+  would come and go.
 - **The usage description can't be a build setting.** See
   [Info.plist](distribution.md#why-there-is-an-infoplist-file).
 
@@ -235,6 +240,11 @@ channels, and an output with another rate gets a new engine. `load` looks at the
 lets go of the last one, because one without any samples in it makes the player throw such an
 exception too. A segment can have 2^32 frames at most, a day at 48 kHz, so `schedule` cuts a
 longer file into several.
+
+**A file is opened off the main thread when Play opens it**, because by then its disk can be asleep or its
+server gone, and that can take a minute. `play(url:)` waits `limit` for it at the most, and a Pause or another
+file in the meantime counts more. The file from last time is opened with `fetch(_:)`, before the Source changes, so
+that the old one plays until it is there. One that somebody has only just picked in the panel is opened at once.
 
 The time that comes with a block is right to a few microseconds here, because the mixer
 runs at the rate of the speakers. A tap on a mixer at another rate got times that ran

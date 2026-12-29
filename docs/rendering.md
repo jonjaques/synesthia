@@ -257,11 +257,17 @@ nobody can fulfill is left out, the last of them first. A favorite comes up twic
 a Song Map the energy is that of the Section it changes for, and otherwise that of the last seconds.
 
 **Who overrules it.** Somebody who picks a visualizer keeps it: that turns the Director off until
-they turn it back on. With Reduce Motion it does nothing, and the setting stays. What it picks
-isn't stored, so the next launch starts with the visualizer the user picked. `DirectorSettings`
-has the switch and the two lists, the hidden ones and the favorites. They are set in
+they turn it back on. Whoever turns it off keeps what is on, as if they had picked that. With
+Reduce Motion it does nothing, and the setting stays. What it picks isn't stored, so the next
+launch starts with the visualizer that the user picked, in any month. If they have hidden that one
+since, or never picked any, it starts with the first one that the Director could choose
+(`DirectorSettings.opening`).
+
+`DirectorSettings` has the switch and the two lists, the hidden ones and the favorites. They are set in
 [the gallery](macos-integration.md#the-gallery). The first launch of 2.0
-takes over what 1.4 had stored for its Automatic Switch, and writes down its decision.
+takes over what 1.4 had stored for its Automatic Switch, and writes down its decision. It also
+takes the first palette of every tuning for one that nobody has picked, because 1.4 stored that
+along with every slider. `From14Tests` have the preferences that 1.4 wrote.
 
 ### The next one draws along
 

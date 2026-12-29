@@ -79,8 +79,9 @@ same work:
 - **Audio sources** (the menu at the end of the pod for the sound, and the Playback menu): System audio (a Core Audio
   tap, whose System Audio Recording permission covers sound only; everything the
   Mac plays, or only Music and Spotify), Audio input
-  (mic/line-in/interface, device picker), Audio file (local file, looped, reopened next
-  launch via a security-scoped bookmark). Plus the bundled demo track.
+  (mic/line-in/interface, device picker), Audio file (local file, looped, still chosen at the next
+  launch via a security-scoped bookmark, also when its drive is only plugged in again later). Plus the bundled
+  demo track.
 - **Permission flow is part of the experience, not an aside.** First-run welcome
   sheet explains each source and its cost; macOS doesn't say whether system
   audio is allowed, so the app goes by whether it hears anything; a Debug build
@@ -118,7 +119,8 @@ same work:
   the song begins, and with a cut on a Drop. With a microphone it is on a bar line, and with
   system audio on a kick after 30 to 60 seconds. Each has at least 20 seconds. It picks one that
   suits what is going on in the music. On for a new user, as it was for somebody who updates, and
-  off as soon as somebody picks a visualizer. Always off with Reduce Motion.
+  off as soon as somebody picks a visualizer. Whoever turns it off keeps the one that is on. Always off
+  with Reduce Motion.
 - **Normalize Loudness** (Settings, ⌘,, on by default): slow auto-gain so a
   quiet mic and loud mastered music read the same without retuning.
 - The picture belongs to what is heard, not to what is being played: the app allows
@@ -130,7 +132,7 @@ same work:
   including 120 Hz ProMotion while the app is in front and music plays, at 30 fps
   behind other apps; stops rendering entirely when occluded; keeps the display awake
   only while audio is playing and the canvas can be seen.
-- Keyboard: `Space` play/pause · `⌘G` gallery · `⌘1`–`⌘9` the first nine visualizers · `⇧⌘A` change with the music
+- Keyboard: `Space` play/pause of a file, the Demo Track or a connected Player · `⌘G` gallery · `⌘1`–`⌘9` the first nine visualizers · `⇧⌘A` change with the music
   · `⌘I` options · `⌘D` next Drop · `⌥⌘→/←` Section · `⇧⌘→/←` 5 seconds · `⌘→/←` track · `⌘L`
   listen · `⌘O` open file · `⌃⌘F` fullscreen. In the gallery the arrows, `Return`, `F`, `H` and `Esc`,
   which it lists itself.
@@ -265,7 +267,8 @@ is no listing. Performance claims are limited to what is implemented (64 bands,
   nicety: it damps beat-driven flashing and smooths brightness. Any new visual
   with transient-driven luminance changes must respect it.
 - **VoiceOver labels throughout.** The gallery reads as a list with what is on, favorite or hidden, and
-  the timeline is a slider that goes from mark to mark. `ChoosingTests` reads them as VoiceOver does.
+  the timeline is a slider that goes from mark to mark. `ChoosingTests` reads them as VoiceOver does. Every
+  error, every banner and the card for a missing permission is said when it comes up (`SaidAloudTests`).
 - **Increase Contrast** makes the quiet words and lines over the canvas nearly as strong as the rest.
 - **Every core action has a keyboard path** (source, transport, timeline, gallery,
   fullscreen, options), and it is in the menu bar. The sliders are only in the options. A key brings

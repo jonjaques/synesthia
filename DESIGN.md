@@ -367,7 +367,7 @@ One 3pt line in the pod for the sound, where the artist is otherwise: a 9pt tick
 - **Do** derive a nested radius as outer minus inset (pod: 16 − 6 = 10).
 - **Do** set machine-readable values in Plex Mono with tabular numerals.
 - **Do** give every animated thing a stop: the carousel has a labelled toggle, and `prefers-reduced-motion` flattens transitions to 0.001ms and disables the reveal. The app honours Reduce Motion by damping beat-driven flashing and smoothing brightness — a new visual with transient-driven luminance must too.
-- **Do** keep the app's chrome pinned when VoiceOver is running (`NSWorkspace.isVoiceOverEnabled`) — auto-hide on pointer idle is hostile to anyone who never moves a pointer.
+- **Do** keep the app's chrome pinned when VoiceOver or Switch Control is running (`CanvasChrome.isAssistedNow`) — auto-hide on pointer idle is hostile to anyone who never moves a pointer.
 - **Do** ship real alt text that describes what the visualizer looks like, not "screenshot of the app".
 - **Do** check `astro.config.mjs` before using a font weight; the display face ships one.
 - **Do** regenerate the site's palette strips from the cosine coefficients when you next touch them, and close the tactile-vs-reticent gap named in Components — verified against a bright canvas frame.

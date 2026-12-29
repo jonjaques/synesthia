@@ -80,7 +80,8 @@ struct AudioSourceTests {
     @Test func aDeviceThatChangesAtOnceIsNoticed() async throws {
         let microphones = MadeUpMicrophones(changesAtOnce: true)
         let capture = InputDeviceCapture(
-            intake: SoundIntake(analyzer: AudioAnalyzer()), isAllowed: { true }, openEar: microphones.open)
+            intake: SoundIntake(analyzer: AudioAnalyzer()), limit: .seconds(3_600), isAllowed: { true },
+            openEar: microphones.open)
         var reported = 0
         capture.onStopped = { reported += 1 }
         try await capture.start()
@@ -115,7 +116,7 @@ struct AudioSourceTests {
     @Test func aRefusalAfterAStopIsNoFailure() async throws {
         var answer: CheckedContinuation<Bool, Never>?
         let capture = InputDeviceCapture(
-            intake: SoundIntake(analyzer: AudioAnalyzer()),
+            intake: SoundIntake(analyzer: AudioAnalyzer()), limit: .seconds(3_600),
             isAllowed: { await withCheckedContinuation { answer = $0 } }, openEar: MadeUpMicrophones().open)
         for stops in [true, false] {
             answer = nil

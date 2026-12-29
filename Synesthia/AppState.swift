@@ -86,6 +86,8 @@ final class AppState {
     private let covers = CoverReader()
 
     private let hardware: any SoundHardware
+    /// Tells whoever uses VoiceOver what has come up or what a key has done.
+    let announce: (Announcement) -> Void
 
     private let systemCapture: SystemAudioTap
     private let inputCapture: InputDeviceCapture
@@ -100,6 +102,10 @@ final class AppState {
         didSet {
             guard sourceKind != oldValue else { return }
             defaults.set(sourceKind.rawValue, forKey: Self.sourceKindKey)
+            // Whoever has chosen something needn't be shown the Demo Track any more. It would also leave its Song Map
+            // behind for the file that they have chosen.
+            firstRunDemoPending = false
+            choices += 1
             handleSourceChange()
         }
     }
@@ -158,9 +164,12 @@ final class AppState {
             guard selectedInputDeviceID != oldValue, sourceKind == .inputDevice else { return }
             // Before the clock starts over, or the last sound of the old one begins the new song.
             inputCapture.stop()
+            // A change of the Source that is still under way opens this one by itself.
+            guard !isChangingSource else { return }
             songClock.change(to: .inputDevice)
-            guard isLive else { return }
-            Task { await startCapture() }
+            guard isWanted else { return }
+            // At once, or somebody could press Stop Listening before it has begun, and it would begin after that.
+            Task.immediate { await startCapture() }
         }
     }
     private(set) var fileURL: URL? {
@@ -169,6 +178,18 @@ final class AppState {
             readTags()
         }
     }
+    /// What the file is called that was chosen last, if it isn't where it was (see `LastFile`).
+    private(set) var missingFile: String?
+    /// The one from before the last launch. Nobody looks for it until somebody wants it.
+    private let lastFile: LastFile
+    @ObservationIgnored private var findingFile: Task<URL?, Never>?
+    /// What the file is called that somebody waits for while the app looks for it or opens it, once that takes longer than
+    /// `looksQuietly`. Most are there at once, and one on a server that doesn't answer isn't for ten seconds.
+    private(set) var awaitedFile: String?
+    private let looksQuietly: Duration
+    /// Asks the user for a file. Nil if they cancel.
+    @ObservationIgnored private let pickFile: () async -> URL?
+    @ObservationIgnored private var isPickingFile = false
     /// What the file says about itself, a moment after it was chosen.
     private var fileTags: FileTags?
     @ObservationIgnored private var fileCover: NSImage?
@@ -180,9 +201,13 @@ final class AppState {
     /// from one place instead of three properties synced at eight call sites.
     private(set) var isLive = false { didSet { refreshPowerAssertion() } }
     /// Transient user-facing error/hint, shown as a banner and mostly auto-cleared.
-    var statusMessage: String?
-    /// Drives the first-run explainer sheet.
-    var showsWelcome = false
+    private(set) var statusMessage: String?
+    private let bannerStays: Duration
+    /// Whether the first-run explainer is up, over `welcomeCanvas`.
+    private(set) var showsWelcome = false { didSet { if !showsWelcome { welcomeCanvas = nil } } }
+    /// The one canvas that has the sheet, or nil if the next one that opens gets it. Not simply the one in front: a click
+    /// on another window would take the sheet away then, which counts as an answer to it.
+    private(set) weak var welcomeCanvas: CanvasChrome?
     /// True while the *first-run* welcome sheet is up and the user hasn't
     /// picked a source yet — i.e. while the button still means "just show me
     /// something". Nothing plays on first launch until that is answered, so
@@ -203,11 +228,33 @@ final class AppState {
     /// CONTEXT.md, "Blocked"). A microphone doesn't start. System audio is live
     /// and silent. Rendered as a centered explainer card over the canvas rather
     /// than a status banner.
-    private(set) var blockedPermission: PrivacyPermission?
+    private(set) var blockedPermission: PrivacyPermission? {
+        didSet {
+            guard let blockedPermission, blockedPermission != oldValue else { return }
+            announce(.matters(blockedPermission.announcement))
+        }
+    }
 
     private var statusClearTask: Task<Void, Never>?
+    /// Whether this app has gone through its launch.
+    @ObservationIgnored private var hasLaunched = false
     /// How often the source has changed.
     @ObservationIgnored private var sourceChanges = 0
+    /// While the old one falls silent, which can take a moment.
+    @ObservationIgnored private var isChangingSource = false
+    /// Whether somebody wants to hear the Source that is chosen: it was started, and nobody has stopped it since.
+    /// `isLive` doesn't say so. The old Source may still have to fall silent, macOS asks about a permission, and a device
+    /// takes seconds to open. If it can't be opened at all, that is no reason to want it less, and another device is the
+    /// next try.
+    @ObservationIgnored private var isWanted = false
+    /// How often somebody has wanted to hear a microphone or the Mac.
+    @ObservationIgnored private var captures = 0
+    /// How often the user has chosen a source or a file. Looking for the last file can take seconds, and they can have
+    /// changed their mind. So whoever waits for it asks whether theirs is still the last choice.
+    @ObservationIgnored private var choices = 0 { didSet { awaitedFile = nil } }
+    /// Goes up whenever a file is opened and when its Song Map is there. The Sources aren't `@Observable`, so this is how
+    /// the menus hear of that.
+    private var mapChanges = 0
     /// What goes on because of the last one. Only the tests wait for it.
     @ObservationIgnored private(set) var sourceChange: Task<Void, Never>?
     /// Held while there is something to watch, so the display doesn't sleep
@@ -218,9 +265,8 @@ final class AppState {
     /// The canvases somebody can see.
     @ObservationIgnored private var visibleCanvases: Set<ObjectIdentifier> = []
     @ObservationIgnored private var restTask: Task<Void, Never>?
-    @ObservationIgnored private var reduceMotionObserver: (any NSObjectProtocol)?
-    /// The security-scoped resource currently open for `fileURL`, if any.
-    private var scopedFileURL: URL?
+    /// Of Reduce Motion, and of drives that come.
+    @ObservationIgnored private var observers: [any NSObjectProtocol] = []
 
     /// Where every persisted preference above is read and written. Handed in
     /// rather than reached for globally so the store has a test surface; the
@@ -229,18 +275,23 @@ final class AppState {
     private let defaults: UserDefaults
 
     private static let sourceKindKey = "sourceKind"
-    private static let visualizerIDKey = "visualizerID"
     private static let welcomeKey = "hasSeenWelcome"
-    private static let bookmarkKey = "audioFileBookmark"
     private static let loudnessKey = "loudnessNormalization"
     private static let heardSystemAudioKey = "hasHeardSystemAudio"
     private static let systemAudioScopeKey = "systemAudioScope"
 
-    /// For `shared`, and for tests, which bring a store, a clock, devices, a tap, microphones and files of their own.
-    /// The app has no second one.
+    /// For `shared`, and for tests, which bring a store, a clock, devices, a tap, microphones and files of their own,
+    /// answer the open panel, read what VoiceOver would say, have a banner stay until they have read it and say after how
+    /// long the app tells that it looks for a file. The app has no second one.
     init(
         defaults: UserDefaults = .standard,
         hardware: any SoundHardware = CoreAudioHardware(),
+        workspace: NotificationCenter = NSWorkspace.shared.notificationCenter,
+        announce: @escaping (Announcement) -> Void = { $0.post() },
+        bannerStays: Duration = .seconds(8),
+        looksQuietly: Duration = .milliseconds(400),
+        pickFile: @escaping () async -> URL? = AppState.askForFile,
+        lastFile makeLastFile: (UserDefaults) -> LastFile = { LastFile(defaults: $0) },
         songClock makeSongClock: (AudioSourceKind) -> SongClock = { SongClock(source: $0) },
         systemCapture makeSystemCapture: (SystemAudioScope, SoundIntake) -> SystemAudioTap = {
             SystemAudioTap(intake: $1, scope: $0)
@@ -252,8 +303,15 @@ final class AppState {
     ) {
         self.defaults = defaults
         self.hardware = hardware
+        self.announce = announce
+        self.bannerStays = bannerStays
+        self.looksQuietly = looksQuietly
+        self.pickFile = pickFile
+        lastFile = makeLastFile(defaults)
         ear = WayToTheEar(defaults: defaults)
-        settings = VisualizerSettings(defaults: defaults)
+        // In this order. The first launch of 2.0 is the one before the Director's settings have written anything down.
+        settings = VisualizerSettings(
+            defaults: defaults, isFirstLaunch: DirectorSettings.isFirstLaunch(with: defaults))
         director = DirectorSettings(defaults: defaults)
         let scope = SystemAudioScope(stored: defaults.string(forKey: Self.systemAudioScopeKey))
         systemAudioScope = scope
@@ -282,9 +340,8 @@ final class AppState {
             observer: nowPlayingObserver, linkedCovers: .spotify(isOn: PlayerIntegration.isOn),
             defaults: defaults)
         #endif
-        let storedViz = defaults.string(forKey: Self.visualizerIDKey) ?? ""
-        visualizerID =
-            VisualizerRegistry.shared.descriptor(id: storedViz)?.id ?? VisualizerRegistry.shared.all[0].id
+        // Not written down: nobody has picked it, unless it is the one that is stored already.
+        visualizerID = director.opening()
         // Default on; read via `bool(forKey:)` (not a plain object cast) so
         // the screenshots-style `-loudnessNormalization NO` argument-domain
         // injection keeps working.
@@ -295,12 +352,11 @@ final class AppState {
         showsWelcome = !defaults.bool(forKey: Self.welcomeKey)
         // Reads two stored properties, so it can only run once they all are.
         firstRunDemoPending = showsWelcome && sourceKind == .demo
-        fileURL = resolveBookmarkedFile()
-        // didSet doesn't fire during init.
-        readTags()
         for kind in AudioSourceKind.allCases {
             source(for: kind).onStopped = { [weak self] in self?.handleSourceStopped(kind) }
         }
+        for source in [demoSource, fileSource] { source.onMap = { [weak self] in self?.mapChanges += 1 } }
+        lastFile.onLateFind = { [weak self] in self?.fileIsThere($0) }
         systemCapture.onHearing = { [weak self] in self?.handleHearing($0) }
         systemCapture.playerIsPlaying = { [weak self] in self?.detectedTrack?.isPlaying == true }
         #if PLAYER_INTEGRATION
@@ -311,13 +367,16 @@ final class AppState {
         // didSet doesn't fire during init, so push the stored values once.
         analyzer.setAutoGainEnabled(loudnessNormalizationEnabled)
         defaults.set(sourceKind.rawValue, forKey: Self.sourceKindKey)
-        reduceMotionObserver = NSWorkspace.shared.notificationCenter.addObserver(
-            forName: NSWorkspace.accessibilityDisplayOptionsDidChangeNotification, object: nil, queue: .main
-        ) { [weak self] _ in
-            MainActor.assumeIsolated {
-                self?.reduceMotion = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
-            }
+        func observe(_ name: Notification.Name, _ body: @escaping @MainActor (AppState) -> Void) {
+            observers.append(
+                workspace.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
+                    MainActor.assumeIsolated { if let self { body(self) } }
+                })
         }
+        observe(NSWorkspace.accessibilityDisplayOptionsDidChangeNotification) {
+            $0.reduceMotion = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+        }
+        observe(NSWorkspace.didMountNotification) { $0.lookAgainForFile() }
     }
 
     /// Rewrites a stored source kind that no longer exists.
@@ -344,7 +403,7 @@ final class AppState {
             isLive: isLive,
             microphoneStatus: microphoneStatus,
             blockedPermission: blockedPermission,
-            hasFile: fileURL != nil,
+            hasFile: hasFile,
             showsWelcome: showsWelcome,
             firstRunDemoPending: firstRunDemoPending)
     }
@@ -355,8 +414,12 @@ final class AppState {
     /// Director is off from here on, until somebody turns it back on.
     func chooseVisualizer(_ id: String) {
         visualizerID = id
-        defaults.set(id, forKey: Self.visualizerIDKey)
-        director.isOn = false
+        director.pick(id)
+    }
+
+    /// The switch "Change with the Music". Whoever turns it off keeps what is on, as if they had picked it.
+    func letDirectorChoose(_ isOn: Bool) {
+        if isOn { director.isOn = true } else { chooseVisualizer(visualizerID) }
     }
 
     /// The Director's pick. It isn't remembered: nobody chose it, and that would write to
@@ -393,9 +456,12 @@ final class AppState {
     /// that it is listening.
     ///
     /// A source that isn't the active one has nothing to resync — it was
-    /// already stopped when the source changed.
+    /// already stopped when the source changed. One that wasn't live yet has:
+    /// a headset can go away in the moment in which its microphone opens, and
+    /// whoever has chosen it should hear why nothing listens.
     private func handleSourceStopped(_ kind: AudioSourceKind) {
-        guard kind == sourceKind, isLive else { return }
+        guard kind == sourceKind else { return }
+        isWanted = false
         syncLiveState()
         refreshPermissions()
         if let permission = kind.requiredPermission, !transport.isAvailable(kind) {
@@ -409,9 +475,9 @@ final class AppState {
         }
     }
 
+    /// Every window that opens calls this, and only the first one is the launch.
     func onAppear() {
-        guard !Self.hostsTests else { return }
-        followHardware()
+        guard !Self.hostsTests, launch() else { return }
         prepareModels()
         followPlayers()
         // Detection runs regardless of source and costs nothing — no
@@ -428,13 +494,31 @@ final class AppState {
         songNames.start()
         songMemory.start()
         #endif
+    }
+
+    /// What a launch does with the Source, once for as long as the app runs. Another window, or one that comes back by
+    /// the Dock, must not start what somebody has stopped. Says whether this was the launch. The tests call it, because
+    /// `onAppear` leaves the Mac alone around them.
+    @discardableResult
+    func launch() -> Bool {
+        guard !hasLaunched else { return false }
+        hasLaunched = true
+        followHardware()
         // First run: the canvas stays quiet until the welcome sheet is
         // answered (`.waitForWelcome`). `completeWelcome` and `selectSource`
         // pick this up again.
         switch policy.startupAction() {
         case .start: Task { await startActiveSource() }
+        case .findFile:
+            // Whoever has gone on to another Source since doesn't have to hear that this one's file is gone.
+            Task {
+                if await findFile() == nil, sourceKind == .audioFile, let missingFile {
+                    sayOnce(PlaybackPolicy.words(forMissing: missingFile))
+                }
+            }
         case .waitForWelcome, .doNothing: break
         }
+        return true
     }
 
     /// Whether this is the app that hosts the tests. It draws its canvas and leaves the rest of the Mac alone.
@@ -614,7 +698,7 @@ final class AppState {
         if sourceKind == .demo {
             return DemoTrack.title
         }
-        if sourceKind == .audioFile, fileURL != nil, let info = nowPlaying {
+        if sourceKind == .audioFile, let info = nowPlaying {
             return info.artist.isEmpty ? info.title : "\(info.title) — \(info.artist)"
         }
         return "Synesthia"
@@ -646,8 +730,9 @@ final class AppState {
                 isPlaying: isLive, symbol: "music.note",
                 seed: DemoTrack.title)
         }
-        if sourceKind == .audioFile, let fileURL {
-            let (tags, name) = (fileTags, fileURL.deletingPathExtension().lastPathComponent)
+        // The one from before the last launch has its name before anybody has found it.
+        if sourceKind == .audioFile, hasFile, let file = fileURL?.lastPathComponent ?? lastFile.name {
+            let (tags, name) = (fileTags, (file as NSString).deletingPathExtension)
             return NowPlayingInfo(
                 title: tags.flatMap { $0.title.isEmpty ? nil : $0.title } ?? name,
                 artist: tags?.artist ?? "", album: tags?.album ?? "",
@@ -661,12 +746,13 @@ final class AppState {
     /// The same, and where nothing says what is playing, what to do about it and where the sound comes from. Its symbol
     /// is never that of the Source, which is in the same pod.
     var heard: NowPlayingInfo {
-        if let nowPlaying { return nowPlaying }
+        if awaitedFile == nil, let nowPlaying { return nowPlaying }
         let device = inputDevices.first { $0.id == selectedInputDeviceID }?.name
         return NowPlayingInfo(
             title: String(
                 localized: transport.situation(
-                    scope: systemAudioScope, device: device, blocked: blockedPermission)),
+                    scope: systemAudioScope, device: device, blocked: blockedPermission,
+                    isHeard: systemCapture.hearsSound, missingFile: missingFile, awaitedFile: awaitedFile)),
             artist: sourceKind.label, album: "", artwork: nil, player: nil, playerIcon: nil,
             isPlaying: isLive, symbol: sourceKind == .inputDevice ? "waveform" : "music.note",
             seed: sourceKind.label, isNamed: false)
@@ -741,9 +827,29 @@ final class AppState {
     }
 
     /// Where a step along the timeline goes. Nil if there is no timeline to go along, or nothing on it in that direction.
+    /// A few seconds on or back is possible in every file, also in one that has no map yet or is too long for one.
     func place(_ step: SongTimeline.Step) -> Double? {
-        guard let song = songOnTimeline(at: CACurrentMediaTime()), song.canJump else { return nil }
-        return SongTimeline(song.map).place(step, from: song.position)
+        let now = CACurrentMediaTime()
+        if let song = songOnTimeline(at: now) {
+            return song.canJump ? SongTimeline(song.map).place(step, from: song.position) : nil
+        }
+        guard let file = activeSource as? FileSource, let length = file.length else { return nil }
+        return SongTimeline.skip(
+            step, from: file.position(at: now - ear.seconds(for: sourceKind)), in: length)
+    }
+
+    /// Whether a step along the timeline can go anywhere, as far as a menu can know. It isn't told where the music is.
+    func canGo(_ step: SongTimeline.Step) -> Bool {
+        _ = mapChanges
+        let file = activeSource as? FileSource
+        #if PLAYER_INTEGRATION
+        let remembersSongs = songMemory.remembers
+        #else
+        let remembersSongs = false
+        #endif
+        return transport.canGo(
+            step, in: file?.map.map { .mapped($0) } ?? (file?.length == nil ? .closed : .open),
+            remembersSongs: remembersSongs, isConnected: showsTransport)
     }
 
     /// Says whether there was anywhere to go.
@@ -760,6 +866,15 @@ final class AppState {
         return remote.artwork(for: track)
         #else
         return nil
+        #endif
+    }
+
+    /// The players whose covers this build gets, by name.
+    var playersWithCovers: [String] {
+        #if MUSIC_APP_SOURCE
+        MediaPlayer.all.filter(remote.hasCovers).map(\.name)
+        #else
+        []
         #endif
     }
 
@@ -789,11 +904,13 @@ final class AppState {
     func canvasIsInFront(_ canvas: CanvasChrome) {
         if frontCanvas !== canvas { canvases = canvases.filter { $0 !== canvas } + [canvas] }
         if let panelToOpen { (canvas.panel, self.panelToOpen) = (panelToOpen, nil) }
+        if showsWelcome, welcomeCanvas == nil { welcomeCanvas = canvas }
     }
 
     func canvasIsGone(_ canvas: CanvasChrome) {
         canvas.close()
         canvases.removeAll { $0 === canvas }
+        if welcomeCanvas === canvas { welcomeCanvas = nil }
     }
 
     /// Opens the gallery or the options over the canvas in front, whether or not something is open there. Says whether
@@ -820,7 +937,9 @@ final class AppState {
     /// Play/pause the *source*. Only drivable sources respond; for live
     /// sources this is the same thing as toggling capture.
     func togglePlay() {
-        Task { await handlePlay() }
+        // What the button says now is what was meant, and a moment later it can say something else. So the first step comes
+        // before this returns.
+        Task.immediate { await handlePlay() }
     }
 
     private func handlePlay() async {
@@ -833,7 +952,7 @@ final class AppState {
             // now, and the start doesn't have to wait for the Player's answer.
             let attaches = !(detectedTrack?.isPlaying ?? false) && !isLive
             let toggle = Task.immediate { await remote.playPause(player) }
-            if attaches { await startCapture() }
+            if attaches { await startActiveSource() }
             // Last, because a start that succeeds clears the banner.
             report(await toggle.value)
             return
@@ -844,16 +963,20 @@ final class AppState {
 
     /// Start/stop the audio feeding the analyzer, independent of transport.
     func toggleSource() {
-        Task { await handleSourceToggle() }
+        // As in `togglePlay`. A microphone can open between the press and a later turn, and would be stopped by somebody
+        // who wanted to listen.
+        Task.immediate { await handleSourceToggle() }
     }
 
     /// Stopping is the same act for every source, so it goes through the
     /// interface. Starting still isn't — each one has its own preparation and
     /// its own way of failing.
     private func handleSourceToggle() async {
-        // `isLive` is what the button goes by that somebody has just pressed. A file on its way to another place, or a
-        // microphone that gives way to another, isn't running for a moment, and the button still says Pause or Stop.
-        guard !activeSource.isRunning, !isLive else {
+        // `isLive` is what the button goes by that somebody has just pressed, and `isRunning` isn't always the same. A file
+        // on its way to another place, or a microphone that gives way to another, isn't running for a moment, and the
+        // button still says Pause or Stop. A microphone that has just come up is, and the button still says Listen.
+        guard !isLive else {
+            isWanted = false
             await activeSource.stop()
             syncLiveState()
             // Or coming back to the app would start it again (`activationAction`).
@@ -863,8 +986,11 @@ final class AppState {
         await startActiveSource()
     }
 
-    /// Brings the active source up, whichever it is.
+    /// Brings the active source up, whichever it is, for somebody who wants to hear it. Whatever they press goes through
+    /// here and to none of the starts below: during a change of the Source everything is stopped once more, and what goes
+    /// on after that is up to `isWanted`.
     private func startActiveSource() async {
+        isWanted = true
         switch sourceKind {
         case .demo: await startDemo()
         case .systemAudio, .inputDevice: await startCapture()
@@ -896,11 +1022,19 @@ final class AppState {
     /// that has a top. A microphone isn't.
     private func restartCurrentSource() {
         guard let source = activeSource as? any RestartableSource else { return }
-        Task {
-            try? await source.restart()
+        isWanted = true
+        // At once, as in `togglePlay`: a press on Pause right after it is meant to have the last word.
+        Task.immediate {
+            do { try await source.restart() } catch AudioSourceError.noFileLoaded {
+                // After a relaunch, before it has played for the first time.
+                await startActiveSource()
+            } catch { setStatus(error.localizedDescription) }
             syncLiveState()
         }
     }
+
+    /// Whether there is a song to start over, or a connected player to go to the one before.
+    var canStartOver: Bool { showsTransport || sourceKind == .demo || sourceKind == .audioFile && hasFile }
 
     // MARK: - Player control (opt-in Apple Events)
 
@@ -950,7 +1084,8 @@ final class AppState {
     private func apply(_ resolution: PlaybackPolicy.WelcomeResolution) {
         switch resolution {
         case .startDemo:
-            Task { await startDemo() }
+            // The Demo Track is the Source then.
+            Task.immediate { await startActiveSource() }
         case .switchSource(let kind):
             sourceKind = kind
         case .bringUpCurrent:
@@ -963,9 +1098,53 @@ final class AppState {
         }
     }
 
-    /// Reopens the explainer from the Help menu.
-    func showWelcome() {
+    /// Choosing a source from the welcome sheet. Whoever wants a file is asked for one before anything changes: if they
+    /// cancel, the sheet stays and so does whatever was playing.
+    ///
+    /// Says what is wrong if there is no file to play, because the sheet lies over the banner.
+    @discardableResult
+    func answerWelcome(with kind: AudioSourceKind) async -> String? {
+        choices += 1
+        guard kind == .audioFile else {
+            selectSource(kind)
+            completeWelcome()
+            return nil
+        }
+        let fetched = await fileToPlay(inTheSheet: true)
+        // They may also have put the sheet away by now.
+        guard showsWelcome else { return nil }
+        let trouble: String?
+        switch fetched {
+        case .unwanted: return nil
+        case .ready:
+            selectSource(kind)
+            completeWelcome()
+            return nil
+        case .gone(let words): trouble = words
+        case .broken(let words): trouble = words
+        }
+        switch await chooseFile() {
+        case .opened:
+            completeWelcome()
+            return nil
+        case .canceled: return trouble.map(sayInTheSheet)
+        case .failed(let words): return sayInTheSheet(words)
+        }
+    }
+
+    private func sayInTheSheet(_ words: String) -> String {
+        let words = PlaybackPolicy.inTheSheet(words)
+        announce(.matters(words))
+        return words
+    }
+
+    /// Reopens the explainer from the Help menu, over the canvas in front. Says whether there is one. If not, the next
+    /// one opens with it.
+    func showWelcome() -> Bool {
+        if welcomeCanvas == nil { welcomeCanvas = frontCanvas }
         showsWelcome = true
+        welcomeCanvas?.window?.makeKeyAndOrderFront(nil)
+        return welcomeCanvas != nil
     }
 
     func openPermissionSettings(_ permission: PrivacyPermission) {
@@ -989,6 +1168,7 @@ final class AppState {
         case .renewTap: renewTap()
         case .doNothing: systemCapture.recheck()
         }
+        lookAgainForFile()
     }
 
     /// "Try Again" on the permission card.
@@ -1025,11 +1205,11 @@ final class AppState {
 
     private func startDemo() async {
         guard let url = DemoTrack.url else {
-            setStatus("The bundled demo track is missing from this build.")
+            setStatus("The Demo Track is missing. Download Synesthia again.")
             return
         }
         await play(url, with: demoSource, as: .demo) {
-            "Couldn't play the demo track: \($0.localizedDescription)"
+            "Couldn't play the Demo Track: \($0.localizedDescription)"
         }
     }
 
@@ -1061,24 +1241,31 @@ final class AppState {
     private func startCapture(isRetry: Bool = false) async {
         let kind = sourceKind
         let source = activeSource
-        guard !source.isRunning else { return }
         defer { syncLiveState() }
+        guard !source.isRunning else { return }
+        captures += 1
+        let own = captures
         do {
             try await source.start()
-            // Switched away mid-start. `handleSourceChange` ran its stop-all
-            // pass while this one wasn't running yet, so nothing else will
-            // stop it, and it would feed the analyzer under the new source.
+            // Switched away mid-start. `handleSourceChange` stops them one
+            // after another and may not have got to this one, which would
+            // feed the analyzer under the new source until then.
             guard sourceKind == kind else {
                 await source.stop()
                 return
             }
+            // Somebody has stopped it, or it has gone away in this very moment
+            // and `handleSourceStopped` has just said so.
+            guard source.isRunning else { return }
             statusMessage = nil
             blockedPermission = nil
             refreshPermissions()
         } catch {
             // The failure belongs to a source that is no longer selected;
             // the new one has its own bring-up and its own way of failing.
-            guard sourceKind == kind else { return }
+            // And of several who wait for the same start, one is enough to say
+            // how it went.
+            guard sourceKind == kind, own == captures else { return }
             // A microphone that was just refused has to be known as refused, or
             // coming back to the app would try it again.
             refreshPermissions()
@@ -1087,7 +1274,7 @@ final class AppState {
                 blockedPermission = permission
             case .retryQuietly:
                 try? await Task.sleep(for: .milliseconds(350))
-                guard sourceKind == kind else { return }
+                guard sourceKind == kind, own == captures else { return }
                 await startCapture(isRetry: true)
             case .banner(let message):
                 setStatus(message)
@@ -1097,96 +1284,207 @@ final class AppState {
         }
     }
 
-    /// Plays the chosen file, or asks for one if there isn't one yet.
+    /// Plays the chosen file, or asks for one if there is none or it has gone.
     private func startFileSource() async {
-        guard let fileURL else {
+        switch await fileToPlay() {
+        case .ready(let file):
+            await play(file, with: fileSource, as: .audioFile) {
+                PlaybackPolicy.words(for: $0, about: file.lastPathComponent)
+            }
+        case .gone(let words):
+            if let words { sayOnce(words) }
             openFilePanel()
-            return
+        case .broken(let words): setStatus(words)
+        case .unwanted: break
         }
-        await play(fileURL, with: fileSource, as: .audioFile) { $0.localizedDescription }
     }
 
     // MARK: - File source
 
+    /// Whether there is a file to play, as far as anybody knows before looking for it.
+    var hasFile: Bool { fileURL != nil || missingFile == nil && lastFile.name != nil }
+
+    /// What becomes of the file when somebody wants to hear it.
+    private enum FileToPlay {
+        /// Nothing is left that could be wrong with it.
+        case ready(URL)
+        /// Not where it was, and what to say about that. Or there never was one.
+        case gone(String?)
+        case broken(String)
+        /// They have chosen something else while they waited. Now they want neither the file nor to be asked for another,
+        /// and nobody has to tell them what is wrong with this one.
+        case unwanted
+    }
+
+    /// Finds the file and opens it, for somebody who wants to hear it now. That can take as long as a server does that
+    /// doesn't answer. The pod says so meanwhile, unless they are looking at the welcome sheet, whose row does.
+    private func fileToPlay(inTheSheet isInTheSheet: Bool = false) async -> FileToPlay {
+        let own = choices
+        let tells = Task {
+            try await Task.sleep(for: looksQuietly)
+            guard own == choices, let name = fileURL?.lastPathComponent ?? lastFile.name else { return }
+            if !isInTheSheet { awaitedFile = name }
+            announce(.passing(String(localized: TransportPresentation.looking(for: name))))
+        }
+        let fetched = await fetchFile()
+        tells.cancel()
+        guard own == choices else { return .unwanted }
+        awaitedFile = nil
+        return fetched
+    }
+
+    /// The file was there at the launch. By the first Play it can have another name, or its drive can be gone. So one that
+    /// can't be opened is looked for once more.
+    private func fetchFile(isAgain: Bool = false) async -> FileToPlay {
+        guard let file = await findFile() else {
+            return .gone(missingFile.map(PlaybackPolicy.words(forMissing:)))
+        }
+        do {
+            return try await fileSource.fetch(file) ? .ready(file) : .unwanted
+        } catch {
+            let silent = error is FileSource.NoAnswer
+            guard silent || !isAgain else {
+                return .broken(PlaybackPolicy.words(for: error, about: file.lastPathComponent))
+            }
+            // Somebody who has pressed Play twice may have found it already.
+            if fileURL == file { fileURL = nil }
+            guard silent else { return await fetchFile(isAgain: true) }
+            // To look for it would take as long again.
+            missingFile = file.lastPathComponent
+            return .gone(PlaybackPolicy.words(forMissing: file.lastPathComponent))
+        }
+    }
+
+    /// Where the file is: the one that is open, or the one that was chosen last if it is still there. If it isn't, it is up
+    /// to the caller whether anybody wants to know.
+    @discardableResult
+    private func findFile() async -> URL? {
+        if let fileURL { return fileURL }
+        // The launch may be looking already when somebody presses Play.
+        let task = findingFile ?? Task { await lookForFile() }
+        findingFile = task
+        return await task.value
+    }
+
+    private func lookForFile() async -> URL? {
+        defer { findingFile = nil }
+        switch await lastFile.find() {
+        case .found(let url): fileIsThere(url)
+        case .missing(let name): if fileURL == nil { missingFile = name }
+        // Another one has been chosen in the meantime, or there never was one.
+        case .none: break
+        }
+        return fileURL
+    }
+
+    private func fileIsThere(_ url: URL) {
+        // The message may still say that it isn't.
+        if let missingFile, statusMessage == PlaybackPolicy.words(forMissing: missingFile) {
+            statusMessage = nil
+        }
+        (fileURL, missingFile) = (url, nil)
+    }
+
+    /// The launch may just have said that the file is gone to somebody who has pressed Play in the meantime.
+    private func sayOnce(_ words: String) { if statusMessage != words { setStatus(words) } }
+
+    /// The user was told to connect a drive. When one comes, or when they come back to the app, the file may be there, and
+    /// the pod should say so and have a button that plays it.
+    private func lookAgainForFile() {
+        if sourceKind == .audioFile, missingFile != nil { Task { await findFile() } }
+    }
+
+    /// What came of asking for a file.
+    enum FileChoice: Equatable {
+        case opened, canceled
+        /// It can't be played, and this says why.
+        case failed(String)
+    }
+
     func openFilePanel() {
-        let panel = NSOpenPanel()
-        panel.allowedContentTypes = [.audio]
-        panel.allowsMultipleSelection = false
-        panel.canChooseDirectories = false
-        panel.message = "Choose an audio file to visualize"
-        guard panel.runModal() == .OK, let url = panel.url else { return }
+        Task { await openFile() }
+    }
+
+    /// Asks for a file and plays it. If nobody chooses one, or it can't be opened, whatever was playing goes on.
+    @discardableResult
+    func openFile() async -> FileChoice {
+        let choice = await chooseFile()
+        if case .failed(let words) = choice { setStatus(words) }
+        return choice
+    }
+
+    /// The same, but it leaves it to the caller to say what went wrong.
+    private func chooseFile() async -> FileChoice {
+        // Whatever else somebody has chosen and is still waiting for, this is what they want now.
+        choices += 1
+        // One question at a time.
+        guard !isPickingFile else { return .canceled }
+        isPickingFile = true
+        let picked = await pickFile()
+        isPickingFile = false
+        guard let url = picked else { return .canceled }
         do {
             try fileSource.load(url: url)
         } catch {
-            return setStatus("Couldn't open \(url.lastPathComponent): \(error.localizedDescription)")
+            return .failed(PlaybackPolicy.words(for: error, about: url.lastPathComponent))
         }
-        adoptFile(url)
+        lastFile.keep(url)
+        (fileURL, missingFile) = (url, nil)
         // Coming from another source, that is what plays it.
         guard sourceKind == .audioFile else {
             sourceKind = .audioFile
-            return
+            return .opened
         }
         syncLiveState()
-        Task { await startFileSource() }
+        Task.immediate { await startActiveSource() }
+        return .opened
     }
 
-    /// What the source menus do. The only source that can't simply be switched to is a file that nobody has chosen yet:
-    /// if the panel is canceled, whatever was playing goes on.
+    /// The open panel. It has a run loop of its own while it is up, which is started from the app's own one: from a task
+    /// it would hold up all the others until somebody has answered.
+    static func askForFile() async -> URL? {
+        await withCheckedContinuation { answer in
+            RunLoop.main.perform {
+                MainActor.assumeIsolated {
+                    let panel = NSOpenPanel()
+                    panel.allowedContentTypes = [.audio]
+                    panel.allowsMultipleSelection = false
+                    panel.canChooseDirectories = false
+                    panel.message = "Choose an audio file to visualize"
+                    answer.resume(returning: panel.runModal() == .OK ? panel.url : nil)
+                }
+            }
+        }
+    }
+
+    /// What the source menus do. The only source that can't simply be switched to is a file that isn't open yet: whatever
+    /// is playing goes on until it is, and also if it can't be and somebody cancels the panel that asks for another.
     func chooseSource(_ kind: AudioSourceKind) {
-        if kind == .audioFile, fileURL == nil { openFilePanel() } else { sourceKind = kind }
-    }
-
-    /// Records the chosen file and stores a security-scoped bookmark, which is
-    /// the only way a sandboxed app can reopen it after relaunch — the
-    /// open-panel grant itself does not survive the process.
-    private func adoptFile(_ url: URL) {
-        releaseScopedFile()
-        fileURL = url
-        do {
-            let data = try url.bookmarkData(
-                options: .withSecurityScope,
-                includingResourceValuesForKeys: nil,
-                relativeTo: nil)
-            defaults.set(data, forKey: Self.bookmarkKey)
-        } catch {
-            // Not fatal: the file still plays this session, it just won't come
-            // back on next launch.
-            defaults.removeObject(forKey: Self.bookmarkKey)
+        choices += 1
+        guard kind == .audioFile, fileURL == nil || fileSource.currentURL != fileURL else {
+            sourceKind = kind
+            return
         }
-    }
-
-    /// Resolves the stored bookmark at launch and opens security-scoped access
-    /// to it. Returns nil when there is no bookmark or the file has moved.
-    private func resolveBookmarkedFile() -> URL? {
-        guard let data = defaults.data(forKey: Self.bookmarkKey) else { return nil }
-        var isStale = false
-        guard
-            let url = try? URL(
-                resolvingBookmarkData: data,
-                options: .withSecurityScope,
-                relativeTo: nil,
-                bookmarkDataIsStale: &isStale),
-            url.startAccessingSecurityScopedResource()
-        else {
-            defaults.removeObject(forKey: Self.bookmarkKey)
-            return nil
+        let wasMissing = missingFile != nil
+        // At once, or it would count as chosen later than whatever comes right after it.
+        Task.immediate {
+            switch await fileToPlay() {
+            case .ready:
+                if sourceKind != .audioFile {
+                    sourceKind = .audioFile
+                } else if wasMissing {
+                    // It was the Source all the time, so there is no change that would play it.
+                    await startActiveSource()
+                }
+            case .gone(let words):
+                if let words { sayOnce(words) }
+                await openFile()
+            case .broken(let words):
+                setStatus(words)
+                await openFile()
+            case .unwanted: break
+            }
         }
-        scopedFileURL = url
-        // A stale bookmark still resolves; refresh it so it keeps working.
-        if isStale,
-            let fresh = try? url.bookmarkData(
-                options: .withSecurityScope,
-                includingResourceValuesForKeys: nil,
-                relativeTo: nil)
-        {
-            defaults.set(fresh, forKey: Self.bookmarkKey)
-        }
-        return url
-    }
-
-    private func releaseScopedFile() {
-        scopedFileURL?.stopAccessingSecurityScopedResource()
-        scopedFileURL = nil
     }
 
     // MARK: - Source plumbing
@@ -1202,6 +1500,10 @@ final class AppState {
     private func handleSourceChange() {
         sourceChanges += 1
         let own = sourceChanges
+        // What was wrong with the old one. Whatever comes up from here on is about the new one, and stays.
+        statusMessage = nil
+        blockedPermission = nil
+        (isChangingSource, isWanted) = (true, true)
         #if PLAYER_INTEGRATION
         songMemory.look()
         #endif
@@ -1210,14 +1512,15 @@ final class AppState {
                 await source.stop()
                 guard own == sourceChanges else { return }
             }
+            isChangingSource = false
             syncLiveState()
             analyzer.reset()
             songClock.change(to: sourceKind)
             #if PLAYER_INTEGRATION
             songNames.look()
             #endif
-            statusMessage = nil
-            blockedPermission = nil
+            // Somebody has pressed Stop or Pause while the old one was still falling silent, and meant the new one.
+            guard isWanted else { return }
 
             switch policy.bringUpAction() {
             case .start:
@@ -1269,15 +1572,22 @@ final class AppState {
         // The first answer isn't a change, but then nothing is playing yet that could mind.
         if isAnother { for source in [demoSource, fileSource] { source.outputChanged() } }
         if inputDevices != devices.inputs { inputDevices = devices.inputs }
-        if let selected = selectedInputDeviceID, !inputDevices.contains(where: { $0.id == selected }) {
-            // Its engine says so too, and this can be sooner. Letting go of a device that is being listened to starts
-            // the default one, and nobody has asked for that microphone.
-            if sourceKind == .inputDevice, isLive {
-                inputCapture.stop()
-                handleSourceStopped(.inputDevice)
-            }
-            selectedInputDeviceID = nil
+        guard let selected = selectedInputDeviceID, !inputDevices.contains(where: { $0.id == selected })
+        else {
+            return
         }
+        // Its engine says so too, and this can be sooner. Whoever lets go of a device that somebody wants to hear starts
+        // the default one, and nobody has asked for that microphone. So for a moment nobody wants to hear anything.
+        let isMissed = sourceKind == .inputDevice && isWanted
+        let isUp = isLive || inputCapture.isRunning || inputCapture.isOpening || isChangingSource
+        if isMissed { isWanted = false }
+        if isMissed, isUp {
+            inputCapture.stop()
+            handleSourceStopped(.inputDevice)
+        }
+        selectedInputDeviceID = nil
+        // One that couldn't be opened was never up, and the user was told to choose another.
+        if isMissed, !isUp { isWanted = true }
     }
 
     // MARK: - Power
@@ -1286,8 +1596,10 @@ final class AppState {
     ///
     /// While none is in view the tap rests: nobody sees what the sound would do, and
     /// macOS shows its recording indicator for as long as it runs. The other sources
-    /// go on. A file is there to be heard, and a microphone takes longer to start. But
-    /// nobody works out the beat in them.
+    /// go on, but nobody works out the beat in them. A file is there to be heard. A
+    /// microphone would lose its first second whenever a window comes back, a headset
+    /// would switch to its other profile and back each time, and macOS's orange dot
+    /// would go on and off. It keeps nobody awake, though (see `DevicesBeingRead`).
     func setCanvas(_ canvas: ObjectIdentifier, isVisible: Bool) {
         if isVisible { visibleCanvases.insert(canvas) } else { visibleCanvases.remove(canvas) }
         restTask?.cancel()
@@ -1337,14 +1649,23 @@ final class AppState {
     /// message cancels the older one's clear timer.
     private func setStatus(_ message: String, clearsItself: Bool = true) {
         statusMessage = message
+        announce(.matters(message))
         statusClearTask?.cancel()
         guard clearsItself else { return }
-        statusClearTask = Task { [weak self] in
-            try? await Task.sleep(for: .seconds(8))
+        statusClearTask = Task { [weak self, bannerStays] in
+            try? await Task.sleep(for: bannerStays)
             if !Task.isCancelled { self?.statusMessage = nil }
         }
     }
 }
+
+#if DEBUG
+/// A failed expectation prints whatever is in the values it names. For an app that takes half a minute on the main actor,
+/// and by then others have failed because of it.
+extension AppState: nonisolated CustomReflectable {
+    nonisolated var customMirror: Mirror { Mirror(self, children: [:]) }
+}
+#endif
 
 /// Hands a URL to the system — a web page from the Help menu, or an
 /// `x-apple.systempreferences:` deep link into the pane a permission lives in.

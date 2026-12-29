@@ -21,10 +21,14 @@ final class ChromeStage {
         override var canBecomeKey: Bool { true }
     }
 
+    /// Nothing fades by itself. In the app the pods do after three seconds, and on a busy Mac that can be before a test
+    /// has read them.
+    private static let lasting = ChromeIdle.Patience(fades: 3_600, fadesFromKeys: 3_600, closes: 3_600)
+
     /// With `takesKeys` the timeline has the focus from the start, as it would with macOS's keyboard navigation.
     convenience init(
         _ app: AppState, size: CGSize = CGSize(width: 900, height: 600),
-        patience: ChromeIdle.Patience = .init(),
+        patience: ChromeIdle.Patience = lasting,
         takesKeys: Bool = false
     ) {
         self.init(app, size: size, patience: patience) {
@@ -50,7 +54,7 @@ final class ChromeStage {
     }
 
     private init(
-        _ app: AppState, size: CGSize, patience: ChromeIdle.Patience = .init(),
+        _ app: AppState, size: CGSize, patience: ChromeIdle.Patience = lasting,
         content: (CanvasChrome) -> some View
     ) {
         (self.app, chrome) = (app, CanvasChrome(patience: patience))
@@ -164,15 +168,30 @@ final class ChromeStage {
         }
     }
 
+    /// Somebody scrolls the pictures of the gallery with two fingers, by so many points.
+    func scroll(by distance: CGFloat) throws {
+        func find(_ view: NSView) -> NSScrollView? {
+            view as? NSScrollView ?? view.subviews.lazy.compactMap(find).first
+        }
+        let pictures = try #require(window.contentView.flatMap(find))
+        let place = pictures.contentView.bounds.origin
+        pictures.contentView.scroll(to: CGPoint(x: place.x, y: place.y + distance))
+        pictures.reflectScrolledClipView(pictures.contentView)
+    }
+
     // MARK: - VoiceOver
 
     struct Element {
         let label: String
         /// What VoiceOver says after that. For a text it is all there is.
         let value: String
+        /// What pressing it does, which VoiceOver says last.
+        let hint: String
         let role: NSAccessibility.Role?
         let actions: [NSAccessibilityCustomAction]
         let isSelected: Bool
+        /// Whether it can be pressed.
+        let isEnabled: Bool
         /// In the window, counted from its bottom left.
         let frame: CGRect
         fileprivate let node: AnyObject
@@ -260,9 +279,11 @@ final class ChromeStage {
         ]
         return Element(
             label: names.first { !$0.isEmpty } ?? "", value: values.first { !$0.isEmpty } ?? "",
+            hint: ask(node, #selector(NSAccessibilityProtocol.accessibilityHelp)),
             role: node.accessibilityRole?() ?? nil,
             actions: (node.accessibilityCustomActions?() ?? nil) ?? [],
             isSelected: node.isAccessibilitySelected?() ?? false,
+            isEnabled: node.isAccessibilityEnabled?() ?? true,
             frame: node.accessibilityFrame.map { window.convertFromScreen($0()) } ?? .null, node: node)
     }
 

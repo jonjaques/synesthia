@@ -109,8 +109,25 @@ nonisolated struct SongTimeline: Equatable, Sendable {
         case .next: next(after: position)?.position
         case .previous: previous(before: position)
         case .nextDrop: (next(after: position, .drop) ?? marks.first { $0.kind == .drop })?.position
-        case .forward: position + Self.stride < length ? position + Self.stride : nil
-        case .back: position > 0 ? max(position - Self.stride, 0) : nil
+        case .forward, .back: Self.skip(step, from: position, in: length)
+        }
+    }
+
+    /// The same for the two steps that need no marks, in a song that has no map.
+    static func skip(_ step: Step, from position: Double, in length: Double) -> Double? {
+        switch step {
+        case .next, .previous, .nextDrop: nil
+        case .forward: position + stride < length ? position + stride : nil
+        case .back: position > 0 ? max(position - stride, 0) : nil
+        }
+    }
+
+    /// Whether a step goes anywhere from at least one place in this song.
+    func has(_ step: Step) -> Bool {
+        switch step {
+        case .next, .previous: !marks.isEmpty
+        case .nextDrop: marks.contains { $0.kind == .drop }
+        case .forward, .back: true
         }
     }
 

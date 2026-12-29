@@ -46,7 +46,9 @@ struct CanvasControls: View {
 
             // Over the card, which it can touch in a small window: it goes by itself, and the card stays.
             VStack {
-                if let message = appState.statusMessage { StatusBanner(message: message) }
+                if let message = appState.statusMessage {
+                    StatusBanner(message: message).transition(Arrival(from: .top, reduceMotion).transition)
+                }
                 Spacer(minLength: 0)
             }
 
@@ -56,7 +58,7 @@ struct CanvasControls: View {
                         chrome: chrome, window: size, favorites: appState.director.favorites,
                         current: appState.visualizerID
                     )
-                    .transition(reduceMotion ? .opacity : .offset(y: 24).combined(with: .opacity))
+                    .transition(Arrival(from: .bottom, reduceMotion).transition)
                 } else {
                     pods
                         .modifier(BroughtBackByKeys(chrome: chrome))
@@ -103,6 +105,8 @@ struct CanvasControls: View {
             info: appState.heard, palette: palette, isCompact: isStacked,
             timelineWidth: min(max(0.36 * size.width, 360), 520), isVisible: chrome.isVisible
         )
+        // The welcome sheet of the first launch is over one window only, and what to hear is what it asks.
+        .disabled(appState.firstRunDemoPending)
         .onHover { chrome.pointer(isOn: .sound, $0) }
         .frame(maxWidth: isStacked ? .infinity : 860, alignment: .leading)
     }
@@ -142,6 +146,27 @@ struct CanvasControls: View {
     }
 }
 
+/// How something comes in over the canvas. With Reduce Motion nothing travels, and it only fades in.
+enum Arrival: Equatable {
+    case fades
+    /// In from the edge of the window.
+    case slides
+    /// Up by a little, for something large.
+    case rises
+
+    init(from edge: VerticalEdge, _ reduceMotion: Bool) {
+        self = reduceMotion ? .fades : edge == .top ? .slides : .rises
+    }
+
+    var transition: AnyTransition {
+        switch self {
+        case .fades: .opacity
+        case .slides: .move(edge: .top).combined(with: .opacity)
+        case .rises: .offset(y: 24).combined(with: .opacity)
+        }
+    }
+}
+
 /// Something went wrong, or somebody has to know something. It goes by itself. It is as wide as its words, and only what
 /// doesn't fit on a line has several.
 private struct StatusBanner: View {
@@ -155,7 +180,6 @@ private struct StatusBanner: View {
         .frame(maxWidth: 520)
         .padding(.top, 12)
         .padding(.horizontal, chromeMargin)
-        .transition(.move(edge: .top).combined(with: .opacity))
     }
 
     private var row: some View {

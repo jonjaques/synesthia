@@ -13,11 +13,14 @@ struct ContentView: View {
     @State private var chrome = CanvasChrome()
     @State private var size = CGSize(width: 1100, height: 700)
 
-    private static let voiceOver = NSWorkspace.shared.publisher(for: \.isVoiceOverEnabled)
+    private static let assistance: some Publisher<Bool, Never> = ChromeIdle.assistance(by: .shared)
         .receive(on: DispatchQueue.main)
 
     var body: some View {
-        @Bindable var state = appState
+        // Over one window only, whichever comes to the front meanwhile.
+        let showsWelcome = Binding(
+            get: { appState.showsWelcome && appState.welcomeCanvas === chrome },
+            set: { if !$0 { appState.completeWelcome() } })
 
         ZStack {
             // No Metal device (most plausibly a VM) means no canvas — say so
@@ -67,7 +70,7 @@ struct ContentView: View {
             // Whoever comes here with the keyboard moves no pointer.
             chrome.touch()
         }
-        .onReceive(Self.voiceOver) { chrome.isSpoken = $0 }
+        .onReceive(Self.assistance) { chrome.isAssisted = $0 }
         .onReceive(NotificationCenter.default.publisher(for: NSWindow.didEnterFullScreenNotification)) { _ in
             chrome.noteFullScreen()
         }
@@ -80,14 +83,12 @@ struct ContentView: View {
             _ in
             appState.handleAppActivation()
         }
-        // `onDismiss` catches the sheet going away by any route the buttons
-        // don't own (Escape). Since first launch now leaves the canvas silent
-        // until the sheet is answered, a dismissal that skipped
+        // `showsWelcome` hears of the sheet going away by any route the
+        // buttons don't own (Escape). Since first launch leaves the canvas
+        // silent until the sheet is answered, a dismissal that skipped
         // `completeWelcome` would leave the app running on nothing at all.
-        // It's a no-op after the buttons have already called it.
-        .sheet(isPresented: $state.showsWelcome) {
-            appState.completeWelcome()
-        } content: {
+        // The buttons call it themselves, and then nothing is left to do.
+        .sheet(isPresented: showsWelcome) {
             WelcomeView()
                 .environment(appState)
         }

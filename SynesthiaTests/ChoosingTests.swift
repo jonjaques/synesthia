@@ -1,5 +1,6 @@
 import AppKit
 import Foundation
+import SwiftUI
 import Testing
 
 @testable import Synesthia
@@ -10,16 +11,7 @@ import Testing
 struct ChoosingTests {
     /// What an app has stored, from one launch to the next.
     private final class Store {
-        let defaults: UserDefaults
-        private let name = "ChoosingTests.\(UUID().uuidString)"
-
-        init() {
-            defaults = UserDefaults(suiteName: name)!
-            defaults.set("demo", forKey: "sourceKind")
-            defaults.set(true, forKey: "hasSeenWelcome")
-            defaults.set(true, forKey: "director")
-        }
-        deinit { UserDefaults.standard.removePersistentDomain(forName: name) }
+        let defaults = OwnDefaults(["sourceKind": "demo", "hasSeenWelcome": true, "director": true])
 
         /// The Demo Track is open and paused, and would play into memory.
         func launch() throws -> AppState { try open(AppState.madeUp(defaults)) }
@@ -70,6 +62,27 @@ struct ChoosingTests {
         for key in [Key.left, "H", Key.escape] { try await stage.press(key) }
         #expect(app.director.hidden.isEmpty && stage.chrome.panel == nil)
         #expect(try store.launch().director.hidden.isEmpty)
+    }
+
+    /// The Director has brought one on that somebody likes. Return or a click on it in the gallery keeps it, now and at the
+    /// next launch, as the menu bar does (`keep-the-one-that-is-on`).
+    @Test(arguments: [false, true])
+    func theOneThatIsOnCanBeKept(withTheKeys: Bool) async throws {
+        let store = Store()
+        let app = try store.launch()
+        app.directVisualizer("tunnel")
+        let stage = ChromeStage(app)
+        try await open(.gallery, on: stage)
+        #expect(app.director.isOn)
+        if withTheKeys {
+            try await stage.press(Key.enter)
+        } else {
+            let picture = try #require(await stage.pictures().first { $0.label == name("tunnel") })
+            try await stage.click(at: CGPoint(x: picture.frame.midX, y: picture.frame.midY))
+        }
+        await eventually { stage.chrome.panel == nil }
+        #expect(!app.director.isOn && app.visualizerID == "tunnel")
+        #expect(try store.launch().visualizerID == "tunnel")
     }
 
     private func name(_ id: String) -> String { VisualizerRegistry.shared.descriptor(id: id)!.name }
@@ -128,19 +141,27 @@ struct ChoosingTests {
         #expect(app.visualizerID == ids[3] && stage.chrome.panel == .gallery)
     }
 
-    /// Every key counts as a movement. Without any the gallery closes after a minute, which `CanvasChromeTests` has.
-    @Test func theGalleryKnowsThatTheKeysAreInUse() async throws {
-        let stage = try ChromeStage(Store().launch())
+    /// Every key counts as a movement, and so does a click or scrolling under a pointer that lies still. Without any the
+    /// gallery closes after a minute, which `CanvasChromeTests` has.
+    @Test func theGalleryKnowsThatSomebodyUsesIt() async throws {
+        // So small that the pictures scroll.
+        let stage = try ChromeStage(Store().launch(), size: CGSize(width: 480, height: 480))
         try await open(.gallery, on: stage)
-        for key in [Key.right, "f"] {
+        let picture = try #require(await stage.pictures(atLeast: 4).dropFirst().first).frame
+        let deeds: [() async throws -> Void] = [
+            { try await stage.press(Key.right) }, { try await stage.press("f") },
+            { try await stage.click(at: CGPoint(x: picture.midX, y: picture.midY)) },
+            { try stage.scroll(by: 40) },
+        ]
+        for deed in deeds {
             let last = stage.chrome.idle.lastTouch
-            try await stage.press(key)
-            #expect(stage.chrome.idle.lastTouch > last)
+            try await deed()
+            await eventually { stage.chrome.idle.lastTouch > last }
         }
-        #expect(stage.chrome.panel == .gallery)
+        #expect(stage.chrome.panel == .gallery && !stage.app.director.isOn)
     }
 
-    /// The pointer over the gallery keeps it open.
+    /// The pointer over the pictures and beside them. That it doesn't hold the gallery is up to `ChromeIdle`.
     @Test func theGalleryKnowsWhereThePointerIs() async throws {
         let stage = try ChromeStage(Store().launch())
         try await open(.gallery, on: stage)
@@ -273,18 +294,6 @@ struct ChoosingTests {
 
     // MARK: - In small windows
 
-    /// A tap that is there and hears nothing.
-    private nonisolated final class QuietTap: OpenTap {
-        let request: TapRequest
-        let feed: TapFeed
-        init(_ request: TapRequest, _ intake: SoundIntake) {
-            self.request = request
-            feed = TapFeed(intake: intake)
-        }
-        func rest(_ rests: Bool) {}
-        func close() {}
-    }
-
     /// The card for a missing permission has all of its words and both of its buttons, and no pod lies on top of it. It goes
     /// while the gallery is open.
     @Test(
@@ -296,7 +305,7 @@ struct ChoosingTests {
         store.defaults.set(
             (isTap ? AudioSourceKind.systemAudio : .inputDevice).rawValue, forKey: "sourceKind")
         let app = try store.open(
-            .madeUp(store.defaults, hearsMicrophones: false, openTap: { QuietTap($0, $1) }))
+            .madeUp(store.defaults, allowsMicrophones: { false }, openTap: { QuietTap($0, $1) }))
         app.toggleSource()
         if isTap {
             await eventually { app.isLive }
@@ -354,6 +363,42 @@ struct ChoosingTests {
         #expect(elements.contains { ($0.label + $0.value).hasPrefix("Not listening") }, "\(elements)")
         #expect(elements.contains { $0.label == "Listen" && $0.role == .button })
         #expect(stage.app.heard.symbol != stage.app.sourceKind.symbol)
+    }
+
+    /// A browser plays, and says nowhere what. The pod asks for music as long as it is quiet, and not while the canvas moves
+    /// to some. Nobody tells it when that changes (`pod-says-play-something-while-it-plays`).
+    @Test func thePodSaysThatItHearsSomething() async throws {
+        // Not for the first time. That one changes something that the pod is told about.
+        let stage = AppStage(OwnStore(.systemAudio, ["hasHeardSystemAudio": true]))
+        let app = stage.app
+        app.toggleSource()
+        await eventually { stage.isOn(.systemAudio) }
+        // Without the rest of the chrome, which is drawn again whenever the pods come and go.
+        let song = HeardSong(
+            given: app.heard, palette: PaletteSwatch(palette: Palettes.prism), showsAlbum: true,
+            showsSource: true, timelineWidth: 200, isVisible: true)
+        let chrome = ChromeStage(
+            app,
+            showing: VStack {
+                song
+                // `elements` waits for something with a name.
+                Button("A button") {}
+            })
+        func says(_ words: String) async throws -> Bool {
+            try await chrome.elements().contains { ($0.label + $0.value).hasPrefix(words) }
+        }
+        #expect(try await says("Play something on your Mac"))
+        // It goes on, or it would be quiet again after four seconds. A tap that was silent for long is another one.
+        let music = Task { [taps = stage.taps] in
+            while !Task.isCancelled {
+                taps.opened.last?.feed.write(
+                    [Float](repeating: 0.5, count: 4_096), channels: 1, at: 1_000)
+                try? await Task.sleep(for: .milliseconds(20))
+            }
+        }
+        defer { music.cancel() }
+        await eventually { (try? await says("Listening to your Mac")) == true }
+        #expect(app.heard.title == "Listening to your Mac" && !app.heard.isNamed)
     }
 
     /// As soon as the two pods are next to one another there is room for the longest sentence that says what to do, and it

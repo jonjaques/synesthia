@@ -30,6 +30,9 @@ final class SystemAudioTap: AudioSource {
     private var session: (any OpenTap)?
     private var starting: Task<Void, Error>?
     private var renewal: Task<Void, Never>?
+    /// Whether it is meant to listen. The permission prompt can be up for a minute, and somebody can have stopped it by
+    /// then.
+    private var isWanted = false
     /// Which apps to hear. A change replaces the tap if there is one.
     var scope: SystemAudioScope {
         didSet { if scope != oldValue { Task { await followScope() } } }
@@ -39,6 +42,11 @@ final class SystemAudioTap: AudioSource {
     /// because the next tap delivers before it is put in place.
     private(set) var hears: TapRequest?
     var isRunning: Bool { session != nil }
+    /// Whether there was anything but silence just now. Nobody is told when that changes.
+    var hearsSound: Bool {
+        guard let feed = session?.feed else { return false }
+        return feed.hasHeard && feed.silence < watch.patience
+    }
     var onStopped: (() -> Void)?
     /// Called when sound comes in, and when nothing but silence does although there
     /// is something to hear. Not called again until that changes, or until `recheck`.
@@ -73,7 +81,9 @@ final class SystemAudioTap: AudioSource {
         self.appsPlaying = appsPlaying
     }
 
+    /// Comes back when it listens, or when somebody has stopped it in the meantime.
     func start() async throws {
+        isWanted = true
         guard session == nil else { return }
         // The play button can be pressed again while the prompt is up. That waits for
         // the same tap, and only the task may put it in place: somebody else could
@@ -86,7 +96,15 @@ final class SystemAudioTap: AudioSource {
     private func open() async throws {
         defer { starting = nil }
         let request = scope.request
-        session = try await queue.run { [intake, openTap] in try openTap(request, intake) }
+        let opened: any OpenTap
+        do {
+            opened = try await queue.run { [intake, openTap] in try openTap(request, intake) }
+        } catch {
+            // Nobody has to be told about a tap that they no longer want.
+            if isWanted { throw error } else { return }
+        }
+        guard isWanted else { return close(opened) }
+        session = opened
         hears = request
         watch = newWatch
         applyRest()
@@ -96,13 +114,18 @@ final class SystemAudioTap: AudioSource {
     /// Nothing gets into the intake any more when this comes back. The tap itself goes a moment later. Nobody waits for
     /// that, because it never happens if Core Audio has stopped answering, and somebody may want to hear another Source.
     func stop() {
+        isWanted = false
         watching?.cancel()
         watching = nil
         guard let session else { return }
         self.session = nil
         hears = nil
-        session.feed.close()
-        queue.async { session.close() }
+        close(session)
+    }
+
+    private func close(_ tap: any OpenTap) {
+        tap.feed.close()
+        queue.async { tap.close() }
     }
 
     /// Puts the tap down while nobody can see what is made of it, and takes it up
@@ -153,8 +176,7 @@ final class SystemAudioTap: AudioSource {
         }
         // Stopped in the meantime.
         guard session === old else {
-            new?.feed.close()
-            queue.async { new?.close() }
+            if let new { close(new) }
             return
         }
         session = new
@@ -185,7 +207,7 @@ final class SystemAudioTap: AudioSource {
             let plays = playerIsPlaying()
             watch.note(playerIsPlaying: plays, at: .now)
             let step: TapWatch.Step
-            if session.feed.hasHeard, session.feed.silence < watch.patience {
+            if hearsSound {
                 step = watch.hearsSound()
             } else if session.feed.silence > watch.patience, watch.isUndecided {
                 let apps = await queue.run { [appsPlaying] in appsPlaying() }
@@ -268,6 +290,44 @@ private nonisolated final class Caller<T: Sendable>: Sendable {
     }
 }
 
+/// Lets the Mac go to sleep for as long as this app does nothing with Core Audio but listen, to a tap or to a microphone.
+///
+/// A device that is being read keeps the whole Mac awake, although nobody may be there. Listening is no reason for that:
+/// whoever plays the sound has one of their own, and so has a canvas with something to watch (see `AppState`). A file
+/// that this app plays should go on, so the Mac may only sleep while something is being read.
+///
+/// macOS has one switch for the whole process. A tap can still be on its way down when the microphone is open already,
+/// so this counts who is reading.
+nonisolated final class DevicesBeingRead: Sendable {
+    static let shared = DevicesBeingRead { AudioObjectID.system.setSleepingIsAllowed($0) }
+
+    private let count = Mutex(0)
+    private let letSleep: @Sendable (Bool) -> Void
+
+    init(letSleep: @escaping @Sendable (Bool) -> Void) { self.letSleep = letSleep }
+
+    /// Whoever reads a device begins before it starts, and lets go of the answer when it has stopped or didn't start.
+    func begin() -> Reading {
+        change(by: 1)
+        return Reading(self)
+    }
+
+    private func change(by step: Int) {
+        // Under the lock, or of two at once the first could have the last word.
+        count.withLock { count in
+            count += step
+            // The first one has come, or the last one gone.
+            if count == (step > 0 ? 1 : 0) { letSleep(step > 0) }
+        }
+    }
+
+    final class Reading: Sendable {
+        private let all: DevicesBeingRead
+        fileprivate init(_ all: DevicesBeingRead) { self.all = all }
+        deinit { all.change(by: -1) }
+    }
+}
+
 /// One tap with its aggregate device, from the first call to the last. Used on
 /// `SystemAudioTap`'s queue only.
 nonisolated final class TapSession: OpenTap, @unchecked Sendable {
@@ -282,6 +342,7 @@ nonisolated final class TapSession: OpenTap, @unchecked Sendable {
     private var tap = AudioObjectID(kAudioObjectUnknown)
     private var device = AudioObjectID(kAudioObjectUnknown)
     private var reader: AudioDeviceIOProcID?
+    private var reading: DevicesBeingRead.Reading?
     private var isClosed = false
 
     init(request: TapRequest, intake: SoundIntake) throws {
@@ -329,9 +390,7 @@ nonisolated final class TapSession: OpenTap, @unchecked Sendable {
         let asked = ContinuousClock.now
         try check(AudioDeviceCreateIOProcID(device, readTap, context.toOpaque(), &reader))
         if asked.duration(to: .now) > .seconds(55) { throw AudioSourceError.promptUnanswered }
-        // A device that is being read keeps the whole Mac awake. Listening is no
-        // reason for that; whoever is playing the sound has their own.
-        AudioObjectID.system.setSleepingIsAllowed(true)
+        reading = DevicesBeingRead.shared.begin()
         try check(AudioDeviceStart(device, reader))
     }
 
@@ -351,8 +410,7 @@ nonisolated final class TapSession: OpenTap, @unchecked Sendable {
             AudioHardwareDestroyAggregateDevice(device)
         }
         if tap != kAudioObjectUnknown { AudioHardwareDestroyProcessTap(tap) }
-        // File playback should keep the Mac awake.
-        AudioObjectID.system.setSleepingIsAllowed(false)
+        reading = nil
         (tap, device, reader) = (kAudioObjectUnknown, kAudioObjectUnknown, nil)
         // If it couldn't be stopped it may still call back, and a leak is better
         // than a crash.

@@ -34,8 +34,30 @@ nonisolated extension OutputDevice {
     }
 }
 
+/// Has things take a moment, each time another one, as they do on a real Mac. Mostly it is short.
+nonisolated final class Slowness: Sendable {
+    private let dice: Mutex<Dice>
+    /// In milliseconds.
+    private let most: Double
+
+    init(_ seed: UInt64, most: Double) {
+        dice = Mutex(Dice(seed))
+        self.most = most
+    }
+
+    private var moment: Double {
+        let share = dice.withLock { $0.roll() }
+        return share * share * most
+    }
+    /// For a queue. The main actor waits with `rest`.
+    func hold() { Thread.sleep(forTimeInterval: moment / 1_000) }
+    func rest() async { try? await Task.sleep(for: .milliseconds(moment)) }
+}
+
 /// Microphones that hear nothing.
 nonisolated final class MadeUpMicrophones: Sendable {
+    struct Broken: Error {}
+
     final class Ear: OpenEar {
         let device: AudioDeviceID?
         let gate = Gate()
@@ -48,26 +70,39 @@ nonisolated final class MadeUpMicrophones: Sendable {
 
     /// Whether every device turns into another one as soon as somebody listens to it.
     private let changesAtOnce: Bool
+    /// Those that do so all the same.
+    private let restless = Mutex<Set<AudioDeviceID?>>([])
     private let openings: DispatchSemaphore?
+    private let slowness: Slowness?
     private let opened = Mutex<[Ear]>([])
     private let asked = Mutex(0)
+    private let broken = Mutex<Set<AudioDeviceID?>>([])
 
     /// With `openings` each takes its time to open, until it is let.
-    init(changesAtOnce: Bool = false, openings: DispatchSemaphore? = nil) {
-        (self.changesAtOnce, self.openings) = (changesAtOnce, openings)
+    init(changesAtOnce: Bool = false, openings: DispatchSemaphore? = nil, slowness: Slowness? = nil) {
+        (self.changesAtOnce, self.openings, self.slowness) = (changesAtOnce, openings, slowness)
     }
 
     /// All that have been listened with.
     var ears: [Ear] { opened.withLock { $0 } }
     /// How many somebody has begun to open.
     var begun: Int { asked.withLock { $0 } }
+    /// The devices that somebody listens with at the moment.
+    var listening: [AudioDeviceID?] { ears.filter { !$0.isClosed }.map(\.device) }
 
-    func open(_ device: AudioDeviceID?, _ intake: SoundIntake) -> any OpenEar {
+    /// From now on this one can't be opened.
+    func fail(_ device: AudioDeviceID?) { broken.withLock { _ = $0.insert(device) } }
+    /// From now on this one is another one as soon as somebody listens to it.
+    func changeAtOnce(_ device: AudioDeviceID?) { restless.withLock { _ = $0.insert(device) } }
+
+    func open(_ device: AudioDeviceID?, _ intake: SoundIntake) throws -> any OpenEar {
         asked.withLock { $0 += 1 }
         openings?.wait()
+        slowness?.hold()
+        if broken.withLock({ $0.contains(device) }) { throw Broken() }
         let ear = Ear(device)
         opened.withLock { $0.append(ear) }
-        if changesAtOnce { ear.change.send() }
+        if changesAtOnce || restless.withLock({ $0.contains(device) }) { ear.change.send() }
         return ear
     }
 }
@@ -85,7 +120,11 @@ nonisolated final class MadeUpSpeakers: @unchecked Sendable {
     /// An engine that runs on until it is let off, once for every time that somebody wants it to pause.
     private final class Slow: AVAudioEngine, @unchecked Sendable {
         var pauses: DispatchSemaphore?
-        override func pause() { pauses?.wait() }
+        var slowness: Slowness?
+        override func pause() {
+            pauses?.wait()
+            slowness?.hold()
+        }
     }
 
     private let lock = NSLock()
@@ -101,11 +140,15 @@ nonisolated final class MadeUpSpeakers: @unchecked Sendable {
     private var rate = 48_000.0
     private let layout: AVAudioChannelLayout
     private let pauses: DispatchSemaphore?
+    private let slowness: Slowness?
 
-    /// Speakers in the front, or all around. With `pauses` they take their time to fall silent.
-    init(layout: AudioChannelLayoutTag = kAudioChannelLayoutTag_Stereo, pauses: DispatchSemaphore? = nil) {
+    /// Speakers in the front, or all around. With `pauses` or `slowness` they take their time to fall silent.
+    init(
+        layout: AudioChannelLayoutTag = kAudioChannelLayoutTag_Stereo, pauses: DispatchSemaphore? = nil,
+        slowness: Slowness? = nil
+    ) {
         self.layout = AVAudioChannelLayout(layoutTag: layout)!
-        self.pauses = pauses
+        (self.pauses, self.slowness) = (pauses, slowness)
     }
 
     /// How many engines there have been.
@@ -116,8 +159,8 @@ nonisolated final class MadeUpSpeakers: @unchecked Sendable {
 
     func makeEngine() -> AVAudioEngine {
         lock.withLock {
-            let made = isGone ? Lost() : pauses == nil ? AVAudioEngine() : Slow()
-            (made as? Slow)?.pauses = pauses
+            let made = isGone ? Lost() : pauses == nil && slowness == nil ? AVAudioEngine() : Slow()
+            if let slow = made as? Slow { (slow.pauses, slow.slowness) = (pauses, slowness) }
             let format = AVAudioFormat(standardFormatWithSampleRate: rate, channelLayout: layout)
             // Before anything is asked of it, or it goes and looks for the real speakers.
             try! made.enableManualRenderingMode(.offline, format: format, maximumFrameCount: 4_096)
@@ -180,11 +223,41 @@ nonisolated final class MadeUpSpeakers: @unchecked Sendable {
     func comeBack() { lock.withLock { isGone = false } }
 }
 
+/// A tap that is there and hears nothing.
+nonisolated final class QuietTap: OpenTap {
+    let request: TapRequest
+    let feed: TapFeed
+    init(_ request: TapRequest, _ intake: SoundIntake) {
+        self.request = request
+        feed = TapFeed(intake: intake)
+    }
+    func rest(_ rests: Bool) {}
+    func close() {}
+}
+
+extension LastFile {
+    /// One that waits for the disk as long as that takes. While hundreds of tests begin at once, ten seconds can go by
+    /// before a thread has got around to it.
+    static func patient(_ defaults: UserDefaults) -> LastFile {
+        LastFile(defaults: defaults, limit: .seconds(3_600))
+    }
+}
+
 extension AppState {
     /// An app on a Mac where nothing is real: no device, no tap, no microphone and no speakers. If it reached for one
-    /// anyway, `RealHardware` would stop the test. Nobody analyzes its files, so only the Demo Track has a map.
+    /// anyway, `RealHardware` would stop the test. Nobody analyzes its files, so only the Demo Track has a map. Nobody
+    /// hears its announcements either, and whoever asks for a file gets none. A banner stays for as long as a test takes:
+    /// after the eight seconds that it has in the app, it can be gone on a busy Mac before anybody has read it. And however
+    /// long a file takes there, the app doesn't say that it looks for it.
     static func madeUp(
-        _ defaults: UserDefaults, hardware: MadeUpHardware = MadeUpHardware(), hearsMicrophones: Bool = true,
+        _ defaults: UserDefaults, hardware: MadeUpHardware = MadeUpHardware(),
+        workspace: NotificationCenter = NotificationCenter(),
+        announce: @escaping (Announcement) -> Void = { _ in }, bannerStays: Duration = .seconds(3_600),
+        looksQuietly: Duration = .seconds(3_600),
+        pickFile: @escaping () async -> URL? = { nil },
+        lastFile: (UserDefaults) -> LastFile = { LastFile.patient($0) },
+        microphones: MadeUpMicrophones = MadeUpMicrophones(),
+        allowsMicrophones: @escaping () async -> Bool = { true },
         openTap: @escaping @Sendable (TapRequest, SoundIntake) throws -> any OpenTap = { _, _ in
             throw CancellationError()
         },
@@ -196,15 +269,16 @@ extension AppState {
                 limit: .seconds(3_600), makeEngine: speakers.makeEngine)
         }
     ) -> AppState {
-        let microphones = MadeUpMicrophones()
-        return AppState(
-            defaults: defaults, hardware: hardware, songClock: songClock,
+        AppState(
+            defaults: defaults, hardware: hardware, workspace: workspace, announce: announce,
+            bannerStays: bannerStays, looksQuietly: looksQuietly,
+            pickFile: pickFile, lastFile: lastFile, songClock: songClock,
             systemCapture: {
                 SystemAudioTap(intake: $1, scope: $0, openTap: openTap, appsPlaying: { [] })
             },
             inputCapture: {
                 InputDeviceCapture(
-                    intake: $0, limit: .seconds(3_600), isAllowed: { hearsMicrophones },
+                    intake: $0, limit: .seconds(3_600), isAllowed: allowsMicrophones,
                     openEar: microphones.open)
             },
             fileSource: fileSource)

@@ -7,8 +7,7 @@ true with every commit, so that the next session can go on from here.
 Silk, Cymatics, Fireworks, Mycelium, Ink, Pulsar, Lissajous, Laser Show, Ferrofluid, Medusa, Marbling, Murmuration and
 Rain. Kaleido and Cathedral are being built or reviewed, each on a local branch `2.0/<id>` on the mini, and so are the
 five of 1.4, anew. The first half of package 18, which needs no finished visualizers, is in draft PR #93 on
-`synesthia-2-release`. A review of the whole app across the packages has found some thirty things in the seams, which are
-being settled on `2.0/seams`.
+`synesthia-2-release`. What a review of the whole app found between the packages is settled.
 
 On December 27, 2026, Jon wrote: "Keep in mind that you are smarter and better than those who
 implemented 1.4 and its priors. Pay no mind to them, evolve the product as you see fit." So the five
@@ -401,6 +400,98 @@ finished AAC: 256 beats, 64 bar lines, 9 Sections and 2 Drops, at most 0.02 ms f
 down. `FileSource` reads it while it loads the song, so `toDrop` is known in the first frame with sound.
 `make demo-track` writes all of it, and `make demo-map` only the map.
 
+### Across the seams
+
+Five reviewers went through the whole app at the end, along the places where the packages meet: sources and
+windows, a night of frames, the update from 1.4, what ships, and hands without a mouse. They had 31 findings.
+One was refuted, one is left as it is, one was only a matter of words, and 28 are fixed. Each fix has a test
+that says which finding it is for, or a row in `check-build.sh`. 38 old faults were put back into a copy one at a time, and the tests caught
+all of them, two of them only after the tests had been sharpened.
+
+- **A launch is once per process.** Every window that opened ran the launch again, so a Demo Track that was
+  paused played aloud after ⌘N, and system audio that somebody had stopped listened again after a click on the
+  Dock. `AppState.onAppear` starts something once and never again.
+- **A press means what the button says at that moment.** Whoever picked another microphone while the first one
+  was opening ended up with none, and one that died as it came up was off without a word. Now the opening
+  checks whether its device is still the one that is wanted, and starts over if not. `OpeningMicrophoneTests`
+  does seven things in each of 17 moments of an opening. All 119 end with the right microphone listening or
+  with a sentence that says what is wrong.
+- **What launch opens** is asked of the cast like everything else. A hidden visualizer or one out of season came
+  up at launch, because nobody had asked. What somebody has picked by hand still comes on again, and whoever
+  turns "Change with the Music" off keeps the one that is on. A palette 0 stored by 1.4 no longer counts as
+  chosen, since 1.4 wrote one with every slider.
+- **The last file** (`LastFile`) is looked up when somebody wants it, off the main thread and without mounting
+  anything. Launch used to wait for the volume it was on, and forgot the file for good if that one was away. Now
+  its name stays, and the app says that the file isn't there. It looks again when a drive comes, when the
+  user comes back to the app, and on "Choose…". The file is opened off the main thread as well, and before
+  the Source changes, so whatever plays goes on until then. After 0.4 s the pod says what it is looking for.
+- **The welcome sheet** no longer starts the Demo Track over a Source from the menu bar: until it is answered, the
+  Sources, the Playback menu and the pod with the sound in every other window are off. "Audio File" in it changes nothing until a file is chosen, and Help ▸
+  Welcome to Synesthia opens one sheet, with a window if there was none. What is wrong with a file is in the sheet's
+  own row, since the sheet lies over the banner.
+- **The Playback menu** has nothing on that does nothing. Jumps are off where nobody knows the song, the one
+  to a Drop as well where it has none, and Start Over without a file. With system audio they need a connected
+  Player and Remember Songs. `PlaybackMenuTests` reads the menu that SwiftUI makes, for every Source, as a local
+  build and as a shipped one. Two items can still only beep: Next Section after the last one, and the steps with a
+  Player while a song plays that has no map. A menu isn't told where the music is.
+- **VoiceOver hears it** (`Announcement`). Every message, the card for a missing permission and the gallery's
+  cursor were only drawn. All 15 troubles that the tests can cause are now said aloud, and each says what to do
+  next. The pods stay for Switch Control as they do for VoiceOver. macOS tells no app that Voice Control is on.
+- **The Mac may sleep** while a microphone listens. It doesn't rest behind other windows as the tap does, because
+  that would make the orange dot come and go and lose the first moment of sound.
+- **Small ones.** A gallery that is forgotten closes under a pointer that lies on it, the pods go after a click on
+  full screen, the banner fades with Reduce Motion, the pod says that it hears something when it does, the
+  Palette Cover promises no covers that this build can't get, the microphone's dialog says what is kept, and
+  `check-build.sh` looks for the Demo Track, its map and the privacy manifest in both apps.
+
+`AnyOrderTests` is one reviewer's random test: Sources, buttons, devices, outputs, jumps, scopes, files and
+windows in any order, 40 at a time, for 12 evenings, in about 1.5 s. After each evening one press has to bring the
+Source up and another one has to stop it. This one and the one with the 17 moments found two more faults, which
+nobody had reported: Start Over went on after a Pause that came later, and a press on Listen in the very moment in
+which the microphone came up stopped it. After that 4,000 evenings went by without another, but all of its devices
+answered at once. With devices that take up to 12 ms for everything, evening 544 found one more: a tap that was
+still opening when somebody stopped it came up all the same. After that 6,000 went by
+as well, the last 2,000 with up to 30 ms.
+
+On a busy Mac the new tests failed at first, and took others with them. A banner stays for eight seconds of real time
+and was gone before a test had read it, and each failed expectation printed the whole `AppState`, which kept the main
+actor busy for half a minute. In tests a banner now stays for an hour, the pods don't fade, and an app prints
+its name. Later the gate ran beside another long test, and files that were read on another thread took more than the
+twelve seconds a user has to wait at most. Sources, files and Players in tests get far more time than that now.
+
+Three reviewers read all of that and had 22 findings, some of them the same. All were right and are fixed, but
+for one suggestion: `AppState` has grown, and moving the file's part out of it can wait for another day. What
+they found was mostly about time and about hands:
+
+- Whoever clicked "Audio File" in the welcome sheet and then something else, while the app looked for a file on a
+  server, got the file after all. Now whatever was chosen last counts, for each way in: launch, menu and sheet.
+- "Choose another input device" after one that couldn't be opened did nothing, because the first one had stopped being
+  wanted when it failed. One flag, `isWanted`, says that now, in place of two that disagreed.
+- The gallery closed after a minute under somebody who only scrolled or clicked, since neither moves the pointer.
+- "Connect the drive it is on" led nowhere. The drive came and nobody looked.
+- With macOS's keyboard navigation on, the focus ring stayed behind when the arrows moved on. It follows now.
+
+Three more read it again and had 11 findings, two pairs of them the same. All were right and are fixed:
+
+- A second window's pod played the Demo Track behind the sheet of the first launch. The menus were off, the pod wasn't.
+- Play waited for a file on a server and played it over whatever had been chosen in the meantime. Menu and
+  sheet had been repaired and Play hadn't. Now one function waits for the file for everybody (`fileToPlay`).
+- A file that was opened after a Pause, while the Source was still changing, stayed silent. Whatever somebody presses
+  goes through `startActiveSource` now, which notes that they want to hear something.
+- A file that was renamed or taken away between the launch and the first Play was "broken". Its bookmark is asked once more.
+- "Choose…" did nothing that anybody could see for up to ten seconds, and stood in line behind a look that hung.
+- With keyboard navigation VoiceOver would have said every picture in the gallery twice.
+- Every test with settings of its own left a preferences file behind for good, 68,000 of them on this Mac, and `cfprefsd`
+  ran out of file handles over them. Tests keep their settings in memory now (`OwnDefaults`).
+
+57 repairs of both rounds were taken back in a copy one at a time. The tests noticed 52 of them at first, and all 57
+after five tests had been sharpened. The gate passes with 1,569 tests in 109 suites.
+
+Left alone: `one-bad-tuning-loses-all` was refuted. `readings-of-a-quiet-room` is the pace the plan asks for, and
+anything that reads less often in a quiet room also hears a quiet song later. Nobody has looked at a real
+microphone's effect on sleep (`pmset -g assertions`), and nobody has heard VoiceOver say any of it. No test can turn
+macOS's keyboard navigation on, so the ring in the gallery was only looked at once, with a stand-in.
+
 ## Assumed without Jon
 
 What was decided along the way, and where it is in the code.
@@ -431,8 +522,9 @@ What was decided along the way, and where it is in the code.
 - **4.** While no canvas is visible, nothing is read (`SongListener.rest`).
 - **4.** Pulses are at half their strength until three Readings agree, and at a quarter when System Settings
   dims flashing lights (`SongClock`).
-- **4.** The welcome sheet, the cards and both usage descriptions say that the last 16 seconds are held in
-  memory and that nothing is saved.
+- **4.** The welcome sheet says that the last 16 seconds are held in memory and that nothing is saved. So do the
+  card for the microphone and the microphone's dialog. The card and the dialog for system audio only say that
+  nothing is saved.
 - **5.** Flashing is looked for with every Pulse at full strength, because the next song may have that much
   energy all the way through (`Timeline.swift`).
 - **5.** Sliders do less at their upper ends, so that no single one makes a picture flash. Two of them at
@@ -583,8 +675,8 @@ What was decided along the way, and where it is in the code.
 - **15.** Two pods in place of three, with corners of 16 points in place of capsules. DESIGN.md had forbidden
   that and says something else now (`ChromeStyle.swift`). They lie side by side from 860 points of width on.
 - **15.** The gallery takes at most 64% of the window's height and stays open after a pick. Return, or a click
-  on the one that is on, closes it, and so do 60 seconds without a touch, but not under the pointer or with
-  VoiceOver (`GalleryView.swift`, `ChromeIdle.Patience`).
+  on the one that is on, picks that one for good and closes it. So do 60 seconds without a touch, also under
+  the pointer, but not with VoiceOver or Switch Control (`GalleryView.swift`, `ChromeIdle.Patience`).
 - **15.** A focus in the pods keeps them for 10 s after the last key and not for good, because with macOS's
   keyboard navigation it is there from the moment the window opens.
 - **15.** Shift with an arrow on the timeline, ⇧⌘→ and ⇧⌘← go 5 s. The Section before the first mark is
@@ -601,6 +693,17 @@ What was decided along the way, and where it is in the code.
 - **15.** In Settings, "Player Control" is "Music and Spotify" now, and "Audio" is "Sound".
 - **17.** The file is still called `DemoLoop.m4a`, because scripts and docs name it. The badge says
   "Synesthia Demo Track".
+
+- **Seams.** A microphone doesn't rest behind other windows, it only lets the Mac sleep. When the chosen one disappears, the
+  default one isn't started, because nobody asked for that. After one that couldn't be opened, choosing another starts it.
+- **Seams.** A launch looks for the last file and never plays it. One that isn't found within 10 s counts as missing, and
+  one that can't be opened within 12 s as gone, but an answer that comes later still counts (`LastFile`, `FileSource`).
+- **Seams.** A broken last file that somebody chooses from a menu or the sheet asks for another one at once. Play only says
+  what is wrong with it.
+- **Seams.** Until the first sheet is answered, everything that makes sound is off in every window. The visualizers aren't.
+- **Seams.** With macOS's keyboard navigation on, the gallery's moves aren't announced, because VoiceOver reads whatever
+  gets the focus. Where the gallery has to scroll, the focus ring goes, since the picture under the cursor may not exist yet.
+- **Seams.** Space plays and pauses, and ⌘L listens. In 1.4 Space did both. The release notes have to say so.
 
 ## Issues filed for Jon
 

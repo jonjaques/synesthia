@@ -34,11 +34,11 @@ nonisolated enum PlayerRemoteError: Error, Equatable {
         case .needsConsent(let player):
             "macOS wants to ask again whether Synesthia may control \(player.name). Connect \(player.name) once more."
         case .notRunning(let player):
-            "\(player.name) isn't running."
+            "\(player.name) isn't running. Open it and try again."
         case .notAnswering(let player):
-            "\(player.name) isn't answering."
+            "\(player.name) isn't answering. Try again in a moment, or quit it and reopen it."
         case .failed(let player, _):
-            "Synesthia couldn't talk to \(player.name)."
+            "\(player.name) didn't understand Synesthia. Try again, or quit \(player.name) and reopen it."
         }
     }
 }

@@ -94,6 +94,21 @@ nonisolated struct SongTimelineTests {
         #expect(timeline.place(.previous, from: 0.5) == 0 && timeline.place(.previous, from: 0) == nil)
     }
 
+    /// What the menu bar offers in a song, and that a file without a map can still be skipped through
+    /// (`timeline-commands-that-never-work`).
+    @Test func aSongHasTheStepsThatLeadSomewhere() throws {
+        let steps: [SongTimeline.Step] = [.next, .previous, .nextDrop, .forward, .back]
+        let (all, none) = (try Self.timeline(), SongTimeline(try Self.map(drops: [])))
+        #expect(steps.allSatisfy(all.has))
+        #expect(steps.filter(none.has) == [.next, .previous, .forward, .back])
+
+        func skips(_ position: Double) -> [Double?] {
+            steps.map { SongTimeline.skip($0, from: position, in: 10_800) }
+        }
+        #expect(skips(5_400) == [nil, nil, nil, 5_405, 5_395])
+        #expect(skips(0) == [nil, nil, nil, 5, nil] && skips(3)[4] == 0 && skips(10_797)[3] == nil)
+    }
+
     /// The first bar line isn't always at the start of the song. Going back in what comes before it goes back.
     @Test func beforeTheFirstMarkIsTheStart() throws {
         let timeline = SongTimeline(try Self.map(sections: [12, 44], drops: []))

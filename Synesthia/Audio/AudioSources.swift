@@ -100,6 +100,17 @@ enum PrivacyPermission: String, Identifiable, CaseIterable {
         }
     }
 
+    /// What it is like without it, for the pod.
+    var situation: LocalizedStringResource {
+        switch self {
+        case .systemAudio: "Can't hear your Mac"
+        case .microphone: "No microphone access"
+        }
+    }
+
+    /// What VoiceOver says when the card comes up. The rest of it is there to be read.
+    var announcement: String { "\(String(localized: situation)). \(actionTitle) in System Settings." }
+
     var explanation: String {
         switch self {
         case .systemAudio:
@@ -159,6 +170,17 @@ enum AudioSourceError: LocalizedError {
     case tapFailed(OSStatus)
     case promptUnanswered
     case notAnswering
+    /// An engine that didn't start, with the number that macOS gives for it.
+    case outputFailed(Int)
+    case inputFailed(Int)
+
+    /// What macOS says about an engine by itself is a number and nothing to do about it.
+    static func output(_ error: any Error) -> AudioSourceError {
+        error as? AudioSourceError ?? .outputFailed((error as NSError).code)
+    }
+    static func input(_ error: any Error) -> AudioSourceError {
+        error as? AudioSourceError ?? .inputFailed((error as NSError).code)
+    }
 
     var errorDescription: String? {
         switch self {
@@ -166,14 +188,18 @@ enum AudioSourceError: LocalizedError {
         case .microphoneDenied:
             "Microphone access was denied. Enable it in System Settings › Privacy & Security › Microphone."
         case .noFileLoaded: "No audio file chosen yet. Pick one with Open Audio File… (⌘O)."
-        case .emptyFile: "The file has no sound in it."
+        case .emptyFile: "There is no sound in this file. Choose another one (⌘O)."
         case .noOutput:
             "This Mac has nothing to play to at the moment. Choose an output in System Settings › Sound and try again."
-        case .tapFailed(let status): "macOS couldn't set up the capture (error \(status))."
+        case .tapFailed(let status): "macOS answered with error \(status). Press ⌘L to try again."
         case .promptUnanswered:
             "macOS asked whether Synesthia may hear your Mac and got no answer. Press ⌘L to be asked again. If that doesn't work, quit Synesthia and reopen it."
         case .notAnswering:
             "The sound of this Mac isn't answering. Try again in a moment. If nothing else plays either, restart your Mac."
+        case .outputFailed(let code):
+            "macOS couldn't start the sound output (error \(code)). Choose another output in System Settings › Sound and try again."
+        case .inputFailed(let code):
+            "macOS couldn't open this input (error \(code)). Choose another input device, or press ⌘L to try again."
         }
     }
 }
@@ -251,6 +277,8 @@ final class InputDeviceCapture: AudioSource {
     /// then.
     private var isWanted = false
     var isRunning: Bool { ear != nil }
+    /// Whether somebody waits for it: macOS asks about the permission, or the device takes its time.
+    var isOpening: Bool { isWanted && starting != nil }
     /// Which device to open. Read at `start`; changing it while running has no
     /// effect until the next one, which is why `AppState` restarts the source
     /// rather than assigning and hoping.
@@ -299,7 +327,8 @@ final class InputDeviceCapture: AudioSource {
                     $0.close()
                 }
             } catch {
-                if isWanted { throw error }
+                // What is wrong with one that nobody wants any more says nothing about the one they want now.
+                if isWanted, device == deviceID { throw AudioSourceError.input(error) }
             }
             // Another one was chosen in the meantime, or none at all.
             if let ear = opened, !isWanted || device != deviceID {
@@ -351,6 +380,8 @@ private nonisolated final class InputEar: OpenEar, @unchecked Sendable {
     let change = Signal()
     private let engine = AVAudioEngine()
     private var observer: (any NSObjectProtocol)?
+    /// The Mac may go to sleep while it is listened to. Whoever is watching keeps it awake (see `AppState`).
+    private var reading: DevicesBeingRead.Reading?
 
     init(device: AudioDeviceID?, intake: SoundIntake) throws {
         let input = engine.inputNode
@@ -374,6 +405,7 @@ private nonisolated final class InputEar: OpenEar, @unchecked Sendable {
             onBus: 0, bufferSize: 1024, format: format,
             tapProvider: makeIntakeTap(intake, through: gate))
         engine.prepare()
+        reading = DevicesBeingRead.shared.begin()
         try engine.start()
         // The device went away (unplugged, or switched by the system). The
         // engine stays nominally alive but no buffers arrive, so without this
@@ -387,6 +419,9 @@ private nonisolated final class InputEar: OpenEar, @unchecked Sendable {
         observer = NotificationCenter.default.addObserver(
             forName: .AVAudioEngineConfigurationChange, object: engine, queue: nil
         ) { [change] _ in change.send() }
+        // Whatever was posted before that. It can't be looked out for any sooner: to choose a device is such a
+        // change too, and a healthy microphone would seem to be gone.
+        if !engine.isRunning { change.send() }
     }
 
     func close() {
@@ -395,6 +430,7 @@ private nonisolated final class InputEar: OpenEar, @unchecked Sendable {
         observer = nil
         engine.inputNode.removeTap(onBus: 0)
         engine.stop()
+        reading = nil
     }
 }
 
@@ -441,8 +477,12 @@ final class FileSource {
     let intake: SoundIntake
     private let deck: FileDeck
     private let mapper: SongMapper
+    private let limit: Duration
+    private let open: @Sendable (URL) throws -> AVAudioFile
     /// Of the loaded file, once it is made.
     private(set) var map: SongMap?
+    /// Another file is loaded, or its map is there.
+    var onMap: (() -> Void)?
     private var mapping: Task<Void, Never>?
     private var tape: FileDeck.Tape?
     private(set) var currentURL: URL?
@@ -450,6 +490,8 @@ final class FileSource {
     /// Whether it is meant to play. Speakers take up to five seconds to wake up, and that long it is although nobody
     /// hears anything.
     private var isWanted = false
+    /// How often a file has been loaded.
+    private var loads = 0
     /// The output is gone and there is no other one, or none that works.
     var onStopped: (() -> Void)?
     /// Goes up with everything that anybody wants. Playing can take seconds to begin, and in between they may have
@@ -457,40 +499,88 @@ final class FileSource {
     private var wish = 0
 
     /// The tests bring an engine that needs no speakers and makes no sound, and
-    /// a mapper that knows what Music Understanding would say. After `limit` nobody
-    /// waits for the speakers any longer. Headphones that are asleep take five seconds.
+    /// a mapper that knows what Music Understanding would say. They can also have a disk
+    /// that takes its time. After `limit` nobody waits for the speakers or the disk any
+    /// longer. Headphones that are asleep take five seconds.
     init(
         intake: SoundIntake, mapper: SongMapper = SongMapper(), limit: Duration = .seconds(12),
         makeEngine: @escaping @Sendable () -> AVAudioEngine = {
             RealHardware.reach()
             return AVAudioEngine()
-        }
+        },
+        open: @escaping @Sendable (URL) throws -> AVAudioFile = FileSource.open
     ) {
         self.intake = intake
-        self.mapper = mapper
+        (self.mapper, self.limit, self.open) = (mapper, limit, open)
         deck = FileDeck(intake: intake, limit: limit, makeEngine: makeEngine)
         deck.onDeath { [weak self] in Task { @MainActor in self?.died() } }
     }
 
     deinit { deck.close() }
 
-    /// If it throws, whatever was loaded still is, and goes on playing.
-    func load(url: URL) throws {
+    private nonisolated static func open(_ url: URL) throws -> AVAudioFile {
         let file = try AVAudioFile(forReading: url)
         // A recording that was broken off can be a header and nothing else. The
         // player throws an exception at that which Swift can't catch.
         guard file.length > 0 else { throw AudioSourceError.emptyFile }
+        return file
+    }
+
+    /// If it throws, whatever was loaded still is, and goes on playing.
+    ///
+    /// Reads the file's header at once, on the main thread. That is all right for one that somebody has picked in the
+    /// open panel a moment ago.
+    func load(url: URL) throws { take(try open(url), from: url) }
+
+    private func take(_ file: AVAudioFile, from url: URL) {
+        loads += 1
         isWanted = false
         put(file, at: 0)
         currentURL = url
         makeMap(of: url)
     }
 
-    /// Plays `url`, loading it first unless it is already the loaded file.
-    /// After a relaunch the bookmark restores the URL but nothing is loaded
-    /// yet, and the demo is only ever loaded on first play.
+    /// The disk or the server that a file is on doesn't answer.
+    struct NoAnswer: Error {}
+
+    /// The same away from the main thread, for a file from before the last launch.
+    /// By now its disk can be asleep, or the server gone. Nothing is done if it is
+    /// loaded already. Says whether it is by the end: another one can have been
+    /// loaded in the meantime, and that one stays.
+    func fetch(_ url: URL) async throws -> Bool {
+        guard currentURL != url else { return true }
+        let own = loads
+        do {
+            let file = try await read(url)
+            if own == loads { take(file, from: url) }
+        } catch  where own != loads {}
+        return currentURL == url
+    }
+
+    private func read(_ url: URL) async throws -> AVAudioFile {
+        do {
+            return try await DispatchQueue.global(qos: .userInitiated).run(within: limit) { [open] in
+                try open(url)
+            }
+        } catch AudioSourceError.notAnswering {
+            // Its words are about the speakers.
+            throw NoAnswer()
+        }
+    }
+
+    /// Plays `url`, loading it first unless it is already the loaded file, which
+    /// the demo isn't before its first play. That too is done away from the main
+    /// thread, and whoever presses Pause meanwhile doesn't hear it.
     func play(url: URL) async throws {
-        if currentURL != url { try load(url: url) }
+        guard currentURL != url else { return try await play() }
+        wish += 1
+        let own = wish
+        let file: AVAudioFile
+        do { file = try await read(url) } catch {
+            if own == wish { throw error } else { return }
+        }
+        guard own == wish else { return }
+        take(file, from: url)
         try await play()
     }
 
@@ -556,16 +646,21 @@ final class FileSource {
     private func makeMap(of url: URL) {
         mapping?.cancel()
         map = mapper.bundledMap(of: url)
+        onMap?()
         if let map { return deck.know(map) }
         mapping = Task { [mapper, weak self] in
             let map = await mapper.map(of: url)
             guard !Task.isCancelled, let self, let map else { return }
             self.map = map
             deck.know(map)
+            onMap?()
         }
     }
 
     // MARK: - The position
+
+    /// How long the loaded file is, in seconds. Nil if there is none.
+    var length: Double? { tape?.length }
 
     /// Where in the file the music is at the host time `time`, in seconds from its start, for the timeline. A paused
     /// one stays where it is, and no time is from before the place where it last went on (see `Playhead`).

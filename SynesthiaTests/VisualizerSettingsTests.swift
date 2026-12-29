@@ -14,19 +14,6 @@ import Testing
 @MainActor
 struct VisualizerSettingsTests {
 
-    /// A throwaway suite per test, wiped on the way in.
-    ///
-    /// Suites persist in the test host's container between runs, so without the
-    /// `removePersistentDomain` a test would read the *previous* run's writes
-    /// and pass or fail depending on history. The `SynesthiaTests.` prefix also
-    /// keeps the name away from the main bundle id, for which
-    /// `UserDefaults(suiteName:)` returns nil.
-    private func makeStore(_ name: String = #function) -> UserDefaults {
-        let suite = "SynesthiaTests.\(name)"
-        UserDefaults.standard.removePersistentDomain(forName: suite)
-        return UserDefaults(suiteName: suite)!
-    }
-
     private let nebula = NebulaVisualizer.descriptor
 
     private static func madeUp(
@@ -40,7 +27,7 @@ struct VisualizerSettingsTests {
     }
 
     @Test func tuningsRoundTripThroughTheStore() {
-        let store = makeStore()
+        let store = OwnDefaults()
         let a = VisualizerSettings(defaults: store)
         a.update(nebula) {
             $0.sensitivity = 2.5
@@ -59,7 +46,7 @@ struct VisualizerSettingsTests {
     @Test func aVisualizerStartsWithThePaletteItNames() {
         for palette in [Palettes.prism, 2, Palettes.own] {
             let descriptor = Self.madeUp(palette: palette, own: Palettes.neon)
-            let settings = VisualizerSettings(defaults: makeStore("\(#function).\(palette)"))
+            let settings = VisualizerSettings(defaults: OwnDefaults())
             #expect(settings.tuning(for: descriptor).paletteIndex == palette)
             #expect(settings.paletteBinding(descriptor).wrappedValue == palette)
             #expect(settings.isDefault(descriptor))
@@ -79,7 +66,7 @@ struct VisualizerSettingsTests {
     /// Prism too, which is stored as 0 and mustn't pass for "nothing". The JSON is what 1.4 has written.
     @Test(arguments: [0, 3])
     func aStoredPaletteStays(stored: Int) {
-        let store = makeStore("\(#function).\(stored)")
+        let store = OwnDefaults()
         let json = #"{"made-up":{"sensitivity":1,"speed":1,"paletteIndex":\#(stored),"options":{}}}"#
         store.set(Data(json.utf8), forKey: "VisualizerTunings")
         let descriptor = Self.madeUp(palette: 2)
@@ -105,7 +92,7 @@ struct VisualizerSettingsTests {
         // These tests run where Players can be asked for covers. The App Store build can't.
         #expect(Palettes.hasCovers)
 
-        let settings = VisualizerSettings(defaults: makeStore())
+        let settings = VisualizerSettings(defaults: OwnDefaults())
         for stored in [Palettes.own, 99, -1] {
             settings.update(plain) { $0.paletteIndex = stored }
             #expect(settings.paletteBinding(plain).wrappedValue == 3 && settings.isDefault(plain))
@@ -129,7 +116,7 @@ struct VisualizerSettingsTests {
     /// crashing. That is the intended trade — the payload is cosmetic, and
     /// losing it beats refusing to launch.
     @Test func aCorruptBlobFallsBackToDefaultsRatherThanCrashing() {
-        let store = makeStore()
+        let store = OwnDefaults()
         store.set(Data("not json".utf8), forKey: "VisualizerTunings")
 
         let settings = VisualizerSettings(defaults: store)
@@ -141,7 +128,7 @@ struct VisualizerSettingsTests {
     /// nearest choice, because a `Picker` with no matching tag draws blank. The
     /// value the shader gets has to land on the same one.
     @Test func aChoiceRoundTripsAsAnIndexAndClamps() {
-        let settings = VisualizerSettings(defaults: makeStore())
+        let settings = VisualizerSettings(defaults: OwnDefaults())
         let option = VisualizerOption.choice(
             id: "wood", name: "Wood", choices: ["Oak", "Birch", "Pine"], defaultIndex: 1, slot: 0)
         let descriptor = Self.madeUp(options: [option])
@@ -158,7 +145,7 @@ struct VisualizerSettingsTests {
     }
 
     @Test func legacySettingsCarryOntoEveryVisualizer() {
-        let store = makeStore()
+        let store = OwnDefaults()
         store.set(
             [
                 "sensitivity": 1.8, "speed": 0.5, "paletteIndex": 2,
@@ -182,7 +169,7 @@ struct VisualizerSettingsTests {
     /// The migration is a fallback, not a merge: once anything has been saved
     /// under the current key, the legacy blob must never be consulted again.
     @Test func theNewKeyWinsOverTheLegacyOne() {
-        let store = makeStore()
+        let store = OwnDefaults()
         store.set(["sensitivity": 1.8] as [String: Any], forKey: "VisualizerSettings")
 
         let first = VisualizerSettings(defaults: store)
@@ -204,7 +191,7 @@ struct VisualizerSettingsTests {
     @Test func resetReturnsToDefaultForEveryVisualizer() {
         for descriptor in VisualizerRegistry.shared.all {
             let id = descriptor.id
-            let store = makeStore("\(#function).\(id)")
+            let store = OwnDefaults()
             let settings = VisualizerSettings(defaults: store)
 
             #expect(settings.isDefault(descriptor), "\(id): a fresh store should read as default")
@@ -216,7 +203,7 @@ struct VisualizerSettingsTests {
     }
 
     @Test func anUnsetOptionReadsAsItsDeclaredDefault() {
-        let store = makeStore()
+        let store = OwnDefaults()
         let settings = VisualizerSettings(defaults: store)
         guard let bars = VisualizerRegistry.shared.descriptor(id: "bars"),
             let columns = bars.options.first(where: { $0.id == "columns" })

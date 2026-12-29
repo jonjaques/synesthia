@@ -436,18 +436,16 @@ struct SongNamesTests {
     private final class Stage {
         let app: AppState
         let catalog: MadeUpCatalog
-        let suite: String
         let store: UserDefaults
         private let clock = MadeUpTime()
         var time: Double { clock.now }
 
         init(
             _ source: AudioSourceKind = .systemAudio, catalog: MadeUpCatalog, isOn: Bool = true,
-            playerIntegration: Bool = true, reader: any SoundReader = NoBeat(), _ name: String = #function
+            playerIntegration: Bool = true, reader: any SoundReader = NoBeat(),
+            store: UserDefaults = OwnDefaults()
         ) {
-            // Another checkout can run the same test right now, and both have the settings of one container.
-            suite = "SynesthiaTests.names.\(name).\(UUID().uuidString)"
-            store = UserDefaults(suiteName: suite)!
+            self.store = store
             store.set(source.rawValue, forKey: "sourceKind")
             store.set(isOn, forKey: "asksShazam")
             self.catalog = catalog
@@ -464,8 +462,6 @@ struct SongNamesTests {
                     listener: app.songClock.listener, catalog: catalog, defaults: store,
                     playerIntegration: playerIntegration, now: { [clock] in clock.now }))
         }
-
-        deinit { UserDefaults.standard.removePersistentDomain(forName: suite) }
 
         var names: SongNames { app.songNames }
         var listener: SongListener { app.songClock.listener }
@@ -511,7 +507,7 @@ struct SongNamesTests {
 
     @Test(arguments: [AudioSourceKind.systemAudio, .inputDevice])
     func theBadgeShowsWhatShazamSays(source: AudioSourceKind) async throws {
-        let stage = Stage(source, catalog: MadeUpCatalog(.success(Self.song)), "\(#function).\(source)")
+        let stage = Stage(source, catalog: MadeUpCatalog(.success(Self.song)))
         #expect(stage.app.nowPlaying == nil)
         await stage.play(16)
         await eventually { stage.names.name != nil }
@@ -529,7 +525,7 @@ struct SongNamesTests {
     @Test(arguments: [(12.0, 12.0), (5.5, 5.5), (60, 16)])
     func aQuestionIsAsLongAsItMayBe(longest: Double, expected: Double) async throws {
         let catalog = MadeUpCatalog(.success(nil), longest: longest)
-        let stage = Stage(catalog: catalog, "\(#function).\(longest)")
+        let stage = Stage(catalog: catalog)
         await stage.play(4, loudness: 0.5)
         await stage.play(16)
         await eventually { !catalog.asked.isEmpty }
@@ -571,7 +567,7 @@ struct SongNamesTests {
             case "the Demo Track": .demo
             default: .systemAudio
             }
-        let stage = Stage(source, catalog: MadeUpCatalog(.success(Self.song)), "\(#function).\(reason)")
+        let stage = Stage(source, catalog: MadeUpCatalog(.success(Self.song)))
         if reason == "only the Players" { stage.app.systemAudioScope = .players }
         if reason == "a Player is playing" {
             stage.app.nowPlayingObserver.ingest(.track(Self.track("Known")), from: .music)
@@ -640,7 +636,7 @@ struct SongNamesTests {
     /// The song ends while Shazam is thinking. Whether anybody has looked since makes no difference.
     @Test(arguments: [true, false])
     func aLateAnswerNeverGetsIntoTheBadge(hasLooked: Bool) async {
-        let stage = Stage(catalog: MadeUpCatalog(.success(Self.song)), "\(#function).\(hasLooked)")
+        let stage = Stage(catalog: MadeUpCatalog(.success(Self.song)))
         stage.catalog.hold()
         await stage.play(16)
         await eventually { stage.catalog.isWaiting }
@@ -660,7 +656,7 @@ struct SongNamesTests {
         let late: Result<SongName?, any Error> =
             isError
             ? .failure(URLError(.timedOut)) : .success(SongName(title: "Before", artist: "", page: nil))
-        let stage = Stage(catalog: MadeUpCatalog(late), "\(#function).\(isError)")
+        let stage = Stage(catalog: MadeUpCatalog(late))
         stage.catalog.hold()
         await stage.play(16)
         await eventually { stage.catalog.isWaiting }
@@ -801,9 +797,13 @@ struct SongNamesTests {
         let id = UUID().uuidString
         let song = SongName(
             title: "Title \(id)", artist: "Artist \(id)", page: URL(string: "https://a.b/\(id)"))
-        let stage = Stage(catalog: MadeUpCatalog(.success(song)))
+        // The one test that needs settings on the disk. Another checkout can run it right now, in the same container.
+        let suite = "SynesthiaTests.names.\(UUID().uuidString)"
+        defer { UserDefaults.standard.removePersistentDomain(forName: suite) }
+        let stage = Stage(
+            catalog: MadeUpCatalog(.success(song)), store: try #require(UserDefaults(suiteName: suite)))
         let start = Date()
-        var settings: [String: Any] { stage.store.persistentDomain(forName: stage.suite) ?? [:] }
+        var settings: [String: Any] { stage.store.persistentDomain(forName: suite) ?? [:] }
         let before = Set(settings.keys)
         #expect(before == ["sourceKind", "asksShazam", "director"])
         func expectNothing(when: Comment) async throws {

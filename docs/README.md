@@ -67,6 +67,7 @@ Synesthia/
 │   ├── GalleryView.swift         …and what that looks like
 │   ├── Thumbnails.swift          Their pictures
 │   ├── OptionsPanel.swift        The sliders, made from a descriptor
+│   ├── Announcement.swift        What VoiceOver says when nobody has asked
 │   ├── ArtworkTile.swift         The cover, or a gradient in its place
 │   └── PermissionCard.swift      What is missing, and where to allow it
 ├── WelcomeView.swift             First-run explainer: sources and permissions
@@ -79,6 +80,7 @@ Synesthia/
 │   ├── AudioAnalyzer.swift       FFT analysis; produces AudioSnapshot
 │   ├── AudioSources.swift        The audio capture/playback engines
 │   ├── FileTags.swift            What a file says about itself
+│   ├── LastFile.swift            The file from last time, and whether it is still there
 │   ├── FileDeck.swift            What plays a file, through whatever the Mac plays to
 │   ├── ListeningUnit.swift       …and shows its sound to the analyzer on the way
 │   ├── SoundHardware.swift       Which devices the Mac has, without waiting for the answer

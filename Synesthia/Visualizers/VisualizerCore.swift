@@ -518,15 +518,28 @@ final class VisualizerSettings {
     /// screenshots pipeline working: it injects state through the argument
     /// domain (`open -a … --args -visualizerID nebula`), and `NSArgumentDomain`
     /// exists only on `.standard`. Don't move the app onto a named suite.
-    init(defaults: UserDefaults = .standard) {
+    ///
+    /// Up to 1.4 the first palette was stored along with every slider that somebody moved, and by Reset. So it says
+    /// nothing about what they like, and the first launch of 2.0, `isFirstLaunch`, puts the one in its place that the
+    /// visualizer starts with now. Any other was picked and stays, and so does the first one from then on.
+    init(
+        defaults: UserDefaults = .standard, registry: VisualizerRegistry = .shared,
+        isFirstLaunch: Bool = false
+    ) {
         self.defaults = defaults
-        if let data = defaults.data(forKey: Self.storageKey),
-            let decoded = try? JSONDecoder().decode([String: VisualizerTuning].self, from: data)
-        {
-            tunings = decoded
-        } else {
-            tunings = Self.migratedLegacyTunings(from: defaults)
+        var stored =
+            defaults.data(forKey: Self.storageKey).flatMap {
+                try? JSONDecoder().decode([String: VisualizerTuning].self, from: $0)
+            } ?? Self.migratedLegacyTunings(from: defaults, registry: registry)
+        let isTakenOver = isFirstLaunch && !stored.isEmpty
+        if isTakenOver {
+            for descriptor in registry.all where stored[descriptor.id]?.paletteIndex == 0 {
+                stored[descriptor.id]?.paletteIndex = descriptor.palette
+            }
         }
+        tunings = stored
+        // The next launch isn't the first any more.
+        if isTakenOver { save() }
     }
 
     /// What the user has set, or what the descriptor says as long as that is nothing.
@@ -601,11 +614,13 @@ final class VisualizerSettings {
     /// receives the carry-over. Harmless while everything registers up front;
     /// the fix is to migrate lazily in `tuning(for:)`, which is a behavior
     /// change and belongs with the external-plugin roadmap item.
-    private static func migratedLegacyTunings(from defaults: UserDefaults) -> [String: VisualizerTuning] {
+    private static func migratedLegacyTunings(
+        from defaults: UserDefaults, registry: VisualizerRegistry
+    ) -> [String: VisualizerTuning] {
         guard let stored = defaults.dictionary(forKey: legacyKey) else { return [:] }
         let legacyOptions = stored["options"] as? [String: Double] ?? [:]
         var result: [String: VisualizerTuning] = [:]
-        for descriptor in VisualizerRegistry.shared.all {
+        for descriptor in registry.all {
             var tuning = VisualizerTuning(
                 sensitivity: stored["sensitivity"] as? Double ?? 1.0,
                 speed: stored["speed"] as? Double ?? 1.0,

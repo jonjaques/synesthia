@@ -53,20 +53,6 @@ nonisolated struct StageSong: Sendable {
     }
 }
 
-/// What an app has stored, from one launch to the next, and gone with the last of them.
-final class StageSettings {
-    let store: UserDefaults
-    private let suite: String
-
-    /// Another checkout can run the same test right now, and both have the settings of one container.
-    init(_ name: String) {
-        suite = "SynesthiaTests.memory.\(name).\(UUID().uuidString)"
-        store = UserDefaults(suiteName: suite)!
-    }
-
-    deinit { UserDefaults.standard.removePersistentDomain(forName: suite) }
-}
-
 /// What time it is.
 nonisolated final class StageClock: Sendable {
     private let now: Mutex<Double>
@@ -177,7 +163,8 @@ final class MemoryStage {
     let finder = MadeUpFinder()
     let analyst: StageAnalyst
     let folder: URL
-    let settings: StageSettings
+    /// What the app has stored. The next launch is another stage with the same.
+    let settings: OwnDefaults
     private let clock: StageClock
     var time: Double { clock.time }
     /// The one of the whole app has nothing to do with this.
@@ -208,11 +195,11 @@ final class MemoryStage {
         _ kind: AudioSourceKind = .systemAudio, scope: SystemAudioScope = .players, isOn: Bool = true,
         connected: [MediaPlayer] = [], playerIntegration: Bool = true, capacity: Int = 1_000,
         isReal: Bool = false,
-        settings: StageSettings? = nil, test name: String = #function
+        settings: OwnDefaults? = nil
     ) async {
         patience = .seconds(isReal ? 600 : 300)
-        self.settings = settings ?? StageSettings(name)
-        let store = self.settings.store
+        let store = settings ?? OwnDefaults()
+        self.settings = store
         store.set(kind.rawValue, forKey: "sourceKind")
         if settings == nil {
             store.set(scope.rawValue, forKey: "systemAudioScope")
