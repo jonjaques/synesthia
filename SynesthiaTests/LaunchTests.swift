@@ -192,7 +192,12 @@ struct LaunchTests {
             window.orderFrontRegardless()
             return window
         }
-        defer { for window in windows { window.close() } }
+        defer {
+            for window in windows {
+                window.contentView = nil
+                window.close()
+            }
+        }
         await eventually { app.canvases.count == 2 }
         #expect(app.showWelcome())
         await eventually { windows.contains { $0.attachedSheet != nil } }

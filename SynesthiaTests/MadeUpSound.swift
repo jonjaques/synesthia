@@ -270,8 +270,8 @@ extension AppState {
         }
     ) -> AppState {
         AppState(
-            defaults: defaults, hardware: hardware, workspace: workspace, announce: announce,
-            bannerStays: bannerStays, looksQuietly: looksQuietly,
+            defaults: defaults, hardware: hardware, workspace: workspace, reducesMotion: { false },
+            announce: announce, bannerStays: bannerStays, looksQuietly: looksQuietly,
             pickFile: pickFile, lastFile: lastFile, songClock: songClock,
             systemCapture: {
                 SystemAudioTap(intake: $1, scope: $0, openTap: openTap, appsPlaying: { [] })

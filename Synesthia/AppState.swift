@@ -117,7 +117,7 @@ final class AppState {
     /// For a window that somebody has asked to show something and that isn't there yet.
     @ObservationIgnored private var panelToOpen: CanvasChrome.Panel?
     /// The system's Reduce Motion setting.
-    private(set) var reduceMotion = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+    private(set) var reduceMotion: Bool
     /// Loudness normalization: the analyzer slowly adapts its dB mappings to
     /// the source's program level, so a quiet mic and loud mastered music
     /// both land in the useful visual range without retuning Sensitivity.
@@ -282,11 +282,13 @@ final class AppState {
 
     /// For `shared`, and for tests, which bring a store, a clock, devices, a tap, microphones and files of their own,
     /// answer the open panel, read what VoiceOver would say, have a banner stay until they have read it and say after how
-    /// long the app tells that it looks for a file. The app has no second one.
+    /// long the app tells that it looks for a file. They also don't go by whether their Mac reduces motion. GitHub's does.
+    /// The app has no second one.
     init(
         defaults: UserDefaults = .standard,
         hardware: any SoundHardware = CoreAudioHardware(),
         workspace: NotificationCenter = NSWorkspace.shared.notificationCenter,
+        reducesMotion: @escaping () -> Bool = { NSWorkspace.shared.accessibilityDisplayShouldReduceMotion },
         announce: @escaping (Announcement) -> Void = { $0.post() },
         bannerStays: Duration = .seconds(8),
         looksQuietly: Duration = .milliseconds(400),
@@ -303,6 +305,7 @@ final class AppState {
     ) {
         self.defaults = defaults
         self.hardware = hardware
+        reduceMotion = reducesMotion()
         self.announce = announce
         self.bannerStays = bannerStays
         self.looksQuietly = looksQuietly
@@ -374,7 +377,7 @@ final class AppState {
                 })
         }
         observe(NSWorkspace.accessibilityDisplayOptionsDidChangeNotification) {
-            $0.reduceMotion = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+            $0.reduceMotion = reducesMotion()
         }
         observe(NSWorkspace.didMountNotification) { $0.lookAgainForFile() }
     }

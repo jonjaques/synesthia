@@ -72,6 +72,9 @@ final class ChromeStage {
 
     isolated deinit {
         app.canvasIsGone(chrome)
+        // macOS keeps something of a closed window, and the timeline of a song went on drawing itself in every one of
+        // them. A Mac without a real GPU had hardly any time left for the other tests.
+        window.contentView = nil
         window.close()
     }
 
