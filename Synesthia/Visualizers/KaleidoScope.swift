@@ -116,11 +116,19 @@ nonisolated struct KaleidoScope {
     /// Steps that a Drop throws the picture outward, all at once. It is more where the figures are drawn
     /// together, or what comes out of them doesn't get to the edges.
     static let burst = 3.5
-    /// The same where the music comes back and only the Hits lead.
+    /// The same where no Build has drawn them together: a song whose bass begins only then, or where the music
+    /// comes back and only the Hits lead.
     static let smallBurst = 2.0
     /// How much of that has happened after so many seconds, 0 to 1. It takes a moment to get going. When the
     /// first frame was the one that went farthest, a Drop with a Song Map was a flash of one frame.
-    static func thrown(after time: Double) -> Double { 1 - (1 + time / 0.03) * exp(-time / 0.03) }
+    static func thrown(after time: Double, pace: Double = usualPace) -> Double {
+        1 - (1 + time / pace) * exp(-time / pace)
+    }
+    static let usualPace = 0.03
+    /// What `pace` is there. The figures are still far apart then and leave more light on the way. At the pace
+    /// of other Drops the canvas was twice as bright three frames later, which is a flash in Mono with little
+    /// Sensitivity.
+    static let risePace = 0.05
     /// Seconds in which one Look turns into the next with Reduce Motion.
     static let blendTime: Float = 1.8
     /// The picture falls inward from the second beat after a Drop on, for four bars.
@@ -150,6 +158,7 @@ nonisolated struct KaleidoScope {
     /// How far the last Drop or Rise throws the picture, in steps, and the seconds since then.
     private var thrown = 0.0
     private var sinceThrow = 100.0
+    private var throwPace = KaleidoScope.usualPace
     private var burstLight: Float = 0
 
     private var section: Float?
@@ -165,8 +174,13 @@ nonisolated struct KaleidoScope {
     private var sinceFront = 100.0
     /// Seconds that the front takes to the corners.
     private var frontTime = 0.8
-    /// 0.5 for one that slows down on its way out, and 1 for one that doesn't.
-    private var frontPower: Float = 0.5
+    /// Less than 1 for one that slows down on its way out. With 0.5 it was through the middle of the canvas in
+    /// three frames, and other colors all over it that soon are a flash with four folds.
+    private var frontPower = Self.usualFront
+    private static let usualFront: Float = 0.8
+    /// Seconds that the front of a new Look takes when the bass comes back, and only the Hits lead. The burst comes in
+    /// the same moment and out of a quiet part. With the 0.16 of a Drop all of that was a flash to macOS in Mono.
+    private static let riseFront = 0.3
     private var sinceDrop: Float?
 
     private var bass: Float = 0
@@ -261,7 +275,12 @@ nonisolated struct KaleidoScope {
 
         if isDrop || isRise {
             let burst = max(Self.burst, Double(0.55 + 0.5 * tight.value) / Self.step)
-            (thrown, burstLight, sinceThrow) = isDrop ? (burst, 1, 0) : (Self.smallBurst, 0.6, 0)
+            // After four bars of a Build they are only half drawn together. When that got the whole throw, macOS's
+            // detector had it at 44 of 100.
+            let hadBuild = isDrop ? Double(simd_smoothstep(0.4, 0.8, tight.value)) : 0
+            thrown = simd_mix(Self.smallBurst, burst, hadBuild)
+            throwPace = simd_mix(Self.risePace, Self.usualPace, hadBuild)
+            (burstLight, sinceThrow) = (isDrop ? 1 : 0.6, 0)
         }
         let surge = light(ofBurst: u, isCalm: isCalm)
 
@@ -319,7 +338,10 @@ nonisolated struct KaleidoScope {
             Double((1 - 0.85 * build) * (1 - inhale) - 1.5 * inhale) * (Self.isFalling(u) ? -1 : 1)
         let throwing =
             isCalm
-            ? 0 : thrown * (Self.thrown(after: sinceThrow + Double(dt)) - Self.thrown(after: sinceThrow))
+            ? 0
+            : thrown
+                * (Self.thrown(after: sinceThrow + Double(dt), pace: throwPace)
+                    - Self.thrown(after: sinceThrow, pace: throwPace))
         sinceThrow += Double(dt)
         way += gone * pace
         turn += gone * pace * 0.045
@@ -438,7 +460,8 @@ nonisolated struct KaleidoScope {
             (waves, ripple, light) = (next.waves, next.ripple, next.light)
         } else if next != look {
             (foldsBefore, colorBefore, sinceFront) = (look.folds, look.color, 0)
-            (frontTime, frontPower) = isDrop || isRise ? (0.16, 1) : (0.8, 0.5)
+            (frontTime, frontPower) =
+                isDrop ? (0.16, 1) : isRise ? (Self.riseFront, 1) : (0.8, Self.usualFront)
         }
         (section, look) = (u.section, next)
         sinceFront += Double(dt)

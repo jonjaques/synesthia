@@ -2,8 +2,8 @@ import Foundation
 
 /// A kind of work, in the order it is done in.
 enum Kind: String, CaseIterable {
-    case cost, sheet, options, beat, small, palettes, sliders, evening, bands, rates, silence, long, start,
-        entry
+    case cost, sheet, options, beat, small, palettes, sliders, between, evening, bands, rates, silence, long,
+        start, entry
 
     var explanation: String {
         switch self {
@@ -13,11 +13,13 @@ enum Kind: String, CaseIterable {
         case .beat:
             "1, 2, 6  beat, flashing and brightness at 1920 × 1200, in five passages and three Builds, "
                 + "with a clock and without, and in the Builds with a map"
-        case .small: "2  flashing in all of those, at 480 × 480"
+        case .small:
+            "2  flashing in all of those, at 480 × 480, and in the Drops with no Build or a short one before them"
         case .palettes: "2  flashing in all of those at that size, in every other Palette"
         case .sliders:
             "2  flashing in nearly all of those at that size, with every slider at either end, and in the "
                 + "Builds in Mono as well"
+        case .between: "2  flashing in the Builds with every slider at three places on the way to either end"
         case .evening:
             "2  flashing in all three songs from beginning to end, twice, without a break: at 480 × 480, and by "
                 + "the Hits in a window of 2560 × 720"
@@ -45,9 +47,16 @@ enum Kind: String, CaseIterable {
         case .sliders:
             [
                 "flashing with a map outside of the Builds",
-                "flashing in between the ends of a slider, or with several of them moved",
+                "flashing with a slider moved in a large window",
+                "flashing with several sliders moved",
                 "flashing with a slider moved in other Palettes than its own and Mono",
                 "flashing with a slider moved in the Builds, with a clock and no map, in other Palettes than Mono",
+            ]
+        case .between:
+            [
+                "flashing with a slider moved in a large window",
+                "flashing with a slider in between its ends outside of the Builds, in another Palette than its own, or "
+                    + "in a Drop with no Build or a short one before it",
             ]
         case .evening: ["what macOS's detector says about a whole evening"]
         case .entry: ["whether the CPU half has tests, if there is one"]
@@ -127,8 +136,10 @@ struct Command {
         --thumbnails  also writes Synesthia/Resources/Thumbnails/<visualizer>.jpg
         --strict      fails if any number misses its limit, or if any picture is off or has none to be
                       compared with. A visualizer that breaks fails the run without it too.
-        --draft       leaves out GPU time and macOS's detector, which are off while the Mac is busy. So it
-                      doesn't wait for other runs, and is the one to work with. The last run is a whole one.
+        --draft       leaves out GPU time and macOS's detector, which are wrong while anything else uses the
+                      GPU. So it doesn't wait for other runs, and is the one to work with. The last run is a
+                      whole one.
+                      It disturbs a whole run on the same Mac, so start none while one is measuring.
         --self-test   checks the checks, with strobes that have to fail and pulses that have to pass
         --list        prints what the app says about each of them, as JSON. Draw.swift, which does that, also
                       hands out frames, for the pictures of the site

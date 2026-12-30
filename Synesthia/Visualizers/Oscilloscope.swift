@@ -14,6 +14,8 @@ nonisolated struct Oscilloscope {
     static let beams = 3
     /// How fast the ring of a Drop grows, in half heights of the picture a second.
     static let burstSpeed: Float = 2.2
+    /// How long the light of a Drop takes to come up that no rings were closed for, in seconds.
+    private static let surprise: Float = 0.15
     /// How long after its beat a figure changes, in seconds. On the beat itself nobody can hear yet which
     /// notes it brings, see the window in `Intervals`. Much later one would see that it is late.
     static let hearing: Float = 0.03
@@ -133,6 +135,9 @@ nonisolated struct Oscilloscope {
     /// Whether there was a Drop that the picture hasn't had yet, and since it had one, in beats and in
     /// seconds.
     private var isDropping = false
+    /// Whether the last one came without a Build that had closed the figures to rings. The bass that comes back
+    /// where nobody listens always does, and so does one that a song hadn't had until then.
+    private var isUnexpected = false
     private var sinceBurst = Self.longAgo
     private var ringing: Float = 100
     private var comeback = Comeback()
@@ -258,7 +263,7 @@ nonisolated struct Oscilloscope {
         for u: VizUniforms, _ pairs: [Intervals.Pair], period: Float, dt: Float
     ) {
         if SongMoment.isDrop(u.sinceDrop, after: sinceDrop) {
-            isDropping = true
+            (isDropping, isUnexpected) = (true, circle < 0.5)
             // On a first play it is known a moment after its beat, and then its notes are known too.
             change(within: wasAnnounced ? Self.hearing - u.sinceDrop * period : 0)
         }
@@ -267,7 +272,7 @@ nonisolated struct Oscilloscope {
         let isBack = comeback.hears(
             pairs[0].loudness, atLeast: 0.3 * loudest, isPlaying: quiet < 0.5, dt: dt)
         if isBack, u.clockConfidence == 0, sinceBurst > 32 {
-            (isDropping, comebacks) = (true, comebacks + 1)
+            (isDropping, isUnexpected, comebacks) = (true, true, comebacks + 1)
             change(within: 0)
         }
         // Mostly on a beat too, and with a new song when that begins.
@@ -495,7 +500,10 @@ nonisolated struct Oscilloscope {
         let isCalm = u.reduceMotion > 0.5
         // The ring of a Drop is gone after a second and a half, and so is all else that it lights up. It isn't brighter
         // than the beams, or at a low Sensitivity it would be all that one sees, and flash.
-        let hit = ringing < 1.5 ? exp(-3 * ringing) * heard.max() : 0
+        // Without a Build there are no rings that this takes the place of. All of it at once on top of the figures was
+        // 41 of 100 for macOS's detector in Mono. So there it takes a moment to come up.
+        let comes = isUnexpected ? 1 - exp(-ringing / Self.surprise) : 1
+        let hit = ringing < 1.5 ? comes * exp(-3 * ringing) * heard.max() : 0
         // The beat of a Drop lights up nothing before the picture has it, or there would be two steps on top of
         // each other.
         let beat = isDropping ? 0 : u.beat

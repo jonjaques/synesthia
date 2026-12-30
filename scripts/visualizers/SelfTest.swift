@@ -8,7 +8,7 @@ enum SelfTest {
         let studio = try Studio()
         if MachineLock.isTaken() { Voice.say(MachineLock.taken) }
         try MachineLock.take()
-        var passes = true
+        var (passes, isDisturbed) = (true, false)
         for control in Controls.all {
             let examiner = Examiner(control.descriptor, studio: studio) { _ in }
             let seen = try examiner.watch(Passage.all[0], 960, 600, .clock)
@@ -20,7 +20,9 @@ enum SelfTest {
                 }
             }
             let isDetected = seen.detected > Examiner.detected
-            if let expected = control.isDetected, isDetected != expected {
+            if seen.isDisturbed {
+                isDisturbed = true
+            } else if let expected = control.isDetected, isDetected != expected {
                 wrong.append("\(isDetected ? "must not" : "has to") fail by macOS's detector")
             }
             let beat: Control.Beat = !seen.isOnBeat ? .weak : seen.isInTime ? .ok : .off
@@ -40,7 +42,11 @@ enum SelfTest {
                 "\(wrong.isEmpty ? "ok   " : "WRONG") \(name)\(numbers)\(flashing.isEmpty ? "0%" : flashing)")
             for wrong in wrong { Voice.say("        \(wrong)") }
         }
-        Voice.say(passes ? "The checks can be trusted." : "The checks are broken.")
-        return passes
+        if passes, isDisturbed {
+            Voice.say("Something else used the GPU, so macOS's detector wasn't checked. Run it again.")
+        } else {
+            Voice.say(passes ? "The checks can be trusted." : "The checks are broken.")
+        }
+        return passes && !isDisturbed
     }
 }

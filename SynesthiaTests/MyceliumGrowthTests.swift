@@ -154,14 +154,15 @@ struct MyceliumGrowthTests {
 
     // MARK: - Rings
 
-    /// With a low Sensitivity the threads are dim, and rings that aren't would flash on them.
-    @Test func aLowSensitivityDimsTheRings() {
+    /// With a low Sensitivity the threads are dim, and rings that aren't would flash on them. With a high one all of them
+    /// are bright, and what a ring adds to that flashed as well.
+    @Test func sensitivityDimsTheRingsOnEitherSide() {
         func ring(_ sensitivity: Float) -> Float {
             var growth = MyceliumGrowth()
             let u = Self.uniforms { ($0.sensitivity, $0.beatHit, $0.beat) = (sensitivity, 1, 1) }
             return growth.advance(u, now: 0).waveLight[0]
         }
-        #expect(ring(1) == 1 && ring(3) == 1)
+        #expect(ring(1) == 1 && ring(3) < 0.8 && ring(3) > 0.6)
         #expect(ring(0.2) < 0.65 && ring(0.2) > 0.4)
     }
 

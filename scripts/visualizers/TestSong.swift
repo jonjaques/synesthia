@@ -115,6 +115,9 @@ final class TestSong {
             case .strongest: try self.timeline(.clock).strongest
             case .map: try play(with: map())
             case .strongestWithMap: try self.timeline(.map).strongest
+            case .strongestWithoutBuild: try self.timeline(.strongest).withoutBuilds
+            case .strongestWithShortBuild(let height):
+                try self.timeline(.strongest).withShortBuilds(upTo: height)
             case .hits: Timeline(hits: hearing(), seconds: Double(sound.count) / rate)
             }
         timelines[kind] = timeline

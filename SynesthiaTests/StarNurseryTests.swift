@@ -398,6 +398,24 @@ struct StarNurseryTests {
         #expect(first.fall.z > 0.7 && first.late == 0)
     }
 
+    /// Where nothing has fallen together the old part is still bright. All of the light on top of it flashed.
+    @Test func aDropWithoutABuildIsSmaller() {
+        func blaze(build: Double) -> Float {
+            var sky = Sky()
+            sky.build = build
+            sky.run(seconds: 6)
+            (sky.build, sky.moment.sinceDrop) = (0, 0)
+            var most: Float = 0
+            for _ in 0..<32 {
+                sky.go()
+                most = max(most, sky.frame.blaze)
+            }
+            return most
+        }
+        let (with, without) = (blaze(build: 0.5), blaze(build: 0))
+        #expect(abs(without / with - 0.7) < 0.02, "\(without) and \(with)")
+    }
+
     /// The light of a Drop comes up over a few frames. All of it at once would be a flash.
     @Test func theLightOfADropComesUp() {
         var sky = Sky()
@@ -878,7 +896,8 @@ struct StarNurseryTests {
         #expect(dots < 40, "\(dots) in the middle of the picture")
     }
 
-    /// What a Drop has blown clear is still there when it is over. Another part that comes without one has no hole in it.
+    /// What a Drop has blown clear is still there when it is over, also the smaller hole of one without a Build. Another
+    /// part that comes without a Drop has none.
     @Test func aDropLeavesACavity() throws {
         func picture(isDrop: Bool) throws -> [UInt8] {
             let canvas = try Canvas(part: 1)
@@ -888,7 +907,7 @@ struct StarNurseryTests {
             return try canvas.run(120)
         }
         let share = Self.apart(try picture(isDrop: true), try picture(isDrop: false), by: 16)
-        #expect(share > 0.06, "\(share)")
+        #expect(share > 0.04, "\(share)")
     }
 
     /// The near side of a hill is its dark side, and in the cliffs that was a black third of the picture. So the hill

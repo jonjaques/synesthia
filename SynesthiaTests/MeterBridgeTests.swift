@@ -226,10 +226,12 @@ struct MeterBridgeTests {
 
     /// The light of every segment of one column, from the bottom to the top.
     private func segments(
-        _ columns: [(value: Float, peak: Float)], light: Float? = nil, _ layout: MeterBridge.Layout, rows: Int
+        _ columns: [(value: Float, peak: Float)], light: Float? = nil, _ layout: MeterBridge.Layout,
+        rows: Int, drop: Float = 0
     ) throws -> [[Float]] {
         var machine = Machine()
         machine.go()
+        machine.frame.hue.w = drop
         machine.frame.act.x = Float(layout.rawValue)
         machine.frame.matrix.y = Float(rows)
         let questions = columns.flatMap { column in
@@ -409,8 +411,16 @@ struct MeterBridgeTests {
         }
         while machine.moment.beats < 11.9 { machine.go() }
         #expect(try top() == 0)
-        while machine.moment.beats < 13 { machine.go() }
-        #expect(try top() > 0.5)
+        // It comes up in a tenth of a bar and never goes back meanwhile.
+        var seen: [(beat: Double, light: Float)] = []
+        while machine.moment.beats < 13 {
+            machine.go()
+            if machine.moment.beats >= 12 { seen.append((machine.moment.beats, try top())) }
+        }
+        let last = seen.last!.light
+        #expect(last > 0.5 && seen[0].light < 0.2 * last, "\(seen)")
+        #expect(zip(seen, seen.dropFirst()).allSatisfy { $0.light <= $1.light + 1e-4 }, "\(seen)")
+        #expect(seen.first { $0.light > 0.99 * last }!.beat < 12.9)
         while machine.moment.beats < 17 { machine.go() }
         #expect(try top() == 0)
     }
@@ -685,6 +695,29 @@ struct MeterBridgeTests {
         #expect(machine.bridge.columns.allSatisfy { $0.peak < 0.35 })
         // What the columns show stays what is heard.
         #expect(machine.bridge.columns.allSatisfy { abs($0.value - 0.3) < 0.001 })
+    }
+
+    /// They are up there in one frame, and their light isn't. As a cut to other bars it was a flash for macOS's
+    /// detector at a low Sensitivity.
+    @Test(arguments: [MeterBridge.Layout.bars, .mirrored])
+    func theLineOfADropComesUpInAMoment(layout: MeterBridge.Layout) throws {
+        var machine = Machine()
+        machine.drop = 12
+        while machine.moment.beats < 12 { machine.go() }
+        var (times, frames): ([Double], [MeterBridge.Frame]) = ([], [])
+        while machine.moment.beats < 13 {
+            times.append(machine.moment.beats - 12)
+            frames.append(machine.frame)
+            machine.go()
+        }
+        let light = try frames.map { frame in
+            try segments([(0.1, 1)], layout, rows: 22, drop: frame.hue.w)[0][21]
+        }
+        #expect(light[0] < 0.1 && light.last! > 0.99, "\(light)")
+        #expect(zip(light, light.dropFirst()).allSatisfy { $0 <= $1 + 1e-4 }, "\(light)")
+        // All of it before the next beat, and half of it within a sixteenth.
+        #expect(light[try #require(times.firstIndex { $0 > 0.6 })] > 0.99, "\(light)")
+        #expect(light[try #require(times.firstIndex { $0 > 0.3 })] > 0.5, "\(light)")
     }
 
     /// Where nobody knows of a Drop, the bass that comes back is one: the peaks go up, the row is full, there

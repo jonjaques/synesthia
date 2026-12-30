@@ -77,7 +77,7 @@ nonisolated struct MedusaSmack {
         var ahead: Float = 0
         var lens: Float = MedusaSmack.lens
         /// How much light comes from above. After a Drop it comes back from there: it has got down to `reach` by now,
-        /// and below that it is as dark as `dark` says. `flood` fades in the seconds after one.
+        /// and below that it is as dark as `dark` says. `flood` takes 0.7 s to come after one and then fades for seconds.
         var light: Float = 1
         var reach: Float = -100
         var flood: Float = 0
@@ -869,7 +869,10 @@ nonisolated struct MedusaSmack {
         let start = 4 + 5 * min(pitch.value, 0) + above * exp(-self.flood.age / 0.07)
         frame.reach =
             self.flood.isBright ? start - (isCalm ? 3 : 6.5) * min(self.flood.age, 20) : -100
-        frame.flood = flood * (isCalm ? 0.5 : 1)
+        // The daylight is back with the beat, and what a Drop has on top of that takes 0.7 s to come. Both at once were a
+        // flash to macOS, in one song at one place of the slider for Sensitivity and at none next to it. In half a second
+        // it nearly was one.
+        frame.flood = flood * (isCalm ? 0.5 : 1) * simd_smoothstep(0, 0.7, self.flood.age)
         frame.dark = 1 - 0.85 * darkness
         (frame.drift, frame.sway) = (circle(drift, circles.drift), circle(sway, circles.sway))
         frame.sparkle = sparkle

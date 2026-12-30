@@ -23,6 +23,8 @@ struct KaleidoScopeTests {
         /// The beat with a Drop on it, and whether a Song Map knows of it.
         var drop: Double?
         var isKnown = false
+        /// How far a Build gets.
+        var top = 1.0
 
         private(set) var u = VizUniforms()
         private(set) var frame = KaleidoScope.Frame()
@@ -53,7 +55,7 @@ struct KaleidoScopeTests {
                 let left = drop - moment.beats
                 moment.toDrop = left > 0 && isKnown ? left : SongMoment.farAway
                 moment.sinceDrop = left > 0 ? SongMoment.farAway : -left
-                moment.build = left > 0 ? max(1 - left / 16, 0) : 0
+                moment.build = left > 0 ? top * max(1 - left / 16, 0) : 0
             }
             draw(dt)
         }
@@ -264,9 +266,10 @@ struct KaleidoScopeTests {
                 #expect(show.frame.growth < 0)
             }
         }
-        // Whoever goes back to before the Drop hears it once more.
-        show.moment.beats = 15.5
+        // Whoever goes back to before the Build hears it once more.
+        show.moment.beats = 4
         show.go()
+        _ = Self.growth(&show, beats: 11.9)
         #expect(Self.growth(&show, beats: 1) > 2 * KaleidoScope.step)
     }
 
@@ -398,6 +401,43 @@ struct KaleidoScopeTests {
         }
         let share = show.scope.figures[1].line / usual.scope.figures[1].line
         #expect(abs(share - 1) < 0.02 && show.frame.petalEnd < 0.06, "\(share)")
+    }
+
+    /// A song whose bass begins after a while has a Drop and no Build before it. Nothing has drawn the figures
+    /// together then, and they leave light all over the canvas on their way out. So they go no farther and no
+    /// faster than where the bass comes back by the Hits.
+    @Test(arguments: [false, true])
+    func aDropWithoutABuildIsSlower(hasBuild: Bool) {
+        var (show, usual) = (Show(), Show())
+        if hasBuild { show.drop = 16 }
+        _ = (Self.growth(&show, beats: 16 - 1.0 / 32), Self.growth(&usual, beats: 16 - 1.0 / 32))
+        show.drop = 16
+        var (way, fastest) = (Float(0), Float(0))
+        for _ in 0..<30 {
+            show.go()
+            usual.go()
+            let more = show.frame.growth - usual.frame.growth
+            (way, fastest) = (way + more, max(fastest, more))
+        }
+        let steps = Double(way) / KaleidoScope.step
+        let most = Double(fastest) / KaleidoScope.step
+        #expect(hasBuild ? steps > 3 : abs(steps - KaleidoScope.smallBurst) < 0.1, "\(steps)")
+        #expect(hasBuild ? most > 0.5 : most < 0.3, "\(most) of a step in a frame")
+    }
+
+    /// Four bars are the least that a First Play takes for a Build, and the figures are only half drawn together then. When
+    /// they got the whole throw, macOS's detector took it for a flash.
+    @Test func theShorterTheBuildTheSmallerTheThrow() {
+        /// How many steps a Drop throws the picture outward.
+        func thrown(after build: Double) -> Double {
+            var (show, usual) = (Show(), Show())
+            (show.drop, show.top) = (16, build)
+            _ = (Self.growth(&show, beats: 16 - 1.0 / 32), Self.growth(&usual, beats: 16 - 1.0 / 32))
+            return Double(Self.growth(&show, beats: 1) - Self.growth(&usual, beats: 1)) / KaleidoScope.step
+        }
+        let throwns = [0, 0.24, 0.3, 0.36, 1].map(thrown)
+        #expect(throwns == throwns.sorted(), "\(throwns)")
+        #expect(throwns[1] < 2.2 && throwns[2] < 2.6 && throwns[4] > 3, "\(throwns)")
     }
 
     /// While it falls inward it is full to the edge. That much light all at once would be a flash.
@@ -658,9 +698,12 @@ struct KaleidoScopeTests {
         show.go()
         #expect(show.frame.folds == 6 && show.frame.foldsBefore == 8 && show.frame.front < 1)
         #expect(show.frame.frontLight > 0.2 && show.scope.color != show.scope.colorBefore)
-        var front = show.frame.front
+        var (front, frames) = (show.frame.front, 0)
         while show.frame.front < 90 {
             show.go()
+            frames += 1
+            // Other colors all over a square canvas within five frames are a flash.
+            if frames < 6 { #expect(show.frame.front < 0.75, "after \(frames) frames") }
             #expect(show.frame.front > front && show.frame.foldsBefore == 8 && show.frame.blend == 1)
             // That is the corner of a window of 32:9.
             #expect(show.frame.front < 90 || front > 3.7)
@@ -788,8 +831,9 @@ struct KaleidoScopeTests {
     /// the picture is thrown out and gets another look, once.
     @Test func withoutAClockTheMusicComesBackWithABurst() {
         let back = 20 * 64 + 13
-        func grown(isBack: Bool) -> (looks: [Int], growth: Float, light: Float) {
+        func grown(isBack: Bool) -> (looks: [Int], growth: Float, light: Float, fastest: Float) {
             var (scope, looks, grown, light) = (KaleidoScope(), [Int](), Float(0), Float(0))
+            var fastest: Float = 0
             for step in 0..<(40 * 64) {
                 var u = Self.hits(step, energy: 0.6, level: 0.5)
                 u.riseHit = isBack && step == back ? 1 : 0
@@ -797,11 +841,15 @@ struct KaleidoScopeTests {
                 u.section = step < 24 * 64 ? 0 : 1
                 let frame = scope.advance(u)
                 if looks.last != scope.color { looks.append(scope.color) }
+                // It begins out of a quiet part and together with the burst. As fast as after a Drop, which has the
+                // corners of a square canvas in this time, all of that was a flash in Mono.
+                if isBack, step == back + 5 { #expect((1..<1.4).contains(frame.front), "\(frame.front)") }
                 if (back..<back + 64).contains(step) {
                     (grown, light) = (grown + frame.growth, scope.figures[1].line)
+                    fastest = max(fastest, frame.growth)
                 }
             }
-            return (looks, grown, light)
+            return (looks, grown, light, fastest)
         }
         let (rise, usual) = (grown(isBack: true), grown(isBack: false))
         #expect(rise.looks == [0, 2] && usual.looks == [0, 2])
@@ -809,6 +857,18 @@ struct KaleidoScopeTests {
             abs(Double(rise.growth - usual.growth) / KaleidoScope.step - KaleidoScope.smallBurst) < 0.05,
             "\(rise.growth) and \(usual.growth)")
         #expect(rise.light > 1.05 * usual.light)
+        // As fast as a Drop it was a flash.
+        let (slow, fast) = (KaleidoScope.risePace, 0.03)
+        let most = { (pace: Double) in
+            (0..<30).map {
+                KaleidoScope.thrown(after: Double($0 + 1) / 60, pace: pace)
+                    - KaleidoScope.thrown(after: Double($0) / 60, pace: pace)
+            }.max()!
+        }
+        #expect(most(slow) < 0.7 * most(fast))
+        #expect(
+            rise.fastest - usual.fastest
+                < Float(1.1 * most(slow) * KaleidoScope.smallBurst * KaleidoScope.step))
     }
 
     /// After a break the first Hit begins a Section, and a moment later the bass is back. That is one new

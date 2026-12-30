@@ -732,6 +732,36 @@ struct SilkClothTests {
         #expect(weave.cloth.figure != figure && weave.cloth.next == nil)
     }
 
+    /// There is no rope then, and an open cloth that is thrown as fast as out of one flashes.
+    @Test func aDropWithoutABuildIsSlower() {
+        func zoom(climb: Double) -> Float {
+            var weave = Weave(energy: 0.8)
+            (weave.drop, weave.climb) = (40, climb)
+            weave.go(to: 39.9)
+            let before = weave.frame.zoom
+            weave.go(to: 40.6)
+            return weave.frame.zoom / before
+        }
+        let (rope, cloth) = (zoom(climb: 16), zoom(climb: 0.01))
+        #expect(rope > 1.2 && cloth > 1 && cloth < 1.08, "\(rope) and \(cloth)")
+    }
+
+    /// Four bars are the least that a First Play takes for a Build. The cloth is still nearly open then, and the next figure
+    /// has only begun, so it can't be there as soon as after a long one.
+    @Test func afterAShortBuildTheNextFigureTakesItsTime() {
+        /// How much of the way it goes in the first seven tenths of a beat.
+        func change(after build: Double) -> Double {
+            var weave = Weave(energy: 0.8)
+            (weave.drop, weave.top) = (40, build)
+            weave.go(to: 39.99)
+            let before = weave.cloth.next?.done ?? 1
+            weave.go(to: 40.7)
+            return (weave.cloth.next?.done ?? 1) - before
+        }
+        for build in [0.22, 0.25, 0.28] { #expect(change(after: build) < 0.2, "\(build)") }
+        #expect(change(after: 0.33) > 0.3)
+    }
+
     /// With Reduce Motion there is another one with every Section and at no other time.
     @Test func withReduceMotionItChangesOncePerSection() {
         var weave = Weave()

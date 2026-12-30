@@ -236,9 +236,12 @@ nonisolated struct StarNursery {
         sinceDrop = u.sinceDrop
         let isRise = u.riseHit > 0.5 && !isDrop
         let comes = isDrop || isRise
+        // Where nothing has fallen together, the old part is still as bright as ever, and all of the light on top of it
+        // flashed on a third of a field.
+        let force: Float = isDrop && pull > 0.25 ? 1 : 0.7
         let gone = Float(spin(u, Double(dt), isCalm: isCalm) * 60 / Double(max(u.bpm, 1)))
 
-        change(u, dt, blows: comes ? (isDrop ? 1 : 0.7) : 0, isCalm: isCalm)
+        change(u, dt, blows: comes ? force : 0, isCalm: isCalm)
         send(u, dt, isCalm: isCalm)
         for (index, wave) in waves.enumerated() {
             let at = Self.reach(wave.age), isNew = wave.part == next && front > 0
@@ -296,7 +299,7 @@ nonisolated struct StarNursery {
         // Where nothing plays, its gas goes on breathing.
         breath += Double(dt * u.speed * 1.5)
         frame.bass = bass + 0.16 * Float(1 - cos(breath)) * max(1 - 5 * glow, 0)
-        blaze = comes ? (isDrop ? 1 : 0.7) * (isCalm ? 0.4 : 1) : blaze * exp(-dt / 1.3)
+        blaze = comes ? force * (isCalm ? 0.4 : 1) : blaze * exp(-dt / 1.3)
         // Not all of it at once.
         flare += (blaze - flare) * (1 - exp(-dt / (blaze > flare ? 0.06 : 0.02)))
         frame.blaze = flare

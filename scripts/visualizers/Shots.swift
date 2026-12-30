@@ -77,6 +77,32 @@ struct Shot {
         return shared + own
     }
 
+    /// Every slider at a quarter, half and three quarters of the way from where it starts to each of its ends.
+    static func between(
+        of descriptor: VisualizerDescriptor
+    ) -> [(name: String, tune: (inout VisualizerTuning) -> Void)] {
+        var found: [(name: String, tune: (inout VisualizerTuning) -> Void)] = []
+        func add(
+            _ name: String, _ range: ClosedRange<Double>, _ usual: Double,
+            _ set: @escaping (inout VisualizerTuning, Double) -> Void
+        ) {
+            for end in [range.lowerBound, range.upperBound] where end != usual {
+                for part in [0.25, 0.5, 0.75] {
+                    let value = usual + part * (end - usual)
+                    found.append(("\(name) \(String(format: "%.2f", value))", { set(&$0, value) }))
+                }
+            }
+        }
+        let start = VisualizerTuning()
+        add("Sensitivity", VisualizerTuning.sensitivities, start.sensitivity) { $0.sensitivity = $1 }
+        add("Speed", VisualizerTuning.speeds, start.speed) { $0.speed = $1 }
+        for option in descriptor.options {
+            guard case .slider = option.kind else { continue }
+            add(option.name, option.range, option.defaultValue) { $0.options[option.id] = $1 }
+        }
+        return found
+    }
+
     /// All of those, and every Palette, each by itself.
     static func options(of descriptor: VisualizerDescriptor) -> [Shot] {
         let palettes = descriptor.palettes(hasCovers: true).filter { $0 != descriptor.palette }.map { index in

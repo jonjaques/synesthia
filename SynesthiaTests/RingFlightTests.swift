@@ -671,20 +671,24 @@ struct RingFlightTests {
         let hand = shape(flight).twist
         let (start, before) = (flight.way, flight.moment.beats)
         func light() -> Float { flight.rings.reduce(0) { $0 + $1.color.w } / Float(RingFlight.most) }
-        var (widest, last) = (Float(0), light())
+        var (widest, last, early, brightest) = (Float(0), light(), Float(0), Float(0))
         for step in 1...(8 * 32) {
             flight.go()
             if step < 13 { #expect((0..<0.6).contains(light() - last), "\(light() - last) at \(step)") }
             last = light()
+            if step == 6 { early = last }
+            brightest = max(brightest, last)
             if step == 8 { #expect(flight.rings.allSatisfy { $0.color.w > 1 }) }
             if step == 12 { #expect(flight.frame.end.w < 0.02, "no light stays in the opening") }
             if step == 32 { #expect(isCalm || flight.way - start > 4.7, "they are gone within a beat") }
             // Sharp rings that pass one after another would flash.
             let isSmear = flight.frame.smear > 1.1 * shape(flight).apart
-            #expect(isSmear == (!isCalm && step < 16) || (16...30).contains(step))
-            #expect(flight.frame.smear == 0 || step < 30)
+            #expect(isSmear == (!isCalm && step < 16) || (16...38).contains(step))
+            #expect(flight.frame.smear == 0 || step < 39)
             widest = max(widest, shape(flight).apart)
         }
+        // In two tenths of a second it was a flash where the Drop caught the rings in the wrong place.
+        #expect(early < 0.48 * brightest, "\(early) of \(brightest) after a tenth of a second")
         let more = flight.way - start - (flight.moment.beats - before) * (isCalm ? 0.5 : 1)
         #expect(isCalm ? abs(more) < 0.1 : abs(more - 4) < 0.1, "\(more)")
         #expect(isCalm || widest > 1.1 * RingFlight.spacing)
@@ -694,6 +698,31 @@ struct RingFlightTests {
             flight.go()
             #expect(flight.frame.smear == 0)
         }
+    }
+
+    /// What a Build has wound up springs to the other hand, through no twist at all with little Twist and otherwise through
+    /// half of the way from corner to corner. Through the half it is far with little Twist, and every edge went past the
+    /// same places several times. Through none all rings stand alike for a moment, and circles flashed. So did everything
+    /// that turned without a Build.
+    @Test(arguments: [0.1, 0.25, 0.5, 0.7, 1, 2, 3], [false, true])
+    func aDropTakesTheRightWayToTheOtherHand(twist: Double, hasBuild: Bool) {
+        var flight = Flight()
+        flight.options = ["twist": twist]
+        if hasBuild { flight.drop = 16 }
+        for _ in 0..<(16 * 32 - 1) { flight.go() }
+        let start = shape(flight).twist
+        var (last, way, net) = (start, Float(0), Float(0))
+        for step in 0..<(8 * 32) {
+            if !hasBuild { flight.moment.sinceDrop = Double(step) / 32 }
+            flight.go()
+            let now = shape(flight).twist
+            let part = (now - last).remainder(dividingBy: 1)
+            (last, way, net) = (now, way + abs(part), net + part)
+        }
+        let rest = RingFlight.twisted(RingFlight.twist * Float(twist))
+        let wanted = !hasBuild ? rest - start : twist < 0.6 ? -rest - start : 1 - rest - start
+        #expect(abs(net - wanted) < 0.02, "\(net) and not \(wanted)")
+        #expect(way < abs(net) + 0.15, "it goes there and doesn't turn around, \(way) for \(net)")
     }
 
     /// Less Sensitivity is less light on a Drop, and more in the glass itself up to there. All of it, out of

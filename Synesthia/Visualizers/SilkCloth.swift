@@ -180,11 +180,21 @@ nonisolated struct SilkCloth {
         let closest: Float
         /// How much more light there is.
         let light: Float
+
+        func mixed(with other: Burst, _ part: Float) -> Burst {
+            Burst(
+                folds: simd_mix(folds, other.folds, part), camera: simd_mix(camera, other.camera, part),
+                closest: simd_mix(closest, other.closest, part), light: simd_mix(light, other.light, part))
+        }
     }
     private static let fromRope = Burst(folds: 1, camera: 0.1, closest: 0.5, light: 0.2)
     /// By the Hits there is no rope. An open cloth fills the picture already, and if it were thrown as fast, its
     /// edges would cross the same places so often that they flash.
     private static let fromCloth = Burst(folds: 1.5, camera: 0.5, closest: 1.5, light: 0)
+    /// The same on a first play, for a Drop that no Build came before. After four bars of one there isn't much of a rope
+    /// yet either, and the more there is, the more it is `fromRope`. When it was all of that from a third of a rope on,
+    /// up to 70% of a field flashed with much Spin.
+    private static let withoutBuild = Burst(folds: 2, camera: 1, closest: 2, light: 0)
     /// How much tighter a beat makes it, and what all beats of a Build come to at the most.
     static let notch: Float = 0.12
     static let tightest: Float = 1.6
@@ -275,7 +285,10 @@ nonisolated struct SilkCloth {
         if isDrop || build == 0 { notches = 0 }
         // Reduce Motion takes a Drop for what it also is, a new Section.
         sinceBurst = isDrop && !isCalm ? 0 : sinceBurst + dt
-        if isDrop { burst = isRise ? Self.fromCloth : Self.fromRope }
+        if isDrop {
+            let rope = simd_smoothstep(0.35, 0.5, drawn.value)
+            burst = isRise ? Self.fromCloth : Self.withoutBuild.mixed(with: Self.fromRope, rope)
+        }
         if isRise, !isCalm { glow = max(glow, 0.8) }
         change(u, dt, gone, build: build, isBurst: isDrop && !isCalm, isCalm: isCalm)
 
@@ -477,9 +490,10 @@ nonisolated struct SilkCloth {
             && (barsSince >= Self.bars && sinceChange > Self.least && !isSectionClose(u.sectionPhase)
                 || sinceChange > Self.most)
         if isBurst {
-            // The next one is there already, or nearly. Only without a Build it takes its time, or it would
-            // flash.
-            (wantsNext, isHurried, isReady) = (!isReady && next == nil, isReady, false)
+            // The next one is there already, or nearly. Without a Build, or after a short one, it takes its time, or it
+            // would flash.
+            let isNear = isReady && drawn.value > 0.42
+            (wantsNext, isHurried, isReady) = (!isReady && next == nil, isNear, false)
             (sinceChange, barsSince) = (0, 0)
         } else if build < 0.05 {
             isReady = false

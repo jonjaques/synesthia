@@ -3,8 +3,8 @@ import Foundation
 /// A whole run: a process for each visualizer, one after another, and a report of what they found.
 ///
 /// A process, because the memory of one would count what the one before left behind. One after another, and
-/// in turns with runs from other checkouts, because on a busy Mac a frame takes longer and the flash detector in
-/// macOS sees less.
+/// in turns with runs from other checkouts, because while others use the GPU a frame takes longer and the flash
+/// detector in macOS says anything.
 struct Run {
     private let command: Command
     private let folder: URL
@@ -90,6 +90,11 @@ struct Run {
         for gap in Kind.allCases.filter(command.kinds.contains).flatMap(\.gaps)
         where !report.notChecked.contains(gap) {
             report.notChecked.append(gap)
+        }
+        if command.isDraft, MachineLock.isTaken() {
+            Voice.say(
+                "Another run is measuring on this Mac. This draft falsifies its GPU time and macOS's detector."
+            )
         }
         var isToldToWait = false
         for descriptor in command.visualizers {
@@ -294,6 +299,7 @@ struct Child {
             case .small: try examiner.watchSmallWindow()
             case .palettes: try examiner.watchPalettes()
             case .sliders: try examiner.watchSliders()
+            case .between: try examiner.watchBetween()
             case .evening: try examiner.watchEvening()
             case .bands: try examiner.filterBands()
             case .rates: try examiner.changeFrameRate()

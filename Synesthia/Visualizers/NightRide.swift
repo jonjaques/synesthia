@@ -221,13 +221,17 @@ nonisolated struct NightRide {
         // Without a Song Map a Drop comes when `build` is at about a half, so the sun has to be gone
         // by then.
         let build = simd_smoothstep(0.04, 0.55, u.build)
+        let darkBefore = dark
         follow(&dark, build, up: 0.5, down: 0.12, dt)
         frame.dark = dark
 
         let bounces = sinceBounce < 5 && !isCalm
         if isDrop && !isCalm {
-            cameraHeight.velocity += 5.5
-            lens.velocity -= 4
+            // Without a Build it is up here already, and after a short one nearly. The whole push took the lines of
+            // the road past the same places so often then that they flashed.
+            let push = 0.4 + 0.6 * simd_smoothstep(0.35, 0.9, darkBefore)
+            cameraHeight.velocity += 5.5 * push
+            lens.velocity -= 4 * push
         }
         sunHeight.go(
             to: Self.sun - 0.52 * build, pace: bounces ? 10 : 3, damping: bounces ? 0.32 : 1, dt: dt)

@@ -86,6 +86,9 @@ nonisolated struct RingFlight {
     static let twist: Float = 1 / 6.0
     /// How many rings the light of a beat gets past in a second.
     static let lightSpeed: Float = 28
+    /// Seconds that the light of a Drop takes to come up, and the glass to get thick and full of light.
+    static let lightTime: Float = 0.3
+    static let fillTime: Float = 0.25
     /// How many rays of treble each ring has. Mirrored by `kTunnelRays`.
     static let rays = 60
 
@@ -196,7 +199,9 @@ nonisolated struct RingFlight {
             blaze = max(blaze, bounce)
             // Its light is on the rings now. What faded in the opening looked like a ball of steel.
             star = 0
-            if u.p0 > 0.02 { isOtherHand.toggle() }
+            // Only what a Build has wound up springs to the other hand. Without one that was the longest way of all, and
+            // a third of a field flashed.
+            if wound > 0.25 { isOtherHand.toggle() }
             if !isCalm {
                 // The rings that one shoots past. The road is that far behind at once, and catches up. It is
                 // a whole bar of them, so that the thick ones still go past on the first of one.
@@ -206,8 +211,10 @@ nonisolated struct RingFlight {
         }
         blaze *= exp(-dt / 0.9)
         // Its light takes as long to come up as all others to go down. In a single frame it was a flash to
-        // macOS, and if the others went first, there were dark frames in between.
-        let come = min(sinceBounce / 0.2, 1), holds = blaze * come
+        // macOS, and if the others went first, there were dark frames in between. A Drop that fills the tunnel
+        // in a tenth of a second and lights it in two still was one wherever it caught the rings in the wrong
+        // place, which it did with Speed at 0.4 to 0.55.
+        let come = min(sinceBounce / Self.lightTime, 1), holds = blaze * come
 
         // A Drop comes at about a half without a Song Map, and at 1 with one.
         let build = 0.75 * simd_smoothstep(0.03, 0.5, u.build) + 0.25 * simd_smoothstep(0.5, 1, u.build)
@@ -218,13 +225,21 @@ nonisolated struct RingFlight {
         let isAfter = sinceBounce < 1
         follow(&still, u.energy < 0.05 ? 1 : 0, up: 1.5, down: 0.4, settle)
         follow(
-            &full, isAfter ? 1 : max(loud, 0.8 * wound, 0.5 * still), up: isAfter ? 0.10 : 0.5, down: 1.4,
+            &full, isAfter ? 1 : max(loud, 0.8 * wound, 0.5 * still), up: isAfter ? Self.fillTime : 0.5,
+            down: 1.4,
             settle)
 
         let bounces = sinceBounce < 2 && !isCalm
         let tight = wound * (isCalm ? 0.5 : 1)
-        var twist = Self.twisted(Self.twist * u.p0 * (1 + 1.5 * tight))
-        if isOtherHand { twist = 1 - twist }
+        // A whole way from corner to corner looks like none. So the other hand can be reached through no twist at all or
+        // through half of the way. Through none all rings stand alike for a moment, and with circles 45% of a field
+        // flashed. Through the half it is far where there is little Twist: all edges crossed the same places several
+        // times, and that was 40%.
+        let hand: Float = isOtherHand ? -1 : 1
+        twisted.value -= twisted.value.rounded(.down)
+        let cut: Float = u.p0 < 0.6 ? 0.5 : 0.05
+        let isPast = isOtherHand ? twisted.value > cut : twisted.value > 1 - cut
+        let twist = (isPast ? 1 : 0) + hand * Self.twisted(Self.twist * u.p0 * (1 + 1.5 * tight))
         let wide = isCalm ? 0 : 0.2 * bounce * exp(-sinceBounce / 1.2)
         let apartNow = (1.3 - 0.3 * full) * (1 - 0.52 * tight) * (1 + wide)
         if isNew { (twisted.value, spaced.value) = (twist, apartNow) }
@@ -276,7 +291,9 @@ nonisolated struct RingFlight {
         // While the camera rushes, each ring is a smear that reaches to the next one. As sharp rings those of
         // a Drop flashed in nine tenths of the picture. It does so at once: on the way there one frame had
         // light everywhere, and that was a flash as well.
-        let isRushing = 1 - simd_smoothstep(0.25, 0.45, sinceBounce)
+        // And it lasts until all of them have come to rest. Where they got sharp a tenth of a second sooner, the rims of
+        // circles still moved, and that was one time too many over the same places.
+        let isRushing = 1 - simd_smoothstep(0.25, 0.6, sinceBounce)
         frame.smear = isCalm ? 0 : 1.7 * isRushing * step
         // The most light that a color gets from a beat.
         let room = 0.2 - 0.075 * min(1.7 * holds, 1)

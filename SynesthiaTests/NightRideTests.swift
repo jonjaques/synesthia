@@ -439,6 +439,24 @@ struct NightRideTests {
         #expect(try abs(at(13.9).height - NightRide.height) < 0.05)
     }
 
+    /// Without a Build the camera is up already, and the whole push took the lines of the road past the same places so often
+    /// that they flashed. The frame of the Drop has some of the dark gone already, and the longer it took the more, so what
+    /// counts is what was there before it.
+    @Test(arguments: [240.0, 30, 10])
+    func aDropWithoutABuildPushesLess(rate: Double) {
+        func jump(build: Double) -> Float {
+            var drive = Drive()
+            drive.moment.build = build
+            for _ in 0..<(6 * 64) { drive.go() }
+            let before = drive.frame.height
+            (drive.moment.build, drive.moment.sinceDrop) = (0, 0)
+            drive.go(1 / rate)
+            return drive.frame.height - before
+        }
+        let (with, without) = (jump(build: 0.4), jump(build: 0))
+        #expect(without > 0 && without < 0.75 * with, "\(without) and \(with)")
+    }
+
     /// The same at 30 and at 120 frames a second.
     @Test func aDropIsTheSameAtAnyFrameRate() {
         let (slow, fast) = (drop(rate: 30), drop(rate: 120))

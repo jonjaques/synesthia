@@ -35,23 +35,19 @@ nonisolated private final class Meters: @unchecked Sendable {
     private(set) var flashes = FlashMeter()
     private(set) var beat = BeatMeter()
     private(set) var brightness: [Float] = []
-    private let detectors: [MacDetector]
-    /// Of 100, by the one of macOS's detectors that saw most.
-    var detected: Float { detectors.map(\.strongest).max() ?? 0 }
+    let detector: MacDetector?
 
     init(width: Int, height: Int, detects: Bool) {
-        detectors = (0..<(detects ? MacDetector.several : 0)).map { _ in
-            MacDetector(width: width, height: height)
-        }
+        detector = detects ? MacDetector(width: width, height: height) : nil
     }
 
     func add(_ bytes: [UInt8], width: Int, height: Int, beat now: Double, sinceDrop: Double) {
-        DispatchQueue.concurrentPerform(iterations: 3 + detectors.count) { meter in
+        DispatchQueue.concurrentPerform(iterations: 4) { meter in
             switch meter {
             case 0: flashes.add(bytes, width: width, height: height)
             case 1: beat.add(bytes, width: width, height: height, beat: now, sinceDrop: Float(sinceDrop))
             case 2: brightness.append(BeatMeter.brightness(bytes, width: width, height: height))
-            default: detectors[meter - 3].add(bytes)
+            default: detector?.add(bytes)
             }
         }
     }
@@ -94,6 +90,8 @@ struct Impression {
     let flashing: [FlashCount: Double]
     /// Of 100, by macOS's detector. 0 in a draft, which doesn't ask it.
     let detected: Double
+    /// Whether something else used the GPU all the time, so that it couldn't say anything. It is 100 then.
+    let isDisturbed: Bool
     let brightness: Double
     /// Where it flashes most, for the picture of it.
     let flashes: FlashMeter.Worst
@@ -115,6 +113,8 @@ final class Examiner {
     nonisolated static let lateness = 0.05
     nonisolated static let flashing = 0.25
     nonisolated static let detected = 10.0
+    /// How far a Build of four bars gets on a first play, at 125 beats a minute.
+    static let shortBuild = 0.28
 
     private typealias Change = (name: String, tune: (inout VisualizerTuning) -> Void)
 
@@ -177,13 +177,16 @@ final class Examiner {
         func look(_ kind: Timeline.Kind) throws -> [(String, Impression)] {
             try watch(passages(kind), 480, 480, kind)
         }
-        let (strongest, byHits, withMap) = (
-            try look(.strongest), try look(.hits), try look(.strongestWithMap)
+        let (strongest, byHits, withMap, withoutBuild, shortBuild) = (
+            try look(.strongest), try look(.hits), try look(.strongestWithMap),
+            try look(.strongestWithoutBuild), try look(.strongestWithShortBuild(Self.shortBuild))
         )
         report(strongest, at: "480 × 480")
         report(byHits, at: "480 × 480, by Hits")
         report(withMap, at: "480 × 480, with a map")
-        picture(strongest + byHits + withMap, at: "480 × 480")
+        report(withoutBuild, at: "480 × 480, without a Build")
+        report(shortBuild, at: "480 × 480, with a short Build")
+        picture(strongest + byHits + withMap + withoutBuild + shortBuild, at: "480 × 480")
     }
 
     /// Where flashing is looked for. With a map only in the Builds, because that is where it makes a difference.
@@ -191,7 +194,7 @@ final class Examiner {
         switch kind {
         case .clock: Passage.all
         case .strongest, .hits: Passage.all + Passage.builds
-        case .map, .strongestWithMap: Passage.builds
+        case .map, .strongestWithMap, .strongestWithoutBuild, .strongestWithShortBuild: Passage.builds
         }
     }
 
@@ -206,6 +209,8 @@ final class Examiner {
             case .hits: ", by Hits"
             case .map: ", with a map"
             case .strongestWithMap: ", strongest with a map"
+            case .strongestWithoutBuild: ", strongest without a Build"
+            case .strongestWithShortBuild: ", strongest with a short Build"
             }
         return try passages.map { passage in
             (
@@ -240,6 +245,8 @@ final class Examiner {
             [
                 ("", .strongest, passages(.strongest)), (", by Hits", .hits, passages(.hits)),
                 (", with a map", .strongestWithMap, passages(.strongestWithMap)),
+                (", without a Build", .strongestWithoutBuild, passages(.strongestWithoutBuild)),
+                (", with a short Build", .strongestWithShortBuild(Self.shortBuild), Passage.builds),
             ])
     }
 
@@ -256,6 +263,8 @@ final class Examiner {
             [
                 ("", .strongest, Passage.all), (", by Hits", .hits, passages(.hits)),
                 (", with a map", .strongestWithMap, passages(.strongestWithMap)),
+                (", without a Build", .strongestWithoutBuild, passages(.strongestWithoutBuild)),
+                (", with a short Build", .strongestWithShortBuild(Self.shortBuild), Passage.builds),
             ])
         let lightest = Palettes.names[Shot.lightest]
         try watchSmallWindow(
@@ -268,6 +277,20 @@ final class Examiner {
                     }
                 )
             }, "sliders in \(lightest)",
+            [
+                ("", .strongest, Passage.builds), (", by Hits", .hits, Passage.builds),
+                (", with a map", .strongestWithMap, Passage.builds),
+                (", without a Build", .strongestWithoutBuild, Passage.builds),
+                (", with a short Build", .strongestWithShortBuild(Self.shortBuild), Passage.builds),
+            ])
+    }
+
+    /// Both ends of a slider can pass when what is between them doesn't. A Drop finds the picture in another place with
+    /// every Speed, and with some of the light gone another part of it is what changes most. Bars at a Sensitivity of 0.4
+    /// and Spectrum Tunnel at a Speed of 0.4 were flashes to macOS, and neither was one at 0.2 or at 1.
+    func watchBetween() throws {
+        try watchSmallWindow(
+            Shot.between(of: descriptor), "between the ends",
             [
                 ("", .strongest, Passage.builds), (", by Hits", .hits, Passage.builds),
                 (", with a map", .strongestWithMap, Passage.builds),
@@ -346,18 +369,38 @@ final class Examiner {
         _ tune: (inout VisualizerTuning) -> Void = { _ in }
     ) throws -> Impression {
         let song = try song(passage.song)
-        let stage = try stage(width, height)
-        stage.cover = Shot.cover
-        tune(&stage.tuning)
+        /// Draws the passage and hands every frame of it to `look`.
+        func draw(_ look: ([UInt8], Double) -> Void) throws {
+            let stage = try stage(width, height)
+            stage.cover = Shot.cover
+            tune(&stage.tuning)
+            try stage.play(
+                song.hearing(), song.timeline(kind), from: passage.start - Passage.warmUp,
+                to: passage.start + Passage.length, after: passage.after
+            ) { time in
+                if time > passage.start - 0.001 { look(try stage.picture(), time) }
+            }
+        }
         let meters = Meters(width: width, height: height, detects: detects)
-        try stage.play(
-            song.hearing(), song.timeline(kind), from: passage.start - Passage.warmUp,
-            to: passage.start + Passage.length, after: passage.after
-        ) { time in
-            guard time > passage.start - 0.001 else { return }
+        try draw { bytes, time in
             meters.add(
-                try stage.picture(), width: width, height: height, beat: song.beat(at: time),
+                bytes, width: width, height: height, beat: song.beat(at: time),
                 sinceDrop: song.sinceDrop(at: time))
+        }
+        // If something else used the GPU, what macOS's detector has said means nothing. The next answer may be wrong as
+        // well, so from then on it has to say the same twice in a row. If it never does, it hasn't passed.
+        var answer = detects ? meters.detector?.answer : 0
+        var isDisturbed = answer == nil
+        for _ in 0..<4 where isDisturbed {
+            let detector = MacDetector(width: width, height: height)
+            try draw { bytes, _ in detector.add(bytes) }
+            if let answer, let next = detector.answer { isDisturbed = abs(next - answer) >= 0.1 }
+            answer = detector.answer
+        }
+        if isDisturbed {
+            Voice.say(
+                "  Something else used the GPU, so macOS's detector can't say anything about \(passage.name)."
+            )
         }
         let (inStep, patches) = (meters.flashes.inStep(), meters.flashes.inPatches())
         let flashing: [FlashCount: Double] = [
@@ -367,7 +410,7 @@ final class Examiner {
         let share = meters.beat.share()
         return Impression(
             share: share.beat, wrongShare: share.wrong, lag: meters.beat.lag(period: song.period),
-            flashing: flashing, detected: Double(meters.detected),
+            flashing: flashing, detected: isDisturbed ? 100 : Double(answer ?? 0), isDisturbed: isDisturbed,
             brightness: Double(meters.brightness.reduce(0, +)) / Double(meters.brightness.count),
             flashes: patches.worst)
     }

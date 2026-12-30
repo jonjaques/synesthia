@@ -25,7 +25,7 @@ final class InkVisualizer: Visualizer {
         ],
         energy: 0.1...0.7, isBright: true,
         options: [
-            VisualizerOption(id: "flow", name: "Flow", range: 0.3...1.4, defaultValue: 1.0, slot: Opt.flow),
+            VisualizerOption(id: "flow", name: "Flow", range: 0.3...1.3, defaultValue: 1.0, slot: Opt.flow),
             VisualizerOption(
                 id: "pigment", name: "Pigment", range: 0.3...2.0, defaultValue: 1.0, slot: Opt.pigment),
             VisualizerOption(

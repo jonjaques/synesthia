@@ -155,10 +155,12 @@ nonisolated struct MyceliumGrowth {
         let gain = max(u.sensitivity, 0)
         // They are dimmer on a knot, too, which has all the light of the picture in one place, and most of all
         // when it winds up. And with a low Sensitivity, because the threads are, and with a long Reach, which makes
-        // sheets of them.
+        // sheets of them. A high one makes all threads bright, so there the rings have to be dimmer as well.
         let breadth = max(u[parameter: MyceliumVisualizer.Opt.reach] - 1, 0)
         let knotted = isDrop ? 0 : max(0.35 * min(frame.gather, 1), 0.5 * Self.tight(u))
-        let dimmed = (1 - knotted) * (0.5 + 0.5 * min(gain, 1)) / ((1 + 0.5 * haste) * (1 + 0.45 * breadth))
+        let dimmed =
+            (1 - knotted) * (0.5 + 0.5 * min(gain, 1))
+            / ((1 + 0.5 * haste) * (1 + 0.45 * breadth) * (1 + 0.2 * max(gain - 1, 0)))
         // Without Relief a thread has no dark side, so all of its width lights up. A small window flashed twice a
         // beat then, once from the ring and once from the music that comes after it.
         let relief = u[parameter: MyceliumVisualizer.Opt.relief]
