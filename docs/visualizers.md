@@ -533,8 +533,8 @@ What the next person mustn't undo:
   are. As sharp rings they were rims that crossed the same places fifteen times a second, and in Mono nine tenths of
   a 10° field flashed. The smear is as long as a ring moves in the picture, outward or aside, whichever is more. As
   long as it only reached outward, the depth of a tunnel with Bend at 2 flickered over half of a field. The rings
-  also have to be apart by the end of the smear (`spaced` goes at 16 for that long), or they cross the same places
-  once more.
+  also have to be apart and at rest by the end of the smear, or they cross the same places once more. When it was
+  over after 0.45 s and not 0.6, circles were at 33% after a Build of only four bars.
 - **The Drop only gets brighter, never darker.** Its flashing used to be kept down by dimming all of the glass, so
   the canvas went dark when the bass came back. What holds it down now is that everything else gives way: while
   `blaze` lasts, the beats have less light, what the sound lights is held back, the first of a bar is no paler than
@@ -1148,10 +1148,11 @@ that has [several passes, a finish and the past](#several-passes-light-and-the-p
   The sun, the height of the camera and its lens hang on a
   [`Spring`](../Synesthia/Visualizers/Spring.swift), whose steps are exact, so a Drop bounces the same at
   30 and at 120 frames a second.
-- **The song changes the picture more than the beat does.** During a Build the sun sinks, the light goes and the camera
-  gets closer to the road. On a Drop the sun jumps back up and a ripple runs through all of the land. If no Build came
-  before it, the camera is up already and gets 0.7 of the push. With all of it the lines of the road crossed the same
-  places so often that 30% of a field flashed with Hills at 2. Another Section is another hour: dusk, night or dawn.
+- **The song changes the picture more than the beat does.** During a Build the sun sinks, the light goes and the
+  camera gets closer to the road. On a Drop the sun jumps back up and a ripple runs through all of the land. The
+  shorter the Build was, the less the camera has come down, and the less of the push it gets, down to 0.4 of it
+  where there was none. With all of it the lines of the road crossed the same places so often that 30% of a field
+  flashed with Hills at 2. Another Section is another hour: dusk, night or dawn.
 - **If a Song Map says when the Drop comes, there is a gate across the road.** It is seen from far off, and its
   four outlines light up on the last four beats, like the lights at the start of a race. On the Drop it stands
   eleven units ahead and frames the picture, also in a square window. Then three of the outlines go
@@ -1693,12 +1694,13 @@ keeps off the other two.
   all of them smell further ahead, so what grows out of the arms branches. The throw is a force of its own, up to 22
   texels a step, and more the further it is to the edge. With the same limit for all, the edges of a large window
   stayed empty after the coil. The empty middle grows over in the bars after that, also at a low Speed.
-- **A Drop is hardly brighter than a beat.** Its ring has a fifth more light and pushes no harder than any other, four
-  texels a step at the most. Everything around the coil is dark, so with a ring twice as bright and a flare at the
-  heart, macOS's detector had it at 55 of 100 in a small window with a low Sensitivity, and with some other settings
-  above 10. The rings are also dimmer on a knot, which has all the light of the picture in one place, and with a
-  Sensitivity below 1. `beatStrength` dims a Drop with Reduce Motion, when macOS is to dim flashing lights, and while
-  the clock isn't sure.
+- **A Drop is hardly brighter than a beat.** Its ring has a fifth more light and pushes no harder than any other,
+  four texels a step at the most. Everything around the coil is dark, so with a ring twice as bright and a flare at
+  the heart, macOS's detector had it at 55 of 100 in a small window with a low Sensitivity, and with some other
+  settings above 10. The rings are also dimmer on a knot, which has all the light of the picture in one place, and
+  with a Sensitivity below or above 1: at 3 every thread is bright, and a Drop after four bars of a Build was at 28%
+  of a 10° field in Mono. `beatStrength` dims a Drop with Reduce Motion, when macOS is to dim flashing lights, and
+  while the clock isn't sure.
 - **A Drop never sends the fourth ring of a second.** On a first play it is known three or four frames after its beat,
   whose ring is on its way by then. It used to send one of its own right behind that. All rings run over the same knot,
   so with the two beats before it, half of a 10° field flashed four times in a second in the waltz. Now a Drop gets a
@@ -1885,10 +1887,11 @@ moves the paint.
   every Hit is a surge.
 - **It can paint all night.** The way of a brush is a `Double`, and everything random goes by a number that
   starts over.
-- **Options.** Flow is how far the water goes. It ends at 1.4 and can't get past that together with
-  Speed either, because then the page flashes and is a few huge slabs. Swirl is how many curls there are and
-  how frayed the edges get: at 0 the paint runs like silk. Pigment is how
-  much is on the brushes, and Paper how rough the sheet is and how much pigment lies in its valleys.
+- **Options.** Flow is how far the water goes. It ends at 1.3 and can't get past that together with
+  Speed either, because then the page flashes and is a few huge slabs. At 1.4 a Drop after a Build of
+  only four bars was at 27% of a 10° field. Swirl is how many curls there are and how frayed the edges
+  get: at 0 the paint runs like silk. Pigment is how much is on the brushes, and Paper how rough the
+  sheet is and how much pigment lies in its valleys.
 - **What it costs**: 0.7 ms of GPU time at 2880 × 1800 on an M6 and 1.4 ms at 5120 × 2880, and
   142 MB. The two layers have two thirds of the canvas's pixels a side, at least 720 on the shorter one if the
   canvas has them, and never more than 1,200, because wet paint has nothing sharper. The water costs the same at
@@ -2200,11 +2203,13 @@ in it.
   0 then, so nothing counts as quiet.
 - **Silence is not quiet music.** What the figures don't hear is made up for by light of their own, or a canvas without
   music would be nearly black.
-- **There is no Drop by the Hits.** Where the bass comes back after a quiet part (`u.riseHit`), the picture is thrown
-  two steps outward, into the next look. The throw goes slower than after a Build (`risePace`), because the figures are
-  drawn together less and leave light all over the canvas. The same goes for a Drop without a Build, which a song has on
-  a first play whose bass first comes in after a while. The first Hit after a break begins a Section, and the Rise
-  follows a moment later, so whichever comes second within twelve seconds brings no other look.
+- **There is no Drop by the Hits.** Where the bass comes back after a quiet part (`u.riseHit`), the picture is
+  thrown two steps outward, into the next look. The throw goes slower than after a Build (`risePace`), because the
+  figures are drawn together less and leave light all over the canvas. The same goes for a Drop without a Build,
+  which a song has on a first play whose bass first comes in after a while. After a Build of only four bars the
+  figures are half drawn together, so there the throw is something between the two. When it was a whole one, macOS's
+  detector said 44. The first Hit after a break begins a Section, and the Rise follows a moment later, so whichever
+  comes second within twelve seconds brings no other look.
 - **Nothing large may go past too often.** What flashes here is not a light that goes on and off but petals that move
   past, and the waltz at 140 beats a minute is the worst. So a beat never makes the picture larger by more than
   `longestStep`, what Speed has above 1 counts for half and in the growth for a quarter, and the larger the steps, the

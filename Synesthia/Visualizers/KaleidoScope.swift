@@ -121,9 +121,10 @@ nonisolated struct KaleidoScope {
     static let smallBurst = 2.0
     /// How much of that has happened after so many seconds, 0 to 1. It takes a moment to get going. When the
     /// first frame was the one that went farthest, a Drop with a Song Map was a flash of one frame.
-    static func thrown(after time: Double, pace: Double = 0.03) -> Double {
+    static func thrown(after time: Double, pace: Double = usualPace) -> Double {
         1 - (1 + time / pace) * exp(-time / pace)
     }
+    static let usualPace = 0.03
     /// What `pace` is there. The figures are still far apart then and leave more light on the way. At the pace
     /// of other Drops the canvas was twice as bright three frames later, which is a flash in Mono with little
     /// Sensitivity.
@@ -157,7 +158,7 @@ nonisolated struct KaleidoScope {
     /// How far the last Drop or Rise throws the picture, in steps, and the seconds since then.
     private var thrown = 0.0
     private var sinceThrow = 100.0
-    private var throwPace = 0.03
+    private var throwPace = KaleidoScope.usualPace
     private var burstLight: Float = 0
 
     private var section: Float?
@@ -274,8 +275,11 @@ nonisolated struct KaleidoScope {
 
         if isDrop || isRise {
             let burst = max(Self.burst, Double(0.55 + 0.5 * tight.value) / Self.step)
-            let hasBuild = isDrop && tight.value > 0.25
-            (thrown, throwPace) = hasBuild ? (burst, 0.03) : (Self.smallBurst, Self.risePace)
+            // After four bars of a Build they are only half drawn together. When that got the whole throw, macOS's
+            // detector had it at 44 of 100.
+            let hadBuild = isDrop ? Double(simd_smoothstep(0.4, 0.8, tight.value)) : 0
+            thrown = simd_mix(Self.smallBurst, burst, hadBuild)
+            throwPace = simd_mix(Self.risePace, Self.usualPace, hadBuild)
             (burstLight, sinceThrow) = (isDrop ? 1 : 0.6, 0)
         }
         let surge = light(ofBurst: u, isCalm: isCalm)

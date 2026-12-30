@@ -453,7 +453,7 @@ struct NightRideTests {
             drive.go(1 / rate)
             return drive.frame.height - before
         }
-        let (with, without) = (jump(build: 0.3), jump(build: 0))
+        let (with, without) = (jump(build: 0.4), jump(build: 0))
         #expect(without > 0 && without < 0.75 * with, "\(without) and \(with)")
     }
 

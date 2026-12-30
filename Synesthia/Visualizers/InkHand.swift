@@ -437,7 +437,7 @@ nonisolated struct InkHand {
         // With a map it is known when the Drop comes, and just before it everything holds its breath.
         let hush = simd_smoothstep(0, 1.5, u.toDrop)
         // Flow and Speed together have an end. With more the page flashes, and is a few huge slabs.
-        let runs = min(u.p0 * sqrt(u.speed), 1.4)
+        let runs = min(u.p0 * sqrt(u.speed), 1.3)
 
         if let age = burst?.age {
             burst?.age += dt

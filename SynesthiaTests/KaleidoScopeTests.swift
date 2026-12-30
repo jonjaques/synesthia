@@ -23,6 +23,8 @@ struct KaleidoScopeTests {
         /// The beat with a Drop on it, and whether a Song Map knows of it.
         var drop: Double?
         var isKnown = false
+        /// How far a Build gets.
+        var top = 1.0
 
         private(set) var u = VizUniforms()
         private(set) var frame = KaleidoScope.Frame()
@@ -53,7 +55,7 @@ struct KaleidoScopeTests {
                 let left = drop - moment.beats
                 moment.toDrop = left > 0 && isKnown ? left : SongMoment.farAway
                 moment.sinceDrop = left > 0 ? SongMoment.farAway : -left
-                moment.build = left > 0 ? max(1 - left / 16, 0) : 0
+                moment.build = left > 0 ? top * max(1 - left / 16, 0) : 0
             }
             draw(dt)
         }
@@ -264,9 +266,10 @@ struct KaleidoScopeTests {
                 #expect(show.frame.growth < 0)
             }
         }
-        // Whoever goes back to before the Drop hears it once more.
-        show.moment.beats = 15.5
+        // Whoever goes back to before the Build hears it once more.
+        show.moment.beats = 4
         show.go()
+        _ = Self.growth(&show, beats: 11.9)
         #expect(Self.growth(&show, beats: 1) > 2 * KaleidoScope.step)
     }
 
@@ -420,6 +423,21 @@ struct KaleidoScopeTests {
         let most = Double(fastest) / KaleidoScope.step
         #expect(hasBuild ? steps > 3 : abs(steps - KaleidoScope.smallBurst) < 0.1, "\(steps)")
         #expect(hasBuild ? most > 0.5 : most < 0.3, "\(most) of a step in a frame")
+    }
+
+    /// Four bars are the least that a First Play takes for a Build, and the figures are only half drawn together then. When
+    /// they got the whole throw, macOS's detector took it for a flash.
+    @Test func theShorterTheBuildTheSmallerTheThrow() {
+        /// How many steps a Drop throws the picture outward.
+        func thrown(after build: Double) -> Double {
+            var (show, usual) = (Show(), Show())
+            (show.drop, show.top) = (16, build)
+            _ = (Self.growth(&show, beats: 16 - 1.0 / 32), Self.growth(&usual, beats: 16 - 1.0 / 32))
+            return Double(Self.growth(&show, beats: 1) - Self.growth(&usual, beats: 1)) / KaleidoScope.step
+        }
+        let throwns = [0, 0.24, 0.3, 0.36, 1].map(thrown)
+        #expect(throwns == throwns.sorted(), "\(throwns)")
+        #expect(throwns[1] < 2.2 && throwns[2] < 2.6 && throwns[4] > 3, "\(throwns)")
     }
 
     /// While it falls inward it is full to the edge. That much light all at once would be a flash.

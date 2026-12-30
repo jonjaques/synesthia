@@ -240,7 +240,7 @@ nonisolated struct RingFlight {
         let cut: Float = u.p0 < 0.6 ? 0.5 : 0.05
         let isPast = isOtherHand ? twisted.value > cut : twisted.value > 1 - cut
         let twist = (isPast ? 1 : 0) + hand * Self.twisted(Self.twist * u.p0 * (1 + 1.5 * tight))
-        let wide = isCalm ? 0 : 0.2 * bounce * exp(-sinceBounce / 1.2)
+        let wide = isCalm ? 0 : 0.1 * bounce * exp(-sinceBounce / 1.2)
         let apartNow = (1.3 - 0.3 * full) * (1 - 0.52 * tight) * (1 + wide)
         if isNew { (twisted.value, spaced.value) = (twist, apartNow) }
         let twistBefore = Double(twisted.value)
@@ -291,7 +291,9 @@ nonisolated struct RingFlight {
         // While the camera rushes, each ring is a smear that reaches to the next one. As sharp rings those of
         // a Drop flashed in nine tenths of the picture. It does so at once: on the way there one frame had
         // light everywhere, and that was a flash as well.
-        let isRushing = 1 - simd_smoothstep(0.25, 0.45, sinceBounce)
+        // And it lasts until all of them have come to rest. Where they got sharp a tenth of a second sooner, the rims of
+        // circles still moved, and that was one time too many over the same places.
+        let isRushing = 1 - simd_smoothstep(0.25, 0.6, sinceBounce)
         frame.smear = isCalm ? 0 : 1.7 * isRushing * step
         // The most light that a color gets from a beat.
         let room = 0.2 - 0.075 * min(1.7 * holds, 1)

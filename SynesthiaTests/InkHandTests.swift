@@ -304,8 +304,8 @@ struct InkHandTests {
             abs(flower / usual - 0.6) < 0.01 && abs(build / usual - 0.6) < 0.01, "\(flower) \(build) \(usual)"
         )
         // With more Flow the water goes further already.
-        let far = spin { $0.tuning.options["flow"] = 1.4 }
-        #expect(abs(far * 1.4 / usual - 1) < 0.01, "\(far)")
+        let far = spin { $0.tuning.options["flow"] = 1.3 }
+        #expect(abs(far * 1.3 / usual - 1) < 0.01, "\(far)")
     }
 
     /// `FrameComposer` leaves a quarter of the Pulse then.
@@ -536,10 +536,10 @@ struct InkHandTests {
         #expect(Self.pigment(painted { $0.sensitivity = 2 }.strokes) > 1.2 * Self.pigment(usual.strokes))
         let fast = painted { $0.speed = 3 }
         #expect(Self.length(fast.strokes) > 1.4 * Self.length(usual.strokes))
-        #expect(fast.turns.last!.step.flow > 1.3 * usual.turns.last!.step.flow)
+        #expect(fast.turns.last!.step.flow > 1.25 * usual.turns.last!.step.flow)
         // Flow and Speed together have an end, or the page flashes and is a few huge slabs.
-        let both = painted { ($0.speed, $0.options["flow"]) = (3, 1.4) }
-        #expect(both.turns.last!.step.flow <= 1.401 * usual.turns.last!.step.flow)
+        let both = painted { ($0.speed, $0.options["flow"]) = (3, 1.3) }
+        #expect(both.turns.last!.step.flow <= 1.301 * usual.turns.last!.step.flow)
     }
 
     // MARK: - A Build and its Drop

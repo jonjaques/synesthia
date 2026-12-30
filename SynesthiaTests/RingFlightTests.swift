@@ -683,15 +683,15 @@ struct RingFlightTests {
             if step == 32 { #expect(isCalm || flight.way - start > 4.7, "they are gone within a beat") }
             // Sharp rings that pass one after another would flash.
             let isSmear = flight.frame.smear > 1.1 * shape(flight).apart
-            #expect(isSmear == (!isCalm && step < 16) || (16...30).contains(step))
-            #expect(flight.frame.smear == 0 || step < 30)
+            #expect(isSmear == (!isCalm && step < 16) || (16...38).contains(step))
+            #expect(flight.frame.smear == 0 || step < 39)
             widest = max(widest, shape(flight).apart)
         }
         // In two tenths of a second it was a flash where the Drop caught the rings in the wrong place.
         #expect(early < 0.48 * brightest, "\(early) of \(brightest) after a tenth of a second")
         let more = flight.way - start - (flight.moment.beats - before) * (isCalm ? 0.5 : 1)
         #expect(isCalm ? abs(more) < 0.1 : abs(more - 4) < 0.1, "\(more)")
-        #expect(isCalm || widest > 1.1 * RingFlight.spacing)
+        #expect(isCalm || widest > 1.05 * RingFlight.spacing)
         #expect(hand * shape(flight).twist < 0)
         #expect(flight.frame.end.max() < 0.02)
         for _ in 0..<(16 * 32) {
