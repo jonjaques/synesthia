@@ -155,7 +155,7 @@ app it draws 30 frames a second, and none while you can't see it.
 | **Xcode 27.3**          | The Swift 6.4 toolchain and the macOS 27 SDK, and it is the one that CI uses     | Mac App Store, or `brew install --cask xcodes` |
 | **Metal toolchain**     | It compiles the shaders when the app is built. Every Xcode release needs its own | `xcodebuild -downloadComponent MetalToolchain` |
 | **Node 22.12 or later** | Prettier, the website and `make app-icon`                                        | `brew install node`                            |
-| **uv**                  | Only for `make demo-track`, `make demo-map` and `make test-songs`                | `brew install uv`                              |
+| **uv**                  | Only for `make demo-track`, `make demo-map`, `make test-songs` and `make probes` | `brew install uv`                              |
 | **ffmpeg**              | Only for the pictures on the website                                             | `brew install ffmpeg`                          |
 
 Sparkle's command line tools come with its Swift package as soon as you build the `Synesthia Direct`
