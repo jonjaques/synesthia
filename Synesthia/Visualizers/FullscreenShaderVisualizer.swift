@@ -14,36 +14,38 @@ import Metal
 /// the slowest way to draw a picture, and each of them does most of its math
 /// somewhere that runs less often ("Keeping it cheap" in docs/rendering.md).
 final class FullscreenShaderVisualizer: Visualizer {
-    private let pipeline: MTLRenderPipelineState
+    nonisolated struct Pipelines: VisualizerPipelines {
+        fileprivate let picture: MTLRenderPipelineState
 
-    /// - Parameter fragment: the MSL function name in `Shaders.metal`. A typo
-    ///   here is a *runtime* failure, not a build one — `makeRenderPipeline`
-    ///   throws `VisualizerError.missingFunction`, the host logs it, and the
-    ///   visualizer you came from stays on the canvas. At launch there is none,
-    ///   and the canvas is black.
-    nonisolated init(
-        fragment: String,
-        device: MTLDevice,
-        library: MTLLibrary,
-        pixelFormat: MTLPixelFormat
-    ) throws {
-        pipeline = try makeRenderPipeline(
-            device: device, library: library,
-            vertex: "fullscreenVertex", fragment: fragment,
-            pixelFormat: pixelFormat)
+        /// - Parameter fragment: the name of an MSL function. A typo here is a
+        ///   *runtime* failure, not a build one. `makeRenderPipeline` throws
+        ///   `VisualizerError.missingFunction`, the workshop logs it, and the
+        ///   visualizer you came from stays on the canvas. At launch there is
+        ///   none, and the canvas is black.
+        init(fragment: String, device: MTLDevice, library: MTLLibrary, pixelFormat: MTLPixelFormat) throws {
+            picture = try makeRenderPipeline(
+                device: device, library: library,
+                vertex: "fullscreenVertex", fragment: fragment,
+                pixelFormat: pixelFormat)
+        }
+
+        func prepare(device: MTLDevice, width: Int, height: Int) -> any Visualizer {
+            FullscreenShaderVisualizer(self)
+        }
     }
 
-    func draw(
-        into target: FrameTarget,
-        commandBuffer: MTLCommandBuffer,
-        uniforms: VizUniforms,
-        snapshot: AudioSnapshot
-    ) {
-        guard let pass = target.pass(),
-            let encoder = commandBuffer.makeRenderCommandEncoder(descriptor: pass)
+    private let pipelines: Pipelines
+
+    private nonisolated init(_ pipelines: Pipelines) {
+        self.pipelines = pipelines
+    }
+
+    func draw(_ frame: VisualizerFrame) {
+        guard let pass = frame.target.pass(),
+            let encoder = frame.commandBuffer.makeRenderCommandEncoder(descriptor: pass)
         else { return }
-        encoder.setFragmentInputs(uniforms, snapshot)
-        encoder.drawFullscreen(pipeline)
+        encoder.setFragmentInputs(frame.uniforms, frame.snapshot)
+        encoder.drawFullscreen(pipelines.picture)
         encoder.endEncoding()
     }
 }

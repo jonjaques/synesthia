@@ -114,7 +114,7 @@ is no dependency you have to hunt down.
 | **Xcode 27.1+** (CI uses 27.3)  | Swift 6.4 toolchain, macOS 27 SDK, `SDKROOT = macosx`    | Mac App Store, or `brew install --cask xcodes` |
 | Command line tools              | `xcodebuild`, `codesign`, `hdiutil`, `sips`, `afconvert` | `xcode-select --install`                       |
 | **Metal Toolchain**             | compiles `Shaders.metal` at build time                   | `xcodebuild -downloadComponent MetalToolchain` |
-| **Node ≥ 22.12**                | the website and the Cloudflare tooling                   | `brew install node`                            |
+| **Node ≥ 22.12**                | the website, the Cloudflare tooling, `make app-icon`     | `brew install node`                            |
 | Python 3                        | `make demo-track`, `make check-metadata`                 | ships with macOS; stdlib only, no pip installs |
 
 Sparkle's command line tools (`generate_appcast`, `sign_update`) are **not**
@@ -355,8 +355,9 @@ behind the ones that depend on Apple's rules. Roughly in order of promise:
 [MIT](LICENSE) © 2026 Jon Jaques.
 
 The MIT grant covers the source. Two things in this repository are not code and
-are not licensed with it: the app icon (`Synesthia/Icon.icon`, `assets/Icon
-Exports/`) and the **Synesthia** name and wordmark, which identify the shipped
+are not licensed with it: the app icon (`Synesthia/Icon.icon`,
+`Synesthia/IconDebug.icon`, `assets/Icon Exports/` and `scripts/make-app-icon.mjs`,
+which draws them) and the **Synesthia** name and wordmark, which identify the shipped
 app. Fork the code freely — just ship it under your own name and mark so nobody
 mistakes your build for this one.
 

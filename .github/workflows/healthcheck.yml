@@ -158,13 +158,13 @@ jobs:
           [[ "$version" == "Xcode $XCODE_VERSION"$'\n'"Build version $XCODE_BUILD" ]] ||
             { echo "::error::expected Xcode $XCODE_VERSION ($XCODE_BUILD), got: $version"; exit 1; }
 
-      # Shaders.metal compiles at build time, which needs the Metal Toolchain
+      # The shaders compile at build time, which needs the Metal Toolchain
       # component, a separate download per Xcode release that the image may or
       # may not already carry. `|| true` keeps the download a no-op when it is
       # already there. Whether it actually landed is asserted by `make
       # healthcheck` itself (its `metal-toolchain` preflight), so the same check
       # runs on a developer's machine, and a failed download still fails before
-      # anything compiles rather than as a confusing Shaders.metal error.
+      # anything compiles rather than as a confusing error in a shader.
       # Drop this step if the runner images start shipping it unconditionally.
       - name: Install the Metal toolchain
         run: xcodebuild -downloadComponent MetalToolchain -quiet || true

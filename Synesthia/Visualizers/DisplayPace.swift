@@ -2,10 +2,10 @@
 /// the timer that are too many.
 ///
 /// A display can take fewer frames than it says. In Low Power Mode a ProMotion
-/// panel shows 60 a second while its screen and its timer say 120, and one report
-/// has macOS 26 betas holding a fullscreen app to 30. Drawing on every tick then
-/// keeps the frame queue full for good. Each draw waits, on the main thread, until
-/// the display takes a frame, and the picture runs three frames behind the music.
+/// panel shows 60 a second while its screen and its timer say 120. Drawing on every
+/// tick then keeps the frame queue full for good. Each draw waits, on the main
+/// thread, until the display takes a frame, and the picture runs three frames behind
+/// the music.
 ///
 /// Nothing says how many it takes, but it shows. Every draw has to wait, the GPU is
 /// long done (if it isn't, that's the resolution ladder's business), and there is

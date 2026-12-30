@@ -1,0 +1,52 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<!-- What local builds are signed with: `Debug` of both app targets.
+
+	     A file of its own, so that an entitlement being tried out behind
+	     PLAYER_INTEGRATION can't reach a build that ships. It holds what
+	     Synesthia-Direct.entitlements holds, which is where each of these is
+	     explained, but for the way it gets to the Players. See
+	     docs/adr/0005-player-integration-in-local-builds.md. -->
+	<key>com.apple.security.app-sandbox</key>
+	<true/>
+	<key>com.apple.security.device.audio-input</key>
+	<true/>
+	<key>com.apple.security.files.user-selected.read-only</key>
+	<true/>
+	<key>com.apple.security.files.bookmarks.app-scope</key>
+	<true/>
+	<key>com.apple.security.automation.apple-events</key>
+	<true/>
+	<!-- The way Apple means for a sandboxed app to control another, in place of the
+	     exception that the Direct build has: the access groups that a Player's own
+	     scripting dictionary declares, and no more of them than are needed. Playback is
+	     the buttons, the position and what is on. The library is for a track's ID and its
+	     cover, or for the link to it. Exactly the Players with `isScriptable` in
+	     MediaPlayer, which scripts/check-build.sh checks. -->
+	<key>com.apple.security.scripting-targets</key>
+	<dict>
+		<key>com.apple.Music</key>
+		<array>
+			<string>com.apple.Music.playback</string>
+			<string>com.apple.Music.library.read</string>
+		</array>
+		<key>com.spotify.client</key>
+		<array>
+			<string>com.spotify.playback</string>
+			<string>com.spotify.library</string>
+		</array>
+	</dict>
+	<!-- For Spotify's covers, for ShazamKit and for Sparkle, which only `Synesthia Direct`
+	     links. -->
+	<key>com.apple.security.network.client</key>
+	<true/>
+	<!-- Sparkle alone. -->
+	<key>com.apple.security.temporary-exception.mach-lookup.global-name</key>
+	<array>
+		<string>$(PRODUCT_BUNDLE_IDENTIFIER)-spks</string>
+		<string>$(PRODUCT_BUNDLE_IDENTIFIER)-spki</string>
+	</array>
+</dict>
+</plist>

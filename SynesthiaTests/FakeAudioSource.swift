@@ -3,7 +3,7 @@ import Foundation
 @testable import Synesthia
 
 /// The suite's own `AudioSource`, and the second adapter that justifies the
-/// interface existing at all: the real ones are ScreenCaptureKit, an
+/// interface existing at all: the real ones are a Core Audio tap, an
 /// AVAudioEngine input node and an AVAudioPlayerNode graph, none of which can
 /// be built in a test — one needs a TCC grant, one needs hardware, and the
 /// third needs an output device.
@@ -17,6 +17,7 @@ import Foundation
 /// main-actor isolated, like everything else here), but a refinement whose
 /// conformance *depends* on an isolated one has to say so out loud.
 final class FakeAudioSource: @MainActor RestartableSource {
+    let intake = SoundIntake(analyzer: AudioAnalyzer())
     var isRunning = false
     var onStopped: (() -> Void)?
     /// Set to make the next `start()` throw, standing in for a denied
@@ -52,6 +53,7 @@ final class FakeAudioSource: @MainActor RestartableSource {
 /// A source with no top to go back to, like a microphone. Exists so the
 /// `RestartableSource` cast has something to *fail* on.
 final class FakeLiveSource: AudioSource {
+    let intake = SoundIntake(analyzer: AudioAnalyzer())
     var isRunning = false
     var onStopped: (() -> Void)?
 

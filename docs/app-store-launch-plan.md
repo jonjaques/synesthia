@@ -56,18 +56,19 @@ by construction — the store build does not contain the feature at all.
 
 ### Blockers closed earlier
 
-| Blocker                   | Resolution                                                                                                                                                                                                                                         |
-| ------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **B1** bundle ID          | `jonjaques.Synesthia` → `com.jonjaques.Synesthia`, every configuration                                                                                                                                                                             |
-| **B3** Metal `fatalError` | Optional `MetalRenderContext.shared` + `MetalUnavailableView`; no launch path can crash without a GPU                                                                                                                                              |
-| **B4** dead on arrival    | `.demo` source, default on first launch, 32 s bundled loop, zero permissions; plus first-run `WelcomeView` with System Settings deep links                                                                                                         |
-| **B5** Apple Events       | Feature-flagged behind `MUSIC_APP_SOURCE`; the store build contains no `PlayerRemote`, no AppleScript, neither entitlement — and, since now-playing moved to distributed notifications, no longer loses the feature that motivated the entitlement |
-| **B6** unused entitlement | `com.apple.security.assets.music.read-only` removed                                                                                                                                                                                                |
+| Blocker                   | Resolution                                                                                                                                                                                                                                                            |
+| ------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **B1** bundle ID          | `jonjaques.Synesthia` → `com.jonjaques.Synesthia`, every configuration                                                                                                                                                                                                |
+| **B3** Metal `fatalError` | Optional `MetalRenderContext.shared` + `MetalUnavailableView`; no launch path can crash without a GPU                                                                                                                                                                 |
+| **B4** dead on arrival    | `.demo` source, default on first launch, bundled track, zero permissions; plus first-run `WelcomeView` with System Settings deep links                                                                                                                                |
+| **B5** Apple Events       | Feature-flagged behind `MUSIC_APP_SOURCE`; the store build contains no `PlayerRemote`, nothing that sends an Apple Event, neither entitlement — and, since now-playing moved to distributed notifications, no longer loses the feature that motivated the entitlement |
+| **B6** unused entitlement | `com.apple.security.assets.music.read-only` removed                                                                                                                                                                                                                   |
 
 ### App hardening and quality
 
 - [x] `MACOSX_DEPLOYMENT_TARGET` 26.5 → **26.0** (`glassEffect` is a 26.0 API)
-- [x] …then 26.0 → **15.0**, once `glassEffect` moved behind `chromeGlass`'s `#available` guard. Post-1.0.1: the App Store listing's minimum OS and the site's `RELEASE.requires` both need to follow the binary down to macOS 15
+- [x] …then 26.0 → **15.0**, once `glassEffect` moved behind `chromeGlass`'s `#available` guard.
+- [x] …then 15.0 → **27.0**, and Apple silicon alone, for 2.0 ([decision record 0004](adr/0004-macos-27-and-apple-silicon-only.md)). The App Store listing's minimum OS and the site's `RELEASE.requires` have to follow when it comes out
 - [x] `SWIFT_VERSION` 5.0 → **6.0**; `nonisolated struct AudioSnapshot`
 - [x] **Power** — MTKView pauses on occlusion/miniaturize; 30 fps when inactive or idle and 15 when both; full display rate (incl. 120 Hz ProMotion) only in front and while music plays (`CanvasPower`)
 - [x] **Sleep** — `beginActivity(.idleDisplaySleepDisabled)` held only while the canvas is in view and something has been heard in the last two minutes
@@ -100,7 +101,7 @@ rather than a sine, because a sine is not a cymbal. One test was found vacuous
 
 ### Verified as already correct
 
-- Release archives are universal (`x86_64 arm64`) — asserted by the build script
+- Release archives are `arm64` for macOS 27.0 — asserted by `scripts/check-build.sh`
 - Hardened runtime on, App Sandbox on, `get-task-allow` stripped
 - Genuine 1024×1024 icon rendition in the asset catalog
 
@@ -181,16 +182,16 @@ certificate is in place.
 
 - [x] Icon — correct in the binary
 - [x] Screenshot tooling — `make screenshots`, driving the real shipping UI
-- [x] Screenshots captured for the website (5 visualizers × windowed/fullscreen)
+- [x] Screenshots captured for the website (the five visualizers of 1.4 × windowed/fullscreen)
 - [x] **Screenshots at an App Store size.** `make screenshots` now writes an `app-store/` copy of every shot beside the raw one: exactly 2880×1800 (`--appstore-size` picks any of Apple's four), no alpha channel — the window capture has one, from the rounded corners, and it is a rejection — and asserted as such per file. The window defaults to 1440×900 points so the windowed shot is 2880×1800 natively, with no rescaling. Music.app is advanced a track per visualizer so the set isn't one song eight times.
-- [ ] **Choose and upload the set.** 5 visualizers × windowed/fullscreen is 10 files against a limit of 10, so it only just fits — pick deliberately, and prefer a run taken from the `Release` build so the badge shown is the one store users get.
+- [ ] **Choose and upload the set.** The store takes at most 10 files, and every visualizer has two, windowed and fullscreen. Since the sixth not all of them fit, so pick some with `make screenshots ARGS="--only …"`, and prefer a run taken from the `Release` build so the badge shown is the one store users get.
 - [ ] **App preview video — the high-leverage asset.** A static frame of a visualizer sells nothing. Up to 3, 15–30 s, 16:9 at 1080p or 4K.
 
 ### Metadata — drafted, length-checked
 
 - [x] Subtitle, promotional text, description, keywords — all within limits
 - [x] Category: Music; copyright, age rating, App Privacy answers
-- [x] Review notes — lead with the zero-permission repro path, then explain why a music visualizer needs screen recording and that the video leg is 2×2 px and discarded
+- [x] Review notes — lead with the zero-permission repro path, then explain what a music visualizer needs the sound of other apps for
 - [ ] **Price: paid, one-time purchase** (see PRODUCT.md); the amount is undecided. The site advertises free, which is right for the direct download only: update `offers`, `ctaHeading` and the hero's spec line in `web/src/pages/index.astro` before `APP_STORE_AVAILABLE` flips
 
 All in `docs/app-store-metadata.md`; re-check with `make check-metadata`.
@@ -244,15 +245,15 @@ LEAK` form fails _open_ — the `MUSIC_APP_SOURCE` leak assertion was silently
   copy inside the image without a ticket — which is the copy users run, and the
   one Sparkle installs.
 - **Two factual errors were caught before they reached the listing**: the site
-  claimed macOS 26.5 (target is 26.0) and Apple silicon only (archives are
-  universal; Tahoe is the last Intel release).
+  claimed macOS 26.5 (the target was 26.0) and Apple silicon only (archives were
+  universal then).
 
 ---
 
 ## 7. Deliberately deferred
 
 - [ ] **English only.** Fine for v1; the string-catalog migration is noted in `CLAUDE.md`
-- [ ] **Visualizer test coverage.** `AudioAnalyzer`, the `VizUniforms` contract and `FrameComposer` are covered; what is left is Bars' fader-desk state machine (see `docs/roadmap.md`), and rendering itself stays untested
+- [ ] **Visualizer test coverage.** `AudioAnalyzer`, the `VizUniforms` contract and `FrameComposer` are covered, and so is the CPU half of every visualizer (see `docs/roadmap.md`)
 
 ---
 

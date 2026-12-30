@@ -14,6 +14,10 @@
 SHELL := /bin/bash
 .DEFAULT_GOAL := help
 
+# One after another, also with `-j`. The gate checks what it has just built, and
+# xcodebuild uses every core by itself.
+.NOTPARALLEL:
+
 PROJECT       := Synesthia.xcodeproj
 # Two app targets, two schemes. `Synesthia` is the Mac App Store build and links
 # nothing; `Synesthia Direct` links Sparkle and is what ships from the website.
@@ -21,6 +25,10 @@ PROJECT       := Synesthia.xcodeproj
 SCHEME        := Synesthia
 DIRECT_SCHEME := Synesthia Direct
 CONFIGURATION ?= Debug
+# Both make a Synesthia.app, and in one configuration they make it in the same
+# folder, out of each other's parts (CLAUDE.md, "Two app targets"). So whoever asks
+# for `Direct` gets the target that ships in it.
+APP_SCHEME     = $(if $(filter Direct,$(CONFIGURATION)),$(DIRECT_SCHEME),$(SCHEME))
 DESTINATION   ?= platform=macOS
 ARGS          ?=
 BUMP          ?= patch
@@ -36,9 +44,10 @@ BUILT_PRODUCTS_DIR = $(shell xcodebuild -project $(PROJECT) -scheme $(SCHEME) \
 
 # swift-format ships inside the Xcode toolchain (`swift format`, no install
 # step), configured by .swift-format at the repo root. Everything Swift we own
-# — the app, the tests, and the standalone screenshot helper.
+# — the app, the tests, and the tools in scripts/.
 SWIFT_FORMAT  := swift format
-SWIFT_SOURCES := Synesthia SynesthiaTests scripts/shotkit.swift
+SWIFT_SOURCES := Synesthia SynesthiaTests scripts/shotkit.swift scripts/songs scripts/visualizers \
+	scripts/probes
 
 # CI runners have no signing identity and no provisioning profile, so automatic
 # signing fails before a single file compiles. Ad-hoc signing (`-`) still
@@ -46,11 +55,22 @@ SWIFT_SOURCES := Synesthia SynesthiaTests scripts/shotkit.swift
 # most other CI) exports CI=true; locally this is empty and nothing changes.
 ifdef CI
 SIGNING := CODE_SIGN_STYLE=Manual CODE_SIGN_IDENTITY=- DEVELOPMENT_TEAM= PROVISIONING_PROFILE_SPECIFIER=
+# xcodebuild hands the tests what begins like this, without the prefix. The one that asks
+# Music Understanding itself doesn't run there.
+export TEST_RUNNER_CI := $(CI)
+# Hundreds of tests follow a visualizer through minutes of music, frame by frame, which takes a
+# runner a quarter of an hour without the optimizer. `assert` counts all the same. Only the app is
+# compiled with it, because the tests themselves would take ten minutes that way and run no faster.
+# On a Mac where somebody works, a build has to be quick after a change to one file, and this one isn't.
+OPTIMIZED := SWIFT_OPTIMIZATION_LEVEL='$$(LEVEL_$$(TARGET_NAME))' LEVEL_Synesthia=-O LEVEL_SynesthiaTests=-Onone \
+	SWIFT_COMPILATION_MODE='$$(MODE_$$(TARGET_NAME))' MODE_Synesthia=wholemodule MODE_SynesthiaTests=singlefile \
+	OTHER_SWIFT_FLAGS='$$(inherited) -assert-config Debug'
 endif
 
 .PHONY: help build bump build-direct run test clean app-path \
-        install healthcheck metal-toolchain lint format \
-        demo-track screenshots check-metadata \
+        install healthcheck check-build check-judge check-registry metal-toolchain lint format \
+        visualizers build-visualizers probes \
+        demo-track demo-map test-songs app-icon screenshots check-metadata \
         appstore appstore-upload direct direct-fast bump version \
         sparkle-keys appcast publish-release publish-dry-run \
         mirror-release mirror-release-dry-run \
@@ -67,19 +87,22 @@ help: ## List the available targets
 
 # ==== App
 
-build: ## Build the App Store app (CONFIGURATION=Debug by default)
-	xcodebuild -project $(PROJECT) -scheme $(SCHEME) -configuration $(CONFIGURATION) $(SIGNING) build
+build: ## Build the app (CONFIGURATION=Debug by default; Direct is the Sparkle-enabled one)
+	xcodebuild -project $(PROJECT) -scheme "$(APP_SCHEME)" -configuration $(CONFIGURATION) $(SIGNING) build
 
-build-direct: ## Build the Sparkle-enabled direct app (same product name — see docs)
+# In Direct unless told otherwise, not in Debug like everything else, where it would
+# share a folder with `make build` and `make test`.
+build-direct: CONFIGURATION = Direct
+build-direct: ## Build the Sparkle-enabled direct app (CONFIGURATION=Direct by default)
 	xcodebuild -project $(PROJECT) -scheme "$(DIRECT_SCHEME)" -configuration $(CONFIGURATION) $(SIGNING) build
 
 run: build ## Build and launch the app
 	open "$(BUILT_PRODUCTS_DIR)/Synesthia.app"
 
 test: ## Run the SynesthiaTests suite
-	xcodebuild test -project $(PROJECT) -scheme $(SCHEME) -destination '$(DESTINATION)' $(SIGNING)
+	xcodebuild test -project $(PROJECT) -scheme $(SCHEME) -destination '$(DESTINATION)' $(SIGNING) $(OPTIMIZED)
 
-clean: ## Clean the Xcode build and the release output in build/
+clean: ## Clean the Xcode build and everything in build/, the runs of `make visualizers` too
 	xcodebuild -project $(PROJECT) -scheme $(SCHEME) clean
 	rm -rf build
 
@@ -94,10 +117,46 @@ install: ## Install npm dependencies: root formatting tools
 # The PR quality gate: what .github/workflows/healthcheck.yml runs on the
 # macOS side, as `make install && make healthcheck`. Order matters — the cheap
 # check fails first. `web/` is its own project and is gated separately.
-healthcheck: metal-toolchain lint test build-direct ## Everything a PR has to pass: toolchain, lint, tests, both builds
+#
+# `build-visualizers` only compiles that tool. What it measures depends on the Mac and
+# takes minutes, so running it is up to whoever changes a visualizer.
+#
+# After the tests it builds the two apps as they ship. Release is the only one that
+# compiles without MUSIC_APP_SOURCE. Then `check-build` looks into those two and
+# into the Debug app that `make test` left behind.
+#
+# The last step gives it that Debug app as a Direct one. It has to object, to the flag
+# and to the way the app gets at the Players, or it is looking in the wrong place and
+# would pass anything.
+healthcheck: metal-toolchain lint check-judge check-registry build-visualizers build-score-clock build-song-map test ## Everything a PR has to pass: toolchain, lint, tests, both apps as they ship
+	$(MAKE) build check-build CONFIGURATION=Release
+	$(MAKE) build-direct check-build CONFIGURATION=Direct
+	$(MAKE) check-build CONFIGURATION=Debug
+	@app=$$($(MAKE) -s --no-print-directory app-path CONFIGURATION=Debug); \
+	out=$$(./scripts/check-build.sh "$$app" Direct 2>&1 || true); \
+	if ! grep -q 'FAIL.*PLAYER_INTEGRATION' <<<"$$out" \
+	    || ! grep -q 'FAIL.*link "ShazamKit' <<<"$$out" \
+	    || ! grep -q 'FAIL.*scripting-targets' <<<"$$out"; then \
+		echo "$$out" >&2; \
+		echo "error: check-build.sh took a local build for one that ships" >&2; \
+		exit 1; \
+	fi; \
+	echo "check-build.sh turns down the Debug app as a Direct one, as it should"
 
-# Shaders.metal compiles at build time, and without the Metal Toolchain the
-# build fails on it with nothing to say the toolchain is the cause; it reads as
+check-build: ## Check the built app: macOS, processor, and nothing in it that only local builds have
+	./scripts/check-build.sh "$(BUILT_PRODUCTS_DIR)/Synesthia.app" $(CONFIGURATION)
+
+# Whether what counts how good a Beat Clock is can itself be trusted. It is plain Python, so
+# that it needs nothing that CI doesn't have. The songs themselves are checked by `make test`.
+check-judge: ## Check the judge of the Beat Clock with clocks whose score is known
+	python3 scripts/songs/test_judge.py
+
+# The script reads the registry's source, and nothing else notices when it no longer can.
+check-registry: ## Check that `make screenshots` finds every visualizer, without starting anything
+	./scripts/take-screenshots.sh --list
+
+# The shaders compile at build time, and without the Metal Toolchain the
+# build fails on them with nothing to say the toolchain is the cause; it reads as
 # a shader bug. The component is a separate download per Xcode release, so a
 # fresh Xcode always starts without it. Checked rather than downloaded here: the
 # download is large and the machine's owner decides when to take it (CI does it
@@ -120,13 +179,59 @@ format: ## Reformat in place: Prettier, then swift-format (.swift-format)
 	npm run format && $(SWIFT_FORMAT) --configuration .swift-format \
 		--recursive --parallel --in-place $(SWIFT_SOURCES)
 
+# ==== Visualizers  (docs/visualizers.md)
+
+visualizers: build-visualizers ## Draw and measure the visualizers (ARGS="nebula --only sheet"; ARGS=--help explains)
+	./build/visualizers/tool/visualizers $(ARGS)
+
+build-visualizers: ## Compile the tool behind `make visualizers`, without running it
+	./scripts/visualizers/build.sh
+
+# ==== Songs  (scripts/songs/README.md)
+
+.PHONY: score-clock print-score build-score-clock song-map build-song-map
+
+score-clock: ## Say how well the app's Beat Clock does on the test songs (ARGS="house"); fails below 95%
+	@./scripts/songs/score-clock.sh $(ARGS)
+
+# `make visualizers` prints it first and goes on, however bad it is. Whoever has ARGS for it is
+# after something else.
+visualizers: $(if $(ARGS),,print-score)
+
+print-score:
+	-@./scripts/songs/score-clock.sh
+
+build-score-clock: ## Compile the tool behind `make score-clock`, without running it
+	@./scripts/songs/score-clock.sh --build-only
+
+song-map: ## Make the Song Map of a file as the app does, and print its Sections and Drops (ARGS="<file>")
+	@./scripts/songs/song-map.sh $(ARGS)
+
+build-song-map: ## Compile the tool behind `make song-map`, without running it
+	@./scripts/songs/song-map.sh --build-only
+
 # ==== Assets
 
-demo-track: ## Regenerate Synesthia/Resources/DemoLoop.m4a (deterministic)
+demo-track: ## Regenerate the Demo Track, what is known about it and its Song Map (needs uv)
 	python3 scripts/make_demo_loop.py
+	./scripts/songs/demo-map.sh
+
+demo-map: ## …only the Song Map, after a change to its rules, and check it against the song (needs uv)
+	./scripts/songs/demo-map.sh
+
+test-songs: ## Regenerate the songs in SynesthiaTests/Songs and what is known about them (needs uv)
+	./scripts/songs/make.sh
+
+app-icon: ## Make Icon.icon, IconDebug.icon and assets/Icon Exports (needs Node)
+	node scripts/make-app-icon.mjs
 
 screenshots: ## Capture every visualizer into web/src/assets/screenshots/<run>, incl. App Store sizes
 	./scripts/take-screenshots.sh $(ARGS)
+
+# ==== Plan 9
+
+probes: ## Build and open the probes of plan 9 (ARGS=events|check|cost|score; scripts/probes/README.md)
+	./scripts/probes/probes.sh $(ARGS)
 
 # ==== Release  (docs/distribution.md)
 

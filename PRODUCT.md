@@ -8,8 +8,8 @@ macos
 
 Two design surfaces, one product record (confirmed scope):
 
-- **The app** — native macOS, SwiftUI + Metal. `SDKROOT = macosx`, deployment
-  target **macOS 15.0**, built against the macOS 27 SDK. No iOS or Catalyst
+- **The app** — native macOS, SwiftUI + Metal. `SDKROOT = macosx`, for
+  **macOS 27 and Apple silicon** alone. No iOS or Catalyst
   target exists. Native macOS conventions (menu bar commands, Settings scene,
   window/fullscreen behavior, keyboard shortcuts, TCC permission flow) are
   product constraints, not stylistic choices. No shipped Impeccable native
@@ -30,8 +30,8 @@ Three confirmed audiences, in priority order:
 2. **VJs and performers.** Live use: sets, streams, events. They care about
    control latency, reachable palette/parameter tuning, and not failing in front
    of an audience.
-3. **Audio-curious tinkerers.** They value that it is a real 64-band FFT running
-   on the GPU, read `docs/`, and may write a visualizer against the plugin
+3. **Audio-curious tinkerers.** They value that a real 64-band FFT drives
+   shaders on the GPU, read `docs/`, and may write a visualizer against the plugin
    contract. Fidelity and technical candor land with them; marketing gloss does
    not.
 
@@ -57,18 +57,19 @@ Four claims a neighboring visualizer could not truthfully copy without doing the
 same work:
 
 - **Tone-reactive, not level-reactive.** Every visual is driven by the banded
-  spectrum, not one amplitude number. Nebula binds particles to individual
-  bands; Spectrum Tunnel's angular slices _are_ the spectrum.
+  spectrum, not one amplitude number. In Medusa each jellyfish has a register of
+  its own; Lissajous draws the two strongest notes in each third of the spectrum
+  against each other.
 - **Now-playing for zero permissions.** Title, artist, album, and player icon
   come from the distributed notifications Music and Spotify already broadcast
   system-wide — public API, no entitlement, no prompt, no library access, no
   MediaRemote. Both distribution channels have it.
-- **Nothing gated behind a grant to evaluate it.** A bundled demo loop plays on
+- **Nothing gated behind a grant to evaluate it.** A bundled demo track plays on
   first launch; permissions are opt-in, per source, explained before they're
   requested. This is for review/testing purposes.
 - **Real GPU residency.** Compute kernels and device-private ping-pong buffers,
-  a particle cloud in Nebula simulated entirely on the GPU, occlusion pausing,
-  adaptive render scale.
+  the 210,000 grains of Cymatics and up to 490,000 growing tips of Mycelium simulated
+  entirely on the GPU, occlusion pausing, adaptive render scale.
 
 ## Operating Context
 
@@ -76,20 +77,20 @@ same work:
   in Spotify, a browser, or a game; Synesthia renders behind or beside it, often
   fullscreen, often unattended for long stretches. It is frequently not the
   focused app.
-- **Audio sources** (control bar, left menu): System audio (on macOS
-  27 a Core Audio tap, whose System Audio Recording permission covers sound
-  only; on 15 and 26 ScreenCaptureKit, which needs Screen & System Audio
-  Recording, video leg 2×2 px and discarded), Audio input (mic/line-in/
-  interface, device picker), Audio file (local file, looped, reopened next
-  launch via a security-scoped bookmark). Plus the bundled demo loop.
+- **Audio sources** (the menu at the end of the pod for the sound, and the Playback menu): System audio (a Core Audio
+  tap, whose System Audio Recording permission covers sound only; everything the
+  Mac plays, or only Music and Spotify), Audio input
+  (mic/line-in/interface, device picker), Audio file (local file, looped, still chosen at the next
+  launch via a security-scoped bookmark, also when its drive is only plugged in again later). Plus the bundled
+  demo track.
 - **Permission flow is part of the experience, not an aside.** First-run welcome
-  sheet explains each source and its cost; the first `startCapture` after a
-  fresh grant can need a second attempt; a Debug build is a separate TCC subject
-  from a shipped one.
+  sheet explains each source and its cost; macOS doesn't say whether system
+  audio is allowed, so the app goes by whether it hears anything; a Debug build
+  is a separate TCC subject from a shipped one.
 - **Two channels with different capabilities.** Mac App Store (`Release`) and
-  notarized direct download with Sparkle (`Direct`). Transport control and real
-  album artwork exist only in the direct build, opt-in, and only after the user
-  clicks "Control Music… / Control Spotify…".
+  notarized direct download with Sparkle (`Direct`). Controlling the Player and
+  the covers Music hands over exist only in the direct build, opt-in for each
+  Player, and only after a click on "Connect Music" or "Connect Spotify".
 - **The site's job** is download, screenshots, and support — plus `/appcast.xml`,
   `/download`, `/downloads/*` as live release infrastructure.
 
@@ -97,41 +98,76 @@ same work:
 
 **Confirmed app capabilities**
 
-- Five visualizers: **Nebula**, **Spectrum Tunnel**, **Aurora**, **Bars**,
-  **Holidays**.
-- Five palettes (Prism, Ember, Ocean, Violet, Mono); global Sensitivity and
-  Speed; per-visualizer options (≤16 each) that persist per visualizer.
-- Switching visualizers crossfades. The app can also switch by itself (**Switch
-  Automatically**, ⇧⌘A, off by default): on a beat, after a number of beats and a
-  minimum time that the user sets, between the visualizers they choose. Always off with
-  Reduce Motion.
+- Twenty-two visualizers: **Nebula**, **Spectrum Tunnel**, **Aurora**, **Bars**,
+  **Holidays**, **Night Drive**, **Event Horizon**, **Silk**, **Cymatics**, **Fireworks**,
+  **Mycelium**, **Ink**, **Ferrofluid**, **Pulsar**, **Kaleido**, **Laser Show**,
+  **Medusa**, **Marbling**, **Murmuration**, **Cathedral**, **Lissajous**, **Rain**.
+- Five palettes (Prism, Ember, Ocean, Violet, Mono), one of its own colors for a visualizer
+  that was designed with some, and one made of the colors of the cover that
+  is showing, which in the App Store build only a file can have; global Sensitivity and
+  Speed; per-visualizer options (at most 8) that persist per
+  visualizer.
+- **The gallery** (⌘G) shows all visualizers at once over the lower part of the canvas. It stays open
+  after a pick, so somebody can try one after another. It is also where a visualizer is marked as a
+  favorite, which comes on twice as often, or hidden, so that it never comes on by itself. A hidden
+  one can still be picked.
+- **The timeline**: a song that has a map shows its Sections and Drops on a line under its title, and
+  a click goes there. That is a file, as soon as it is analyzed, and the Demo Track. In local builds it is also a song from Music
+  or Spotify that is remembered, and with a Player that isn't connected the line only shows where the
+  music is.
+- Switching visualizers crossfades. The app also goes on to another one by itself
+  (**Change with the Music**, ⇧⌘A). In a file and in the Demo Track that is where a new part of
+  the song begins, and with a cut on a Drop. With a microphone it is on a bar line, and with
+  system audio on a kick after 30 to 60 seconds. Each has at least 20 seconds. It picks one that
+  suits what is going on in the music. On for a new user, as it was for somebody who updates, and
+  off as soon as somebody picks a visualizer. Whoever turns it off keeps the one that is on. Always off
+  with Reduce Motion.
 - **Normalize Loudness** (Settings, ⌘,, on by default): slow auto-gain so a
   quiet mic and loud mastered music read the same without retuning.
-- Universal binary (Apple silicon + Intel). Full-screen edge to edge; chrome
+- The picture belongs to what is heard, not to what is being played: the app allows
+  for the time that the speakers say they take, and the display too. For headphones
+  and receivers that don't say it right, Settings has a **Picture Delay**, and every
+  output device keeps its own.
+- Full-screen edge to edge; chrome
   auto-hides after 3 s of pointer stillness. Renders at display refresh
   including 120 Hz ProMotion while the app is in front and music plays, at 30 fps
   behind other apps; stops rendering entirely when occluded; keeps the display awake
   only while audio is playing and the canvas can be seen.
-- Keyboard: `Space` play/pause · `⌘1`–`⌘5` visualizer · `⇧⌘A` switch automatically
-  · `⌘→/←` track · `⌘L`
-  listen · `⌘O` open file · `⌃⌘F` fullscreen.
+- Keyboard: `Space` play/pause of a file, the Demo Track or a connected Player · `⌘G` gallery · `⌘1`–`⌘9` the first nine visualizers · `⇧⌘A` change with the music
+  · `⌘I` options · `⌘D` next Drop · `⌥⌘→/←` Section · `⇧⌘→/←` 5 seconds · `⌘→/←` track · `⌘L`
+  listen · `⌘O` open file · `⌃⌘F` fullscreen. In the gallery the arrows, `Return`, `F`, `H` and `Esc`,
+  which it lists itself.
 - No accounts, no analytics, no networking, no third-party SDKs in the app.
-  Audio is analyzed in memory, never recorded, stored, or transmitted. Stored
-  data is local preferences plus one file bookmark. `PrivacyInfo.xcprivacy`
-  declares no tracking and no collected data.
+  Audio is analyzed in memory and never saved or transmitted. The app holds the last
+  16 seconds at most, to find the beat. A file that is opened is analyzed as a whole,
+  on the Mac, to know its Drops and Sections before they come. Stored data is local
+  preferences plus one file bookmark. `PrivacyInfo.xcprivacy` declares no tracking and
+  no collected data. With `PLAYER_INTEGRATION`, which only local builds have, the app also
+  loads Spotify's covers and, for whoever turns it on, sends Apple a fingerprint to ask
+  Shazam what is playing. Remember Songs, a switch of its own, is the exception to the 16
+  seconds: a song from Music or Spotify, 12 minutes at most, stays in memory until its map
+  is made. What the app keeps on the Mac after that is a fingerprint of the song and a map
+  of its beats, without sound or titles (`docs/adr/0007-song-memory-keeps-no-sound.md`).
 
 **Durable constraints**
 
-- **macOS 15.0 floor.** One binary serves 15, 26 and 27; the only 26-only API is
-  Liquid Glass, behind a single `#available` check with a material fallback.
+- **macOS 27 and Apple silicon, without fallbacks.** Older Macs stay on 1.4.0.
+  The version people can download today still runs on macOS 15 and on Intel, and
+  the site and the README describe that one until 2.0 is out.
+- **What is new about the Players is in local builds only**, behind
+  `PLAYER_INTEGRATION`, until Jon lifts it
+  (`docs/adr/0005-player-integration-in-local-builds.md`). Nothing a user reads
+  mentions it. The choice to hear only Music and Spotify isn't behind it, because
+  it only leaves sound out.
 - **App Sandbox** in both targets. The store build carries no Apple Events
   entitlement and no `network.client`; the release script asserts against the
-  built archive that no automation entitlement, no `tell application "…"`
-  string, and no Sparkle leaked into it.
-- **Plugin contract**: a visualizer is a `Visualizer` class + descriptor +
-  shader functions, options capped at 16 and delivered to the shader as `p`, each
-  at the slot it declares. New UI is generated from descriptors, so a visualizer's
-  controls are not hand-designed per visualizer.
+  built archive that no automation entitlement, no code that sends an Apple
+  Event, and no Sparkle leaked into it.
+- **Plugin contract**: a visualizer is a `Visualizer` class + its `Pipelines` +
+  descriptor + shader functions in a `.metal` file of its own. It has at most 8
+  options, each delivered to the shader's `p` at the slot it
+  declares. New UI is generated from descriptors, so a visualizer's controls are not
+  hand-designed per visualizer.
 - **Audio never publishes into SwiftUI.** The render loop pulls snapshots; only
   now-playing and app state are observable. Anything touching the audio thread
   or draw callback must be `nonisolated`.
@@ -165,8 +201,9 @@ will publish the wrong claim by itself. Price must be stated per channel before
 ## Brand Commitments
 
 - **Name and wordmark are reserved.** The MIT grant covers the source only; the
-  Synesthia name, wordmark, and app icon (`Synesthia/Icon.icon`, `assets/Icon
-Exports/`) are excluded. Forks must ship under their own name and mark.
+  Synesthia name, wordmark, and app icon (`Synesthia/Icon.icon`,
+  `Synesthia/IconDebug.icon`, `assets/Icon Exports/`, `scripts/make-app-icon.mjs`)
+  are excluded. Forks must ship under their own name and mark.
 - **The icon is the only mark.** Every favicon and touch icon on the site is
   derived from the Icon Composer export by `npm run assets`; there is no
   hand-drawn version and none should be made.
@@ -191,9 +228,10 @@ Real, usable:
 - **Screenshots of the actual shipping UI**, captured by driving it:
   `web/src/assets/screenshots/{nebula,tunnel,aurora}-{windowed,fullscreen}.png`,
   regenerated by `make screenshots`. **No Bars screenshots exist yet.**
-- **The bundled demo loop** (`Synesthia/Resources/DemoLoop.m4a`, generated
-  deterministically by `make demo-track`) — a demonstrable, permission-free
-  first-run experience.
+- **The bundled demo track** (`Synesthia/Resources/DemoLoop.m4a`, two minutes
+  with two Drops, generated deterministically by `make demo-track`, and its
+  Song Map, so the first Drop is known before it comes) — a demonstrable,
+  permission-free first-run experience.
 - **Public source** at github.com/jonjaques/synesthia (MIT), issues as the
   support channel, and developer docs in `docs/` (architecture, audio pipeline,
   rendering, visualizers, macOS integration, distribution).
@@ -229,9 +267,13 @@ is no listing. Performance claims are limited to what is implemented (64 bands,
 - **Reduce Motion is honored** and treated as a correctness requirement, not a
   nicety: it damps beat-driven flashing and smooths brightness. Any new visual
   with transient-driven luminance changes must respect it.
-- **VoiceOver labels throughout** the control bar and options.
-- **Every core action has a keyboard path** (source, transport, visualizer,
-  fullscreen, options).
+- **VoiceOver labels throughout.** The gallery reads as a list with what is on, favorite or hidden, and
+  the timeline is a slider that goes from mark to mark. `ChoosingTests` reads them as VoiceOver does. Every
+  error, every banner and the card for a missing permission is said when it comes up (`SaidAloudTests`).
+- **Increase Contrast** makes the quiet words and lines over the canvas nearly as strong as the rest.
+- **Every core action has a keyboard path** (source, transport, timeline, gallery,
+  fullscreen, options), and it is in the menu bar. The sliders are only in the options. A key brings
+  the chrome back as the pointer does.
 - **Photosensitivity is a live risk** for this product category: rapid
   full-canvas luminance swings on a large display are the failure mode to design
   against, and Reduce Motion is the sanctioned escape hatch.

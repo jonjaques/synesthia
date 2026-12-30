@@ -24,13 +24,13 @@ import CoreGraphics
 ///   next bet on that rung. That is what keeps a Mac that can't manage a rung
 ///   from flicking between two sizes.
 ///
-/// The coordinator keeps one of these per frame rate, since a size that fits at
-/// 30 fps says nothing about full speed.
+/// There is one of these per frame rate (see `RenderScaleLadders`), since a size that
+/// fits at 30 fps says nothing about full speed.
 struct RenderScaleLadder {
     /// The drawable renders at this fraction of the display's pixels per axis,
     /// so the bottom rung has a quarter of the top one's pixels. It costs a
     /// quarter at best, because part of a frame is the same on any canvas: the
-    /// light on Spectrum Tunnel's wall, for one.
+    /// outlines of Spectrum Tunnel's rings, for one.
     static let scales: [CGFloat] = [0.5, 0.625, 0.75, 0.875, 1.0]
 
     /// Calm windows before a climb: at first, and at most, once lost bets have
@@ -61,6 +61,11 @@ struct RenderScaleLadder {
     private var trial: Int?
 
     var scale: CGFloat { Self.scales[index] }
+
+    /// Leaves out the next few frames, as after a change of size.
+    mutating func settle() {
+        settling = Self.settlingFrames
+    }
 
     /// One frame ready for the GPU, `interval` seconds after the one before
     /// it, with a refresh every `period`. The draw before this one took
@@ -112,5 +117,49 @@ struct RenderScaleLadder {
             calmWindows = 0
             trial = 0
         }
+    }
+}
+
+/// A ladder for each frame rate, and what becomes of them when other visualizers draw.
+///
+/// Every visualizer has its own cost, so each starts at full size once it has the GPU to
+/// itself. When a second one begins to draw along unseen (see `Lineup`), the ladders go
+/// on from where they are and bring the size down if the two are too much. But what they
+/// learn from two says nothing about one. If the second one stops again before it comes
+/// on, they are back where they were without it.
+struct RenderScaleLadders {
+    private var ladders: [Int: RenderScaleLadder] = [:]
+    /// As they were when a second visualizer began to draw.
+    private var before: [Int: RenderScaleLadder]?
+    private var turn = 0
+
+    /// Who draws from here on: `Lineup.turn` and `Lineup.isShared`.
+    mutating func follow(turn: Int, isShared: Bool) {
+        if turn != self.turn {
+            self = RenderScaleLadders()
+            self.turn = turn
+        }
+        if isShared {
+            before = before ?? ladders
+        } else if let before {
+            // The GPU still has frames of both.
+            ladders = before.mapValues { ladder in
+                var ladder = ladder
+                ladder.settle()
+                return ladder
+            }
+            self.before = nil
+        }
+    }
+
+    func scale(at rate: Int) -> CGFloat { ladders[rate]?.scale ?? 1 }
+
+    mutating func record(at rate: Int, interval: Double, lastDraw: Double, late: Bool, period: Double) {
+        ladders[rate, default: RenderScaleLadder()]
+            .record(interval: interval, lastDraw: lastDraw, late: late, period: period)
+    }
+
+    mutating func adjust(at rate: Int) {
+        ladders[rate]?.adjust()
     }
 }

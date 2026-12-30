@@ -66,8 +66,8 @@ larger part of what is left to do.
 
 ## When one is done
 
-These are the acceptance criteria of every visualizer issue. An agent can check all of them with
-`make visualizers` (package 2), whose report goes into the pull request.
+This goes for every visualizer. An agent can check all of it with `make visualizers` (package 2).
+Its numbers go into [progress.md](progress.md).
 
 "The passages" are ten seconds each, on a first play and at 1920 × 1200. They begin at 14 and at
 37.9 seconds in the house, at 13 and at 32.8 in the drum and bass, and at 20 in the waltz. The two
@@ -76,9 +76,17 @@ that begin at 37.9 and 32.8 begin with a Drop.
 1. **On the beat.** In every passage the beat share is at least 0.40, and the 50 ms with the most
    change begin within 50 ms of a true beat.
 2. **No flashing** in the passages, by [all four limits](measurements.md#flashing). It also passes
-   at 480 × 480, because a small window is harder. When macOS's detector says no, the tool asks it
-   twice more, and two out of three count. The passages also pass without the clock, as
-   [a shipped build](../09-synesthia-2.md#without-the-clock) draws system audio.
+   at 480 × 480, because a small window is harder, and there in every Palette and with each slider at
+   either end. In the Builds each slider also passes at a quarter, half and three quarters of the way
+   to each end. The passages come at different times after launch, up to fifty minutes. Two of macOS's
+   detectors look at every frame in turns. If they don't agree, something else was using the GPU, and
+   the tool draws the passage again, up to four times, until they have said the same twice in a row. If
+   they never do, it counts as 100. The passages also pass without the clock, as
+   [a shipped build](../09-synesthia-2.md#without-the-clock) draws system audio. So do the last six
+   seconds of three Builds with the Drops after them, with the clock, without it and in a song that has
+   a map, and Drops that have no Build before them or only four bars of one. In those Builds every end of
+   a slider passes in Mono as well. And all three songs pass by our own counts from beginning to end,
+   twice without a break, at 480 × 480 with the clock and at 2560 × 720 without it.
 3. **All three thirds of the spectrum.** With the bass, the middle or the treble filtered out of the
    sound, the busiest twentieth of the picture changes by at least 3% in every passage. The filters
    cut at 240 Hz and at 2 kHz, the clock and the song stay as they are, and the automatic gain is
@@ -100,7 +108,8 @@ that begin at 37.9 and 32.8 begin with a Drop.
 9. **At most eight Options**, with a row for their slots in `VizUniformsTests`, a tagline, a default
    Palette, a thumbnail, and tests for its CPU half if it has one.
 
-The rest takes eyes and ears. It is Jon's list, an issue of its own that holds up nothing.
+The rest takes eyes and ears. Judge it yourself from the contact sheets and go on. What only music
+and a person can tell goes into one issue for all seventeen, at the end of the run.
 
 - You can tap along to ten seconds of it with the sound off, and with the sound on the two belong
   together.
@@ -120,9 +129,12 @@ sketches, and these are the lessons.
 
 - **Move on the beat, and rest in between.** It works better than anything that lights up.
   `leaps(u)` is the beat count as something that jumps ahead on every beat and nearly stands until
-  the next. Give it to whatever turns, flies or flows. Without a clock it runs evenly.
+  the next. Give it to whatever turns, flies or flows. But by the Hits it waits for the next one, and
+  [whatever travels must not](../../visualizers.md#several-passes-light-and-the-past).
 - **Light has to travel or stay small.** A picture that gets brighter as a whole on every beat trips
   macOS's flash detector. A ring, a shot along a beam or a wave through a flock doesn't.
+- **Large areas are never a pure red.** It flashes sooner than any other color, and also where something
+  orange moves over it. [`MildRed.h`](../../../Synesthia/Visualizers/MildRed.h) takes the purity out of it.
 - **Let areas grow and not radii.** Most of a ring that opens evenly appears at the end, about 70 ms
   after the beat. Work out the area first and take the square root.
 - **Do the same on every beat.** Fireworks opened three shells on some beats and one on others, and
@@ -135,9 +147,9 @@ sketches, and these are the lessons.
 
 ## Porting a sketch
 
-One pull request per visualizer: `<Name>Visualizer.swift`, `<Name>.metal`, a line in the registry
-and a row in `VizUniformsTests`. Those last two will conflict when several are open, and whoever
-comes later merges `main`. The sketch's uniforms map onto the app's like this.
+One commit or branch per visualizer: `<Name>Visualizer.swift`, `<Name>.metal`, a line in the
+registry and a row in `VizUniformsTests`. Those last two will conflict when several are open, and
+whoever merges them keeps both. The sketch's uniforms map onto the app's like this.
 
 | Sketch                                              | App                                                                      |
 | --------------------------------------------------- | ------------------------------------------------------------------------ |
@@ -153,7 +165,8 @@ comes later merges `main`. The sketch's uniforms map onto the app's like this.
 | `bass`, `mid`, `treble`, `level`, `bands`           | the same names                                                           |
 | `hist`, `wave`, `xy` (textures and buffer)          | `frame.music`, and for `xy` see Lissajous                                |
 | `neon(t)`                                           | `tint(u, t, own)`: the Palette, or `own` when it is set to Own           |
-| `fsPost`, `fsPostFlat`                              | `HDRFinish`                                                              |
+| `fsPost`                                            | `HDRFinish`                                                              |
+| `fsPostFlat`, for pictures on paper                 | `displayed` from `Shared.h`, straight into the canvas                    |
 
 Things that will go wrong otherwise:
 

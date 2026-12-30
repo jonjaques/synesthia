@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>CFBundleName</key>
+	<string>Synesthia Probes</string>
+	<key>CFBundleExecutable</key>
+	<string>Probes</string>
+	<!-- Its own, so that what macOS asks here never touches the answers that
+	     Synesthia and its Debug build have. -->
+	<key>CFBundleIdentifier</key>
+	<string>com.jonjaques.Synesthia.probes</string>
+	<key>CFBundlePackageType</key>
+	<string>APPL</string>
+	<key>CFBundleShortVersionString</key>
+	<string>1.0</string>
+	<key>CFBundleVersion</key>
+	<string>1</string>
+	<key>LSMinimumSystemVersion</key>
+	<string>27.0</string>
+	<key>NSPrincipalClass</key>
+	<string>NSApplication</string>
+	<key>NSHighResolutionCapable</key>
+	<true/>
+	<!-- The two sentences macOS shows when it asks. Without the first it never asks,
+	     and a tap hears silence. -->
+	<key>NSAudioCaptureUsageDescription</key>
+	<string>Synesthia Probes listens to the song you play, to find out how well a Mac hears its beat. The sound stays in memory and only numbers are written down.</string>
+	<key>NSAppleEventsUsageDescription</key>
+	<string>Synesthia Probes asks Music and Spotify what they are playing and where in the song they are, and jumps in it, to find out whether a sandboxed app may do that.</string>
+</dict>
+</plist>

@@ -1,343 +1,357 @@
+import Foundation
 import Metal
+import Synchronization
 import simd
 
-/// A 3D particle cloud simulated entirely on the GPU: each particle is bound to
-/// a frequency band and flares outward as that band gets loud, with a slow
-/// orbiting camera and a smoky audio-reactive background. Closest in spirit to
-/// the classic iTunes visualizer.
+/// Deep space as the great telescopes see it: a cloud of gas and dust with a few young stars in it, whose
+/// light eats into it.
 ///
-/// Each register gets its own body so the mix is legible at a glance: bass is
-/// a tight pulsing core, the mids form a flattened galaxy disc with
-/// differential rotation (inner particles orbit faster, shearing the disc
-/// into spiral streaks), and the treble is a spherical halo that throws
-/// comets on hi-hat/snare transients. Every kick launches a shockwave that
-/// sweeps outward through all three. The bodies themselves drift: the heavy
-/// core lurches on kicks while the disc and halo counter-orbit around it, and
-/// the background paints a colored halo behind each, with a dust lane lying in
-/// the disc's own plane.
+/// `StarNursery` says where everything is. Here is how it gets into the picture:
 ///
-/// **This is the one that simulates on the GPU**, and the Swift here is only
-/// plumbing — the cloud is advanced by `nebulaStep` in Shaders.metal, one GPU
-/// thread per mote, and costs the render thread a single dispatch. Motes have
-/// velocity and are *pulled* toward the shape their band asks for, while
-/// divergence-free turbulence, comet impulses and the kick shockwave push them
-/// off it, so they overshoot, lag, and stream instead of tracking a formula.
-/// The front of that shockwave is derived from the decaying `beat` envelope,
-/// which is also where the background's ring gets it, so the two are one wave.
-///
-/// Density asks for up to 131,072 particles, but only 1,794 of them differ (see
-/// `NebulaCloud`), so that is how many are simulated and drawn, each with the
-/// light of the particles it stands for. The kernel projects each one once and
-/// leaves a record of what the camera sees for the vertex shaders to read.
-///
-/// Only the light that has to be sharp is drawn at full size: the stars, the
-/// scope and the sprites, added up in float16 so that pile-ups go past 1.0. The
-/// sky has nothing sharp in it, so it is computed 128 rows tall, from a tile of
-/// smoke made on the first frame. Bloom is a wide soft sprite behind every mote
-/// rather than a blur of the picture, and is drawn a sixth as wide and as tall as
-/// the canvas, with the sky and the motes that are wide and soft themselves. The last
-/// draw adds the two halves and maps the total to the display with Reinhard and
-/// an S-curve, so bright cores roll off instead of clipping. On Apple GPUs it
-/// belongs to the same pass as the light and reads it straight out of tile
-/// memory.
+/// 1. Two parts of the cloud are volumes, made by two kernels: what is where, and how much of the star's
+///    light gets there. One of them is on the canvas, and the other is what comes next. That one is made
+///    a few slices at a time.
+/// 2. `nebulaGas` adds up the light of the gas on a coarse grid that is shaped like the view, anew in every frame.
+/// 3. `nebulaMarch` looks for the dust, for one pixel out of four at `lines` or fewer, and `nebulaResolve` puts that
+///    together with what the last frames have seen.
+/// 4. `nebulaColor` colors the dust and puts it into the gas. The light of the beats and the bands is only in there
+///    and in the gas, so none of it waits for the frames before it.
+/// 5. `nebulaShow` makes it as large as the canvas, the stars come on top, and then `HDRFinish`.
 final class NebulaVisualizer: Visualizer {
+    /// Shader slots for this visualizer's options. Nebula.metal reads all but Swirl, which `StarNursery` has.
+    /// `draw` makes two more numbers of Density.
+    enum Opt {
+        static let density = 0
+        static let glow = 1
+        static let swirl = 2
+        static let stars = 3
+    }
+
     static let descriptor = VisualizerDescriptor(
         id: "nebula",
         name: "Nebula",
-        tagline: "A particle cloud orbiting a bass core, galaxy disc, and comet halo",
-        options: [
-            VisualizerOption(id: "density", name: "Density", range: 0.1...1.0, defaultValue: 0.7, slot: 0),
-            VisualizerOption(id: "glow", name: "Glow", range: 0.4...2.5, defaultValue: 1.0, slot: 1),
-            VisualizerOption(id: "trails", name: "Trails", range: 0.0...2.0, defaultValue: 0.9, slot: 2),
-            VisualizerOption(
-                id: "turbulence", name: "Turbulence", range: 0.0...2.5, defaultValue: 1.0, slot: 3),
-            VisualizerOption(id: "swirl", name: "Swirl", range: 0.0...2.5, defaultValue: 1.0, slot: 4),
-            VisualizerOption(
-                id: "orbits", name: "Orbit speed", range: 0.0...2.5, defaultValue: 1.0, slot: 5),
-            VisualizerOption(id: "spread", name: "Spread", range: 0.0...2.0, defaultValue: 1.0, slot: 6),
-            VisualizerOption(id: "halos", name: "Halos", range: 0.0...2.0, defaultValue: 1.0, slot: 7),
-            VisualizerOption(id: "impact", name: "Impact", range: 0.0...2.0, defaultValue: 1.0, slot: 8),
-            VisualizerOption(id: "form", name: "Form", range: 0.0...2.0, defaultValue: 1.0, slot: 9),
+        tagline: "A cloud of gas in deep space, lit from inside by young stars",
+        palette: Palettes.own,
+        ownColors: [
+            SIMD3(1.00, 0.84, 0.62), SIMD3(1.00, 0.50, 0.17), SIMD3(0.62, 0.16, 0.12),
+            SIMD3(0.05, 0.38, 0.50),
         ],
-        make: { try NebulaVisualizer(device: $0, library: $1, pixelFormat: $2) })
+        energy: 0.1...0.8, isBright: false,
+        options: [
+            VisualizerOption(
+                id: "density", name: "Density", range: 0.1...1.0, defaultValue: 0.7, slot: Opt.density),
+            VisualizerOption(id: "glow", name: "Glow", range: 0.4...2.5, defaultValue: 1.0, slot: Opt.glow),
+            VisualizerOption(
+                id: "swirl", name: "Swirl", range: 0.0...2.5, defaultValue: 1.0, slot: Opt.swirl),
+            VisualizerOption(
+                id: "stars", name: "Stars", range: 0.0...2.0, defaultValue: 1.0, slot: Opt.stars),
+        ],
+        make: { try Pipelines(device: $0, library: $1, pixelFormat: $2) })
 
-    /// Mirror of `NebulaParticle` in Shaders.metal. The CPU never reads or
-    /// writes one — the buffers are `.storageModePrivate` and it *can't* — so
-    /// this exists for two reasons: the buffer stride comes from a layout
-    /// rather than a magic number, and the layout is written down once in
-    /// Swift where the rest of the contract lives. The shader asserts the same
-    /// 80 bytes on its side.
-    private struct GPUParticle {
-        var position = SIMD4<Float>()
-        var velHeat = SIMD4<Float>()
-        var dirSpin = SIMD4<Float>()
-        var axisBand = SIMD4<Float>()
-        var traits = SIMD4<Float>()
+    /// What a part of the cloud is made of.
+    nonisolated static let world = (width: 384, height: 224, depth: 96)
+    /// How many of its slices are made in a frame: first all of its dust, then all of its light. `world.depth` has to
+    /// be a multiple of it.
+    nonisolated static let slices = 2
+    nonisolated static let tileSize = 128
+    /// The lines that the dust is looked at in.
+    nonisolated static let lines = 900
+    /// The grid that the gas is added up on.
+    nonisolated static let grid = (width: 288, height: 180, depth: 40)
+    /// The stars of the sky around it. Mirrored by `kNebulaField`.
+    static let field = 7000
+    /// How many of those are close to the brightest star of a part. Mirrored by `kNebulaYoung`.
+    static let young = 40
+
+    /// Which part of the cloud it begins with where it isn't dealt one (`Dealing`).
+    nonisolated static let firstPart = Atomic(0)
+
+    /// Mirrored by `NebulaPart`.
+    nonisolated struct Part: Equatable {
+        var star = SIMD4<Float>(0, 0, 0, 0)
+        var wide: Float = 0
+        var site: Float = 0
+        var padding = SIMD2<Float>(0, 0)
     }
 
-    /// Mirror of `NebulaMote`, for the same reasons. Its colors are half
-    /// floats, a type Swift doesn't have on Intel Macs.
-    private struct GPUMote {
-        var center = SIMD2<Float>()
-        var along = SIMD2<Float>()
-        var extent = SIMD2<Float>()
-        var glowExtent = SIMD2<Float>()
-        var light = SIMD4<UInt16>()
-        var glow = SIMD4<UInt16>()
-    }
+    nonisolated struct Pipelines: VisualizerPipelines {
+        fileprivate let noise, shape, light, gas: any MTLComputePipelineState
+        fileprivate let march, resolve, color, show, star: any MTLRenderPipelineState
+        fileprivate let finish: HDRFinish.Pipelines
 
-    /// Bytes of simulation state per particle, straight from the mirror's
-    /// layout. Exposed so the test suite can pin it against the
-    /// `static_assert` on the MSL side.
-    nonisolated static let particleStride = MemoryLayout<GPUParticle>.stride
-    /// The same for what the kernel leaves for the vertex shaders.
-    nonisolated static let moteStride = MemoryLayout<GPUMote>.stride
-
-    /// The particle counts Density can ask for. It can't reach zero: below a few
-    /// thousand particles the bodies stop reading as bodies at all.
-    private static let counts = 3_000...NebulaCloud.particleLimit
-    /// The sky's height in texels, whatever the canvas: its features scale with
-    /// the frame, and this is two and a half rows for the finest of them.
-    private static let skyRows = 128
-    /// The side of the smoke tile in texels, two to a cell of its finest octave.
-    private static let smokeSide = 256
-    /// How many times smaller than the canvas the haze is. The narrowest glow
-    /// reaches 78 pixels from its middle, so 13 texels draw it smoothly.
-    private static let hazeDivisor = 6
-    /// Stars out to where the vignette ends, two half-heights from the middle.
-    private static let starCount = 5_120
-    /// Must match `kNebulaScopeSteps` in Shaders.metal.
-    static let scopeSteps = 510
-
-    /// How the light added up in the HDR target gets from there to the display.
-    private enum Finish {
-        /// Within the pass that gathered it, by fragment shaders that read what
-        /// the tile holds. The HDR target takes up no memory.
-        case inTile(haze: MTLRenderPipelineState, resolve: MTLRenderPipelineState)
-        /// In a pass of its own that samples the HDR target, for GPUs whose
-        /// fragment shaders can't read the attachments they draw into.
-        case plain(MTLRenderPipelineState)
-    }
-
-    private let device: MTLDevice
-    private let cloud = NebulaCloud()
-    /// How many particles each mote stands for in a cloud of `weighed`.
-    private var weights: [UInt16] = []
-    private var weighed = 0
-    private let particles: GPUParticleSystem
-    private let smokePipeline: MTLComputePipelineState
-    private let skyPipeline: MTLComputePipelineState
-    private let glowPipeline: MTLRenderPipelineState
-    private let scopeGlowPipeline: MTLRenderPipelineState
-    private let starPipeline: MTLRenderPipelineState
-    private let scopePipeline: MTLRenderPipelineState
-    private let spritePipeline: MTLRenderPipelineState
-    private let wideSpritePipeline: MTLRenderPipelineState
-    private let finish: Finish
-    private let smoke: OffscreenTarget
-    private var needsSmoke = true
-    private let sky: OffscreenTarget
-    private let haze: OffscreenTarget
-    private var hdr: MTLTexture?
-
-    nonisolated init(device: MTLDevice, library: MTLLibrary, pixelFormat: MTLPixelFormat) throws {
-        self.device = device
-        // Every Apple GPU in a Mac reads its own attachments. Elsewhere such a
-        // pipeline doesn't build at all.
-        let readsTile = device.supportsFamily(.apple7)
-        let light = MTLPixelFormat.rgba16Float
-        let canvas = readsTile ? [light, pixelFormat] : [light]
-
-        func adding(
-            _ vertex: String, _ fragment: String, to targets: [MTLPixelFormat]
-        ) throws -> MTLRenderPipelineState {
-            try makeRenderPipeline(
-                device: device, library: library, vertex: vertex, fragment: fragment,
-                pixelFormats: targets, blend: .additive)
+        init(device: any MTLDevice, library: any MTLLibrary, pixelFormat: MTLPixelFormat) throws {
+            func kernel(_ name: String) throws -> any MTLComputePipelineState {
+                try makeComputePipeline(device: device, library: library, function: name)
+            }
+            func pass(_ fragment: String, _ formats: [MTLPixelFormat]) throws -> any MTLRenderPipelineState {
+                try makeRenderPipeline(
+                    device: device, library: library, vertex: "fullscreenVertex", fragment: fragment,
+                    pixelFormats: formats)
+            }
+            noise = try kernel("nebulaNoise")
+            shape = try kernel("nebulaShape")
+            light = try kernel("nebulaLight")
+            gas = try kernel("nebulaGas")
+            march = try pass("nebulaMarch", [.rgba16Float])
+            resolve = try pass("nebulaResolve", [.rgba16Float])
+            color = try pass("nebulaColor", [HDRFinish.format])
+            show = try pass("nebulaShow", [HDRFinish.format])
+            star = try makeRenderPipeline(
+                device: device, library: library, vertex: "nebulaStarVertex", fragment: "nebulaStarFragment",
+                pixelFormat: HDRFinish.format, blend: .additive)
+            finish = try HDRFinish.Pipelines(device: device, library: library, pixelFormat: pixelFormat)
         }
-        func filling(_ fragment: String, _ targets: [MTLPixelFormat]) throws -> MTLRenderPipelineState {
-            try makeRenderPipeline(
-                device: device, library: library, vertex: "fullscreenVertex", fragment: fragment,
-                pixelFormats: targets)
-        }
-        smokePipeline = try makeComputePipeline(device: device, library: library, function: "nebulaSmoke")
-        skyPipeline = try makeComputePipeline(device: device, library: library, function: "nebulaSky")
-        glowPipeline = try adding("nebulaGlowVertex", "nebulaGlowFragment", to: [light])
-        scopeGlowPipeline = try adding("nebulaScopeGlowVertex", "nebulaGlowFragment", to: [light])
-        starPipeline = try adding("nebulaStarVertex", "nebulaSoftFragment", to: canvas)
-        scopePipeline = try adding("nebulaScopeVertex", "nebulaSoftFragment", to: canvas)
-        spritePipeline = try adding("nebulaSpriteVertex", "nebulaSpriteFragment", to: canvas)
-        wideSpritePipeline = try adding("nebulaWideSpriteVertex", "nebulaSpriteFragment", to: [light])
-        finish =
-            readsTile
-            ? .inTile(
-                haze: try filling("nebulaHazeFragment", [light]),
-                resolve: try filling("nebulaResolveFragment", canvas))
-            : .plain(try filling("nebulaPlainFragment", [pixelFormat]))
-        smoke = OffscreenTarget(
-            device: device, format: .r16Float, usage: [.shaderWrite, .shaderRead], label: "Nebula smoke")
-        sky = OffscreenTarget(
-            device: device, format: light, usage: [.shaderWrite, .shaderRead], label: "Nebula sky")
-        haze = OffscreenTarget(device: device, format: light, label: "Nebula haze")
-        particles = try GPUParticleSystem(
-            device: device, library: library,
-            capacity: cloud.seeds.count,
-            stateStride: Self.particleStride,
-            spriteStride: Self.moteStride,
-            seedFunction: "nebulaSeed",
-            stepFunction: "nebulaStep")
-    }
 
-    func draw(
-        into target: FrameTarget,
-        commandBuffer: MTLCommandBuffer,
-        uniforms: VizUniforms,
-        snapshot: AudioSnapshot
-    ) {
-        let (width, height) = (target.width, target.height)
-        guard width > 0, height > 0 else { return }
-        let rows = min(Self.skyRows, height)
-        guard let smoke = smoke.sized(Self.smokeSide, Self.smokeSide),
-            let sky = sky.sized(rows * width / height, rows),
-            let haze = haze.sized(
-                (width + Self.hazeDivisor - 1) / Self.hazeDivisor,
-                (height + Self.hazeDivisor - 1) / Self.hazeDivisor),
-            let hdr = hdrTarget(width, height),
-            let compute = commandBuffer.makeComputeCommandEncoder(dispatchType: .concurrent)
-        else { return }
-
-        // The simulation and the sky, side by side: neither reads the other.
-        // Density, in slot 0, is the one option the CPU acts on.
-        compute.label = "Nebula simulation and sky"
-        let asked = Int(Float(NebulaCloud.particleLimit) * uniforms[parameter: 0])
-        let count = min(max(asked, Self.counts.lowerBound), Self.counts.upperBound)
-        if count != weighed {
-            weights = cloud.weights(count: count)
-            weighed = count
+        func prepare(device: any MTLDevice, width: Int, height: Int) throws -> any Visualizer {
+            let isDealt = Dealing.isOn.load(ordering: .relaxed)
+            return try prepare(
+                part: isDealt
+                    ? .random(in: StarNursery.sites.indices)
+                    : NebulaVisualizer.firstPart.load(ordering: .relaxed),
+                device: device, width: width, height: height)
         }
-        compute.setBytes(of: cloud.seeds, index: GPUParticleSystem.Binding.custom)
-        compute.setBytes(of: weights, index: GPUParticleSystem.Binding.custom + 1)
-        particles.step(on: compute, count: weights.count, uniforms: uniforms, snapshot: snapshot)
-        // The tile of smoke never changes, so the first frame fills it.
-        if needsSmoke {
-            compute.setTexture(smoke, index: 0)
-            compute.dispatch(smokePipeline, width: smoke.width, height: smoke.height)
-            compute.memoryBarrier(resources: [smoke])
-            needsSmoke = false
-        }
-        compute.setInputs(uniforms, snapshot)
-        compute.setTexture(sky, index: 0)
-        compute.setTexture(smoke, index: 1)
-        compute.dispatch(skyPipeline, width: sky.width, height: sky.height)
-        compute.endEncoding()
 
-        // The glows, and where a tile can be read back, the sky behind them and
-        // the wide sprites on top.
-        guard
-            let glows = commandBuffer.makeRenderCommandEncoder(
-                descriptor: .offscreen([haze], clear: MTLClearColor()))
-        else { return }
-        bindVertexInputs(uniforms, snapshot, to: glows)
-        glows.setRenderPipelineState(glowPipeline)
-        particles.encodeSprites(into: glows, count: weights.count)
-        encodeScope(scopeGlowPipeline, into: glows)
-        if case .inTile(let hazePipeline, _) = finish {
-            glows.setFragmentInputs(uniforms, snapshot)
-            glows.setFragmentTexture(sky, index: 0)
-            glows.drawFullscreen(hazePipeline)
-            encodeWideSprites(into: glows)
-        }
-        glows.endEncoding()
-
-        // The target comes last: when it is the drawable, asking for it blocks
-        // until Core Animation has one to spare.
-        switch finish {
-        case .inTile(_, let resolvePipeline):
-            guard let picture = target.texture() else { return }
-            let pass = MTLRenderPassDescriptor.offscreen([hdr, picture], clear: MTLClearColor())
-            pass.colorAttachments[0].storeAction = .dontCare
-            guard let encoder = commandBuffer.makeRenderCommandEncoder(descriptor: pass) else { return }
-            encodeLight(uniforms, snapshot, into: encoder)
-            encoder.setFragmentInputs(uniforms, snapshot)
-            encoder.setFragmentTexture(haze, index: 0)
-            encoder.drawFullscreen(resolvePipeline)
-            encoder.endEncoding()
-        case .plain(let pipeline):
-            guard
-                let lights = commandBuffer.makeRenderCommandEncoder(
-                    descriptor: .offscreen([hdr], clear: MTLClearColor()))
-            else { return }
-            encodeLight(uniforms, snapshot, into: lights)
-            // The glows are still on their own here, so there is no haze for the
-            // wide sprites to go into.
-            encodeWideSprites(into: lights)
-            lights.endEncoding()
-            guard let pass = target.pass(clear: false),
-                let encoder = commandBuffer.makeRenderCommandEncoder(descriptor: pass)
-            else { return }
-            encoder.setFragmentInputs(uniforms, snapshot)
-            encoder.setFragmentTextures([haze, sky, hdr], range: 0..<3)
-            encoder.drawFullscreen(pipeline)
-            encoder.endEncoding()
+        func prepare(part: Int, device: any MTLDevice, width: Int, height: Int) throws -> any Visualizer {
+            try NebulaVisualizer(self, part: part, device: device, width: width, height: height)
         }
     }
 
-    /// Everything that has to be sharp: the stars, the scope, and the sprites
-    /// that aren't wide.
-    private func encodeLight(
-        _ uniforms: VizUniforms, _ snapshot: AudioSnapshot, into encoder: MTLRenderCommandEncoder
-    ) {
-        bindVertexInputs(uniforms, snapshot, to: encoder)
-        // Stars are numbered outward from the middle, so the ones past the sides
-        // of the canvas come last.
-        let aspect = uniforms.resolution.x / uniforms.resolution.y
-        encoder.setVertexBytes(of: UInt32(Self.starCount), index: 0)
-        encoder.setRenderPipelineState(starPipeline)
-        encoder.drawPrimitives(
-            type: .triangleStrip, vertexStart: 0, vertexCount: 4,
-            instanceCount: Int(Float(Self.starCount) * min(aspect / 2, 1)))
-        encodeScope(scopePipeline, into: encoder)
-        encoder.setRenderPipelineState(spritePipeline)
-        particles.encodeSprites(into: encoder, count: weights.count)
-    }
+    private let pipelines: Pipelines
+    private let finish: HDRFinish
+    private nonisolated(unsafe) let tile, grain, solid, gas: any MTLTexture
+    /// The one on the canvas and the one that comes next, in turn. `shown` says which is which.
+    private nonisolated(unsafe) let clouds: [any MTLTexture]
+    private var shown = 0
+    private let fresh, colored: OffscreenTarget
+    /// The newest first.
+    private var seen: [OffscreenTarget]
+    private var nursery: StarNursery
+    /// What is being made, and how many slices of its dust and of its light there are already.
+    private var making: (part: Part, slices: Int)?
+    private var made: [Part]
 
-    /// The sprites that `encodeLight` leaves out.
-    private func encodeWideSprites(into encoder: MTLRenderCommandEncoder) {
-        encoder.setRenderPipelineState(wideSpritePipeline)
-        particles.encodeSprites(into: encoder, count: weights.count)
-    }
-
-    /// The ring of the scope or of its glow, closed by repeating the first step.
-    private func encodeScope(_ pipeline: MTLRenderPipelineState, into encoder: MTLRenderCommandEncoder) {
-        encoder.setRenderPipelineState(pipeline)
-        encoder.drawPrimitives(type: .triangleStrip, vertexStart: 0, vertexCount: 2 * (Self.scopeSteps + 1))
-    }
-
-    /// The uniforms and the waveform, where every vertex function here expects
-    /// them. The first index belongs to the draw.
-    private func bindVertexInputs(
-        _ uniforms: VizUniforms, _ snapshot: AudioSnapshot, to encoder: MTLRenderCommandEncoder
-    ) {
-        encoder.setVertexBytes(of: uniforms, index: GPUParticleSystem.VertexBinding.uniforms)
-        encoder.setVertexBytes(of: snapshot.waveform, index: GPUParticleSystem.VertexBinding.custom)
-    }
-
-    /// The target the light is added up in, at the canvas's size. In tile
-    /// memory alone where the pass that fills it also reads it.
-    private func hdrTarget(_ width: Int, _ height: Int) -> MTLTexture? {
-        if let hdr, hdr.width == width, hdr.height == height { return hdr }
-        let descriptor = MTLTextureDescriptor.texture2DDescriptor(
-            pixelFormat: .rgba16Float, width: width, height: height, mipmapped: false)
-        switch finish {
-        case .inTile:
-            descriptor.usage = .renderTarget
-            descriptor.storageMode = .memoryless
-        case .plain:
-            descriptor.usage = [.renderTarget, .shaderRead]
+    private nonisolated init(
+        _ pipelines: Pipelines, part first: Int, device: any MTLDevice, width: Int, height: Int
+    ) throws {
+        self.pipelines = pipelines
+        finish = try HDRFinish(pipelines.finish, device: device, width: width, height: height)
+        func volume(
+            _ label: String, _ format: MTLPixelFormat, _ size: (width: Int, height: Int, depth: Int),
+            levels: Int = 1
+        ) throws -> any MTLTexture {
+            let descriptor = MTLTextureDescriptor()
+            descriptor.textureType = .type3D
+            descriptor.pixelFormat = format
+            (descriptor.width, descriptor.height, descriptor.depth) = (size.width, size.height, size.depth)
+            descriptor.mipmapLevelCount = levels
+            descriptor.usage = [.shaderRead, .shaderWrite]
             descriptor.storageMode = .private
+            guard let texture = device.makeTexture(descriptor: descriptor) else {
+                throw VisualizerError.allocationFailed(label)
+            }
+            texture.label = label
+            return texture
         }
-        hdr = device.makeTexture(descriptor: descriptor)
-        hdr?.label = "Nebula light"
-        return hdr
+        let side = Self.tileSize
+        let tile = try volume("Nebula noise", .rgba8Unorm, (side, side, side))
+        // The lumps alone once more: the march looks at them all over the place, and four times as much
+        // is too much for the GPU's caches. Smaller copies are for where it is finer than a pixel.
+        let grain = try volume("Nebula grain", .r8Unorm, (side, side, side), levels: 6)
+        let solid = try volume("Nebula dust", .r8Unorm, Self.world)
+        let clouds = try (0..<2).map { try volume("Nebula cloud \($0)", .rgba8Unorm, Self.world) }
+        (self.tile, self.grain, self.solid, self.clouds) = (tile, grain, solid, clouds)
+        gas = try volume("Nebula gas", .rgba16Float, Self.grid)
+
+        let size = Self.dustSize(width, height)
+        func target(_ label: String, _ width: Int, _ height: Int) throws -> OffscreenTarget {
+            try OffscreenTarget(
+                device: device, format: .rgba16Float, label: "Nebula \(label)", width: width, height: height)
+        }
+        fresh = try target("fresh", size.width / 2, size.height / 2)
+        colored = try target("in color", size.width, size.height)
+        seen = try (0..<2).map { try target("seen \($0)", size.width, size.height) }
+
+        var nursery = StarNursery(first: first)
+        nursery.wide.here = StarNursery.width(aspect: Float(width) / Float(max(height, 1)))
+        self.nursery = nursery
+        let part = Self.part(nursery.here, nursery.wide.here)
+        made = [part, Part()]
+
+        // In pieces, because somebody else is drawing meanwhile.
+        let failure = VisualizerError.allocationFailed("Nebula's first cloud")
+        guard let queue = device.makeCommandQueue() else { throw failure }
+        var work: [any MTLCommandBuffer] = []
+        func hand(_ encode: (any MTLCommandBuffer) -> Void) throws {
+            guard let commands = queue.makeCommandBuffer() else { throw failure }
+            encode(commands)
+            commands.commit()
+            work.append(commands)
+        }
+        for first in stride(from: 0, to: side, by: side / 4) {
+            try hand { commands in
+                guard let encoder = commands.makeComputeCommandEncoder() else { return }
+                encoder.setTexture(tile, index: 0)
+                encoder.setTexture(grain, index: 1)
+                encoder.setBytes(of: UInt32(first), index: 0)
+                encoder.setComputePipelineState(pipelines.noise)
+                encoder.dispatchThreads(
+                    MTLSize(width: side, height: side, depth: side / 4),
+                    threadsPerThreadgroup: MTLSize(width: 8, height: 8, depth: 4))
+                encoder.endEncoding()
+            }
+        }
+        try hand { commands in
+            guard let encoder = commands.makeBlitCommandEncoder() else { return }
+            encoder.generateMipmaps(for: grain)
+            encoder.endEncoding()
+        }
+        let atOnce = Self.world.depth / 4
+        for first in stride(from: 0, to: 2 * Self.world.depth, by: atOnce) {
+            try hand {
+                Self.make(
+                    part, $0, pipelines, solid: solid, cloud: clouds[0], tile: tile, from: first,
+                    slices: atOnce)
+            }
+        }
+        work.last?.waitUntilCompleted()
+        guard work.allSatisfy({ $0.status == .completed }) else { throw failure }
+    }
+
+    nonisolated static func part(_ site: Int, _ wide: Float) -> Part {
+        Part(star: StarNursery.sites[site][0], wide: wide, site: Float(site))
+    }
+
+    /// The size at which the dust is looked at in a canvas of this one. Even, because it is done in four turns.
+    nonisolated static func dustSize(_ width: Int, _ height: Int) -> (width: Int, height: Int) {
+        let scale = min(Double(lines) / Double(max(height, 1)), 1)
+        func even(_ length: Int) -> Int { max(Int((Double(length) * scale / 2).rounded()) * 2, 2) }
+        return (even(width), even(height))
+    }
+
+    /// Makes some slices of a part: first of its dust, and when that is all there, of its gas and its light.
+    private nonisolated static func make(
+        _ part: Part, _ commands: any MTLCommandBuffer, _ pipelines: Pipelines, solid: any MTLTexture,
+        cloud: any MTLTexture, tile: any MTLTexture, from first: Int, slices: Int
+    ) {
+        guard let encoder = commands.makeComputeCommandEncoder() else { return }
+        encoder.label = "Nebula, another part"
+        let isShape = first < world.depth
+        encoder.setBytes(of: part, index: 0)
+        encoder.setBytes(of: UInt32(first % world.depth), index: 1)
+        encoder.setTexture(isShape ? solid : cloud, index: 0)
+        encoder.setTexture(isShape ? tile : solid, index: 1)
+        encoder.setTexture(tile, index: 2)
+        encoder.setComputePipelineState(isShape ? pipelines.shape : pipelines.light)
+        encoder.dispatchThreads(
+            MTLSize(width: world.width, height: world.height, depth: slices),
+            threadsPerThreadgroup: MTLSize(width: 8, height: 8, depth: 4))
+        encoder.endEncoding()
+    }
+
+    /// Goes on with whatever has to be made: the part that comes next, or the one on the canvas once
+    /// more, when the window has got another shape and that one is too narrow for it.
+    private func goOn(_ commands: any MTLCommandBuffer, aspect: Float) {
+        guard !nursery.isCrossing else { return }
+        let other = 1 - shown
+        let wide = StarNursery.width(aspect: aspect, made: made[shown].wide)
+        let isAgain = wide != made[shown].wide
+        let part = Self.part(isAgain ? nursery.here : nursery.next, wide)
+        if made[other] == part {
+            if isAgain {
+                (shown, nursery.wide.here) = (other, wide)
+            } else {
+                (nursery.hasNext, nursery.wide.next) = (true, wide)
+            }
+            return
+        }
+        nursery.hasNext = false
+        if making?.part != part {
+            // What has been in there is written over from now on, also if the window goes back to its old shape.
+            (making, made[other]) = ((part, 0), Part())
+        }
+        guard let done = making?.slices else { return }
+        Self.make(
+            part, commands, pipelines, solid: solid, cloud: clouds[other], tile: tile, from: done,
+            slices: Self.slices)
+        making?.slices += Self.slices
+        if done + Self.slices >= 2 * Self.world.depth { (made[other], making) = (part, nil) }
+    }
+
+    func draw(_ frame: VisualizerFrame) {
+        let u = frame.uniforms
+        let commands = frame.commandBuffer
+        goOn(commands, aspect: u.resolution.x / max(u.resolution.y, 1))
+        let wasCrossing = nursery.isCrossing
+        let life = nursery.advance(u, bands: frame.snapshot.bands)
+        let stars = nursery.stars
+        let (now, next) = (clouds[shown], clouds[1 - shown])
+        if wasCrossing, !nursery.isCrossing { shown = 1 - shown }
+
+        let size = Self.dustSize(frame.target.width, frame.target.height)
+        guard let scene = finish.scene(for: frame.target),
+            let fresh = fresh.sized(size.width / 2, size.height / 2),
+            let seenNow = seen[1].sized(size.width, size.height),
+            let colored = colored.sized(size.width, size.height),
+            let past = seen[0].texture
+        else { return }
+        let sizes = SIMD4(
+            Float(size.width), Float(size.height), (u.p0 - 0.7) * 0.14, 0.44 + 0.80 * u.p0)
+
+        guard let add = commands.makeComputeCommandEncoder() else { return }
+        add.label = "Nebula gas"
+        add.setBytes(of: u, index: 0)
+        add.setBytes(of: life, index: 3)
+        add.setBytes(of: stars, index: 4)
+        add.setBytes(of: sizes, index: 5)
+        for (index, texture) in [gas, next, now, grain].enumerated() { add.setTexture(texture, index: index) }
+        add.setComputePipelineState(pipelines.gas)
+        add.dispatchThreads(
+            MTLSize(width: Self.grid.width, height: Self.grid.height, depth: 1),
+            threadsPerThreadgroup: MTLSize(width: 8, height: 4, depth: 1))
+        add.endEncoding()
+
+        guard let march = commands.makeRenderCommandEncoder(descriptor: .offscreen([fresh])) else { return }
+        march.label = "Nebula dust"
+        march.setFragmentBytes(of: life, index: 0)
+        march.setFragmentBytes(of: stars, index: 1)
+        march.setFragmentBytes(of: sizes, index: 2)
+        march.setFragmentTextures([next, now, grain], range: 0..<3)
+        march.drawFullscreen(pipelines.march)
+        march.endEncoding()
+
+        guard let resolve = commands.makeRenderCommandEncoder(descriptor: .offscreen([seenNow])) else {
+            return
+        }
+        resolve.label = "Nebula, with the last frames"
+        resolve.setFragmentBytes(of: life, index: 0)
+        resolve.setFragmentBytes(of: stars, index: 1)
+        resolve.setFragmentBytes(of: sizes, index: 2)
+        resolve.setFragmentTextures([fresh, past, grain], range: 0..<3)
+        resolve.drawFullscreen(pipelines.resolve)
+        resolve.endEncoding()
+        seen.swapAt(0, 1)
+
+        guard let color = commands.makeRenderCommandEncoder(descriptor: .offscreen([colored])) else { return }
+        color.label = "Nebula in color"
+        color.setFragmentInputs(u, frame.snapshot)
+        color.setFragmentBytes(of: life, index: 3)
+        color.setFragmentBytes(of: stars, index: 4)
+        color.setFragmentTextures([seenNow, gas, grain, tile], range: 0..<4)
+        color.drawFullscreen(pipelines.color)
+        color.endEncoding()
+
+        guard let show = commands.makeRenderCommandEncoder(descriptor: .offscreen([scene])) else { return }
+        show.label = "Nebula and its stars"
+        show.setFragmentTexture(colored, index: 0)
+        show.drawFullscreen(pipelines.show)
+        show.setVertexInputs(u, frame.snapshot)
+        show.setVertexBytes(of: life, index: 3)
+        show.setVertexBytes(of: stars, index: 4)
+        show.setVertexTexture(seenNow, index: 0)
+        show.setRenderPipelineState(pipelines.star)
+        show.drawPrimitives(
+            type: .triangleStrip, vertexStart: 0, vertexCount: 4, instanceCount: Self.field + stars.count)
+        show.endEncoding()
+        finish.draw(frame, HDRFinish.Look(bloom: 0.2))
     }
 }

@@ -476,7 +476,7 @@ sed -i '' \
 	"$PBXPROJ"
 
 # The one place a human can read the current version without opening Xcode or
-# grepping a 2000-line pbxproj. Nothing builds from it — it is a mirror, and the
+# grepping the pbxproj. Nothing builds from it — it is a mirror, and the
 # verify step below is what keeps it honest.
 printf '%s (%s)\n' "$NEW_MV" "$NEW_BUILD" >"$VERSION_FILE"
 

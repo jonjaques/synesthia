@@ -3,56 +3,98 @@
 Synesthia ships two different binaries, from **two targets over three build
 configurations**. Understanding that split is the key to everything else here.
 
-|                                    | App Store                          | Direct download                           | Debug                           |
-| ---------------------------------- | ---------------------------------- | ----------------------------------------- | ------------------------------- |
-| Target                             | `Synesthia`                        | `Synesthia Direct`                        | either                          |
-| Scheme                             | `Synesthia`                        | `Synesthia Direct`                        | both                            |
-| Configuration                      | `Release`                          | `Direct`                                  | `Debug`                         |
-| Goes to                            | Mac App Store                      | synesthia.app                             | your Mac                        |
-| Bundle ID                          | `com.jonjaques.Synesthia`          | `com.jonjaques.Synesthia`                 | **`…Synesthia.debug`**          |
-| App icon                           | `Icon.icon`                        | `Icon.icon`                               | **`IconDebug.icon`** (orange)   |
-| `MUSIC_APP_SOURCE`                 | **off**                            | on                                        | on                              |
-| Now-playing badge                  | yes (no permission)                | yes                                       | yes                             |
-| Transport control + cover art      | absent                             | opt-in                                    | opt-in                          |
-| Apple Events code compiled in      | **none**                           | yes                                       | yes                             |
-| Sparkle linked                     | **never**                          | yes                                       | Direct target only              |
-| Entitlements file                  | `Synesthia.entitlements`           | `Synesthia-Direct.entitlements`           | `Synesthia-Direct.entitlements` |
-| `automation.apple-events`          | **no**                             | yes                                       | yes                             |
-| `temporary-exception.apple-events` | **no**                             | yes                                       | yes                             |
-| `network.client`                   | **no**                             | yes (Sparkle)                             | yes                             |
-| `Info.plist` file                  | `Synesthia-Info.plist` + generated | `Synesthia-Direct-Info.plist` + generated | the target's                    |
-| Build script                       | `scripts/build-appstore.sh`        | `scripts/build-direct.sh`                 | Xcode                           |
+|                                    | App Store                          | Direct download                           | Debug                          |
+| ---------------------------------- | ---------------------------------- | ----------------------------------------- | ------------------------------ |
+| Target                             | `Synesthia`                        | `Synesthia Direct`                        | either                         |
+| Scheme                             | `Synesthia`                        | `Synesthia Direct`                        | both                           |
+| Configuration                      | `Release`                          | `Direct`                                  | `Debug`                        |
+| Goes to                            | Mac App Store                      | synesthia.app                             | your Mac                       |
+| Bundle ID                          | `com.jonjaques.Synesthia`          | `com.jonjaques.Synesthia`                 | **`…Synesthia.debug`**         |
+| App icon                           | `Icon.icon`                        | `Icon.icon`                               | **`IconDebug.icon`** (blue)    |
+| `MUSIC_APP_SOURCE`                 | **off**                            | on                                        | on                             |
+| `PLAYER_INTEGRATION`               | **off**                            | **off**                                   | on                             |
+| Now-playing badge                  | yes (no permission)                | yes                                       | yes                            |
+| Buttons and position in the Player | absent                             | opt-in                                    | opt-in                         |
+| Covers                             | absent                             | from Music, opt-in                        | from both, opt-in              |
+| Names from Shazam                  | absent                             | absent                                    | opt-in                         |
+| Remembers songs                    | absent                             | absent                                    | opt-in                         |
+| Apple Events code compiled in      | **none**                           | yes                                       | yes                            |
+| ShazamKit linked                   | **never**                          | **never**                                 | yes                            |
+| Sparkle linked                     | **never**                          | yes                                       | Direct target only             |
+| Entitlements file                  | `Synesthia.entitlements`           | `Synesthia-Direct.entitlements`           | `Synesthia-Debug.entitlements` |
+| `automation.apple-events`          | **no**                             | yes                                       | yes                            |
+| `temporary-exception.apple-events` | **no**                             | yes                                       | **no**                         |
+| `scripting-targets`                | **no**                             | **no**                                    | yes                            |
+| `network.client`                   | **no**                             | yes (Sparkle)                             | yes                            |
+| `Info.plist` file                  | `Synesthia-Info.plist` + generated | `Synesthia-Direct-Info.plist` + generated | the target's                   |
+| Build script                       | `scripts/build-appstore.sh`        | `scripts/build-direct.sh`                 | Xcode                          |
 
 Two separate reasons drive the split, and they cut the same way.
 
-**Apple Events.** `com.apple.security.temporary-exception.apple-events` →
-`com.apple.Music` / `com.spotify.client` is the single largest Mac App Store
-review risk this project has; neither app publishes a scripting-targets group,
-so that exception is the only way to drive them. Outside the store it carries
-no risk at all. Rather than choose, the App Store build simply doesn't contain
-the feature — `#if MUSIC_APP_SOURCE` removes `PlayerRemote` and every Apple
-Event with it.
+**Apple Events.** Asking to control other apps is the single largest Mac App Store
+review risk this project has, and `com.apple.security.temporary-exception.apple-events`
+for `com.apple.Music` and `com.spotify.client`, which 1.4 has, is the hardest way to
+ask for it. Outside the store it carries no risk at all. Rather than choose, the App
+Store build simply doesn't contain the feature — `#if MUSIC_APP_SOURCE` removes
+`PlayerRemote` and every Apple Event with it. Music and Spotify also declare access
+groups, which need no exception. Local builds try those out first
+([macOS integration](macos-integration.md#sandbox-and-entitlements)).
 
 What that costs is much less than it used to. Knowing _what is playing_ needs
 no permission at all — players broadcast it as distributed notifications — so
-the flag now gates only transport control and cover art, and the store build
-shows the same now-playing badge as the direct one. See
+the flag now gates only the buttons, the position and the covers, and the store
+build shows the same now-playing badge as the direct one. See
 [macOS integration](macos-integration.md#now-playing-three-layers) for the
 three layers, and [the roadmap](roadmap.md#apple-events-in-the-mac-app-store-build)
-for why asking review for the exception later is a better bet than asking now.
+for why asking review for it later is a better bet than asking now.
 
 **Sparkle.** Mac App Store apps must not ship their own updater — the store
 does that job, and bundling one (along with an XPC service whose whole purpose
 is installing code) invites rejection under guideline 2.4.5. Sparkle is
 therefore linked by the `Synesthia Direct` target and nothing else.
 
-Users of the App Store build lose the transport buttons, real cover art, and
+Users of the App Store build lose the transport buttons, the covers of Players, and
 self-updating. They keep the now-playing badge — title, artist, album, play
 state, for Music and Spotify alike — and the ability to visualize anything the
 Mac plays.
 
+`PLAYER_INTEGRATION` is a third thing. It covers what is new about Music and Spotify,
+except the choice to hear only them, and only local builds have it, so neither channel does.
+[Decision record 0005](adr/0005-player-integration-in-local-builds.md) says what is behind
+it and why.
+
 Both build scripts assert all of this against the _built archive_ and refuse to
 continue if any of it leaks in either direction.
+
+## What `check-build.sh` looks at
+
+`scripts/check-build.sh <Synesthia.app> <Debug|Release|Direct>` looks into a built app and
+says whether it is what that configuration is meant to be:
+
+- it needs macOS 27.0 and is built for arm64 alone
+- every library it brings along is in the bundle
+- what `EXPECTATIONS`, a table at the top of the script, says about strings in the code,
+  linked libraries, functions of the system that the code calls, entitlements and
+  Info.plist keys, with a yes, no or any for each configuration
+- the sentence in macOS's dialog about system audio ends with "never saved or sent anywhere",
+  and in `Debug` goes on with what is kept of a song
+- the one in its dialog about the microphone names the 16 seconds that are kept in memory in
+  every build, and ends in the same way
+- the Demo Track, its Song Map, the privacy manifest and a picture of every visualizer are in
+  `Contents/Resources`. The tests run in the `Synesthia` target only and wouldn't notice what
+  is missing from the other one. Without `DemoLoop.m4a` nothing plays without a permission, and
+  a reviewer sees a black canvas
+- the entitlements for Apple Events name exactly the Players with `isScriptable` in
+  `MediaPlayer`, and in the way that configuration does it, and the sentence in macOS's
+  dialog names them too. The script reads that table in the source, so there is no second
+  list to keep
+
+`make healthcheck` builds `Release` and `Direct` and runs it on both, so a pull request that
+lets something slip doesn't get in. Both release scripts run it on the archive again. It
+also runs on the `Debug` app, which has to have everything the other two mustn't. Otherwise
+a row with a typo in it would pass forever.
+
+`make check-build CONFIGURATION=Direct` runs it on what was built last.
 
 ---
 
@@ -66,10 +108,12 @@ supported way out, and it is what the project does.
 The cost is one wart worth knowing about: **both targets produce
 `Synesthia.app`**, so building both in the _same_ configuration means the second
 overwrites the first in `Build/Products/<config>/`. In practice they don't
-collide, because each scheme builds one target and they archive from different
-configurations (`Release` vs `Direct`). If you build `make build` and `make
-build-direct` back to back at `CONFIGURATION=Debug`, though, the app on disk is
-whichever ran last. `make app-path` has the same ambiguity.
+collide, because each scheme builds one target, they archive from different
+configurations (`Release` vs `Direct`), and whatever `make` builds in `Direct` is
+`Synesthia Direct`. Where both do get built in one configuration, as with
+`make build-direct CONFIGURATION=Debug` or both schemes in Xcode, the app on disk is a mix
+of the two that building again doesn't repair. In `Debug` it may not launch, and in `Direct`
+it has no updater. Delete it and build one target (CLAUDE.md has the story).
 
 Anything added to one target's build settings must be added to the other's.
 `Synesthia/` is a `PBXFileSystemSynchronizedRootGroup` referenced by both
@@ -119,15 +163,18 @@ Consequences worth knowing:
   each other on one Mac has the collision described above — install one at a
   time.
 
-**The icon follows the same split.** `Synesthia/IconDebug.icon` is a copy of
-`Icon.icon` with one value changed — the `automatic-gradient` fill, indigo →
-orange — so a development build is unmistakable in the Dock and in ⌘-Tab.
+**The icon follows the same split.** `Synesthia/IconDebug.icon` is `Icon.icon`
+in other colors, blue instead of magenta, so a development build is unmistakable
+in the Dock and in ⌘-Tab. In the tinted and clear appearances the two look alike,
+because macOS drops the colors there.
 `ASSETCATALOG_COMPILER_APPICON_NAME` selects it per configuration
 (`IconDebug` in `Debug`, `Icon` elsewhere), and the four non-`Debug` app
 configurations carry `EXCLUDED_SOURCE_FILE_NAMES = "IconDebug.icon"` so the
-extra ~660 KB never reaches a shipping bundle. Both `.icon` files are picked up
-by the synchronized group automatically; to recolor, edit `fill` in
-`IconDebug.icon/icon.json` and nothing else.
+second icon never reaches a shipping bundle. Both `.icon` files are picked up
+by the synchronized group automatically. `scripts/make-app-icon.mjs` writes them,
+with the colors of each in `ICONS`: change it and run `make app-icon` rather than
+editing an `icon.json`. That also draws `assets/Icon Exports/`, which
+`npm run assets` in `web/` makes the site's images from.
 
 ---
 
@@ -141,17 +188,11 @@ make appstore-upload   # …and upload
 The script archives the `Synesthia` target in `Release` and then asserts,
 against the actual archive:
 
-- the binary is universal (`arm64` + `x86_64` — macOS 26 Tahoe is the last
-  release supporting Intel Macs)
+- everything [`check-build.sh`](#what-check-buildsh-looks-at) looks at, among it that
+  the app calls nothing that sends an Apple Event and has no entitlement for it
 - `com.apple.security.get-task-allow` did not survive
-- no `apple-events` entitlement is present
-- no `tell application "Music"` string is compiled in
 - **no Sparkle** — not the framework, not the link, not `SUFeedURL`
-- `PrivacyInfo.xcprivacy` is in `Contents/Resources`
-- `DemoLoop.m4a` is in `Contents/Resources` — without it the zero-permission
-  path is dead and a reviewer sees a black canvas
 - `ITSAppUsesNonExemptEncryption` is set, so uploads don't prompt
-- `NSAudioCaptureUsageDescription` is set, without which system audio is silent
 
 Uploading needs an App Store Connect API key:
 
@@ -169,7 +210,7 @@ make direct        # …plus notarize and staple
 ```
 
 Archives the `Synesthia Direct` target in `Direct`, exports with Developer ID,
-verifies the signature, hardened runtime and Sparkle wiring, then:
+verifies the signature, hardened runtime and Sparkle wiring, runs `check-build.sh`, then:
 
 1. notarizes the **app** and staples its ticket
 2. builds a compressed DMG with an `/Applications` symlink, from the now-stapled app
@@ -287,7 +328,7 @@ while there is still time to react to them.
 Sparkle 2.9.4, linked to `Synesthia Direct` via SPM. `Synesthia/Updater.swift`
 is guarded on `#if canImport(Sparkle)`, so the same source file compiles to an
 empty `EmptyView()` in the App Store target and to a real updater in the direct
-one, with no `#if` at the call site in `SynesthiaApp.swift`.
+one, with no `#if` at the call site in `AppCommands.swift`.
 
 ### One-time setup
 
@@ -324,7 +365,9 @@ base, and the generated keys are merged on top.
 `Synesthia-Info.plist` hold `NSAudioCaptureUsageDescription`, which Xcode's list
 is missing although the key is Apple's. Without it macOS never asks for System Audio
 Recording and the app hears silence, so both release scripts check the built app for
-it. Everything else is still a build setting.
+it. In a local build the sentence goes on with what song memory keeps. That part is the build
+setting `AUDIO_CAPTURE_NOTE`, which only the project's `Debug` configuration has, so that it can't
+be in an app that ships. Everything else is still a build setting.
 
 ### Sandboxing
 
@@ -342,7 +385,8 @@ The app also holds `com.apple.security.network.client`, so Sparkle's optional
 network entitlement, and Sparkle warns against having both.
 
 If these disagree, the failure is silent in the worst way: the update downloads
-successfully and then nothing happens. `build-direct.sh` checks all of it.
+successfully and then nothing happens. `build-direct.sh` checks the last two. Nothing checks
+`SUEnableInstallerLauncherService`.
 
 ---
 
@@ -437,10 +481,9 @@ contrasts the two builds, which reads as a broken promise when only one exists.
 All four combinations render, including neither-enabled, which produces a page
 with no download button — the honest state before either channel exists.
 
-**`/download` answers 503 until `make publish-release` has put a DMG and a
-`latest.json` in the bucket.** The buttons are live now regardless, by choice;
-the 503 carries a plain-text explanation. Nothing else needs changing when the
-first release lands — that is the point of serving the artifacts from R2.
+**`/download` answers 503 while there is no `latest.json` in the bucket**, with an
+explanation in plain text. `make publish-release` puts it there. A new release needs no
+change to the site for this, which is the point of serving the artifacts from R2.
 
 ### Local testing
 
@@ -669,16 +712,16 @@ deliberate trade rather than an oversight.
 
 ### Before the first release
 
-- [ ] Developer ID Application certificate exists (§2 above)
-- [ ] `xcrun notarytool history --keychain-profile SYNESTHIA_NOTARY` works
-- [ ] `make sparkle-keys` run, public key pasted into `Synesthia-Direct-Info.plist`
+- [x] Developer ID Application certificate exists (§2 above)
+- [x] `xcrun notarytool history --keychain-profile SYNESTHIA_NOTARY` works
+- [x] `make sparkle-keys` run, public key pasted into `Synesthia-Direct-Info.plist`
 - [ ] private Sparkle key exported and backed up off this machine
 - [x] R2 bucket `synesthia-releases` created (2026-07-25)
 - [x] `name` in `web/wrangler.jsonc` matches the real Pages project (`synesthia`)
-- [ ] `MARKETING_VERSION` / `CURRENT_PROJECT_VERSION` bumped on **both** targets
+- [x] `MARKETING_VERSION` / `CURRENT_PROJECT_VERSION` bumped on **both** targets
 
 ### After the first successful publish
 
-- [ ] confirm `curl -sI https://synesthia.app/download` returns 302 (it 503s until then)
-- [ ] confirm `https://synesthia.app/appcast.xml` returns the signed feed
+- [x] confirm `curl -sI https://synesthia.app/download` returns 302 (it 503s until then)
+- [x] confirm `https://synesthia.app/appcast.xml` returns the signed feed
 - [ ] flip `APP_STORE_AVAILABLE` to `true` only once review has actually passed

@@ -7,7 +7,7 @@ import AVFoundation
 /// performs the answer. That split is the whole point: the retry rule, the
 /// first-run sequence and the permission gating are the parts that break, and
 /// before this they could only be exercised by running the app and revoking a
-/// permission by hand. `AppState` is a `private init` singleton, so no test
+/// permission by hand. `AppState` was a `private init` singleton, so no test
 /// could build a second one to try any of it, and none did.
 ///
 /// The result types are enums rather than closures for one reason: `==` works
@@ -17,7 +17,6 @@ struct PlaybackPolicy {
     let sourceKind: AudioSourceKind
     /// Audio is flowing into the analyzer right now (see CONTEXT.md, "Live").
     let isLive: Bool
-    let systemAudio: SystemAudioAccess
     let microphoneStatus: AVAuthorizationStatus
     /// The permission the active source is stuck behind, if it is stuck. Both
     /// an input here and an output of applying the answer — `AppState` owns
@@ -27,8 +26,8 @@ struct PlaybackPolicy {
     let hasFile: Bool
     /// The welcome sheet is up, so nothing may start on its own.
     let showsWelcome: Bool
-    /// First run, and the user hasn't chosen a source yet — i.e. Continue
-    /// still means "just show me something".
+    /// First run, and the user hasn't chosen a source yet, so the button of the
+    /// welcome sheet still means "just show me something".
     let firstRunDemoPending: Bool
 
     // MARK: - Starting failed
@@ -38,8 +37,8 @@ struct PlaybackPolicy {
         /// A missing permission isn't transient: the explainer card, not a
         /// banner that clears itself.
         case blocked(PrivacyPermission)
-        /// A freshly granted permission can fail its first attempt (see
-        /// CLAUDE.md), so the first failure is swallowed and retried.
+        /// Core Audio refused to set up a tap. One more try before anybody is
+        /// told.
         case retryQuietly
         case banner(String)
         /// One that doesn't clear itself, because nobody was there to read it.
@@ -59,10 +58,30 @@ struct PlaybackPolicy {
             return .lastingBanner(error.localizedDescription)
         }
         guard sourceKind == .systemAudio else { return .banner(error.localizedDescription) }
-        if !systemAudio.isAvailable { return .blocked(systemAudio.permission) }
+        // Never the permission: without it a tap starts all the same and hears
+        // nothing.
         if !isRetry { return .retryQuietly }
         return .banner("Couldn't start listening to system audio: \(error.localizedDescription)")
     }
+
+    // MARK: - Files
+
+    /// Why a file can't be played, and what to do about it. What the system says about one it can't read is a code.
+    static func words(for error: any Error, about file: String) -> String {
+        guard let error = error as? AudioSourceError else {
+            return "Synesthia can't play “\(file)”. Choose another file (⌘O)."
+        }
+        return "Couldn't play “\(file)”: \(error.localizedDescription)"
+    }
+
+    /// For one that isn't where it was. It can be on a drive that isn't plugged in, and is found again when that is.
+    static func words(forMissing file: String) -> String {
+        "“\(file)” isn't where it was. Connect the drive it is on, or choose a file again (⌘O)."
+    }
+
+    /// The same words for the welcome sheet, in the row that asks for a file. There the row is what to press, and at the
+    /// first launch ⌘O does nothing until the sheet is answered.
+    static func inTheSheet(_ words: String) -> String { words.replacing(" (⌘O)", with: "") }
 
     // MARK: - Coming back to the foreground
 
@@ -80,10 +99,8 @@ struct PlaybackPolicy {
     /// system-audio source try again, and a source that is already live has
     /// nothing to retry.
     func activationAction() -> ActivationAction {
-        let needed = sourceKind == .systemAudio ? systemAudio.permission : sourceKind.requiredPermission
-        guard let blocked = blockedPermission, needed == blocked,
-            TransportPresentation.isAvailable(
-                sourceKind, systemAudio: systemAudio, microphoneStatus: microphoneStatus)
+        guard let blocked = blockedPermission, sourceKind.requiredPermission == blocked,
+            TransportPresentation.isAvailable(sourceKind, microphoneStatus: microphoneStatus)
         else { return .doNothing }
         guard isLive else { return .retryCapture }
         return blocked == .systemAudio ? .renewTap : .doNothing
@@ -93,6 +110,8 @@ struct PlaybackPolicy {
 
     enum StartupAction: Equatable {
         case start
+        /// See whether the file from last time is still there, and leave playing it to the user.
+        case findFile
         case waitForWelcome
         case doNothing
     }
@@ -105,15 +124,19 @@ struct PlaybackPolicy {
     /// has been read — which is the whole reason the sheet exists.
     ///
     /// Of the rest, the demo needs no permission at all, and system audio is what
-    /// the user chose to listen to last time. It has its grant already, or fails
-    /// straight into the explainer card, or, once per Mac, asks for it.
+    /// the user chose to listen to last time. It has its grant already, or hears
+    /// nothing and earns the explainer card, or, once per Mac, asks for it.
     /// A microphone that starts listening the moment the app opens, and a file
     /// that starts playing, both wait to be asked.
+    ///
+    /// A launch is once in the life of the app. `AppState.launch` sees to that, or
+    /// every window would start again what somebody has stopped.
     func startupAction() -> StartupAction {
         if showsWelcome { return .waitForWelcome }
         switch sourceKind {
         case .demo, .systemAudio: return .start
-        case .inputDevice, .audioFile: return .doNothing
+        case .audioFile: return hasFile ? .findFile : .doNothing
+        case .inputDevice: return .doNothing
         }
     }
 
@@ -121,9 +144,6 @@ struct PlaybackPolicy {
 
     enum BringUpAction: Equatable {
         case start
-        /// Listing the devices *is* the bring-up for an input source; the user
-        /// picks one, and choosing is what starts it.
-        case refreshDevices
         case loadAndPlayFile
         case doNothing
     }
@@ -131,10 +151,11 @@ struct PlaybackPolicy {
     /// What the newly selected source needs before it can make a sound.
     func bringUpAction() -> BringUpAction {
         switch sourceKind {
-        case .demo, .systemAudio: .start
-        case .inputDevice: .refreshDevices
-        // Without a file there is nothing to play, and raising the open panel
-        // off a source switch would be an ambush.
+        // Somebody has just chosen a microphone, so this is the moment for macOS
+        // to ask about it.
+        case .demo, .systemAudio, .inputDevice: .start
+        // Without a file there is nothing to play. The menus ask for one before
+        // they switch.
         case .audioFile: hasFile ? .loadAndPlayFile : .doNothing
         }
     }
@@ -152,13 +173,13 @@ struct PlaybackPolicy {
     }
 
     /// How the welcome sheet ends: `chose` is the source row the user clicked,
-    /// or nil for Continue.
+    /// or nil for the button below them.
     ///
-    /// Continue-without-choosing is the App Review path — it grants nothing
+    /// That button without a choice is the App Review path — it grants nothing
     /// and must still show the app working — and the demo is the answer to it.
     /// `docs/app-store-metadata.md` describes that path and depends on this
     /// staying true. The ordering matters just as much: an explicit choice
-    /// retires the pending demo, so `WelcomeView.SourceRow` calls
+    /// retires the pending demo, so `AppState.answerWelcome` calls
     /// `selectSource` *before* `completeWelcome`, and the reverse order would
     /// start the demo and immediately tear it down to switch sources.
     func welcomeResolution(chose kind: AudioSourceKind?) -> WelcomeResolution {

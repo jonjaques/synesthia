@@ -1,6 +1,7 @@
 import MetalKit
 import QuartzCore
 import SwiftUI
+import Synchronization
 
 /// The process-wide Metal objects every visualizer needs.
 ///
@@ -12,8 +13,8 @@ import SwiftUI
 struct MetalRenderContext {
     let device: MTLDevice
     let queue: MTLCommandQueue
-    /// All shader functions, compiled at build time from Shaders.metal into
-    /// the app's default library.
+    /// All shader functions, compiled at build time from the `.metal` files next
+    /// to this one into the app's default library.
     let library: MTLLibrary
 
     static let shared: MetalRenderContext? = {
@@ -26,7 +27,7 @@ struct MetalRenderContext {
 }
 
 /// Hosts an MTKView and forwards each frame to the currently selected visualizer,
-/// or to two of them while one fades into the other.
+/// and now and then to a second one (see `Lineup`).
 ///
 /// `MTKView` is MetalKit's AppKit view that owns the drawable surface and
 /// calls its delegate once per display refresh; `NSViewRepresentable` is the
@@ -35,8 +36,8 @@ struct MetalRenderContext {
 /// it owns all the Metal machinery and acts as the MTKView's delegate.
 ///
 /// This is the *pull* end of the audio pipeline: nothing pushes audio data at
-/// the UI; every frame the coordinator asks the analyzer for the latest
-/// snapshot and hands it to the visualizer.
+/// the UI; every frame the coordinator asks what will be heard when the frame is
+/// seen (see `CanvasTime`), and hands the answer to the visualizer.
 struct MetalVisualizerView: NSViewRepresentable {
     let appState: AppState
     let context: MetalRenderContext
@@ -86,28 +87,11 @@ struct MetalVisualizerView: NSViewRepresentable {
 
         private weak var view: MTKView?
 
-        /// A visualizer that has been built, and what it takes to draw it.
-        private struct Act {
-            let descriptor: VisualizerDescriptor
-            let visualizer: any Visualizer
-            /// When its `intro` began. One that fades in from another has none.
-            var enteredAt = -Double.infinity
-            var id: String { descriptor.id }
-        }
-        /// What is on the canvas, and during a crossfade what is on its way out.
-        private var current: Act?
-        private var leaving: Act?
-        private var fade: Crossfade?
-        /// Nil until it is built, and then a switch is a cut.
-        private var crossfader: CrossfadeRenderer?
-        /// The one that comes next, built and waiting for its turn.
-        private var ready: Act?
-        /// The one being built. When that fails it stays set for another
-        /// second, so a failure isn't retried on every frame.
-        private var pendingID: String?
-        /// Lets a build that somebody has since switched away from notice.
-        private var buildCount = 0
-        private var automaticSwitch = AutomaticSwitch()
+        /// The visualizers: the one on the canvas, and whichever comes next.
+        private lazy var lineup = Lineup(
+            find: { VisualizerRegistry.shared.descriptor(id: $0) },
+            make: { [workshop] in await workshop.build($0.make, width: $1, height: $2) })
+        private var hasWarmedUp = false
         private lazy var workshop = VisualizerWorkshop(
             device: context.device, library: context.library, pixelFormat: Coordinator.pixelFormat)
         private let startTime = CACurrentMediaTime()
@@ -122,28 +106,28 @@ struct MetalVisualizerView: NSViewRepresentable {
         private var isWatched = false
 
         /// Builds each frame's uniforms, and keeps the little state that takes
-        /// (last frame's envelopes, the counters, the Reduce Motion smoother).
+        /// (last frame's envelopes, the counters, the Reduce Motion smoother, the cover).
         private var composer = FrameComposer()
+        /// The music of the last 32 beats, for whichever visualizer wants it. Nothing is drawn
+        /// without it.
+        private lazy var music = workshop.build(now: MusicTextures.init(device:))
 
         /// How much of the display's resolution to render at (see
-        /// `adaptResolution`), by frame rate.
-        private var ladders: [Int: RenderScaleLadder] = [:]
+        /// `adaptResolution`).
+        private var ladders = RenderScaleLadders()
         /// What they last decided.
         private var renderScale: CGFloat = 1
         /// Keeps frames from queueing up in front of the display.
         private var backlog = FrameBacklog()
         /// Keeps the canvas from drawing more frames than the display takes.
         private var pace = DisplayPace()
+        /// Which sound each frame is about.
+        private var canvasTime = CanvasTime()
         /// What that number can depend on. It is found out anew when any of it
         /// changes.
         private var paceSetting = (rate: 0, isLowPower: false, size: CGSize.zero)
         /// The frames the GPU hadn't finished when last asked, oldest first.
         private var unfinished: [any MTLCommandBuffer] = []
-        /// Whether one of them was lost since the visualizer was built, and when
-        /// that was last put right.
-        private var hasLostFrame = false
-        private var needsRebuild = false
-        private var lastRepair = 0.0
         private var lastScaleCheck = CACurrentMediaTime()
 
         /// The panel's pixels per backing pixel (see `PanelPixels`). Asking
@@ -160,6 +144,8 @@ struct MetalVisualizerView: NSViewRepresentable {
             self.appState = appState
             self.context = context
             super.init()
+            // Not under the tests, which compare pictures.
+            Dealing.isOn.store(!AppState.hostsTests, ordering: .relaxed)
         }
 
         /// Wires up the notifications that govern pausing. Frame *rate* is
@@ -190,7 +176,7 @@ struct MetalVisualizerView: NSViewRepresentable {
             // Selector-based observers are removed automatically when the
             // observer deallocates, so there is no deinit to write.
             updatePauseState()
-            Task { crossfader = await workshop.build(CrossfadeRenderer.init) }
+            Task { lineup.crossfader = await workshop.build(CrossfadeRenderer.init) }
         }
 
         /// The window is gone, and with it whatever there was to watch.
@@ -207,7 +193,15 @@ struct MetalVisualizerView: NSViewRepresentable {
         @objc private func screenChanged(_ note: Notification) {
             panelScale = nil
             timerRate = nil
+            findOutPace()
+            canvasTime.glass.forget()
+        }
+
+        /// Another display, another frame rate, or a window that nobody has seen for a while: how many frames there can
+        /// be and how long they take has to be found out anew.
+        private func findOutPace() {
             pace = DisplayPace()
+            canvasTime.glass.startOver()
         }
 
         /// Stop rendering entirely when no pixel we draw can be seen. Without
@@ -216,7 +210,7 @@ struct MetalVisualizerView: NSViewRepresentable {
         private func updatePauseState() {
             guard let view, view.window != nil else { return }
             let isPaused = !isInView(view)
-            if view.isPaused, !isPaused { pace = DisplayPace() }
+            if view.isPaused, !isPaused { findOutPace() }
             view.isPaused = isPaused
             appState.setCanvas(ObjectIdentifier(self), isVisible: !isPaused)
             updateWatched(isVisible: !isPaused)
@@ -242,9 +236,9 @@ struct MetalVisualizerView: NSViewRepresentable {
         func mtkView(_ view: MTKView, drawableSizeWillChange size: CGSize) {}
 
         /// Called by the MTKView once per display refresh. Each frame: take in
-        /// the latest audio snapshot, see whether another visualizer is due,
+        /// the sound that is heard when it is seen, see whether another visualizer is due,
         /// gather music + tuning into a `VizUniforms`, let the current visualizer
-        /// (or the two of a crossfade) encode its drawing, then present.
+        /// encode its drawing (and a second one, see `Lineup`), then present.
         func draw(in view: MTKView) {
             let now = CACurrentMediaTime()
             // A window that opens behind the lock screen isn't visible and never
@@ -262,62 +256,73 @@ struct MetalVisualizerView: NSViewRepresentable {
             updateDrawableSize(view)
             guard view.drawableSize.width > 0, view.drawableSize.height > 0 else { return }
 
-            rebuildAfterLostFrame(now)
-
             // Frame delta, clamped so a hiccup (debugger pause, window drag)
             // doesn't produce one giant simulation step.
             let dt = min(max(now - lastFrameTime, 0), 0.1)
             lastFrameTime = now
 
-            let snapshot = appState.analyzer.latest()
+            let (snapshot, song) = canvasTime.look(
+                at: now, ear: appState.ear, clock: appState.songClock, analyzer: appState.analyzer)
+            #if DEBUG
+            appState.songClock.refreshes.note(
+                drawnAt: now, every: tick * Double(pace.ticks), state: appState.songClock.listener.state)
+            #endif
             if CanvasPower.isAudible(snapshot.loudness, from: appState.sourceKind) { lastSound = now }
             updateWatched(isVisible: true)
             composer.advance(
-                snapshot: snapshot, time: Float(now - startTime), dt: Float(dt),
-                reduceMotion: appState.reduceMotion)
+                snapshot: snapshot, moment: song, cover: appState.coverColors(at: now),
+                time: Float(now - startTime), dt: Float(dt), reduceMotion: appState.reduceMotion,
+                music: music)
 
-            advanceFade(by: dt)
-            switchVisualizerIfNeeded(now, preparing: switchAutomatically(after: dt))
-            guard let current else { return }
+            let canvas = FrameTarget(view)
+            let step = appState.sharedDirector.advance(
+                lineup, at: now, by: dt, moment: song,
+                canvas: appState.directorsCanvas(
+                    lineup, isInMenu: RunLoop.current.currentMode == .eventTracking,
+                    silence: now - lastSound),
+                isOn: appState.director.directs(reduceMotion: appState.reduceMotion),
+                cast: { appState.director.cast() })
+            let successor = lineup.advance(
+                appState.visualizerID, at: now, by: dt, width: canvas.width, height: canvas.height,
+                isCalm: appState.reduceMotion, hasLostFrame: takeFinishedFrames(), step: step)
+            if let successor { appState.directVisualizer(successor) }
+            ladders.follow(turn: lineup.turn, isShared: lineup.isShared)
+            guard lineup.current != nil, let music else { return }
+            warmUpOnce()
 
             // Standard Metal frame: record GPU work into a command buffer,
             // schedule the drawable (the screen surface) for presentation,
             // and commit. `commit` is asynchronous — the CPU moves on while
             // the GPU renders.
             guard let commandBuffer = context.queue.makeCommandBuffer() else { return }
-            func draw(_ act: Act, into target: FrameTarget) {
+            lineup.draw(into: canvas, commandBuffer: commandBuffer) { act, target in
+                let uniforms = composer.uniforms(
+                    tuning: appState.settings.tuning(for: act.descriptor),
+                    descriptor: act.descriptor,
+                    resolution: SIMD2(Float(target.width), Float(target.height)),
+                    sinceBuild: Float(now - act.enteredAt))
                 act.visualizer.draw(
-                    into: target, commandBuffer: commandBuffer,
-                    uniforms: composer.uniforms(
-                        tuning: appState.settings.tuning(for: act.id),
-                        descriptor: act.descriptor,
-                        resolution: SIMD2(Float(target.width), Float(target.height)),
-                        sinceBuild: Float(now - act.enteredAt)),
-                    snapshot: snapshot)
-            }
-            let canvas = FrameTarget(view)
-            if let fade, let leaving, let crossfader,
-                let targets = crossfader.targets(width: canvas.width, height: canvas.height)
-            {
-                draw(leaving, into: targets.leaving)
-                draw(current, into: targets.arriving)
-                crossfader.draw(fade, into: canvas, commandBuffer: commandBuffer)
-            } else {
-                draw(current, into: canvas)
+                    VisualizerFrame(
+                        target: target, commandBuffer: commandBuffer, uniforms: uniforms, snapshot: snapshot,
+                        music: music))
             }
             let drawable = view.currentDrawable
-            if let drawable { commandBuffer.present(drawable) }
+            if let drawable {
+                canvasTime.glass.watch(drawable, drawnAt: now)
+                commandBuffer.present(drawable)
+            }
             // Asked only now, because getting a drawable can take most of a
             // refresh, and that time counts toward finishing the last frame.
             let late = unfinished.last.map { $0.status.rawValue < Self.finished } ?? false
             unfinished.append(commandBuffer)
             let ready = CACurrentMediaTime()
             let period = tick * Double(pace.ticks)
-            // A crossfade is over before a smaller canvas could help it, and what
-            // two visualizers cost says nothing about one.
-            if fade == nil {
-                ladders[view.preferredFramesPerSecond, default: RenderScaleLadder()]
-                    .record(interval: interval, lastDraw: lastDraw, late: late, period: period)
+            // A crossfade is over before a smaller canvas could help it. The seconds
+            // in which the next one draws along do count, see `RenderScaleLadders`.
+            if lineup.fade == nil {
+                ladders.record(
+                    at: view.preferredFramesPerSecond, interval: interval, lastDraw: lastDraw, late: late,
+                    period: period)
             }
             // Waiting for a drawable that never came says nothing about the display.
             if drawable != nil {
@@ -327,124 +332,23 @@ struct MetalVisualizerView: NSViewRepresentable {
             commandBuffer.commit()
         }
 
-        /// When the GPU hangs, macOS throws away the frames it was given, and
-        /// the hang can be another app's doing. A lost frame may have held a
-        /// texture that is drawn once, or a simulation's first state. Nothing
-        /// would draw those again, so the visualizer is built anew.
-        private func rebuildAfterLostFrame(_ now: Double) {
+        /// Lets go of the frames the GPU is done with, and says whether one of them was
+        /// lost.
+        private func takeFinishedFrames() -> Bool {
             // All of them, and not just the last: a hang takes seconds to end,
             // and until then its frames look like any that are still waiting.
             let done = Array(unfinished.prefix { $0.status.rawValue >= Self.finished })
             unfinished.removeFirst(done.count)
-            if done.contains(where: { $0.status == .error }) { hasLostFrame = true }
-            // At most once a second, because after too many hangs macOS turns
-            // down every frame of an app.
-            guard hasLostFrame, now - lastRepair > 1 else { return }
-            lastRepair = now
-            needsRebuild = true
-            // Whatever is on its way out has lost as much, and isn't worth
-            // rebuilding.
-            endFade()
+            return done.contains { $0.status == .error }
         }
 
-        /// Asks `AutomaticSwitch` about this frame. When it is time and the next
-        /// one is ready, that becomes the selected visualizer, and
-        /// `switchVisualizerIfNeeded` brings it in on this very frame, which is
-        /// the one the kick landed on.
-        ///
-        /// Returns the one to build ahead of time, if it won't be long.
-        private func switchAutomatically(after dt: Double) -> String? {
-            let selected = appState.visualizerID
-            // Not while the last switch is still under way, and not under the hand
-            // of somebody in the options or in a menu, whose Reset and Palette are
-            // about the visualizer on the canvas.
-            guard selected == current?.id, fade == nil, !needsRebuild, !appState.isTuning,
-                RunLoop.current.currentMode != .eventTracking
-            else { return nil }
-            switch automaticSwitch.advance(
-                current: selected, hasBeatHit: composer.hasBeatHit, dt: dt,
-                rules: appState.automaticSwitch.rules(reduceMotion: appState.reduceMotion))
-            {
-            case .stay:
-                return nil
-            case .prepare(let id):
-                return id
-            case .go(let id):
-                if ready?.id == id { appState.switchAutomatically(to: id) }
-                return id
-            }
-        }
-
-        /// Gets the selected visualizer onto the canvas.
-        ///
-        /// Visualizers are built lazily, and only the selected one holds GPU
-        /// resources. The exceptions are the one it takes over from, until the
-        /// crossfade is over, and `upcoming`, which an automatic switch asks for a
-        /// few seconds ahead. Until the new one is built, the old one goes on
-        /// drawing as if nothing had happened.
-        private func switchVisualizerIfNeeded(_ now: Double, preparing upcoming: String?) {
-            let selected = appState.visualizerID
-            guard selected != current?.id || needsRebuild else {
-                if let upcoming {
-                    build(upcoming)
-                } else {
-                    // Picked and then un-picked, or no longer due.
-                    (ready, pendingID) = (nil, nil)
-                }
-                return
-            }
-            build(selected)
-            guard var next = ready, next.id == selected else { return }
-            // One at a time: see `Crossfade`.
-            guard fade == nil else {
-                fade?.finishSoon()
-                return
-            }
-            ready = nil
-            if let current, current.id != selected, crossfader != nil {
-                leaving = current
-                fade = Crossfade(isCalm: appState.reduceMotion)
-            } else {
-                next.enteredAt = now
-                ladders = [:]
-            }
-            let isFirst = current == nil
-            current = next
-            (hasLostFrame, needsRebuild) = (false, false)
-            if isFirst {
-                workshop.warmUp(VisualizerRegistry.all.filter { $0.id != selected }.map(\.make))
-            }
-        }
-
-        /// Has a visualizer built in the background, unless it is there or on its
-        /// way already.
-        private func build(_ id: String) {
-            guard ready?.id != id, pendingID != id, let descriptor = VisualizerRegistry.descriptor(id: id)
-            else { return }
-            (ready, pendingID) = (nil, id)
-            buildCount += 1
-            let build = buildCount
-            Task {
-                let built = await workshop.build(descriptor.make)
-                if built == nil { try? await Task.sleep(for: .seconds(1)) }
-                guard pendingID == id, build == buildCount else { return }
-                pendingID = nil
-                if let built { ready = Act(descriptor: descriptor, visualizer: built) }
-            }
-        }
-
-        private func advanceFade(by dt: Double) {
-            fade?.advance(by: dt)
-            if fade?.isOver == true { endFade() }
-        }
-
-        private func endFade() {
-            guard fade != nil else { return }
-            (fade, leaving) = (nil, nil)
-            crossfader?.release()
-            // Every visualizer has its own cost, so each starts at full size, but
-            // only once it has the GPU to itself.
-            ladders = [:]
+        /// Has the shaders of the others compiled as soon as the first visualizer is on
+        /// the canvas, so that none of them has to be waited for later.
+        private func warmUpOnce() {
+            guard !hasWarmedUp else { return }
+            hasWarmedUp = true
+            let others = VisualizerRegistry.shared.all.filter { $0.id != lineup.current?.id }
+            Task { await workshop.warmUp(others.map(\.make)) }
         }
 
         /// Match the display — including 120 Hz ProMotion panels — while audio
@@ -452,9 +356,10 @@ struct MetalVisualizerView: NSViewRepresentable {
         /// `CanvasPower`.
         private func updateFrameRate(_ view: MTKView) {
             let displayMax = view.window?.screen?.maximumFramesPerSecond ?? 60
+            canvasTime.glass.follow(refresh: 1 / Double(displayMax))
             let wanted = CanvasPower.frameRate(
                 displayMax: displayMax, isActive: NSApp.isActive, isLive: appState.isLive,
-                silence: CACurrentMediaTime() - lastSound, isFading: fade != nil)
+                silence: CACurrentMediaTime() - lastSound, isFading: lineup.fade != nil)
             if view.preferredFramesPerSecond != wanted {
                 view.preferredFramesPerSecond = wanted
                 // The GPU's clock takes a moment to follow, so the first
@@ -464,7 +369,7 @@ struct MetalVisualizerView: NSViewRepresentable {
             let setting = (wanted, ProcessInfo.processInfo.isLowPowerModeEnabled, view.bounds.size)
             if setting != paceSetting {
                 paceSetting = setting
-                pace = DisplayPace()
+                findOutPace()
             }
         }
 
@@ -475,7 +380,7 @@ struct MetalVisualizerView: NSViewRepresentable {
             let now = CACurrentMediaTime()
             guard now - lastScaleCheck >= 0.5 else { return }
             lastScaleCheck = now
-            ladders[view.preferredFramesPerSecond]?.adjust()
+            ladders.adjust(at: view.preferredFramesPerSecond)
         }
 
         /// Seconds between the frames MTKView asks for, which is a whole number
@@ -506,7 +411,7 @@ struct MetalVisualizerView: NSViewRepresentable {
             }
             // Not in the middle of a crossfade, which would need all its textures
             // made anew.
-            if fade == nil { renderScale = ladders[view.preferredFramesPerSecond]?.scale ?? 1 }
+            if lineup.fade == nil { renderScale = ladders.scale(at: view.preferredFramesPerSecond) }
             let scale = backingScale * (panelScale ?? 1) * renderScale
             let target = CGSize(
                 width: (view.bounds.width * scale).rounded(),

@@ -2,21 +2,24 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
-	<!-- Direct-download (Developer ID / notarized) and Debug entitlements.
+	<!-- Direct-download (Developer ID / notarized) entitlements.
 	     Identical to the App Store set plus the two Apple Events entitlements
 	     the optional player-control layer needs.
 
 	     Note what these are *not* for: knowing what is playing needs no
 	     permission at all, because players broadcast it as a distributed
-	     notification (see NowPlayingObserver). These buy the two things a
-	     broadcast cannot carry — transport control and real cover art — and
-	     the app sends its first Apple Event only when the user picks
-	     "Control Music…" / "Control Spotify…" from a menu.
+	     notification (see NowPlayingObserver). These buy what a broadcast
+	     cannot carry — transport control, the position and cover art — and
+	     the app sends its first Apple Event only when the user clicks
+	     "Connect Music" or "Connect Spotify".
 
-	     The temporary exception is required because neither Music nor Spotify
-	     publishes a scripting-targets group; outside the Mac App Store it
-	     carries no review risk. Builds using this file must also define
-	     MUSIC_APP_SOURCE. -->
+	     The temporary exception lets the app send any event to the Players in
+	     it, which are exactly those with `isScriptable` in MediaPlayer
+	     (scripts/check-build.sh checks that). Both Players also declare access
+	     groups, which would allow less and need no exception. Local builds try
+	     those out in Synesthia-Debug.entitlements. Outside the Mac App Store
+	     the exception carries no review risk. Builds using this file must also
+	     define MUSIC_APP_SOURCE. -->
 	<key>com.apple.security.app-sandbox</key>
 	<true/>
 	<key>com.apple.security.device.audio-input</key>

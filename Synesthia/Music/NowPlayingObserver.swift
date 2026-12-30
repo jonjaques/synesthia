@@ -1,15 +1,25 @@
 import AppKit
 import Observation
+import QuartzCore
 
 // MARK: - Player catalog
 
 /// A media player Synesthia can read now-playing metadata from.
 ///
-/// The table below is the whole integration surface: adding a player is one
+/// These are also the apps that "Only Music and Spotify" hears, by their bundle IDs and
+/// whatever the rest of the row says. That label has the names written out
+/// (`SystemAudioScope.label`), and a test fails until a new one is in there.
+///
+/// Apart from that the table is the whole integration surface: adding a player is one
 /// row, because every field here is data. `notificationNames` are the
-/// distributed notifications the player broadcasts; `isScriptable` says
-/// whether `PlayerRemote` also has an AppleScript dialect for it (transport
-/// and cover art), which only exists in builds defining `MUSIC_APP_SOURCE`.
+/// distributed notifications the player broadcasts.
+///
+/// **`isScriptable` is the one place that says which Players a build may
+/// control.** Builds that define `MUSIC_APP_SOURCE` need more for such a row: its
+/// `PlayerDialect`, its bundle ID in the entitlements of the Direct build and of
+/// local ones, and its name in `NSAppleEventsUsageDescription`. A test and
+/// `scripts/check-build.sh`, which reads this table, fail when one is missing. So
+/// keep a row in the shape the two below have.
 ///
 /// **Verifying a new player** before adding a row: run a tiny listener that
 /// registers for `nil`-named distributed notifications (or the candidate name)
@@ -18,7 +28,10 @@ import Observation
 /// nothing but the row. A player whose keys don't match simply never produces
 /// a parseable report, so a wrong guess is inert rather than harmful; it is
 /// still not worth shipping one unverified.
-struct MediaPlayer: Identifiable, Hashable, Sendable {
+///
+/// `nonisolated`, because Apple Events are built and sent away from the main
+/// thread.
+nonisolated struct MediaPlayer: Identifiable, Hashable, Sendable {
     let id: String
     /// Shown in the UI ("Playing in Spotify"), so it is the player's own name.
     let name: String
@@ -69,13 +82,15 @@ struct MediaPlayer: Identifiable, Hashable, Sendable {
 // MARK: - Track
 
 /// One player's report of what it is playing.
-struct NowPlayingTrack: Equatable, Sendable {
+nonisolated struct NowPlayingTrack: Equatable, Sendable {
     var title: String
     var artist: String
     var album: String
     /// The player's own stable id for the track (`PersistentID` in Music, a
     /// `spotify:track:…` URI in Spotify), when it sends one. Only used to tell
     /// two tracks apart that share a title, so an empty value is fine.
+    /// `PlayerRemote` asks for the same id, so that what it learns and what the
+    /// player broadcasts are the same track.
     var identity: String
     var isPlaying: Bool
 
@@ -84,6 +99,14 @@ struct NowPlayingTrack: Equatable, Sendable {
     /// changes for exactly the same reason a track id would.
     var artworkKey: String {
         identity.isEmpty ? "\(title)|\(artist)|\(album)" : identity
+    }
+
+    /// What tells one song from the next in everything a player says. Not its own
+    /// id for the track, because that isn't always the same in what it broadcasts
+    /// and in what it answers when it is asked. Neither are the spaces at the ends,
+    /// which only the broadcast has lost.
+    var names: [String] {
+        [title, artist, album].map { $0.trimmingCharacters(in: .whitespaces) }
     }
 
     /// What the badge's gradient tile is derived from — the album, so every
@@ -99,7 +122,7 @@ struct NowPlayingTrack: Equatable, Sendable {
 /// from a paused track: a player posts it with no metadata when playback ends
 /// altogether, and it means "there is nothing playing" — the badge should go
 /// away rather than freeze on the last song.
-enum PlayerUpdate: Equatable, Sendable {
+nonisolated enum PlayerUpdate: Equatable, Sendable {
     case track(NowPlayingTrack)
     case stopped
 }
@@ -124,8 +147,8 @@ enum PlayerUpdate: Equatable, Sendable {
 ///   builds with `MUSIC_APP_SOURCE` fetch the real thing over Apple Events.
 /// - **No state until something changes.** A player only posts on a
 ///   transition, so launching Synesthia into already-playing music shows no
-///   badge until the next track or play/pause. `PlayerRemote.seed` closes that
-///   gap where it exists; in the App Store build the badge simply arrives a
+///   badge until the next track or play/pause. `PlayerRemote` closes that gap
+///   for a connected player; in the App Store build the badge simply arrives a
 ///   song late, which is why nothing else in the UI depends on it.
 @Observable
 final class NowPlayingObserver {
@@ -145,6 +168,13 @@ final class NowPlayingObserver {
     /// Called after `current` changes, so the owner can chase cover art for
     /// the newly-detected track. Never fires for a no-op notification.
     var onTrackChange: ((MediaPlayer, NowPlayingTrack) -> Void)?
+    #if PLAYER_INTEGRATION
+    /// Called after every notification, also when it says nothing new, after every
+    /// answer of a connected player, and when one quits.
+    var onReport: ((MediaPlayer, PlayerReport) -> Void)?
+    /// What time it is, for whatever comes without. Tests have a time of their own.
+    var now: () -> Double = CACurrentMediaTime
+    #endif
 
     /// Registers for every known player's notifications. Idempotent.
     ///
@@ -159,12 +189,7 @@ final class NowPlayingObserver {
         let center = DistributedNotificationCenter.default()
         for player in MediaPlayer.all {
             for name in player.notificationNames {
-                let relay = NotificationRelay { [weak self] userInfo in
-                    // Parsed off the main actor into a Sendable value, so only
-                    // that crosses the hop — `userInfo` itself never does.
-                    let update = Self.update(from: userInfo)
-                    Task { @MainActor in self?.ingest(update, from: player) }
-                }
+                let relay = NotificationRelay { [weak self] in self?.receive($0, from: player) }
                 center.addObserver(
                     relay, selector: #selector(NotificationRelay.receive(_:)),
                     name: Notification.Name(name), object: nil,
@@ -186,6 +211,21 @@ final class NowPlayingObserver {
     }
 
     // MARK: - Ingest
+
+    /// A notification has come in, on whichever thread delivered it.
+    ///
+    /// Parsed there into a Sendable value, so only that crosses the hop to the main
+    /// actor — `userInfo` itself never does.
+    nonisolated func receive(_ userInfo: [AnyHashable: Any]?, from player: MediaPlayer) {
+        #if PLAYER_INTEGRATION
+        // With the time, because the hop can take a while.
+        let report = PlayerReport(userInfo, at: CACurrentMediaTime())
+        Task { @MainActor [weak self] in self?.hear(report, from: player) }
+        #else
+        let update = Self.update(from: userInfo)
+        Task { @MainActor [weak self] in self?.ingest(update, from: player) }
+        #endif
+    }
 
     /// Folds one player's update into the published state. Idempotent: an
     /// update that says nothing new leaves `sequence` and `current` alone, so
@@ -214,7 +254,27 @@ final class NowPlayingObserver {
             reports.removeValue(forKey: player.id) != nil
         else { return }
         republish()
+        #if PLAYER_INTEGRATION
+        onReport?(player, PlayerReport(.stopped, at: now()))
+        #endif
     }
+
+    /// What a connected player has answered when it was asked what is playing. The
+    /// badge takes it like a notification.
+    func take(answer update: PlayerUpdate?, from player: MediaPlayer) {
+        ingest(update, from: player)
+        #if PLAYER_INTEGRATION
+        if let update { onReport?(player, PlayerReport(update, at: now(), isAnswer: true)) }
+        #endif
+    }
+
+    #if PLAYER_INTEGRATION
+    /// A notification with everything in it, also what the badge doesn't need.
+    func hear(_ report: PlayerReport?, from player: MediaPlayer) {
+        ingest(report?.update, from: player)
+        if let report { onReport?(player, report) }
+    }
+    #endif
 
     /// Ranks the reports and publishes the winner: whoever most recently said
     /// "playing", else whoever reported most recently at all. Two players

@@ -19,4 +19,16 @@ stay for as long as anyone might launch a version predating the change. Detectio
 to the system-audio Source deliberately — a Spotify badge over a live microphone feed would
 be a lie, so `detectedPlayer` returns nil for every other Source.
 
+## What 2.0 adds
+
+System audio can hear everything or only Music and Spotify. That isn't the `musicApp` Source
+again. That one sounded the same as system audio, and this hears less: no message sounds, no
+calls, no browser. It became practical with macOS 26, where a tap can name apps by bundle ID and
+take them in whenever they start.
+
+It is still not a Source. Two entries in the source menu that both say where the Mac's sound
+comes from would bring back the old question of which one to pick. So it is a choice within
+system audio (`SystemAudioScope`), it starts out at everything, and whoever never opens it
+loses nothing.
+
 See `docs/macos-integration.md` for the three layers of Player integration.

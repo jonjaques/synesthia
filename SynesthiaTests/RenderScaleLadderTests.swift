@@ -251,4 +251,72 @@ struct RenderScaleLadderTests {
         for _ in 0..<(4 * patience) { window(&ladder) }
         #expect(ladder.scale == 1)
     }
+
+    // MARK: - With a second visualizer
+
+    /// Half a second at full speed.
+    private func window(_ ladders: inout RenderScaleLadders, isOverloaded: Bool, rate: Int = 60) {
+        let frames = isOverloaded ? 25 : 30
+        for i in 0..<frames {
+            let interval = 30 / Double(frames) * period
+            ladders.record(
+                at: rate, interval: interval, lastDraw: interval, late: isOverloaded && i % 4 != 0,
+                period: period)
+        }
+        ladders.adjust(at: rate)
+    }
+
+    /// Two are too much for this Mac, and one isn't.
+    @Test func whatTwoCostSaysNothingAboutOne() {
+        var ladders = RenderScaleLadders()
+        ladders.follow(turn: 1, isShared: false)
+        window(&ladders, isOverloaded: true)
+        for _ in 0..<2 { window(&ladders, isOverloaded: false) }
+        let alone = ladders.scale(at: 60)
+        #expect(alone < 1)
+
+        for _ in 0..<3 {
+            ladders.follow(turn: 1, isShared: true)
+            #expect(ladders.scale(at: 60) == alone || ladders.scale(at: 60) < alone, "it isn't reset")
+            window(&ladders, isOverloaded: true)
+        }
+        #expect(ladders.scale(at: 60) < alone, "it steps in for the two")
+
+        ladders.follow(turn: 1, isShared: false)
+        #expect(ladders.scale(at: 60) == alone)
+        // What the GPU still has to finish of the two isn't held against the one.
+        for _ in 0..<RenderScaleLadder.settlingFrames {
+            ladders.record(
+                at: 60, interval: 3 * period, lastDraw: 3 * period, late: true, period: period)
+        }
+        for _ in 0..<RenderScaleLadder.minimumFrames {
+            ladders.record(at: 60, interval: period, lastDraw: period, late: false, period: period)
+        }
+        ladders.adjust(at: 60)
+        #expect(ladders.scale(at: 60) == alone)
+        // And it is as patient as it was: with this one, three calm windows are behind it.
+        for _ in 0..<(patience - 3) { window(&ladders, isOverloaded: false) }
+        #expect(ladders.scale(at: 60) > alone)
+    }
+
+    /// Another one has the canvas to itself now, and may cost far less.
+    @Test func eachVisualizerStartsAtFullSize() {
+        var ladders = RenderScaleLadders()
+        ladders.follow(turn: 1, isShared: true)
+        for _ in 0..<3 { window(&ladders, isOverloaded: true) }
+        #expect(ladders.scale(at: 60) < 1)
+        ladders.follow(turn: 2, isShared: false)
+        #expect(ladders.scale(at: 60) == 1)
+        // And what was before the second one doesn't come back either.
+        window(&ladders, isOverloaded: true)
+        ladders.follow(turn: 2, isShared: false)
+        #expect(ladders.scale(at: 60) < 1)
+    }
+
+    @Test func aFrameRateHasALadderOfItsOwn() {
+        var ladders = RenderScaleLadders()
+        window(&ladders, isOverloaded: true, rate: 120)
+        #expect(ladders.scale(at: 120) < 1)
+        #expect(ladders.scale(at: 60) == 1)
+    }
 }

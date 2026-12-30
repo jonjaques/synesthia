@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<!-- Of the first of the two copies that probes.sh makes. The second gets
+	     com.apple.security.automation.apple-events on top, and whether macOS wants
+	     that is what the two are compared for. -->
+	<key>com.apple.security.app-sandbox</key>
+	<true/>
+	<!-- As in the app, which has it for its microphone. -->
+	<key>com.apple.security.device.audio-input</key>
+	<true/>
+	<!-- The access groups that Player Control wants to use in place of an exception.
+	     probes.sh compares them with the dictionaries of the installed Players. -->
+	<key>com.apple.security.scripting-targets</key>
+	<dict>
+		<key>com.apple.Music</key>
+		<array>
+			<string>com.apple.Music.playback</string>
+			<string>com.apple.Music.library.read</string>
+		</array>
+		<key>com.spotify.client</key>
+		<array>
+			<string>com.spotify.playback</string>
+			<string>com.spotify.library</string>
+		</array>
+	</dict>
+</dict>
+</plist>

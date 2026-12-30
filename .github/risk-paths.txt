@@ -35,6 +35,7 @@ VERSION
 scripts/bump-version.sh
 scripts/build-appstore.sh
 scripts/build-direct.sh
+scripts/check-build.sh
 scripts/make-appcast.sh
 scripts/publish-release.sh
 scripts/release-notes.py
@@ -53,8 +54,16 @@ web/wrangler.jsonc
 # VizUniforms and the MSL struct must stay byte-identical, and the option block
 # must stay contiguous. Both sides assert it, but a plausible-looking edit that
 # satisfies both asserts can still shift what a shader reads.
-Synesthia/Visualizers/Shaders.metal
+Synesthia/Visualizers/Shared.h
 Synesthia/Visualizers/VisualizerCore.swift
+
+# ---- What people look at
+# No test can say whether a picture is any good. Which visualizers there are and
+# in which order, every shader, and the headers they share. One of those,
+# MildRed.h, is what keeps most of the pictures from flashing in red.
+Synesthia/Visualizers/VisualizerRegistry.swift
+Synesthia/*.metal
+Synesthia/*.h
 
 # ---- The rules themselves
 # An agent that can widen its own permissions has none.

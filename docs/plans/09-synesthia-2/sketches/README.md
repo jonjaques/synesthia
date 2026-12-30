@@ -6,8 +6,7 @@ only ideas. The app doesn't contain them, no target builds them, and they go whe
 
 ## Run it
 
-You need Xcode 27.3 with the Metal toolchain, macOS 27, and `uv`, which fetches the NumPy for the
-Python half. From the root of the repository:
+You need Xcode 27.3 with the Metal toolchain and macOS 27. From the root of the repository:
 
 ```bash
 docs/plans/09-synesthia-2/sketches/build.sh
@@ -16,9 +15,8 @@ cd build/sketches
 ```
 
 That writes `silk-0.png`, `silk-1.png` and the same for Night Drive, at 20 and 40 seconds into the
-song, each after 6 seconds of warm-up. The first `build.sh` also makes three songs and listens to
-each as the app would on a first play, which takes about 40 seconds. If macOS has yet to prepare the
-models of Music Understanding, add 20.
+song, each after 6 seconds of warm-up. The first `build.sh` also puts the three songs of
+`SynesthiaTests/Songs` there, as WAV.
 
 | File                  | What it is                                                               |
 | --------------------- | ------------------------------------------------------------------------ |
@@ -43,10 +41,13 @@ What comes after the size decides what the program does.
 
 ## Repeat the table
 
-These give the numbers in [visualizers.md](../visualizers.md#what-the-sketches-do-today). The house
-has a Drop at 37.9 seconds and the drum and bass at 32.8. The five passages are the same for
-`bands`, for which 640 × 400 is enough, and for a small window of 480 × 480. The memory is only
-right with one name per run, because the program doesn't give back what the one before took.
+These gave the numbers in [visualizers.md](../visualizers.md#what-the-sketches-do-today). The songs
+were WAV then, and are the AAC from `SynesthiaTests/Songs` now. Four passages of Silk, Kaleido and
+Pulsar differ by at most 0.02 in their beat share in the house, 0.04 in the drum and bass and 0.09
+in the waltz. The house has a Drop at 37.9 seconds and the drum and bass at 32.8. The five passages
+are the same for `bands`, for which 640 × 400 is enough, and for a small window of 480 × 480. The
+memory is only right with one name per run, because the program doesn't give back what the one
+before took.
 
 ```bash
 ./sketches all house.wav house-first.json . 1920 1200 check 14 10 5
@@ -75,19 +76,18 @@ changes most. [measurements.md](../measurements.md#whether-one-can-see-the-beat)
 Let the checks run one after another and leave the Mac alone, because macOS's detector gives other
 numbers when it is busy. It also prints a few lines of its own when it starts.
 
-Ten more names check the check. `strobe-5hz`, `strobe-corner`, `strobe-gray`, `strobe-red`,
-`strobe-stripes`, `strobe-red-15hz` and `strobe-stripes-15hz` have to fail for their flashing.
-`pulse` and `pulse-on-beat` don't flash. `pulse-late` comes half a beat late and has to be `OFF` in
-the house. In the drum and bass the clock counts every second beat, so there it falls on one.
+`make visualizers ARGS=--self-test` checks the check, with strobes that have to fail and pulses that
+have to pass. It is the same check, out of [`scripts/visualizers`](../../../../scripts/visualizers/).
 
 ## Your own music
 
-Make a 16-bit WAV of it, listen to it as the app would, and look.
+Make a 16-bit WAV of it, listen to it as the app would, and look. `uv` fetches the NumPy for the
+Python half.
 
 ```bash
 afconvert -f WAVE -d LEI16 song.m4a song.wav
 ./analyze song.wav 16 1 >song-readings.json
-uv run --no-project --with numpy python ../../docs/plans/09-synesthia-2/clock/first_play.py \
+uv run --no-project --with numpy python ../../scripts/songs/first_play.py \
     song.wav song-readings.json song-first.json
 ./sketches kaleido song.wav song-first.json . 1920 1080 6 60
 ```
@@ -110,15 +110,15 @@ file with `[]` in it in place of the Readings.
 
 ## The Beat Clock
 
-The other half of the evidence is in [`clock/`](../clock/). `score.py` says how well the clock does
-on a song whose beats are known. `steady.py` finds the beats of a song nobody wrote down, if its
-tempo is steady and roughly known.
+The other half of the evidence is in [`scripts/songs`](../../../../scripts/songs/README.md).
+`score.py` says how well the clock does on a song whose beats are known. `steady.py` finds the beats
+of a song nobody wrote down, if its tempo is steady and roughly known.
 
 ```bash
-clock=../../docs/plans/09-synesthia-2/clock
-uv run --no-project --with numpy python $clock/score.py house-readings.json house-truth.json
-uv run --no-project --with numpy python $clock/steady.py song.wav 128 >song-truth.json
-uv run --no-project --with numpy python $clock/score.py song-readings.json song-truth.json
+songs=../../scripts/songs
+uv run --no-project --with numpy python $songs/score.py house-readings.json house-truth.json
+uv run --no-project --with numpy python $songs/steady.py song.wav 128 >song-truth.json
+uv run --no-project --with numpy python $songs/score.py song-readings.json song-truth.json
 ```
 
 ## What is in here
@@ -129,7 +129,7 @@ uv run --no-project --with numpy python $clock/score.py song-readings.json song-
 - `Kit.swift` is a thin layer over Metal, and `main.swift` is the program.
 - `Song.swift` hands each frame what the app would tell a visualizer, from the song, its first play
   and the app's own `AudioAnalyzer`.
-- `Beat.swift` measures how much of a picture follows the beat and when, and `Flash.swift` counts
-  flashes.
-- In `clock/`, `beat_clock.py` and `first_play.py` are the reference for packages 4 and 7, and
-  `songs.py` writes the songs.
+- In `scripts/visualizers`, `Beat.swift` measures how much of a picture follows the beat and when,
+  `Flash.swift` counts flashes, and `Filters.swift` takes a third out of the sound.
+- In `scripts/songs`, `beat_clock.py` and `first_play.py` are the reference for packages 4 and 7,
+  and `songs.py` writes the songs.

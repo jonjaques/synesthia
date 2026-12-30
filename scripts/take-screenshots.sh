@@ -26,14 +26,17 @@
 # highest priority), which is both simpler and more deterministic than driving
 # the Visualizer menu — every shot starts from a clean launch.
 #
-# Music.app is driven over Apple Events so the set isn't eight shots of one
-# song: playback is started before the first capture and advanced one track per
+# Music.app is driven over Apple Events so the set isn't one song in every
+# shot: playback is started before the first capture and advanced one track per
 # visualizer (`--music`, `--playlist`). The advance happens *after* the app is up,
 # so the badge is filled by the distributed notification Synesthia listens for
 # rather than by a launch-time poll — which is the only path the App Store build
 # has, since `#if MUSIC_APP_SOURCE` strips PlayerRemote out of it. The default
-# source is `systemAudio`, and `-playerControlEnabled YES` lets the Direct build
-# also fetch cover art.
+# source is `systemAudio`, and `-playerControl.<id> YES` counts a Player as
+# connected, so that the badge has its buttons and the cover. That only works if
+# "Connect Music" was clicked once in a build signed the same way. macOS has to
+# allow it, and the app doesn't ask because of a setting. Otherwise the badge in
+# the picture says "Connect Music".
 #
 # Requires the invoking terminal to hold three permissions (System Settings ›
 # Privacy & Security): Screen & System Audio Recording, for `screencapture`;
@@ -70,6 +73,7 @@ DO_APPSTORE=1
 BG="000000"
 MUSIC="next"
 PLAYLIST=""
+LIST=0
 
 usage() {
     cat <<'EOF'
@@ -89,6 +93,8 @@ Usage: scripts/take-screenshots.sh [options]
                        (default: systemAudio)
   --settle SECONDS     Wait after launch before capturing (default: 8)
   --only ID[,ID...]    Only these visualizer ids (default: all registered)
+  --list               Print the id of every registered visualizer, in menu
+                       order, and stop. Starts nothing and needs no permission
   --mode window|region Window capture keeps the rounded corners; region captures
                        the raw screen rect (default: window)
   --1x                 Downsample the raw output to the logical point size
@@ -121,6 +127,7 @@ while [[ $# -gt 0 ]]; do
         --source) SOURCE_KIND="$2"; shift 2 ;;
         --settle) SETTLE="$2"; shift 2 ;;
         --only) IFS=, read -r -a ONLY <<< "$2"; shift 2 ;;
+        --list) LIST=1; shift ;;
         --mode) MODE="$2"; shift 2 ;;
         --1x) ONE_X=1; shift ;;
         --appstore-size) APPSTORE_SIZE="$2"; shift 2 ;;
@@ -195,7 +202,7 @@ warn() { printf '    \033[33mwarning:\033[0m %s\n' "$*" >&2; }
 # so a caller can report the real message.
 #
 # Note every script below compares against `player state` rather than coercing
-# it — `player state as text` is not reliable across constants (CLAUDE.md), and
+# it. An AppleScript constant isn't text, so `player state as text` can throw, and
 # from the shell a thrown script is indistinguishable from "nothing playing".
 music_tell() {
     local script=(-e 'tell application "Music"') line
@@ -255,27 +262,43 @@ cue_track() {
 # Resolved before the preflight, so a mistyped --only fails without having asked
 # for a permission or launched Music first.
 #
-# Registry order (which is also the Visualizer menu's Cmd-N order) comes from
-# VisualizerCore.swift; each descriptor's id comes from its own file, so a
-# newly registered visualizer is picked up without touching this script.
+# The order is that of VisualizerRegistry.swift, which is the menu's too. Each
+# id comes from the file named after the class, so a new visualizer is picked up
+# without touching this script. A line it can't follow is an error, because a
+# visualizer that is only missing here is one nobody notices. `make healthcheck`
+# runs --list for that reason.
 registered_visualizers() {
-    local core="$ROOT/Synesthia/Visualizers/VisualizerCore.swift"
-    local type file id
-    while read -r type; do
+    local registry="$ROOT/Synesthia/Visualizers/VisualizerRegistry.swift"
+    local line type file id
+    while read -r line; do
+        case "$line" in
+            'static var shared'*|'])'|'//'*|'') continue ;;
+        esac
+        type="${line%.descriptor,}"
         file="$ROOT/Synesthia/Visualizers/$type.swift"
-        [[ -f "$file" ]] || continue
-        id="$(grep -m1 -oE 'id: "[^"]+"' "$file" | sed -E 's/id: "(.*)"/\1/')"
-        [[ -n "$id" ]] && echo "$id"
-    done < <(sed -n '/static var all/,/^ *\]/p' "$core" \
-             | grep -oE '[A-Za-z]+Visualizer\.descriptor' \
-             | sed 's/\.descriptor//')
+        if [[ "$type" == "$line" || ! -f "$file" ]]; then
+            echo "VisualizerRegistry.swift: expected 'SomethingVisualizer.descriptor,' and a file" \
+                "of that name, found '$line'" >&2
+            return 1
+        fi
+        id="$(awk '/VisualizerDescriptor\(/ { found = 1 }
+            found && match($0, /id: "[^"]+"/) { print substr($0, RSTART + 5, RLENGTH - 6); exit }' "$file")"
+        [[ -n "$id" ]] || { echo "$file: no descriptor with an id" >&2; return 1; }
+        echo "$id"
+    done < <(sed -n '/static var shared/,/^ *\])/p' "$registry")
 }
 
-IFS=$'\n' read -r -d '' -a VISUALIZERS < <(registered_visualizers && printf '\0')
-if [[ ${#VISUALIZERS[@]} -eq 0 ]]; then
-    echo "found no visualizers in VisualizerRegistry" >&2
+REGISTERED="$(registered_visualizers)"
+if [[ -z "$REGISTERED" ]]; then
+    echo "found no visualizers in VisualizerRegistry.swift" >&2
     exit 1
 fi
+if [[ $LIST -eq 1 ]]; then
+    printf '%s\n' "$REGISTERED"
+    exit 0
+fi
+# `read` finds no NUL at the end and says so with its status.
+IFS=$'\n' read -r -d '' -a VISUALIZERS <<<"$REGISTERED" || true
 if [[ ${#ONLY[@]} -gt 0 ]]; then
     # An unregistered id would silently fall back to the first visualizer and
     # be saved under the wrong name, so reject it here instead.
@@ -348,13 +371,17 @@ fi
 # ------------------------------------------------------------------- inputs
 
 if [[ -z "$APP" ]]; then
+    # The other target would leave a mix of the two in the same folder (CLAUDE.md,
+    # "Two app targets").
+    SCHEME="Synesthia"
+    if [[ "$CONFIGURATION" == "Direct" ]]; then SCHEME="Synesthia Direct"; fi
     if [[ $DO_BUILD -eq 1 ]]; then
-        step "Building Synesthia ($CONFIGURATION)"
-        xcodebuild -project "$PROJECT" -scheme Synesthia \
+        step "Building $SCHEME ($CONFIGURATION)"
+        xcodebuild -project "$PROJECT" -scheme "$SCHEME" \
                    -configuration "$CONFIGURATION" build >"$WORK/build.log" 2>&1 \
             || { tail -40 "$WORK/build.log" >&2; echo "build failed — full log: $WORK/build.log" >&2; exit 1; }
     fi
-    PRODUCTS_DIR="$(xcodebuild -project "$PROJECT" -scheme Synesthia \
+    PRODUCTS_DIR="$(xcodebuild -project "$PROJECT" -scheme "$SCHEME" \
                                -configuration "$CONFIGURATION" -showBuildSettings 2>/dev/null \
                     | awk -F' = ' '/ BUILT_PRODUCTS_DIR = /{print $2; exit}')"
     APP="$PRODUCTS_DIR/Synesthia.app"
@@ -401,8 +428,8 @@ info "out:       $RUN_DIR"
 info "window:    ${WIDTH}x${HEIGHT} pt on a ${DISPLAY_W}x${DISPLAY_H} pt display"
 if [[ $DO_APPSTORE -eq 1 ]]; then
     info "app store: ${APPSTORE_W}x${APPSTORE_H} px, fit on #$BG, no alpha"
-    # 1 to 10 per localization; 5 visualizers x 2 modes already leaves no room
-    # for a sixth, which is worth knowing before the upload rejects the set.
+    # 1 to 10 per localization, and every visualizer has two, so not all of them
+    # fit. Worth knowing before the upload rejects the set.
     SHOT_COUNT=$(( ${#VISUALIZERS[@]} * 2 ))
     (( SHOT_COUNT <= 10 )) \
         || warn "$SHOT_COUNT shots, but App Store Connect takes at most 10 — pick a subset with --only"
@@ -428,15 +455,18 @@ quit_app() {
 }
 
 # Launches the app for one visualizer and echoes its pid. `hasSeenWelcome`
-# keeps the first-run sheet from covering the canvas; none of these argument
-# values are written back to the user's preferences.
+# keeps the first-run sheet from covering the canvas, and
+# `SUEnableAutomaticChecks` does the same for Sparkle's windows in a Direct build;
+# none of these argument values are written back to the user's preferences.
 launch_app() {
     local visualizer="$1" pid=""
     open -a "$APP" --args \
         -hasSeenWelcome YES \
+        -SUEnableAutomaticChecks NO \
         -sourceKind "$SOURCE_KIND" \
-        -playerControlEnabled YES \
-        -automaticSwitch NO \
+        -playerControl.music YES \
+        -playerControl.spotify YES \
+        -director NO \
         -visualizerID "$visualizer"
     for _ in $(seq 1 60); do
         pid="$(pgrep -x Synesthia | head -1 || true)"

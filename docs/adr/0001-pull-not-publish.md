@@ -15,9 +15,13 @@ carry the same data buys nothing and costs a re-render per frame.
 
 ## Consequences
 
-The Analyzer is the one object shared across threads, and it is the only place that needs
-locking. Everything else is main-actor, and background work has to opt out explicitly — which
-is why `nonisolated` appears on the analyzer, the Snapshot value type, and every audio-thread
+Up to 1.4 the Analyzer was the one object shared across threads. Since 2.0 there is a
+second, the `SongListener` ([0006](0006-the-beat-comes-from-the-last-16-seconds.md)), and
+both are pulled from in the same way and lock what they share. In local builds [song
+memory](0007-song-memory-keeps-no-sound.md) adds the `TrackRecorder`, its `Recording` and
+the `SongStore`. They have locks too, but the render loop never asks them for anything.
+Everything else is main-actor, and background work has to opt out explicitly, which is why
+`nonisolated` appears on all of these, on the values they hand out and on every audio-thread
 callback. Under Swift 6 that is enforced rather than conventional: a closure built in a
 main-actor context and handed to AVFAudio traps on its first buffer.
 
