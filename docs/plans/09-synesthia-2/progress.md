@@ -898,7 +898,7 @@ All of them have the label `needs:human` and the steps to go through:
 - #98: speakers, headphones, AirPlay and a microphone
 - #99: an evening of real music, for the clock, the Drops, the Director and the Demo Track
 - #100: the new chrome and the gallery for a day
-- #ISSUE: all 22 visualizers with music
+- #102: all 22 visualizers with music
 - #101: publishing 2.0
 
 ## Worth knowing
