@@ -675,7 +675,7 @@ struct OscilloscopeTests {
 
     /// The clock can find the beat a moment after that and hear the same Drop once more, which begins a Section as well.
     /// Its light doesn't come twice, and the tube has its new figures already.
-    @Test(arguments: [0, 1.2])
+    @Test(arguments: [0, 1.2, 3.4, 8])
     func theClockHearsItOnceMore(sinceDrop: Double) {
         var tube = Tube()
         func roll(_ seconds: Double, bass: Float) {
@@ -701,8 +701,11 @@ struct OscilloscopeTests {
             lit.append(tube.frame.light.w)
             #expect(tube.frame.tube == was)
         }
-        #expect(lit[0] > 0.1)
-        for (before, light) in zip(lit, lit.dropFirst()) { #expect(light < before && light > 0.9 * before) }
+        // Some beats later nothing is left of it.
+        #expect((lit[0] > 0.1) == (sinceDrop < 2))
+        for (before, light) in zip(lit, lit.dropFirst()) {
+            #expect(light <= before && light >= 0.9 * before)
+        }
     }
 
     /// On a first play a song whose bass begins after a while has a Drop and no Build before it. Nothing has closed

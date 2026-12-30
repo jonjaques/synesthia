@@ -80,11 +80,12 @@ The five took 192 s in that run, within the ten minutes that the plan gives them
 slider and whole evenings are looked at too. A whole run takes a quarter of an hour to twenty minutes for one visualizer now, so
 that line of the plan no longer holds.
 
-Since December 29 it also plays all three songs from beginning to end, twice in a row on the same stage
-(`--only evening`), because a passage always begins in the same place of a visualizer's world. All 22 have been
-through it. Of the 48 runs of the first eighteen (two for each, and three more for each of the four that deal their beginnings), 46 were at 25% at most. Rain had 32% where its second round drives past a neon
-sign during a roll, and Event Horizon 30% where the bass comes back in a wide window. They have 8 and 17% now, and
-Night Drive, which was at 25, has 14. Of the last four, Spectrum Tunnel has 22%, Aurora 17, and Holidays and Nebula 11.
+Since December 29 it also plays all three songs from beginning to end, twice in a row on the same stage (`--only
+evening`), because a passage always begins in the same place of a visualizer's world. All 22 have been through it. Of
+the 48 runs of the first eighteen (two for each, and three more for each of the four that deal their beginnings), 46
+were at 25% at most. Rain had 32% where its second round drives past a neon sign during a roll, and Event Horizon 30%
+where the bass comes back in a wide window. They have 8 and 17% now, and Night Drive, which was at 25, has 14. Of the
+last four, Aurora has 17%, Spectrum Tunnel 16, Holidays 11 and Nebula 8.
 
 ### 3. Room
 
@@ -149,17 +150,19 @@ Builds with a map found five more failures, Builds by the Hits three and sliders
 in the visualizer. Holidays was the closest to the limit. With its fire in blue and silver it got exactly 25% after
 the Drop of the house in a song with a map, and that passage the tool only plays without one.
 
-**The last whole run** was on December 29 with commit c9c915e, and later ones for the eleven visualizers that changed
-after it (Night Drive, Event Horizon, Bars, Lissajous, Kaleido, Medusa, Spectrum Tunnel, Nebula, Silk, Mycelium and
-Ink). Eight were counted once more on December 30, after the repairs at the end of this part: Spectrum Tunnel,
-Cathedral, Medusa, Event Horizon, Kaleido, Nebula, Fireworks and Bars. GPU time and memory were measured one visualizer
-after another with nothing else running. Beat, flashing, bands and brightness are counted in the pixels and don't depend
-on how busy the Mac is, so up to eight of those ran at a time, with a copy of the tool that doesn't take turns. macOS's
-detector is only right while nothing else uses the GPU. That came out in this run, and it means that its answers from
-busy days before were worth nothing in either direction. So all that it is asked in a whole run was asked again on a
-quiet Mac, for all 22, and every slider at a quarter, half and three quarters of the way to each of its ends as well:
-36,510 passages. It found six that had passed before, all of them in the moment of a Drop or, by the Hits, of
-a new Section or of the bass that comes back. They are repaired:
+**The last whole run** was on December 29 with commit c9c915e, and later ones for the fifteen visualizers that were
+repaired after it (Night Drive, Event Horizon, Bars, Lissajous, Kaleido, Medusa, Spectrum Tunnel, Nebula, Silk,
+Mycelium, Ink, Cathedral, Fireworks, Ferrofluid and Marbling). In Aurora, Holidays, Laser Show, Rain and Murmuration one
+line changed, the question whether a Drop comes, and they were only asked again where the clock takes over. Eleven were
+counted once more on December 30, after the repairs at the end of this part: Spectrum Tunnel, Cathedral, Medusa, Event
+Horizon, Kaleido, Nebula, Fireworks, Bars, Ferrofluid, Lissajous and Marbling. GPU time and memory were measured one
+visualizer after another with nothing else running. Beat, flashing, bands and brightness are counted in the pixels and
+don't depend on how busy the Mac is, so up to eight of those ran at a time, with a copy of the tool that doesn't take
+turns. macOS's detector is only right while nothing else uses the GPU. That came out in this run, and it means that its
+answers from busy days before were worth nothing in either direction. So all that it is asked in a whole run was asked
+again on a quiet Mac, for all 22, and every slider at a quarter, half and three quarters of the way to each of its ends
+as well: some 29,000 passages, and 3,360 more where the clock takes over. It found six that had passed before, all of
+them in the moment of a Drop or, by the Hits, of a new Section or of the bass that comes back. They are repaired:
 
 | macOS's detector, of 100 (limit 10) |                                                                        Before |       Now |
 | ----------------------------------- | ----------------------------------------------------------------------------: | --------: |
@@ -171,14 +174,15 @@ a new Section or of the bass that comes back. They are repaired:
 | Medusa                              | 46 with Sensitivity at 0.4 in a song with a map, and nothing at 0.35 and 0.45 | at most 4 |
 
 Our own counts found one more place between the ends, in Spectrum Tunnel: with Twist at 0.25, 41% of a 10° field flashed
-on the first Drop of the drum and bass. It is 13% at most there now. And Drops that come without a Build, which no test
-song has, are played now. Six visualizers flashed with those and don't any more: Lissajous (43 of 100 from macOS's
-detector) and Kaleido (25), and by our own counts Spectrum Tunnel (34% of a 10° field), Nebula with its brightest
-beginning (34%), Night Drive (30%) and Silk (41 to 95%). A review of those repairs then found that four bars without
-bass already count as a Build on a first play, which gets no further than 0.24 to 0.33 in them. No test song has one of
-those either. Five flashed there: Silk (70% with Spin at 2), Kaleido (44 of 100 from macOS's detector), Spectrum Tunnel
-(33% with circles), Mycelium (28% with Sensitivity at 3) and Ink (27% with Flow at 1.4), and Night Drive was exactly at
-the limit. All of them are repaired, and `make visualizers` plays such Builds as well.
+on the first Drop of the drum and bass. With Twist there it is 6% at most now. And Drops that come without a Build,
+which no test song has, are played now. Six visualizers flashed with those and don't any more: Lissajous (43 of 100 from
+macOS's detector) and Kaleido (25), and by our own counts Spectrum Tunnel (34% of a 10° field), Nebula with its
+brightest beginning (34%), Night Drive (30%) and Silk (41 to 95%). A review of those repairs then found that four bars
+without bass already count as a Build on a first play, which gets no further than 0.24 to 0.33 in them at 160 to 100
+beats a minute. No test song has one of those either. Five flashed there: Silk (70% with Spin at 2), Kaleido (44 of 100
+from macOS's detector), Spectrum Tunnel (33% with circles), Mycelium (28% with Sensitivity at 3) and Ink (27% with Flow
+at 1.4), and Night Drive was exactly at the limit. All of them are repaired, and `make visualizers` plays such Builds as
+well.
 
 The whole evening of the last run found one more. Where the Beat Clock found the beat within a second after the bass had
 come back, Spectrum Tunnel rushed on to the next ring, and 55% of a 10° field flashed in the house and 44% in the waltz.
@@ -190,9 +194,11 @@ Reviews of that repair found more about the same seconds. Six visualizers (Cathe
 Tunnel, Nebula and Fireworks) told loud from quiet by whether there was a beat, and Bars had one threshold for both. So
 a loud song began as a quiet one, in Nebula and Bars only the second and later ones, and with a microphone music without
 a beat stayed that way. `listens` in `VizUniforms` says now whether anybody listens. And where the clock finds the beat
-right after a Rise, it can hear the same Drop once more, up to two beats late, and whoever takes a Rise for a Drop burst
-twice. Those ask `isDrop(after:)` now. In Ferrofluid, Kaleido, Lissajous and Marbling the Section of that Drop also
-brought another scene, a second after the one that the Rise had brought, and it doesn't any more. One thing stays as it
+right after a Rise, it can hear the same Drop once more, some beats late, and whoever takes a Rise for a Drop burst
+twice. Those ask `isDrop(after:)` now, Marbling asks `hadRise` itself, and Lissajous, which has `Comeback` in place of a
+Rise, goes by the time since its last burst. In Ferrofluid, Kaleido, Lissajous, Marbling, Bars, Medusa and Nebula the
+Section of that Drop also brought another scene after the one that the Rise had brought, and it doesn't any more
+(`isDropOfRise(after:)`). One thing stays as it
 is: if the clock loses the beat in a long break, `build` lets go until it is found again. Python's reference does the
 same, because without a beat there are no bars to count.
 
@@ -271,16 +277,15 @@ pixel, and in `Shared.h` the helpers for the past of the sound. "Several passes,
 | GPU time at 2880 × 1800 and 5120 × 2880         |           1.35 and 3.69 ms |            |
 | Memory                                          |                      98 MB |            |
 | Share of the movement that goes with the beat   |         0.82, 0 ms from it |            |
-| Flashing at 1920 × 1200 and at 480 × 480        |                 16 and 17% |        25% |
-| Flashing in other Palettes and with its sliders |                 20 and 18% |        25% |
+| Flashing at 1920 × 1200 and at 480 × 480        |                 14 and 22% |        25% |
+| Flashing in other Palettes and with its sliders |                 23 and 25% |        25% |
 | What changes without bass, middle and treble    |           4.9, 4.1 and 4.3 | at least 3 |
 | Ten minutes later, and at 30 and 120 fps        | 0.96 ×, and 0.99 to 1.00 × |            |
 
 The glow and the film curve take about 0.5 ms and 48 MB of that, and the textures 150 KB. In a song with a map it
-flashed on 33% at Speed 3, right after a Drop, and that is changed. The flashing here is from after that, with both
-definitions of red, with a map and in the Builds by the Hits. From macOS's detector all of that gets no more than 1
-of 100. The row for Night Drive in the next table has the numbers of the last whole run. Nobody has seen it move on a
-display yet.
+flashed on 33% at Speed 3, right after a Drop, and that is changed. The flashing here is that of the last whole run, as
+in the next table, with both definitions of red, with a map, by the Hits and after a short Build or none. macOS's
+detector gives 5 of 100 in a very wide window and 1 at most everywhere else. Nobody has seen it move on a display yet.
 
 ### 8b, 11 and 16. The other new visualizers
 
@@ -370,10 +375,11 @@ sends all spikes up in a wave of light. In very wide windows macOS's detector sa
 and 16 in another, and the pictures were changed until it said 0 every time. The Mac was busy then, so all of it was
 asked again on a quiet one, and it is at most 3 there.
 
-**Medusa** has glass jellyfish, and nothing that hangs from them is simulated: every point of a tentacle is where the edge
-of the bell was a moment ago. On every beat some of them take a stroke. A Build puts out the light from above, and on the
-Drop all of them take one stroke together, the light comes down through the water and sixty small ones rise. What could
-flash here is edges and not light. The tightest passage has the camera below them in the waltz, 14.1%.
+**Medusa** has glass jellyfish, and nothing that hangs from them is simulated: every point of a tentacle is where the
+edge of the bell was a moment ago. On every beat some of them take a stroke. A Build puts out the light from above, and
+on the Drop all of them take one stroke together, the light comes down through the water and sixty small ones rise. What
+could flash here is edges and not light. The tightest passage has the camera below them in the waltz: 14.1% on December
+28, in a view that `make visualizers` never gets to see there.
 
 **Marbling** is marbled paper while it is being made. Nothing moves paint around: the app keeps a list of every drop and comb,
 and every pixel goes back through it, so an edge is as sharp after ten combs as before the first. In a Build paint piles up
@@ -429,13 +435,16 @@ sparks. The beat passes the light in the garland on. A Build burns the fire down
 burns twice alike, and about 3 of the points in the last column are that and not the music. Flame Color, Flame Height, Sparks
 and Decorations keep their stored values. Flicker and Firelight are gone, and Snow is new.
 
-**Nebula** is a cloud of gas and dust with young stars in it, as the great telescopes show them, and a camera that wanders
-through. It is a volume: the dust is looked for along each ray, and the gas is added up on a grid. On a beat the gas around the
-star glows up, and its light runs out through the cloud, so the edges of the dust flare one after the other. A Build pulls all of
-it together into a dark lump with red light in its cracks, and a Drop is a star that is born there, with the next of six parts of
-the cloud behind its front. The app begins with any of the six. `make visualizers` begins with the pillars, and the numbers in the
-table are theirs. When all six were last measured, the worst were 0.47 for the beat and 23.4% for the sliders. Seven of the ten Options are gone, Stars is new, and Density, Glow and
-Swirl keep their stored values. It uses 249 of its 250 MB, so nothing more fits in.
+**Nebula** is a cloud of gas and dust with young stars in it, as the great telescopes show them, and a camera that
+wanders through. It is a volume: the dust is looked for along each ray, and the gas is added up on a grid. On a beat the
+gas around the star glows up, and its light runs out through the cloud, so the edges of the dust flare one after the
+other. A Build pulls all of it together into a dark lump with red light in its cracks, and a Drop is a star that is born
+there, with the next of six parts of the cloud behind its front. The app begins with any of the six. `make visualizers`
+begins with the pillars, and the numbers in the table are theirs, but for the flashing in small windows, in other
+Palettes and with the sliders. Those are the worst of all six parts, and that is the veil after a Drop without a Build.
+The pillars have 12.5, 12.5 and 17.2% there. The worst beat of all six was 0.47 when that was last measured. Seven of
+the ten Options are gone, Stars is new, and Density, Glow and Swirl keep their stored values. It uses 249 of its 250 MB,
+so nothing more fits in.
 
 **Spectrum Tunnel** is the app's icon, alive and without an end: a flight through rings of thick glass, one for every beat. Each
 ring keeps the loudest bass, middle and treble of the beat it set out on, so a loud kick is a fat ring that comes up the tunnel.
@@ -630,7 +639,7 @@ Three more read it again and had 11 findings, two pairs of them the same. All we
 
 57 repairs of both rounds were taken back in a copy one at a time. The tests noticed 52 of them at first, and all 57
 after five tests had been sharpened. The gate passed with 1,569 tests in 109 suites then. At the end of the run it has
-2,086 tests in 122 suites.
+2,090 tests in 122 suites.
 
 Left alone: `one-bad-tuning-loses-all` was refuted. `readings-of-a-quiet-room` is the pace the plan asks for, and
 anything that reads less often in a quiet room also hears a quiet song later. Nobody has looked at a real
@@ -776,16 +785,16 @@ What was decided along the way, and where it is in the code.
 - **10.** The badge of such a song opens it in Apple Music, which is what Apple wants in return. The title of
   the window stays "Synesthia", because macOS may save it.
 - **10.** The welcome sheet gets a second paragraph about the fingerprint while the switch is on.
-- **11, Ink.** Speed and Flow together are held at 1.4, so beyond Speed 2 only the brushes get faster
+- **11, Ink.** Speed and Flow together are held at 1.3, so beyond Speed 1.7 only the brushes get faster
   (`InkHand.turn`). Swirl changes the curls and the frayed edges only, so the page still surges at 0. With Reduce
   Motion it takes half of the Pulse. For the Director it is a bright one for quiet to medium music (0.1 to 0.7).
 - **11, Pulsar.** Where only the Hits lead, a bar is a guess of about four Hits (`PulsarChart.color`). Settings that would
   flash or make stripes take light away, and the user is told nowhere (`PulsarChart.light`). In every Palette but Own the
   accents are the three colors furthest from the lines and from each other (`PulsarColors`).
 - **16, Lissajous.** The figures are those of notes and not of the raw channels (`Intervals`), and none comes twice in a
-  row, so a chord that lasts shows its interval and the second closest in turns. Where nobody listens, bass that comes
-  back after four seconds counts as a Drop, at most once in 32 beats (`Comeback`). Of a sound with more than two channels,
-  stereo is the first two, and above 50 kHz it holds means of two or four samples (`StereoHistory`).
+  row, so a chord that lasts shows its interval and the second closest in turns. While there is no beat to go by, bass
+  that comes back after four seconds counts as a Drop, at most once in 32 beats (`Comeback`). Of a sound with more than
+  two channels, stereo is the first two, and above 50 kHz it holds means of two or four samples (`StereoHistory`).
 - **11, Laser Show.** With Reduce Motion a Drop is a dissolve in two halves (`isDissolve` in `LaserDesk.swift`). For 16 beats
   after a Drop the energy counts as 0.9 at the least. `Rise` hears
   none that doesn't come after 1.5 seconds without bass.
@@ -946,8 +955,9 @@ All of them have the label `needs:human` and the steps to go through:
 - While nobody knows the beat, `beatStrength` is 0. Use `underway(u)` together with `sinceBeat`.
 - After every change to a shader also run `make visualizers ARGS="<id> --only palettes,sliders,between"`.
 - A slider in a light Palette can flash where neither does by itself. `make visualizers` tries every end in Mono.
-- A whole run took four to seven minutes per visualizer on a quiet Mac, and 55 MB. Since then the sliders, which
-  are most of it, look at 31 passages for each end and not at 13, there are 54 more for each slider in between its ends, and there is the evening, so expect fifteen to twenty.
+- A whole run took four to seven minutes per visualizer on a quiet Mac, and 55 MB. Since then the sliders, which are
+  most of it, look at 37 passages for each end and not at 13, there are 54 more for each slider in between its ends, and
+  there is the evening, so expect fifteen to twenty.
 - By the Hits there is hardly a Pulse after the Drops of two test songs, and none for up to 24 seconds in the drum
   and bass. That is what a shipped build does with system audio, and nobody has looked into it.
 - A cover from Shazam would reach the visualizers only through `AppState.artwork(for:)`.

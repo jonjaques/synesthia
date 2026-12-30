@@ -607,23 +607,24 @@ struct FerroPoolTests {
 
     /// The clock can find the beat a moment after that and hear the same Drop once more, which begins a Section as well.
     /// That is one new shot and not two.
-    @Test func theClockLeavesTheShotOfARiseAlone() {
+    @Test(arguments: [1, 3.4, 8]) func theClockLeavesTheShotOfARiseAlone(sinceDrop: Double) {
         var pool = Pool()
         pool.moment.hasGrid = false
         (pool.snapshot.bands, pool.snapshot.level) = (.init(repeating: 0.6, count: 64), 0.4)
         var (shapes, ages): ([SIMD4<Float>], [Float]) = ([], [])
-        for step in 0..<1200 {
+        let known = 900 + Int(sinceDrop * 30)
+        for step in 0..<(known + 300) {
             let isQuiet = (300..<900).contains(step)
             (pool.snapshot.bass, pool.moment.energy) = isQuiet ? (0.05, 0.4) : (0.7, 0.9)
-            if step == 930 {
-                (pool.moment.hasGrid, pool.moment.sinceDrop) = (true, 1)
+            if step == known {
+                (pool.moment.hasGrid, pool.moment.sinceDrop) = (true, sinceDrop)
                 pool.moment.section += 1
             }
             pool.go()
             if shapes.last != pool.frame.lampShape { shapes.append(pool.frame.lampShape) }
-            if step >= 929 { ages.append(pool.frame.dropAge) }
+            if step >= known - 1 { ages.append(pool.frame.dropAge) }
         }
-        #expect(shapes.count == 2 && ages[0] < 0.6, "\(shapes) \(ages[0])")
+        #expect(shapes.count == 2 && ages[0] < Float(sinceDrop / 2) + 0.1, "\(shapes) \(ages[0])")
         #expect(zip(ages, ages.dropFirst()).allSatisfy { $0 < $1 })
     }
 

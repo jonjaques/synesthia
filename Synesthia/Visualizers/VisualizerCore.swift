@@ -173,8 +173,10 @@ struct VizUniforms {
     /// hears them. `clockConfidence` doesn't tell, because music without a beat has none either.
     var listens: Float = 0
     /// 1 where a Rise has stood for the last Drop already. In a long break the clock can lose the beat and find it again
-    /// when the bass is just back. Then it looks through what it has missed and hears the Drop up to two beats late.
-    /// Whoever takes a Rise for a Drop asks `isDrop(after:)`, or it would burst twice within a second.
+    /// when the bass is back. Then it looks through what it has missed and hears the Drop, however late that is, as long as
+    /// there is sound of it. Whoever takes a Rise for a Drop asks `isDrop(after:)`, or it would burst twice within a second.
+    /// It is the same for everybody on the canvas. Whoever has come on since the Rise has no burst for this Drop, because
+    /// the one that is fading out has just had it.
     var hadRise: Float = 0
 
     /// What `sinceDrop`, `toDrop` and `sinceRise` read while nobody knows of one.
@@ -212,11 +214,15 @@ struct VizUniforms {
         hadRise < 0.5 && SongMoment.isDrop(sinceDrop, after: before)
     }
 
-    /// Whether this frame has a Drop that a Rise has stood for already. It begins a Section as well, and for whoever takes
-    /// a Rise for a Drop that isn't another change.
+    /// Whether the clock hears a Drop in this frame that a Rise has stood for already, however long ago that was. It begins
+    /// a Section as well. Whoever has changed the scene since that Rise has the one of this Section.
     nonisolated func isDropOfRise(after before: Float) -> Bool {
-        hadRise > 0.5 && SongMoment.isDrop(sinceDrop, after: before)
+        hadRise > 0.5 && sinceDrop < before - 0.5
     }
+
+    /// Whether something that was so many seconds ago came with the last Rise or after it. The two are counted up in
+    /// other places, so some frames are left between them.
+    nonisolated func isSinceRise(_ seconds: Float) -> Bool { seconds < sinceRise + 0.2 }
 
     /// The option slots, by number. They are stored properties
     /// rather than a Swift array because the layout has to match MSL's

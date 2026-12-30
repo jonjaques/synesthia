@@ -773,6 +773,29 @@ struct MedusaSmackTests {
         }
     }
 
+    /// The clock can find the beat after the bass has come back and hear the same Drop once more, some beats late. The view
+    /// has turned for its Section already.
+    @Test(arguments: [1, 3.4, 8]) func theClockLeavesTheViewOfARiseAlone(sinceDrop: Double) throws {
+        func places(section: Int) throws -> [SIMD3<Float>] {
+            var tank = Tank()
+            tank.moment.hasGrid = false
+            for (seconds, bass, energy) in [(10, 0.7, 0.9), (10, 0.05, 0.4), (sinceDrop / 2, 0.7, 0.9)] {
+                (tank.bass, tank.moment.energy) = (Float(bass), energy)
+                tank.go(seconds)
+            }
+            tank.moment.hasGrid = true
+            tank.moment.section += section
+            tank.drop = tank.moment.beats - sinceDrop
+            return try (0..<6).map { _ in
+                tank.go(1)
+                return try #require(tank.place(0))
+            }
+        }
+        for (one, other) in zip(try places(section: 1), try places(section: 0)) {
+            #expect(simd_distance(one, other) < 0.01)
+        }
+    }
+
     /// From one view to another nobody goes through the large one. Those that would have to vanish and come back.
     @Test(arguments: 0..<5, [SIMD2<Float>(1920, 1200), SIMD2(480, 480), SIMD2(2560, 720)])
     func nobodySwimsThroughTheLargeOne(from section: Int, resolution: SIMD2<Float>) {

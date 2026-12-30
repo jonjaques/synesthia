@@ -326,8 +326,8 @@ struct FrameComposerTests {
         #expect(rises(hasGrid: true).allSatisfy { $0.riseHit == 0 && $0.sinceRise == VizUniforms.farAway })
     }
 
-    /// In a long break the clock can lose the beat and find it again just after the bass is back. Then it hears the Drop up
-    /// to two beats late, or as if it were on this very moment. For whoever takes a Rise for a Drop that one has been
+    /// In a long break the clock can lose the beat and find it again just after the bass is back. Then it hears the Drop
+    /// late, here by less than two beats, or as if it were on this very moment. For whoever takes a Rise for a Drop that one has been
     /// already, and for everybody else it comes. A Drop well after a Rise is another one.
     @Test(arguments: [nil, 0.2, 0.8], [0, 0.1, 1.2, 1.9])
     func aDropHasOneBurst(sinceRise: Double?, sinceDrop: Double) {
@@ -361,6 +361,27 @@ struct FrameComposerTests {
         moment.sinceDrop = 0
         _ = show(0.8)
         #expect(drops == 2 && bursts == (sinceRise == nil || isTheSame ? 2 : 3))
+    }
+
+    /// It can be much later than two beats. Then it is no burst for anybody, but its Section begins, and whoever has changed
+    /// the scene with the Rise has to know that. A Rise well before the Drop had nothing to do with it.
+    @Test(arguments: [3.4, 8, 18], [nil, -0.2, 1])
+    func aDropOfARiseCanBeHeardLate(sinceDrop: Double, sooner: Double?) {
+        var (composer, moment) = (FrameComposer(), SongMoment())
+        moment.energy = 0.2
+        for _ in 0..<600 { _ = compose(&composer, level: 0.1, moment: moment) }
+        moment.energy = 0.9
+        if let sooner {
+            while compose(&composer, level: 0.8, moment: moment).riseHit < 0.5 {}
+            for _ in 0..<Int((sinceDrop * moment.period + sooner) * 60) {
+                _ = compose(&composer, level: 0.8, moment: moment)
+            }
+        }
+        (moment.hasGrid, moment.confidence, moment.sinceDrop) = (true, 1, sinceDrop)
+        let u = compose(&composer, level: 0.8, moment: moment)
+        #expect(!u.isDrop(after: VizUniforms.farAway))
+        #expect(u.isDropOfRise(after: VizUniforms.farAway) == (sooner == -0.2))
+        #expect(!u.isDropOfRise(after: Float(sinceDrop)))
     }
 
     /// The smoother follows the music even while nothing reads it, so turning

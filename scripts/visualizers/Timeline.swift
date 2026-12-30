@@ -19,7 +19,7 @@ nonisolated struct Timeline {
         /// away, and what was never there can't.
         case strongestWithoutBuild
         /// The same as `strongest`, and every Build only gets as far as this before its Drop. Four bars are the least
-        /// that a First Play takes for one, and it says 0.33 after them at 100 beats a minute and 0.22 at 160. The
+        /// that a First Play takes for one, and it says 0.33 after them at 100 beats a minute and 0.24 at 160. The
         /// test songs have none under 0.34.
         case strongestWithShortBuild(Double)
         /// The app's own `SongClock` as a shipped build has it for system audio, where only the Hits lead.

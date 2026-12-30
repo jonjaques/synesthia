@@ -650,14 +650,15 @@ nonisolated struct MarblingBathTests {
 
     /// The clock can find the beat a moment after that and hear the same Drop once more, which begins a Section as well.
     /// There is no second Drop then, and the page keeps the paints that it has just got.
-    @Test(arguments: [true, false]) func theClockLeavesThePaintsOfARiseAlone(hadRise: Bool) {
+    @Test(arguments: [true, false], [1, 3.4, 8])
+    func theClockLeavesThePaintsOfARiseAlone(hadRise: Bool, sinceDrop: Double) {
         var marbler = Marbler()
         marbler.u.hasClock = false
         marbler.go(31.9)
         marbler.u.isRise = true
         marbler.frame(1.0 / 60)
         marbler.u.isRise = false
-        marbler.go(1)
+        marbler.go(sinceDrop)
         marbler.forget()
         let paints = marbler.bath.bank
         (marbler.u.hasClock, marbler.u.hadRise, marbler.drop) = (true, hadRise, 31.9)

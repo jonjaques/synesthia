@@ -451,8 +451,8 @@ nonisolated struct KaleidoScope {
             // The first Hit after a break without any begins a Section, and this comes a moment later. Two
             // looks one after the other would be too much here as well.
             if sinceFront >= 12 { extra += 1 }
-        } else if let section, section != u.section, sinceFront < (isDropOfRise ? 3 : 12),
-            u.clockConfidence <= 0 || isDropOfRise
+        } else if let section, section != u.section,
+            u.clockConfidence <= 0 && sinceFront < 12 || isDropOfRise && u.isSinceRise(Float(sinceFront))
         {
             // By the Hits a Section is half a minute, wherever that ends. One just after a Rise would be too
             // much, and so would that of the same Drop, when the clock hears it once more.
