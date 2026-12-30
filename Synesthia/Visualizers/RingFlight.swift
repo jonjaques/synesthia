@@ -229,8 +229,15 @@ nonisolated struct RingFlight {
 
         let bounces = sinceBounce < 2 && !isCalm
         let tight = wound * (isCalm ? 0.5 : 1)
-        var twist = Self.twisted(Self.twist * u.p0 * (1 + 1.5 * tight))
-        if isOtherHand { twist = 1 - twist }
+        // A whole way from corner to corner looks like none. So the other hand can be reached through no twist at all or
+        // through half of the way, and whichever is shorter from here is taken. It always went through the half once,
+        // which is far with little Twist: on a Drop all edges crossed the same places several times, and 40% of a
+        // field flashed. Where it comes to rest decides that, or it would turn around when a Build lets go.
+        let hand: Float = isOtherHand ? -1 : 1
+        twisted.value -= twisted.value.rounded(.down)
+        let rest = hand * Self.twisted(Self.twist * u.p0)
+        let whole = (twisted.value - rest).rounded()
+        let twist = whole + hand * Self.twisted(Self.twist * u.p0 * (1 + 1.5 * tight))
         let wide = isCalm ? 0 : 0.2 * bounce * exp(-sinceBounce / 1.2)
         let apartNow = (1.3 - 0.3 * full) * (1 - 0.52 * tight) * (1 + wide)
         if isNew { (twisted.value, spaced.value) = (twist, apartNow) }

@@ -379,11 +379,14 @@ struct MedusaSmackTests {
         #expect(tank.picture.knots.allSatisfy { $0.squeeze > 1 })
         // The light comes back from above, so it isn't there yet.
         #expect(tank.picture.frame.reach > 1 && tank.picture.frame.dark < 0.3)
+        // What a Drop has on top of the daylight takes its time. Both at once were a flash to macOS.
+        #expect(tank.picture.frame.flood < 0.15)
         // They stay in a picture that the eye knows, and nobody cuts this stroke short.
         tank.forget()
         let up = tank.picture.frame.up
         tank.moment.section = 1
         tank.go(0.8)
+        #expect(tank.picture.frame.flood > 0.7)
         #expect(tank.strokes.isEmpty)
         #expect(simd_distance(tank.picture.frame.up, up) < 0.03)
         #expect(tank.picture.frame.light > 0.95 * light)

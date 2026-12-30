@@ -823,6 +823,9 @@ struct KaleidoScopeTests {
                 u.section = step < 24 * 64 ? 0 : 1
                 let frame = scope.advance(u)
                 if looks.last != scope.color { looks.append(scope.color) }
+                // It begins out of a quiet part and together with the burst. As fast as after a Drop, which has the
+                // corners of a square canvas in this time, all of that was a flash in Mono.
+                if isBack, step == back + 5 { #expect((1..<1.4).contains(frame.front), "\(frame.front)") }
                 if (back..<back + 64).contains(step) {
                     (grown, light) = (grown + frame.growth, scope.figures[1].line)
                     fastest = max(fastest, frame.growth)

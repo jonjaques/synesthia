@@ -700,6 +700,35 @@ struct RingFlightTests {
         }
     }
 
+    /// The other hand is as near through no twist at all as it is through half of the way from corner to corner. With
+    /// little Twist the half is far, and on a Drop every edge went past the same places several times on its way there.
+    @Test(arguments: [0.1, 0.25, 0.5, 0.7, 1, 2], [false, true])
+    func theOtherHandIsReachedByTheShorterWay(twist: Double, hasBuild: Bool) {
+        var flight = Flight()
+        flight.options = ["twist": twist]
+        if hasBuild { flight.drop = 16 }
+        for _ in 0..<(16 * 32 - 1) { flight.go() }
+        // It winds back and forth from here, and the last one of each is where it comes to rest.
+        for hand in [Float(-1), 1] {
+            let start = shape(flight).twist
+            var (last, way, net) = (start, Float(0), Float(0))
+            for step in 0..<(8 * 32) {
+                if !hasBuild { flight.moment.sinceDrop = Double(step) / 32 }
+                flight.go()
+                let now = shape(flight).twist
+                let part = (now - last).remainder(dividingBy: 1)
+                (last, way, net) = (now, way + abs(part), net + part)
+            }
+            let rest = RingFlight.twisted(RingFlight.twist * Float(twist))
+            #expect(abs((last - hand * rest).remainder(dividingBy: 1)) < 0.01)
+            let direct = abs((hand * rest - start).remainder(dividingBy: 1))
+            #expect(abs(net) < direct + 0.15 && way < abs(net) + 0.1, "\(way) and \(net) for \(direct)")
+            if hasBuild { break }
+            flight.moment.sinceDrop = SongMoment.farAway
+            for _ in 0..<32 { flight.go() }
+        }
+    }
+
     /// Less Sensitivity is less light on a Drop, and more in the glass itself up to there. All of it, out of
     /// what the sound leaves then, was a flash to macOS.
     @Test func lessSensitivityIsASmallerDrop() {

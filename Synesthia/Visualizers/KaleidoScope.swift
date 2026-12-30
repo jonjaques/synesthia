@@ -177,6 +177,9 @@ nonisolated struct KaleidoScope {
     /// three frames, and other colors all over it that soon are a flash with four folds.
     private var frontPower = Self.usualFront
     private static let usualFront: Float = 0.8
+    /// Seconds that the front of a new Look takes when the bass comes back, and only the Hits lead. The burst comes in
+    /// the same moment and out of a quiet part. With the 0.16 of a Drop all of that was a flash to macOS in Mono.
+    private static let riseFront = 0.3
     private var sinceDrop: Float?
 
     private var bass: Float = 0
@@ -453,7 +456,8 @@ nonisolated struct KaleidoScope {
             (waves, ripple, light) = (next.waves, next.ripple, next.light)
         } else if next != look {
             (foldsBefore, colorBefore, sinceFront) = (look.folds, look.color, 0)
-            (frontTime, frontPower) = isDrop || isRise ? (0.16, 1) : (0.8, Self.usualFront)
+            (frontTime, frontPower) =
+                isDrop ? (0.16, 1) : isRise ? (Self.riseFront, 1) : (0.8, Self.usualFront)
         }
         (section, look) = (u.section, next)
         sinceFront += Double(dt)
