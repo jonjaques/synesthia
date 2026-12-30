@@ -151,13 +151,15 @@ the Drop of the house in a song with a map, and that passage the tool only plays
 
 **The last whole run** was on December 29 with commit c9c915e, and later ones for the eleven visualizers that changed
 after it (Night Drive, Event Horizon, Bars, Lissajous, Kaleido, Medusa, Spectrum Tunnel, Nebula, Silk, Mycelium and
-Ink). GPU time and memory were measured one visualizer after another with nothing else running. Beat, flashing, bands
-and brightness are counted in the pixels and don't depend on how busy the Mac is, so up to eight of those ran at a time,
-with a copy of the tool that doesn't take turns. macOS's detector is only right while nothing else uses the GPU. That
-came out in this run, and it means that its answers from busy days before were worth nothing in either direction. So all
-that it is asked in a whole run was asked again on a quiet Mac, for all 22, and every slider at a quarter, half and
-three quarters of the way to each of its ends as well: DETECTOR_PASSAGES passages. It found six that had passed before,
-all of them in the moment of a Drop or, by the Hits, of a new Section or of the bass that comes back. They are repaired:
+Ink). Eight were counted once more on December 30, after the repairs at the end of this part: Spectrum Tunnel,
+Cathedral, Medusa, Event Horizon, Kaleido, Nebula, Fireworks and Bars. GPU time and memory were measured one visualizer
+after another with nothing else running. Beat, flashing, bands and brightness are counted in the pixels and don't depend
+on how busy the Mac is, so up to eight of those ran at a time, with a copy of the tool that doesn't take turns. macOS's
+detector is only right while nothing else uses the GPU. That came out in this run, and it means that its answers from
+busy days before were worth nothing in either direction. So all that it is asked in a whole run was asked again on a
+quiet Mac, for all 22, and every slider at a quarter, half and three quarters of the way to each of its ends as well:
+36,510 passages. It found six that had passed before, all of them in the moment of a Drop or, by the Hits, of
+a new Section or of the bass that comes back. They are repaired:
 
 | macOS's detector, of 100 (limit 10) |                                                                        Before |       Now |
 | ----------------------------------- | ----------------------------------------------------------------------------: | --------: |
@@ -181,7 +183,8 @@ the limit. All of them are repaired, and `make visualizers` plays such Builds as
 The whole evening of the last run found one more. Where the Beat Clock found the beat within a second after the bass had
 come back, Spectrum Tunnel rushed on to the next ring, and 55% of a 10° field flashed in the house and 44% in the waltz.
 It waits for the nearest ring now. All 22 were then counted where the clock takes over, from eight starts in each of the
-four songs, in their own colors and in Mono: TAKE.
+four songs, in their own colors and in Mono. It is 14.1% of a field at most, and 25.0% in Silk, right after a Drop. From
+100 starts a tenth of a second apart, in their own colors, it is 17.2% at most.
 
 Reviews of that repair found more about the same seconds. Six visualizers (Cathedral, Medusa, Event Horizon, Spectrum
 Tunnel, Nebula and Fireworks) told loud from quiet by whether there was a beat, and Bars had one threshold for both. So
@@ -283,32 +286,33 @@ display yet.
 
 Each was reviewed from three sides (the picture in motion, the contract, the code), mended, and looked at once
 more. What it does with the music is in [visualizers.md](../../visualizers.md), and what was decided for it
-is there too. The numbers are those of the last whole run, on December 29.
+is there too. The numbers are those of the last whole run, on December 29 and 30.
 
-| Visualizer      | GPU at 2880 × 1800 and 5120 × 2880 | Memory | Beat, worst passage | Flashing: large, small, Palettes, sliders | Bass, middle, treble |
-| --------------- | ---------------------------------- | ------ | ------------------- | ----------------------------------------- | -------------------- |
-| Limits          | 3 ms at the first                  | 250 MB | 0.40, 50 ms         | 25% each                                  | 3% each              |
-| Ink             | at most 1.9 and 2.7 ms             | 142 MB | 0.71, 14 ms         | 3.1, 3.1, 9.4 and 10.9%                   | 7.4, 4.7 and 5.1%    |
-| Mycelium        | 2.6 to 3.2 ms for the first        | 153 MB | 0.86, 20 ms         | 4.7, 14.1, 15.6 and 21.9%                 | 16.2, 13.4 and 13.8% |
-| Fireworks       | about 1.7 ms, estimated            | 121 MB | 0.70, 14 ms         | 0.0, 2.0, 2.0 and 6.0%                    | 6.5, 5.2 and 4.2%    |
-| Event Horizon   | at least 2.1 and 5.8 ms            | 112 MB | 0.66, 14 ms         | 15.6, 4.7, 7.8 and 18.8%                  | 10.7, 7.4 and 4.0%   |
-| Cymatics        | about 2.1 ms, estimated            | 127 MB | 0.68, 0 ms          | 15.6, 10.9, 10.9 and 17.2%                | 4.6, 6.0 and 4.3%    |
-| Pulsar          | about 1 ms, estimated              | 95 MB  | 0.83, 14 ms         | 4.0, 10.9, 10.9 and 15.6%                 | 3.9, 5.5 and 4.8%    |
-| Lissajous       | about 1.1 ms, estimated            | 105 MB | 0.78, 0 ms          | 4.7, 7.8, 10.9 and 10.9%                  | 7.7, 10.5 and 7.6%   |
-| Silk            | about 2.3 ms, estimated            | 75 MB  | 0.46, 14 ms         | 7.8, 9.4, 10.9 and 15.6%                  | 7.5, 4.5 and 4.3%    |
-| Laser Show      | about 1.7 ms, estimated            | 56 MB  | 0.65, 0 ms          | 3.1, 7.8, 12.5 and 15.6%                  | 6.6, 4.4 and 5.1%    |
-| Ferrofluid      | about 2.4 ms, estimated            | 73 MB  | 0.77, 0 ms          | 10.9, 10.0, 12.5 and 15.6%                | 6.6, 12.4 and 8.9%   |
-| Medusa          | about 2.1 ms, estimated            | 71 MB  | 0.53, 28 ms         | 7.8, 4.7, 4.7 and 6.2%                    | 17.3, 7.4 and 4.7%   |
-| Marbling        | about 2 ms, estimated              | 134 MB | 0.73, 20 ms         | 10.9, 7.8, 9.4 and 14.1%                  | 17.2, 20.6 and 20.9% |
-| Rain            | about 2.4 ms, estimated            | 106 MB | 0.69, 14 ms         | 6.2, 4.7, 9.4 and 15.6%                   | 9.2, 13.9 and 8.2%   |
-| Murmuration     | about 2.3 ms, estimated            | 79 MB  | 0.69, 0 ms          | 3.1, 3.1, 6.2 and 12.5%                   | 4.8, 6.7 and 5.0%    |
-| Kaleido         | 1.6 to 2 ms, estimated             | 139 MB | 0.68, 14 ms         | 7.8, 15.6, 15.6 and 18.8%                 | 8.2, 4.0 and 4.2%    |
-| Bars            | 1.5 to 2 ms, estimated             | 112 MB | 0.61, 0 ms          | 7.8, 6.2, 6.2 and 12.5%                   | 15.8, 30.5 and 16.6% |
-| Cathedral       | 2.5 ms, estimated                  | 120 MB | 0.75, 14 ms         | 1.6, 4.7, 10.9 and 9.4%                   | 6.6, 6.8 and 6.0%    |
-| Aurora          | about 2.4 and 7 ms, estimated      | 244 MB | 0.67, 29 ms         | 4.7, 15.6, 15.6 and 21.9%                 | 13.3, 5.0 and 5.7%   |
-| Holidays        | about 2.6 ms, estimated            | 246 MB | 0.51, 0 ms          | 6.2, 7.8, 9.4 and 10.9%                   | 7.0, 9.1 and 7.0%    |
-| Nebula          | 2.20 and 3.36 ms                   | 249 MB | 0.47, 21 ms         | 6.2, 17.2, 7.8 and 23.4%                  | 4.3, 4.5 and 5.3%    |
-| Spectrum Tunnel | 2.11 and 5.6 ms                    | 94 MB  | 0.86, 28 ms         | 7.8, 12.5, 20.3 and 20.3%                 | 4.1, 4.2 and 4.1%    |
+| Visualizer      | GPU at 2880 × 1800 and 5120 × 2880 | Memory | Beat, worst passage | Flashing: large, small, Palettes, sliders, evening | macOS's detector | Bass, middle, treble |
+| --------------- | ---------------------------------- | ------ | ------------------- | -------------------------------------------------- | ---------------- | -------------------- |
+| Limits          | 3 ms at the first                  | 250 MB | 0.40, 50 ms         | 25% each                                           | 10 of 100        | 3% each              |
+| Night Drive     | 1.35 and 3.69 ms                   | 98 MB  | 0.82, 0 ms          | 14.1, 21.9, 23.4, 25.0 and 14.1%                   | 5.4              | 4.9, 4.1 and 4.3%    |
+| Ink             | 0.69 and 1.37 ms                   | 142 MB | 0.71, 14 ms         | 3.1, 3.1, 9.4, 12.5 and 18.8%                      | 0.0              | 7.4, 4.7 and 5.1%    |
+| Mycelium        | 2.28 and 4.43 ms                   | 154 MB | 0.86, 20 ms         | 10.9, 20.3, 23.4, 21.9 and 17.2%                   | 6.6              | 16.2, 13.4 and 13.8% |
+| Fireworks       | 1.36 and 3.39 ms                   | 121 MB | 0.70, 14 ms         | 0.0, 2.0, 4.0, 10.0 and 2.0%                       | 3.5              | 6.6, 5.2 and 4.2%    |
+| Event Horizon   | 2.22 and 6.05 ms                   | 112 MB | 0.66, 14 ms         | 15.6, 4.7, 7.8, 18.8 and 17.2%                     | 4.0              | 10.7, 7.4 and 4.0%   |
+| Cymatics        | 2.74 and 6.02 ms                   | 127 MB | 0.68, 0 ms          | 15.6, 10.9, 10.9, 18.8 and 20.3%                   | 0.0              | 4.6, 6.0 and 4.3%    |
+| Pulsar          | 0.77 and 1.85 ms                   | 95 MB  | 0.83, 14 ms         | 4.0, 10.9, 10.9, 15.6 and 7.8%                     | 4.0              | 3.9, 5.5 and 4.8%    |
+| Lissajous       | 1.09 and 2.92 ms                   | 105 MB | 0.78, 0 ms          | 4.7, 7.8, 10.9, 10.9 and 10.9%                     | 5.1              | 7.7, 10.5 and 7.6%   |
+| Silk            | 2.72 and 5.81 ms                   | 118 MB | 0.46, 14 ms         | 7.8, 9.4, 25.0, 20.3 and 15.6%                     | 6.2              | 7.5, 4.5 and 4.3%    |
+| Laser Show      | 2.31 and 6.14 ms                   | 99 MB  | 0.65, 0 ms          | 3.1, 7.8, 14.1, 15.6 and 9.4%                      | 9.0              | 6.6, 4.4 and 5.1%    |
+| Ferrofluid      | 2.44 and 6.52 ms                   | 115 MB | 0.77, 0 ms          | 10.9, 12.5, 15.6, 21.9 and 9.4%                    | 3.3              | 6.6, 12.4 and 8.9%   |
+| Medusa          | 2.15 and 4.16 ms                   | 114 MB | 0.53, 28 ms         | 7.8, 6.2, 6.2, 7.8 and 6.2%                        | 4.0              | 17.3, 7.4 and 4.7%   |
+| Marbling        | 1.02 and 2.11 ms                   | 134 MB | 0.73, 20 ms         | 10.9, 12.0, 14.1, 18.0 and 15.6%                   | 0.0              | 17.2, 20.6 and 20.9% |
+| Rain            | 1.79 and 4.80 ms                   | 148 MB | 0.69, 14 ms         | 6.2, 10.0, 10.9, 18.8 and 9.4%                     | 3.4              | 9.2, 13.9 and 8.2%   |
+| Murmuration     | 2.36 and 4.05 ms                   | 122 MB | 0.69, 0 ms          | 3.1, 3.1, 6.2, 15.6 and 3.1%                       | 0.0              | 4.8, 6.7 and 5.0%    |
+| Kaleido         | 1.79 and 3.60 ms                   | 139 MB | 0.67, 14 ms         | 6.2, 17.2, 17.2, 21.9 and 15.6%                    | 7.5              | 8.2, 4.0 and 4.2%    |
+| Bars            | 1.77 and 5.06 ms                   | 155 MB | 0.61, 0 ms          | 7.8, 7.8, 9.4, 15.6 and 10.9%                      | 5.8              | 15.8, 30.5 and 16.6% |
+| Cathedral       | 2.55 and 5.42 ms                   | 121 MB | 0.75, 14 ms         | 1.6, 6.2, 12.5, 12.5 and 6.2%                      | 5.9              | 6.6, 6.8 and 6.0%    |
+| Aurora          | 1.97 and 4.17 ms                   | 244 MB | 0.67, 29 ms         | 4.7, 15.6, 15.6, 21.9 and 17.2%                    | 0.5              | 13.3, 5.0 and 5.7%   |
+| Holidays        | 2.94 and 5.49 ms                   | 246 MB | 0.52, 0 ms          | 6.2, 14.1, 17.2, 17.2 and 10.9%                    | 0.0              | 7.0, 9.2 and 7.0%    |
+| Nebula          | 1.93 and 3.20 ms                   | 249 MB | 0.63, 21 ms         | 6.2, 20.3, 21.9, 25.0 and 7.8%                     | 2.2              | 6.8, 5.5 and 7.6%    |
+| Spectrum Tunnel | 2.09 and 5.51 ms                   | 94 MB  | 0.85, 28 ms         | 6.2, 9.4, 20.3, 25.0 and 15.6%                     | 6.8              | 4.1, 4.2 and 4.1%    |
 
 **Ink** is watercolor on wet paper, on simulated water, and the first bright picture in the app. On a
 Drop it throws a flower of paint. In drum and bass a beat still moves less than half as much of the page as in
