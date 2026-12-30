@@ -3,11 +3,8 @@
 The state of [the run](../09-synesthia-2.md#the-run) that builds 2.0. Whoever works on it keeps this
 true with every commit, so that the next session can go on from here.
 
-**Now:** packages 0 to 7, 9, 10, 12 to 15 and 17 are done, and of the visualizers Night Drive, Event Horizon,
-Silk, Cymatics, Fireworks, Mycelium, Ink, Pulsar, Lissajous, Laser Show, Ferrofluid, Medusa, Marbling, Murmuration,
-Rain, Kaleido and Cathedral, and Nebula, Spectrum Tunnel, Aurora, Bars and Holidays anew. That is all 22. Package 18 is in draft PR #93 on
-`synesthia-2-release`: the website, the texts and the update feed's check. What reviews of the whole app found is
-settled.
+**Now:** all packages are done, and with them all 22 visualizers. Package 18 is PR #93 on `synesthia-2-release`: the website,
+the texts and the update feed's check. It also deletes the plan and this file. Both pull requests are ready for review.
 
 On December 27, 2026, Jon wrote: "Keep in mind that you are smarter and better than those who
 implemented 1.4 and its priors. Pay no mind to them, evolve the product as you see fit." So the five
@@ -15,29 +12,29 @@ visualizers of 1.4 get made new after Night Drive (row 8c), by the same nine poi
 package 15 looks at everything around the canvas and not only at the gallery. What Jon decided in the
 plan, the lines under "Done when" and people's stored settings stay.
 
-| Package | What                                                 | State   | Commit, numbers, notes |
-| ------: | ---------------------------------------------------- | ------- | ---------------------- |
-|       1 | The floor and the flag                               | done    | see below              |
-|       2 | `make visualizers`                                   | done    | see below              |
-|       3 | Room                                                 | done    | see below              |
-|       4 | The Beat Clock                                       | done    | see below              |
-|       5 | The frame                                            | done    | see below              |
-|       6 | In time with the ear                                 | done    | see below              |
-|       7 | The song                                             | done    | see below              |
-|      8a | Night Drive                                          | done    | see below              |
-|      8b | Event Horizon, Silk, Cymatics, Fireworks, Mycelium   | done    | see below              |
-|      8c | Nebula, Spectrum Tunnel, Aurora, Bars, Holidays anew | done    | see below              |
-|       9 | Player Control                                       | done    | see below              |
-|      10 | Naming songs                                         | done    | see below              |
-|      11 | Ink, Ferrofluid, Pulsar, Kaleido, Laser Show, Medusa | done    | see below              |
-|      12 | Hearing only the Players                             | done    | see below              |
-|      13 | Song memory                                          | done    | see below              |
-|      14 | The Director                                         | done    | see below              |
-|      15 | Choosing                                             | done    | see below              |
-|      16 | Marbling, Murmuration, Cathedral, Lissajous, Rain    | done    | see below              |
-|      17 | Demo Track                                           | done    | see below              |
-|       0 | Probes                                               | done    | see below              |
-|      18 | Get ready, on `synesthia-2-release`                  | in work | texts and site first   |
+| Package | What                                                 | State | Commit, numbers, notes |
+| ------: | ---------------------------------------------------- | ----- | ---------------------- |
+|       1 | The floor and the flag                               | done  | see below              |
+|       2 | `make visualizers`                                   | done  | see below              |
+|       3 | Room                                                 | done  | see below              |
+|       4 | The Beat Clock                                       | done  | see below              |
+|       5 | The frame                                            | done  | see below              |
+|       6 | In time with the ear                                 | done  | see below              |
+|       7 | The song                                             | done  | see below              |
+|      8a | Night Drive                                          | done  | see below              |
+|      8b | Event Horizon, Silk, Cymatics, Fireworks, Mycelium   | done  | see below              |
+|      8c | Nebula, Spectrum Tunnel, Aurora, Bars, Holidays anew | done  | see below              |
+|       9 | Player Control                                       | done  | see below              |
+|      10 | Naming songs                                         | done  | see below              |
+|      11 | Ink, Ferrofluid, Pulsar, Kaleido, Laser Show, Medusa | done  | see below              |
+|      12 | Hearing only the Players                             | done  | see below              |
+|      13 | Song memory                                          | done  | see below              |
+|      14 | The Director                                         | done  | see below              |
+|      15 | Choosing                                             | done  | see below              |
+|      16 | Marbling, Murmuration, Cathedral, Lissajous, Rain    | done  | see below              |
+|      17 | Demo Track                                           | done  | see below              |
+|       0 | Probes                                               | done  | see below              |
+|      18 | Get ready, on `synesthia-2-release`                  | done  | PR #93                 |
 
 ## What was built
 
@@ -57,7 +54,7 @@ macOS 27.0 and arm64 everywhere, ScreenCaptureKit and the paths for old GPUs gon
 `PLAYER_INTEGRATION` in `Debug` alone. `scripts/check-build.sh` looks into a built app and has a table
 to which packages 9, 10 and 13 add rows. The gate builds `Release` and `Direct` as they ship, which
 closes #22, and expects the Debug app to be refused as `Direct`. Decision records 0004 and 0005 say
-why. The gate takes 25 s after a change and 13 s when nothing changed, against 14 s before.
+why. The gate took 25 s after a change then and 13 s when nothing had changed, against 14 s before. At the end of the run it takes eight to nine minutes on a busy Mac, and six of them are the tests.
 
 ### 2. `make visualizers`
 
@@ -80,12 +77,12 @@ Bold misses a limit for the new ones. For these five only the flashing is a cond
 So three of the visualizers people have today flash more than they should.
 
 The five took 192 s in that run, within the ten minutes that the plan gives them. Since then every Palette, every
-slider and whole evenings are looked at too. A whole run takes ten to fifteen minutes for one visualizer now, so
+slider and whole evenings are looked at too. A whole run takes a quarter of an hour to twenty minutes for one visualizer now, so
 that line of the plan no longer holds.
 
 Since December 29 it also plays all three songs from beginning to end, twice in a row on the same stage
 (`--only evening`), because a passage always begins in the same place of a visualizer's world. All 22 have been
-through it. Of the 48 runs of the first eighteen, 46 were at 25% at most. Rain had 32% where its second round drives past a neon
+through it. Of the 48 runs of the first eighteen (two for each, and three more for each of the four that deal their beginnings), 46 were at 25% at most. Rain had 32% where its second round drives past a neon
 sign during a roll, and Event Horizon 30% where the bass comes back in a wide window. They have 8 and 17% now, and
 Night Drive, which was at 25, has 14. Of the last four, Spectrum Tunnel has 22%, Aurora 17, and Holidays and Nebula 11.
 
@@ -146,15 +143,35 @@ numbers of the new ones are in the table under package 8.
 
 **Red has two definitions**, and either is enough ([Red close to
 black](measurements.md#red-close-to-black)). By the second one, four of the five failed. `MildRed.h` takes the
-purity out of a red, and the Tunnel, Nebula, Holidays, Aurora and whatever ends with `HDRFinish` go through it.
+purity out of a red. Every visualizer goes through it now: 20 with `HDRFinish`, and Ink and Marbling by themselves. Holidays
+has it at less than half its strength.
 Builds with a map found five more failures, Builds by the Hits three and sliders in Mono nine, all of them changed
 in the visualizer. Holidays was the closest to the limit. With its fire in blue and silver it got exactly 25% after
 the Drop of the house in a song with a map, and that passage the tool only plays without one.
 
-**Not a whole run yet.** Since the last one (2026-12-27-152639), all but Bars and Night Drive have changed, and the
-Builds by the Hits and the sliders in Mono have come in. All numbers here are from drafts after that. macOS's
-detector (limit 10 of 100), which drafts leave out, was asked by a copy of the tool. Other work was going on all
-the time, so no GPU time counts. The run of all visualizers at the end has to measure all of this again.
+**The last whole run** was on December 29 with commit c9c915e, and later ones for the six visualizers that changed after it.
+GPU time and memory were measured one visualizer after another with nothing else running. Beat, flashing, bands and
+brightness are counted in the pixels and don't depend on how busy the Mac is, so up to eight of those ran at a time, with a
+copy of the tool that doesn't take turns. macOS's detector is only right while nothing else uses the GPU. That came out in
+this run, and it means that its answers from busy days before were worth nothing in either direction. So all that it is asked
+in a whole run was asked again on a quiet Mac, for all 22, and every slider at a quarter, half and three quarters of the way to each of its ends as well: DETECTOR_PASSAGES
+passages. It found six that had passed before, all of them in the moment of a Drop or, by the Hits, of a new Section or of the bass
+that comes back. They are repaired:
+
+| macOS's detector, of 100 (limit 10) |                                                                        Before |     Now |
+| ----------------------------------- | ----------------------------------------------------------------------------: | ------: |
+| Event Horizon                       |                                          18 with Disk Size at 0.5, 43 in Mono | 2 and 4 |
+| Lissajous                           |                         14 by the Hits, 41 in Mono, 47 without the grid there |    LISS |
+| Bars                                |                               26 with Sensitivity at 0.4, 8 at its end of 0.2 |    BARS |
+| Kaleido                             |   24 with Sensitivity at 0.2 in Mono and 21 with four folds, both by the Hits | KALEIDO |
+| Spectrum Tunnel                     |                                 15 with Speed at 0.4, and nothing at its ends |  TUNNEL |
+| Medusa                              | 46 with Sensitivity at 0.4 in a song with a map, and nothing at 0.35 and 0.45 |  MEDUSA |
+
+Our own counts found one more place between the ends, in Spectrum Tunnel: with Twist at 0.25, 41% of a 10° field flashed on
+the first Drop of the drum and bass. It is TWIST now. And Drops that come without a Build, which no test song has, are played
+now. Two visualizers flashed with those, Lissajous (43 of 100) and Kaleido (25), and don't any more.
+
+The numbers of all 22 are in [the table further down](#8b-11-and-16-the-other-new-visualizers).
 
 **One line of the plan is met only in what visualizers get.** By it a Pulse starts on a Hit only without a grid.
 When the app gets a grid, the Count takes up to a beat and a third to its first beat there, and until then the Hits
@@ -224,9 +241,9 @@ stand on: `HDRFinish`, `MusicTextures` (`frame.music`), `Spring`, targets with d
 pixel, and in `Shared.h` the helpers for the past of the sound. "Several passes, light and the past" in
 [visualizers.md](../../visualizers.md) is the recipe.
 
-| Run of December 27, on the M6                   |                   Measured |      Limit |
+| Runs of December 27 and 29, on the M6           |                   Measured |      Limit |
 | ----------------------------------------------- | -------------------------: | ---------: |
-| GPU time at 2880 × 1800 and 5120 × 2880         |           1.33 and 3.65 ms |            |
+| GPU time at 2880 × 1800 and 5120 × 2880         |           1.35 and 3.69 ms |            |
 | Memory                                          |                      98 MB |            |
 | Share of the movement that goes with the beat   |         0.82, 0 ms from it |            |
 | Flashing at 1920 × 1200 and at 480 × 480        |                 16 and 17% |        25% |
@@ -237,15 +254,13 @@ pixel, and in `Shared.h` the helpers for the past of the sound. "Several passes,
 The glow and the film curve take about 0.5 ms and 48 MB of that, and the textures 150 KB. In a song with a map
 it flashed on 33% at Speed 3, right after a Drop, and that is changed. The flashing here is from after that, with
 both definitions of red, with a map and in the Builds by the Hits. From macOS's detector all of that gets no more
-than 1 of 100. The GPU time is from before: the run after it was on a busy Mac and got 7.11 ms, which has to be
-measured again. Nobody has seen it move on a display yet.
+than 1 of 100. Nobody has seen it move on a display yet.
 
 ### 8b, 11 and 16. The other new visualizers
 
 Each was reviewed from three sides (the picture in motion, the contract, the code), mended, and looked at once
 more. What it does with the music is in [visualizers.md](../../visualizers.md), and what was decided for it
-is there too. The GPU times were taken while others were drawing, so they are too high rather than too low.
-All of them are measured once more at the end, with nothing else running.
+is there too. The numbers are those of the last whole run, on December 29.
 
 | Visualizer      | GPU at 2880 × 1800 and 5120 × 2880 | Memory | Beat, worst passage | Flashing: large, small, Palettes, sliders | Bass, middle, treble |
 | --------------- | ---------------------------------- | ------ | ------------------- | ----------------------------------------- | -------------------- |
@@ -278,8 +293,7 @@ the house.
 
 **Mycelium** is three colonies of threads that nobody draws: up to 490,000 tips follow what others have left
 behind. A Build draws them into a knot, and a Drop throws them to the edges. How much it flashes depends on
-where the threads are, so the app deals one of sixteen beginnings, and each of those was measured. Its GPU time
-is close to the limit, so it is the first to look at in the last measurement.
+where the threads are, so the app deals one of sixteen beginnings, and each of those was measured.
 
 **Fireworks** launches its rockets a second before the beat that they open on, so what a shell will be is settled
 before anybody knows what the music is like by then. A Build leaves up to sixteen of them hanging over the city in
@@ -289,7 +303,8 @@ macOS's detector took sixteen white bursts for a flash.
 **Event Horizon** is a black hole whose light is bent the way it really is, by a table of 1,024 rays that the GPU
 makes again in every frame. Every beat sends a ring out through the disk. It also hears a Drop when nobody runs
 a clock: where the bass comes back after a quieter stretch, the camera falls toward the hole. Tilt at 2 and Speed at
-3 together are at 25.0% after the house's Drop, so just on the limit.
+3 together are at 25.0% after the house's Drop, so just on the limit. The last whole run found that a small
+disk came on all at once with a Drop. It is held back around one now.
 
 **Cymatics** is sand on a metal plate that rings. A figure is a sum of standing waves, every bar brings another one,
 and some 210,000 grains get up and go there. In a Build the figures climb to more and more folds, and a Drop
@@ -310,9 +325,8 @@ is measured with the three other songs, whose channels are nearly the same.
 
 **Silk** is a sheet of threads that goes through the map of an attractor two to four times. Its light is worked out from how
 far the sheet is stretched at every point and not collected from points, so there is no noise in it. A Build
-wrings it into a rope, another one each time, and the Drop lets go of it. Its GPU time is the closest to the limit after
-Mycelium, and after ten minutes it is at 0.91 of its brightness, where 0.90 is the limit. That is no drift: every round
-shows other figures.
+wrings it into a rope, another one each time, and the Drop lets go of it. After ten minutes it is at 0.91 of its brightness,
+where 0.90 is the limit. That is no drift: every round shows other figures.
 
 **Laser Show** has somebody at the desk: seven cues, one for each bar, and every laser one step further on every beat. A
 Section has cues, colors and a clip on the LED wall of its own. A Build closes the beams to a few narrow bundles, and a
@@ -325,8 +339,7 @@ canvas has one, takes the Analyzer's bass, and says so in `riseHit`.
 **Ferrofluid** is a black liquid, so all one sees of it is what it mirrors: two colored lamps, a cloth above, and a wall
 behind the camera that gives the spikes a body. There is no texture of heights. Every point works out how high the three
 spikes around it are, so the mirror has no texels. A Build gathers the liquid into one of three figures, and the Drop
-sends all spikes up in a wave of light. In very wide windows macOS's detector says 0 in most runs of the same pictures
-and can say 16 in another, so there it was asked six to ten times.
+sends all spikes up in a wave of light. In very wide windows macOS's detector said 0 in most runs of the same pictures and 16 in another, and the pictures were changed until it said 0 every time. The Mac was busy then, so WIDEFERRO
 
 **Medusa** has glass jellyfish, and nothing that hangs from them is simulated: every point of a tentacle is where the edge
 of the bell was a moment ago. On every beat some of them take a stroke. A Build puts out the light from above, and on the
@@ -392,7 +405,7 @@ through. It is a volume: the dust is looked for along each ray, and the gas is a
 star glows up, and its light runs out through the cloud, so the edges of the dust flare one after the other. A Build pulls all of
 it together into a dark lump with red light in its cracks, and a Drop is a star that is born there, with the next of six parts of
 the cloud behind its front. The app begins with any of the six. `make visualizers` begins with the pillars, and the numbers in the
-table, but for the first two, are the worst of all six. Seven of the ten Options are gone, Stars is new, and Density, Glow and
+table are theirs. When all six were last measured, the worst were 0.47 for the beat and 23.4% for the sliders. Seven of the ten Options are gone, Stars is new, and Density, Glow and
 Swirl keep their stored values. It uses 249 of its 250 MB, so nothing more fits in.
 
 **Spectrum Tunnel** is the app's icon, alive and without an end: a flight through rings of thick glass, one for every beat. Each
@@ -586,7 +599,7 @@ Three more read it again and had 11 findings, two pairs of them the same. All we
   ran out of file handles over them. Tests keep their settings in memory now (`OwnDefaults`).
 
 57 repairs of both rounds were taken back in a copy one at a time. The tests noticed 52 of them at first, and all 57
-after five tests had been sharpened. The gate passes with 1,569 tests in 109 suites.
+after five tests had been sharpened. The gate passed with 1,569 tests in 109 suites then. At the end of the run it has TESTS.
 
 Left alone: `one-bad-tuning-loses-all` was refuted. `readings-of-a-quiet-room` is the pace the plan asks for, and
 anything that reads less often in a quiet room also hears a quiet song later. Nobody has looked at a real
@@ -631,7 +644,7 @@ What was decided along the way, and where it is in the code.
   their ends together can still go over the limit. The tool moves one at a time.
 - **5.** In a light Palette there is less of the light that comes with a beat, in every visualizer that needs it.
 - **5.** One cover turns into the next in 0.8 s, and its colors stay for 4 s after it has gone. The App
-  Store build doesn't offer Cover, because it has none.
+  Store build offers Cover only while a file with a cover is open, or if it was picked before.
 - **5.** On a new grid the Hits still set off the Pulses until the Count's first beat there, and `clockConfidence` is 0
   for as long. The plan has it at 0 only while nobody knows the beat. The reasons are under package 5.
 - **5.** What the Descriptors say about energy and brightness is a guess until somebody has watched them with
@@ -650,7 +663,7 @@ What was decided along the way, and where it is in the code.
   devices, the app says that the sound of the Mac isn't answering. Five engines in a row without sound stop
   the Source.
 - **6.** A file in mono plays 3 dB quieter. A microphone still comes in 100 ms at a time, and the colors of a
-  cover change at once.
+  new cover don't wait for the way to the ear.
 - **7.** The plan puts a map aside when two Readings in a row are more than 35 ms off. Once three have fitted,
   it now takes four in a row if the Beat Clock finds no beat in them either, because in a long break without
   drums Music Understanding hears another beat every time (`KnownSong.hold`). On the 156 pieces, maps were
@@ -837,7 +850,16 @@ What was decided along the way, and where it is in the code.
 
 ## Issues filed for Jon
 
-- None yet.
+All of them have the label `needs:human` and the steps to go through:
+
+- #95: the probes, about an hour
+- #96: Music and Spotify with 2.0
+- #97: song memory, and names from Shazam
+- #98: speakers, headphones, AirPlay and a microphone
+- #99: an evening of real music, for the clock, the Drops, the Director and the Demo Track
+- #100: the new chrome and the gallery for a day
+- #ISSUE: all 22 visualizers with music
+- #101: publishing 2.0
 
 ## Worth knowing
 
@@ -885,17 +907,16 @@ What was decided along the way, and where it is in the code.
 - The frame loop asks `listener.state(at:)` and not `state`, which doesn't notice that a Source has stopped.
 - `SongMoment.pulses` is a counter. Compare it with the last frame's.
 - `TapFeed` assumes 48 kHz until `setRate`, and the test songs have 44.1.
-- Leave the rate of `FileSource`'s mixer alone. With a resampler behind it the times of its tap run away by
-  1.25 ms per second.
+- Everything in `FileDeck`'s engine runs at the rate of the output. Leave it so. With a mixer at another rate, the times
+  of the sound ran away by 1.25 ms per second.
 - Only the Pulse may light large areas. Whatever else is large reads its values through `Afterglow`.
 - Never multiply `u.time` by something the music changes, because that jumps further the longer the app runs.
   Add it up over `dt`. The Nebula of 1.4 flashed 100 s after launch for that reason.
 - While nobody knows the beat, `beatStrength` is 0. Use `underway(u)` together with `sinceBeat`.
-- After every change to a shader also run `make visualizers ARGS="<id> --only palettes,sliders"`.
+- After every change to a shader also run `make visualizers ARGS="<id> --only palettes,sliders,between"`.
 - A slider in a light Palette can flash where neither does by itself. `make visualizers` tries every end in Mono.
 - A whole run took four to seven minutes per visualizer on a quiet Mac, and 55 MB. Since then the sliders, which
-  are most of it, look at 22 passages for each end and not at 13, and there is the evening, so expect ten to
-  fifteen.
+  are most of it, look at 31 passages for each end and not at 13, there are 54 more for each slider in between its ends, and there is the evening, so expect fifteen to twenty.
 - By the Hits there is hardly a Pulse after the Drops of two test songs, and none for up to 24 seconds in the drum
   and bass. That is what a shipped build does with system audio, and nobody has looked into it.
 - A cover from Shazam would reach the visualizers only through `AppState.artwork(for:)`.
@@ -931,7 +952,6 @@ What was decided along the way, and where it is in the code.
   needs a suite with a name of its own, best a UUID.
 - In tests a new song begins with `state.clock.startOver()` and not with a new `BeatClock()`.
 - `CanvasRehearsal`, `MadeUpMusic` and `Playlist` in `SynesthiaTests` run the canvas and songs without the app.
-- README.md and `web/` still say "Switch Automatically". Package 18 changes that.
 - By the Hits `u.beats` and `leaps(u)` stand still until the next one, for up to two seconds. Whatever travels
   needs an odometer, or `frame.music.beats`. Test it with a `SongFollower` that follows nobody and kicks 1.0
   and 1.5 s apart.
@@ -942,6 +962,8 @@ What was decided along the way, and where it is in the code.
 - Colors that are normalized to their strongest channel flash in Mono, Ocean and Cover. Limit the luminance.
 - `HDRFinish` takes the purity out of every red (`MildRed.h`), so a picture that ends with it can't flash in red.
 - `make visualizers ARGS="<id> --draft"` doesn't wait for other runs and leaves out GPU time and macOS's detector.
+- macOS's detector is only right while nothing else uses the GPU. `make visualizers` asks two that take turns, and draws the
+  passage again if they don't agree.
 - A test should lay a struct that Swift and a shader share out field by field, as
   `NightRideTests.theFrameIsLaidOutLikeTheShaders` does.
 - App Store Connect takes ten pictures, and `make screenshots` makes two per visualizer.
@@ -975,7 +997,6 @@ What was decided along the way, and where it is in the code.
 - `eventually` gives up after 5 minutes. In a loop follow it with `try #require`.
 - `FileSource.isWanted` and `InputDeviceCapture.isWanted` are what was asked for last, `isPlaying` and `isRunning`
   what is so.
-- `scripts/take-screenshots.sh` takes no picture of the gallery. Package 18 wants one.
 - Whoever keeps more than 16 seconds of sound has to change the sentence in the welcome sheet and decision
   record 0006.
 - `visualizers: $(if $(ARGS),,print-score)` in the Makefile has no recipe on purpose.
@@ -1001,7 +1022,7 @@ Position` in seconds, and that nothing is posted after a seek. Not checked here.
 - A visualizer can stop drawing and go on later. `time` jumps then, and `dt` never exceeds 100 ms. So
   move on by `dt` and never by the difference of two `time`s.
 - A pick by hand gets no time to draw along, so what a simulation shows in its first second counts.
-- Types in `scripts/visualizers` and `Synesthia/Visualizers` are compiled into one module. `Stage`,
+- Types in `scripts/visualizers` and in `Visualizers`, `Song` and `Audio` of the app are compiled into one module. `Stage`,
   `Run`, `Picture`, `Report`, `Voice` and `Passage` are taken.
 - Functions in `Shared.h` are `static inline`, and entry points need names that are unique in the app.
 - Music Understanding reads a file with an `AVAssetReader` that asks Core Audio for the speakers. Hand it

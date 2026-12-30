@@ -700,15 +700,16 @@ struct RingFlightTests {
         }
     }
 
-    /// The other hand is as near through no twist at all as it is through half of the way from corner to corner. With
-    /// little Twist the half is far, and on a Drop every edge went past the same places several times on its way there.
+    /// The other hand can be reached through no twist at all or through half of the way from corner to corner, and the
+    /// shorter way is taken. With little Twist the half is far, and on a Drop every edge went past the same places
+    /// several times on its way there.
     @Test(arguments: [0.1, 0.25, 0.5, 0.7, 1, 2], [false, true])
     func theOtherHandIsReachedByTheShorterWay(twist: Double, hasBuild: Bool) {
         var flight = Flight()
         flight.options = ["twist": twist]
         if hasBuild { flight.drop = 16 }
         for _ in 0..<(16 * 32 - 1) { flight.go() }
-        // It winds back and forth from here, and the last one of each is where it comes to rest.
+        // Once to the other hand and once back, eight beats each.
         for hand in [Float(-1), 1] {
             let start = shape(flight).twist
             var (last, way, net) = (start, Float(0), Float(0))

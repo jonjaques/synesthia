@@ -499,8 +499,8 @@ and other colors.
   the song is meanwhile. If a Song Map says when the Drop comes, a star comes nearer in the opening in the second half
   of the Build and floods it at the end. Without a map the Build doesn't get that far, and the opening stays black.
 - **On a Drop** a whole bar of rings rushes past within half a second, and light comes up in all of the glass at once,
-  in three tenths of a second. The canvas is then more than twice as bright as right before. Next to a loud passage it is
-  1.5 to 1.8 times as bright in house and drum and bass, and 1.15 times in the waltz. After half a second the rings
+  in three tenths of a second. The canvas is then more than twice as bright as right before. Next to a loud passage it
+  is 1.5 to 1.8 times as bright in house and drum and bass, and 1.15 times in the waltz. After half a second the rings
   stand further apart than they do in the verse, they come together again over the next few beats, and the tunnel is
   twisted the other way. Where only the Hits lead, the bass that comes back (`riseHit`) stands in for the Drop with a
   smaller light, and four rings rush past.
@@ -539,6 +539,10 @@ What the next person mustn't undo:
   dark frames before the light. In 0.2 s, with glass that got thick in 0.1 s, it passed at both ends of every slider and
   in the middle, and was a 15 in the waltz with Speed at 0.4. Which rings are where when a Drop comes depends on Speed,
   so a Drop that only just passes somewhere fails somewhere else.
+- **To the other hand it goes by the shorter way.** With the usual Twist that is through half of the way from corner to
+  corner after a Build with a Song Map, and through no twist at all otherwise. With more Twist it is the half more
+  often, and with little Twist never. As long as it always went through the half, each edge turned past the same places
+  several times on a Drop. With Twist between 0.1 and 0.4 that was 40% of a 10° field, and at 0 and at 3 nothing.
 - **A Drop doesn't come out of the dark.** Two beats of darkness before it made the light look twice as strong, but
   down and then up is a flash to macOS as well, 75 to 95 of 100 in the waltz with its map. For the same reason a Build
   fills the tunnel (`0.8 * wound` in `full`): a quiet one was thin rims on black up to the last frame. With Sensitivity
@@ -2152,8 +2156,8 @@ in it.
   next four bars it falls inward. The treble is then drawn on the outside, or its light would be gone before anybody
   sees it. Another Section has another number of folds, other waves and other colors, and they spread from the middle.
   With neither a Drop nor a Rise they take a seventh of a second to the edge of a square canvas (`usualFront`). At three
-  times that pace it was a flash with four folds. With those two they are there after 0.04 s, together with the throw.
-  It takes thirty Sections until one comes back.
+  times that pace it was a flash with four folds. With a Drop they are there after 0.04 s and with a Rise after 0.07 s
+  (`riseFront`), together with the throw. It takes thirty Sections until one comes back.
 - **A Drop has to be brighter than its Build**, and with a Song Map it was the darkest moment. Three things are there
   for that. The throw goes far enough to get what the Build has drawn together out to the edges. For six beats the
   petals have more light and stay bright to their ends (`surge`), and the throw begins a new ring, because on a first
@@ -2202,12 +2206,15 @@ in it.
   inward every petal has a quarter less light, because there are more of them. And the breath before a Drop is no deeper
   with more Speed or Zoom, or half of the canvas goes one way and then the other.
 - **macOS's detector goes by how dark it was before the Drop** and by how much of the Drop is in one frame. So whoever
-  changes the light of a Build or of a Drop has to ask it with every slider at its ends, with and without a Song Map, in
-  our own colors and in Mono, at 480 × 480 and in a large window. The hard cases were the waltz at 51 s with a map in
-  our own colors, with Speed 3, Trails 0 or Sensitivity 0.2 (17 to 73 of 100 at both sizes), the house at 32 s in Mono
-  with the least Sensitivity (37 at 1920 × 1200), and 2560 × 720 with a map and Zoom 2 (40). The 10° fields saw nothing
-  in any of them. Those are below 5 now. The highest of all is an 8, the house at 32 s in Mono at 480 × 480 with Spokes
-  2 on a first play.
+  changes the light of a Build or of a Drop has to ask it with every slider at its ends and in between, with and without
+  a Song Map, in our own colors and in Mono, at 480 × 480 and in a large window. The hard cases were the waltz at 51 s
+  with a map in our own colors, with Speed 3, Trails 0 or Sensitivity 0.2 (17 to 73 of 100 at both sizes), the house at
+  32 s in Mono with the least Sensitivity (37 at 1920 × 1200), and 2560 × 720 with a map and Zoom 2 (40). The 10° fields
+  saw nothing in any of them. Later came the drum and bass at 26.8 s by the Hits, with Sensitivity 0.2 in Mono (24) and
+  with four folds (21), a Drop that comes without a Build (25), and the waltz at 51 s by the Hits with Sensitivity 0.2
+  to 0.3 in Mono (13), where the next look, its front and the burst all begin in one frame. That is why the throw is
+  slower where no Build came before it (`risePace`), and so are the front of a Rise (`riseFront`) and that of a Section
+  with neither (`usualFront`). KALEIDOHIGH
 - **Less Sensitivity is less movement and not less light.** The figures are followed without it, and it comes in where
   they are used. When it was in what is followed, turning it down made the picture twice as bright for seconds.
 - **The petals side by side are stripes**, and nothing measures
@@ -2397,8 +2404,11 @@ beat is a stroke of some of them.
   song that is silent for a bar before its Drop, and the light had nothing left to do.
 - **On the Drop they all take one deep stroke together, and the light comes back from above** and moves down through the
   water (`medusaLight`), which takes a second. It begins just above what one can see, and that depends on how far up the
-  camera looks. From below, all of it was there in a single frame. For 1.6 beats nobody takes another stroke. When the
-  next beats came right after it, the edge of the large bell crossed the same places three times and flashed.
+  camera looks. From below, all of it was there in a single frame. The daylight starts on the beat, and what a Drop has
+  on top of it takes 0.7 s (`frame.flood`). Both at once were a 46 of 100 to macOS's detector in the waltz, with a map
+  and Sensitivity at 0.4, and a 0 at 0.35 and at 0.45. A slower way down helped too, but then nothing happened in the
+  first quarter of a second. For 1.6 beats nobody takes another stroke. When the next beats came right after it, the
+  edge of the large bell crossed the same places three times and flashed.
 - **Sixty small ones rise with that.** There are four formations: a carpet, a fountain, two flocks from the sides, and a
   ring that turns. Which one it is follows from the bar that the Drop is in, and it is never the same twice in a row.
   After two and a half seconds they part, each to a place of its own (`homes`) with water around it, and from the

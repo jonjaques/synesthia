@@ -77,7 +77,7 @@ nonisolated struct MedusaSmack {
         var ahead: Float = 0
         var lens: Float = MedusaSmack.lens
         /// How much light comes from above. After a Drop it comes back from there: it has got down to `reach` by now,
-        /// and below that it is as dark as `dark` says. `flood` fades in the seconds after one.
+        /// and below that it is as dark as `dark` says. `flood` takes 0.7 s to come after one and then fades for seconds.
         var light: Float = 1
         var reach: Float = -100
         var flood: Float = 0
