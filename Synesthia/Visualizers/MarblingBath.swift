@@ -358,12 +358,12 @@ nonisolated struct MarblingBath {
         half = u.resolution / max(min(u.resolution.x, u.resolution.y), 1)
         if any(half .> painted * 1.12) { widen(u) }
 
-        // The clock can hear a Drop once more that a Rise has stood for. That brought other paints already.
-        let isHeard = SongMoment.isDrop(u.sinceDrop, after: sinceDrop),
-            isDrop = isHeard && !u.hadRise || u.isRise
+        // The clock can hear a Drop once more that a Rise has stood for, however late. That brought other paints already.
+        let isDropOfRise = u.hadRise && u.sinceDrop < sinceDrop - 0.5,
+            isDrop = SongMoment.isDrop(u.sinceDrop, after: sinceDrop) && !u.hadRise || u.isRise
         sinceDrop = u.sinceDrop
         if section != u.section {
-            if section != nil { turnPage(changes: !isDrop && !isHeard) }
+            if section != nil { turnPage(changes: !isDrop && !isDropOfRise) }
             section = u.section
         }
         if isPiling ? u.build < Self.isBuild / 2 : u.build > Self.isBuild {

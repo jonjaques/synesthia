@@ -276,19 +276,21 @@ loud part would begin without anything happening. `Rise` waits for the bass to c
 0.1 to 0.3 s after its first kick. There are never two within ten seconds, and none while the Beat Clock runs. Make less
 of it than of a Drop, because the picture isn't dark before it. In Silk it flashed as long as it was as fast.
 
-**A Rise can have been the Drop.** In a long break the clock can lose the beat and find it again when the bass is just
-back. Then it looks through what it has missed and hears the Drop up to two beats late, after the Rise. Whoever has a
-burst for both asks `u.isDrop(after:)`, which says no then, or everything bursts twice within a second. Whoever has none
-for a Rise asks `SongMoment.isDrop`, or that Drop passes without anything. Such a Drop begins a Section as well, and
-`u.isDropOfRise(after:)` says so, for whoever has changed the scene with the Rise already. A shader that draws something
-for `sinceDrop` asks `u.hadRise` first.
+**A Rise can have been the Drop.** In a long break the clock can lose the beat and find it again when the bass is back.
+Then it looks through what it has missed and hears the Drop after the Rise, up to 16 seconds late, which is as long as
+there is sound of it. Only one that is less than two beats old is worth a burst. Whoever has one for both asks
+`u.isDrop(after:)`, which says no then, or everything bursts twice within a second. Whoever has none for a Rise asks
+`SongMoment.isDrop`, or that Drop passes without anything. Such a Drop begins a Section as well, however late it is, and
+`u.isDropOfRise(after:)` says so. Whoever has changed the scene since the Rise (`u.isSinceRise`) has that of this
+Section already. A shader that draws something for `sinceDrop` and for `sinceRise` asks `u.hadRise` first.
 
 **A Drop can come without a Build.** That happens on a first play, in a song whose bass first comes in after a while:
 `build` is 0 all along, and then there is a `sinceDrop`. The picture isn't dark or drawn together then either, so ask
 what your own Build has done so far, and not whether it is a Drop. Six visualizers flashed on it before anybody had
-looked. And four bars are the least that a First Play takes for a Build, which then gets to 0.24 to 0.33. Five
-visualizers flashed on that. Silk took a third of a rope for a whole one, and 70% of a field flashed. So don't ask
-whether there was a Build but how far it got, and let the Drop grow with that.
+looked. And four bars are the least that a First Play takes for a Build, which then gets to 0.33 at 100 beats a minute
+and to 0.24 at 160, and in a waltz at 140 to 0.21. Five visualizers flashed on that. Silk took a third of a rope for a
+whole one, and 70% of a field flashed. So don't ask whether there was a Build but how far it got, and let the Drop grow
+with that.
 
 `section` counts the Sections so far, and it always counts something. With a map they are the song's
 own. Without one a new one begins with a song, with a Drop and after 16 bars, and where the kicks
@@ -2244,7 +2246,7 @@ in it.
   `longestStep`, what Speed has above 1 counts for half and in the growth for a quarter, and the larger the steps, the
   Trails or the Sensitivity, the less light each petal has. A petal gets nearly dark toward its end, but with long steps
   it doesn't, because then there is one petal on half of the canvas. Gold and teal are as dark as they are because of
-  it, and so is all of Mono. Before that, up to 42% of a 10° field flashed in Mono with long Trails. Now it is 19% at
+  it, and so is all of Mono. Before that, up to 42% of a 10° field flashed in Mono with long Trails. Now it is 22% at
   most, over all sliders and Palettes.
 - **A Drop on top of a Build is where it flashes most.** The rings of the Build are thin and many, and all of them go
   past the same places within a few frames, so they fade on their way out, more with long Trails and high Sensitivity.

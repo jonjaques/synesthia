@@ -212,7 +212,7 @@ struct MeterBridge {
         let u = Self.exact(u)
         let dt = min(max(u.dt, 0), 0.1)
         let isCalm = u.reduceMotion > 0.5
-        let isDrop = u.isDrop(after: sinceDrop)
+        let (isDrop, isDropOfRise) = (u.isDrop(after: sinceDrop), u.isDropOfRise(after: sinceDrop))
         sinceDrop = u.sinceDrop
         // The bass that comes back, where nobody knows of a Drop. It gets all that a Drop gets here, because
         // that is what people have with system audio. It doesn't come out of the dark, so its light is less
@@ -223,7 +223,7 @@ struct MeterBridge {
         play(u, snapshot, dt, isDrop: isDrop || isRise, period: period)
         swingNeedles(u, snapshot, dt)
         count(u, dt, isDrop: isDrop || isRise, period: period)
-        choose(u, dt, isDrop: isDrop, isRise: isRise, period: period)
+        choose(u, dt, isDrop: isDrop, isRise: isRise, isDropOfRise: isDropOfRise, period: period)
 
         var frame = Frame()
         light(u, dt, into: &frame)
@@ -435,7 +435,9 @@ struct MeterBridge {
     /// Bars and mirrored bars take turns. A quiet part gets the display that scrolls, because there is little
     /// to see in the bars then and something in what has just been. A Drop never does: there the past is the
     /// quiet part before it, and all that had just come back was a single row at the bottom.
-    private mutating func choose(_ u: VizUniforms, _ dt: Float, isDrop: Bool, isRise: Bool, period: Float) {
+    private mutating func choose(
+        _ u: VizUniforms, _ dt: Float, isDrop: Bool, isRise: Bool, isDropOfRise: Bool, period: Float
+    ) {
         // The Director brings it on in any part of a song, and not all of them should begin alike.
         if !hasBegun {
             act = max(Int(u.section), 0)
@@ -455,9 +457,14 @@ struct MeterBridge {
         }
         let isCounted = u.clockConfidence >= VizUniforms.leastConfidence
         // Every Drop begins a Section, a frame before it or after it. By the Hits one is only half a minute,
-        // and begins with a kick as the Drop does. Both of them are one change.
+        // and begins with a kick as the Drop does. Both of them are one change. So are a Rise and the Section of its
+        // Drop, when the clock hears that late.
         sinceTurn += dt
-        if let section, u.section != section, sinceTurn > (isCounted ? 2 : 8) { waiting = 0 }
+        if let section, u.section != section, sinceTurn > (isCounted ? 2 : 8),
+            !(isDropOfRise && u.isSinceRise(sinceTurn))
+        {
+            waiting = 0
+        }
         section = u.section
         if isDrop || isRise {
             goOn(isQuiet: false)

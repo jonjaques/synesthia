@@ -261,7 +261,7 @@ nonisolated struct FerroPool {
         sinceScene += dt
         if isFresh {
             scene = next
-        } else if isDropOfRise, sinceScene < 3 {
+        } else if isDropOfRise {
             // The Rise has brought the shot of this Section already.
         } else if isRise || next != section && (knows || sinceScene > 45) {
             scene = max(scene + (isRise ? 1 : next - section), 0)
@@ -281,7 +281,7 @@ nonisolated struct FerroPool {
         if isFresh { drops = max(Int(u.section), 0) } else if isDrop || isRise { drops += 1 }
         go(
             to: max(Int(u.section), 0), knows: u.clockConfidence > 0, isRise: isRise,
-            isDropOfRise: isDropOfRise, dt)
+            isDropOfRise: isDropOfRise && u.isSinceRise(sinceScene), dt)
 
         // Without a Song Map a Drop comes when `build` is at about a half, so all of it has to be there
         // by then.

@@ -893,15 +893,16 @@ struct KaleidoScopeTests {
 
     /// The clock can find the beat a moment after the bass has come back and hear the same Drop once more, which begins a
     /// Section as well. That is one new look and not two.
-    @Test func theClockLeavesTheLookOfARiseAlone() {
+    @Test(arguments: [1, 3.4, 8]) func theClockLeavesTheLookOfARiseAlone(sinceDrop: Float) {
         var scope = KaleidoScope()
         var looks: [Int] = []
+        let rise = 20 * 64, known = rise + Int(sinceDrop * 32) - 12
         for step in 0..<(40 * 64) {
             var u = Self.hits(step, energy: 0.6, level: 0.5)
-            u.riseHit = step == 20 * 64 ? 1 : 0
-            if step >= 20 * 64 + 40 {
+            (u.riseHit, u.sinceRise) = (step == rise ? 1 : 0, step < rise ? 1000 : Float(step - rise) / 64)
+            if step >= known {
                 (u.clockConfidence, u.listens, u.hadRise, u.section) = (1, 1, 1, 1)
-                u.sinceDrop = 1 + Float(step - 20 * 64 - 40) / 32
+                u.sinceDrop = sinceDrop + Float(step - known) / 32
             }
             _ = scope.advance(u)
             if looks.last != scope.color { looks.append(scope.color) }

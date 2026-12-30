@@ -583,6 +583,19 @@ struct StarNurseryTests {
         #expect((after.blaze > 0.1) == (confidence == 0))
     }
 
+    /// The clock can find the beat after that and hear the same Drop once more, many beats late. The part for its Section is
+    /// there already.
+    @Test(arguments: [true, false]) func theClockLeavesThePartOfARiseAlone(hadRise: Bool) {
+        var quiet = Quiet(confidence: 0)
+        _ = quiet.run(12, bass: 0.1, energy: 0.3)
+        _ = quiet.run(8, bass: 0.8, energy: 0.8)
+        #expect(quiet.nursery.here == 1 && !quiet.nursery.isCrossing)
+        (quiet.confidence, quiet.listens, quiet.section) = (1, true, 1)
+        (quiet.sinceDrop, quiet.hadRise) = (16, hadRise)
+        _ = quiet.run(8, bass: 0.8, energy: 0.8)
+        #expect(quiet.nursery.here == (hadRise ? 1 : 2))
+    }
+
     /// By the Hits a Build is only a quiet stretch. A Section in it waits, so that there is still a part to come when
     /// the bass does. It doesn't wait forever, and in a loud stretch not at all.
     @Test func aSectionWaitsInAQuietStretch() {
@@ -630,8 +643,11 @@ struct StarNurseryTests {
         var confidence: Float
         var listens: Bool
         var section: Float = 0
+        var sinceDrop = VizUniforms.farAway
+        var hadRise = false
         private(set) var nursery = StarNursery()
         private var ear = Rise()
+        private var sinceRise = VizUniforms.farAway
 
         init(confidence: Float) { (self.confidence, listens) = (confidence, confidence > 0) }
 
@@ -640,10 +656,13 @@ struct StarNurseryTests {
             (u.dt, u.bpm, u.resolution) = (1.0 / 60, 120, SIMD2(1920, 1200))
             (u.bass, u.energy, u.clockConfidence, u.section) = (bass, energy, confidence, section)
             u.listens = listens ? 1 : 0
-            (u.speed, u.sinceDrop, u.toDrop) = (1, Float(SongMoment.farAway), Float(SongMoment.farAway))
+            (u.speed, u.sinceDrop, u.toDrop) = (1, sinceDrop, VizUniforms.farAway)
+            u.hadRise = hadRise ? 1 : 0
             for _ in 0..<(seconds * 60) {
                 nursery.hasNext = true
                 u.riseHit = ear.comes(bass, energy: energy, u.dt) && confidence == 0 ? 1 : 0
+                sinceRise = u.riseHit > 0.5 ? 0 : sinceRise + u.dt
+                u.sinceRise = sinceRise
                 last = nursery.advance(u, bands: [])
             }
             return last

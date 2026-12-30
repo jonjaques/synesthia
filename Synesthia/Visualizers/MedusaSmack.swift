@@ -506,7 +506,7 @@ nonisolated struct MedusaSmack {
         flood.age += dt
         ebb?.age += dt
         if flood.age > Self.ebbing { ebb = nil }
-        let isDrop = u.isDrop(after: sinceDrop)
+        let (isDrop, isDropOfRise) = (u.isDrop(after: sinceDrop), u.isDropOfRise(after: sinceDrop))
         sinceDrop = u.sinceDrop
         let hasGrid = u.clockConfidence > 0
         let period = 60 / max(u.bpm, 30)
@@ -514,7 +514,11 @@ nonisolated struct MedusaSmack {
         // Before a Drop that is known they hold their breath, but not for a song that somebody has stopped.
         holds = u.toDrop < 2 && !isCalm && quiet < Self.pause
         sinceSection += dt
-        if u.section != section { (section, sinceSection, isNews) = (u.section, 0, true) }
+        if u.section != section {
+            // Where the clock hears the Drop of a Rise late, that has turned the view for this Section already.
+            if isDropOfRise, u.isSinceRise(sinceSection) { moves -= Int(u.section - section) }
+            (section, sinceSection, isNews) = (u.section, 0, true)
+        }
 
         // By the Hits nobody knows of a Drop. But the bass that comes back after a quiet part can be heard, and that
         // is one in most songs.

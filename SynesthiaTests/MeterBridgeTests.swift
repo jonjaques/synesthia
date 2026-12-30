@@ -26,8 +26,9 @@ struct MeterBridgeTests {
         /// it.
         var drop: Double?
         var hasMap = true
-        /// How long ago the bass came back, in seconds.
+        /// How long ago the bass came back, in seconds, and whether the last Drop was that.
         private var sinceRise: Float = 1000
+        var hadRise = false
         /// What the shaders get to see of the past, for the tests that ask them.
         var music: MusicTextures?
 
@@ -111,7 +112,7 @@ struct MeterBridgeTests {
                 tuning: tuning, descriptor: BarsVisualizer.descriptor, resolution: resolution, sinceBuild: 10)
             for (slot, value) in options { u.setParameter(slot, to: value) }
             (u.riseHit, sinceRise) = sinceRise < 0 ? (1, 0) : (0, sinceRise + Float(dt))
-            u.sinceRise = sinceRise
+            (u.sinceRise, u.hadRise) = (sinceRise, hadRise ? 1 : 0)
             let plate = Faceplate(
                 aspect: resolution.x / resolution.y, hasDesk: options[BarsVisualizer.Opt.showDesk] == 1)
             frame = bridge.advance(u, snapshot, on: plate, now: music?.now ?? 0)
@@ -770,6 +771,24 @@ struct MeterBridgeTests {
         #expect(times == [rise])
         let alone = changes(rise: nil)
         #expect(alone.count == 1 && (2.9...3.1).contains(alone.first! - 8), "\(alone)")
+    }
+
+    /// The clock can find the beat after the bass has come back and hear the same Drop once more, some beats late. Its
+    /// Section has the display already.
+    @Test(arguments: [1, 5, 8, 16], [true, false])
+    func theClockLeavesTheDisplayOfARiseAlone(sinceDrop: Double, hadRise: Bool) {
+        var machine = Machine()
+        machine.snapshot.level = 0.5
+        machine.roll(kicksFor: 6)
+        machine.rise()
+        for step in 0..<Int(sinceDrop * 32) - 12 { machine.roll(sinceHit: Double(step % 32) / 64) }
+        let look = machine.look
+        (machine.moment.hasGrid, machine.moment.confidence, machine.moment.strength) = (true, 1, 1)
+        (machine.moment.energy, machine.hadRise, machine.hasMap) = (0.9, hadRise, false)
+        machine.drop = machine.moment.beats - sinceDrop
+        machine.moment.section += 1
+        machine.go(seconds: 4)
+        #expect((machine.look == look) == hadRise)
     }
 
     /// As the Pulse comes, the studio light and the bulbs behind the needles get brighter. A Hit is worth a

@@ -117,9 +117,11 @@ nonisolated struct Oscilloscope {
     private var twin = Spring(value: 0)
     /// Which of the two arrangements the twins of the last Drop had, nil before the first.
     private var arrangement: Int?
-    /// The Section that is showing, nil before the first, and how many times the bass has come back.
+    /// The Section that is showing, nil before the first, how many times the bass has come back, and whether the last
+    /// burst was for that.
     private var section: Float?
     private var comebacks = 0
+    private var isFromComeback = false
 
     /// In a Build how far the figures are closed, how many beats they have been, and how tight the rings are.
     private var circle: Float = 0
@@ -262,23 +264,23 @@ nonisolated struct Oscilloscope {
     private mutating func look(
         for u: VizUniforms, _ pairs: [Intervals.Pair], period: Float, dt: Float
     ) {
-        if SongMoment.isDrop(u.sinceDrop, after: sinceDrop) {
-            if sinceBurst > max(u.sinceDrop, 0.5) + 0.5 {
-                (isDropping, isUnexpected) = (true, circle < 0.5)
-                // On a first play it is known a moment after its beat, and then its notes are known too.
-                change(within: wasAnnounced ? Self.hearing - u.sinceDrop * period : 0)
-            } else if let now = section {
-                // The clock has found the beat right after a `Comeback` and hears the same Drop, up to two beats late.
-                // Its Section has the tube already that this one would bring.
+        if u.sinceDrop < sinceDrop - 0.5, sinceBurst <= max(u.sinceDrop, 0.5) + 0.5 {
+            // The clock has found the beat after a `Comeback` and hears the same Drop, however late. Its Section has the
+            // tube already that this one would bring.
+            if isFromComeback, let now = section {
                 (comebacks, section) = (comebacks - Int(u.section - now), u.section)
             }
+        } else if SongMoment.isDrop(u.sinceDrop, after: sinceDrop) {
+            (isDropping, isUnexpected, isFromComeback) = (true, circle < 0.5, false)
+            // On a first play it is known a moment after its beat, and then its notes are known too.
+            change(within: wasAnnounced ? Self.hearing - u.sinceDrop * period : 0)
         }
         (sinceDrop, wasAnnounced) = (u.sinceDrop, u.toDrop < Self.longAgo)
         // While there is no beat to go by nobody hears one, and the bass that comes back has to do.
         let isBack = comeback.hears(
             pairs[0].loudness, atLeast: 0.3 * loudest, isPlaying: quiet < 0.5, dt: dt)
         if isBack, u.clockConfidence == 0, sinceBurst > 32 {
-            (isDropping, isUnexpected, comebacks) = (true, true, comebacks + 1)
+            (isDropping, isUnexpected, isFromComeback, comebacks) = (true, true, true, comebacks + 1)
             change(within: 0)
         }
         // Mostly on a beat too, and with a new song when that begins.

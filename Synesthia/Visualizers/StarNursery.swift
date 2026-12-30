@@ -231,7 +231,7 @@ nonisolated struct StarNursery {
         let dt = min(max(u.dt, 0), 0.1)
         let isCalm = u.reduceMotion > 0.5
 
-        let isDrop = u.isDrop(after: sinceDrop)
+        let (isDrop, isDropOfRise) = (u.isDrop(after: sinceDrop), u.isDropOfRise(after: sinceDrop))
         sinceDrop = u.sinceDrop
         let isRise = u.riseHit > 0.5 && !isDrop
         let comes = isDrop || isRise
@@ -240,7 +240,7 @@ nonisolated struct StarNursery {
         let force: Float = isDrop && pull > 0.25 ? 1 : 0.7
         let gone = Float(spin(u, Double(dt), isCalm: isCalm) * 60 / Double(max(u.bpm, 1)))
 
-        change(u, dt, blows: comes ? force : 0, isCalm: isCalm)
+        change(u, dt, blows: comes ? force : 0, isDropOfRise: isDropOfRise, isCalm: isCalm)
         send(u, dt, isCalm: isCalm)
         for (index, wave) in waves.enumerated() {
             let at = Self.reach(wave.age), isNew = wave.part == next && front > 0
@@ -347,13 +347,16 @@ nonisolated struct StarNursery {
     }
 
     /// The front of another part sets out, or goes on.
-    private mutating func change(_ u: VizUniforms, _ dt: Float, blows: Float, isCalm: Bool) {
+    private mutating func change(
+        _ u: VizUniforms, _ dt: Float, blows: Float, isDropOfRise: Bool, isCalm: Bool
+    ) {
         sinceChange += dt
         most = max(u.energy, most - dt / 180)
         let isOther = section != nil && section != u.section
         section = u.section
-        // The Section that a Drop begins can be counted a moment before it or after it.
-        if isOther, sinceChange > 4, front == 0 { due = 0 }
+        // The Section that a Drop begins can be counted a moment before it or after it, and much later where the clock hears
+        // the Drop of a Rise late.
+        if isOther, sinceChange > 4, front == 0, !(isDropOfRise && u.isSinceRise(sinceChange)) { due = 0 }
         due? += dt
         if blows > 0 {
             if front == 0, hasNext { (front, sinceChange) = (0.02, 0) }

@@ -210,7 +210,8 @@ struct FrameComposer {
     /// Whether a Rise has stood for this Drop already, see `VizUniforms.hadRise`. One that comes after the Rise is
     /// another one. A Drop that is heard while its beat is still on begins at 0, and that beat can have begun half a beat ago.
     private mutating func hearDrop(_ moment: SongMoment) {
-        if SongMoment.isDrop(moment.sinceDrop, after: sinceDrop) {
+        // However late it is heard. `SongMoment.isDrop` only has those that are still worth a burst.
+        if moment.sinceDrop < sinceDrop - 0.5 {
             hadRise = Double(sinceRise) < max(moment.sinceDrop, 0.5) * moment.period + 0.1
         }
         sinceDrop = moment.sinceDrop
