@@ -525,13 +525,16 @@ nonisolated struct RingFlight {
         let first = (count - Double(u.beatInBar)) * perBeat
         let isOff = hasBars && abs(first + offset - (first + offset).rounded()) > 0.01
         if grid != perBeat || isOff {
-            // On to the next place where a ring fits to the Count, and never back.
+            // The nearest place where a ring fits to the Count. When it was always the next one, the camera went past
+            // four rings in a second where the clock found the beat right after a Drop, and half of a field flashed.
             let fraction = hasBars ? first.rounded(.up) - first : 0
-            offset = (road - place - fraction).rounded(.up) + fraction
+            offset = (road - place - fraction).rounded() + fraction
             lag = place + offset - road
             grid = perBeat
         }
-        road = place + offset - lag
+        // It never goes back. If that place is behind it, it goes slowly until the Count is there.
+        let least = lag < -0.01 ? Double(u.bpm) / 240 * perBeat * dt : 0
+        road = max(road + least, place + offset - lag)
     }
 
     private func follow(_ value: inout Float, _ target: Float, up: Float, down: Float, _ dt: Float) {

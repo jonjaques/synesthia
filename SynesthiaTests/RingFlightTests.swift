@@ -356,6 +356,38 @@ struct RingFlightTests {
         }
     }
 
+    /// Where the clock finds the beat, the next ring can be anywhere. The camera waits for it or hurries, whichever
+    /// is less, and is on the beat soon after. With a whole ring more in the second after a Drop, the tunnel flashed.
+    @Test(arguments: Array(stride(from: 0.0, to: 1, by: 0.125)), [1, 0.5])
+    func theClockTakesOverGently(phase: Double, speed: Double) {
+        var flight = Flight()
+        flight.speed = speed
+        for step in 0..<(5 * 64) {
+            flight.roll(sinceHit: (Double(step) / 64).truncatingRemainder(dividingBy: 0.47))
+        }
+        var known = Flight().moment
+        (known.beats, known.pulses) = (100 + phase, flight.moment.pulses)
+        flight.moment = known
+        flight.go()
+        let (perBeat, start) = (RingFlight.rings(speed: Float(speed)).perBeat, flight.way)
+        for _ in 0..<64 {
+            flight.go()
+            #expect(flight.step > 0)
+        }
+        // Two beats of this song.
+        #expect(abs(flight.way - start - 2 * perBeat) < 0.55, "\(flight.way - start) rings")
+        var before = flight.moment.beats
+        for step in 0..<(6 * 64) {
+            flight.go()
+            defer { before = flight.moment.beats }
+            guard step > 3 * 64, flight.moment.beats.rounded(.down) > before.rounded(.down) else { continue }
+            // As the beat falls a ring is right at the camera, or half of the way to it at half the Speed.
+            let left =
+                (flight.rings[0].depth - RingFlight.nearest) / (flight.rings[1].depth - flight.rings[0].depth)
+            #expect(abs((Double(left) / perBeat).remainder(dividingBy: 1)) < 0.1, "\(left)")
+        }
+    }
+
     /// A Float can't tell the frames of a beat apart after a day.
     @Test func itIsAsSmoothAfterADay() {
         var (fresh, late) = (Flight(), Flight())
