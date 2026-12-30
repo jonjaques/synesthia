@@ -700,34 +700,29 @@ struct RingFlightTests {
         }
     }
 
-    /// The other hand can be reached through no twist at all or through half of the way from corner to corner, and the
-    /// shorter way is taken. With little Twist the half is far, and on a Drop every edge went past the same places
-    /// several times on its way there.
-    @Test(arguments: [0.1, 0.25, 0.5, 0.7, 1, 2], [false, true])
-    func theOtherHandIsReachedByTheShorterWay(twist: Double, hasBuild: Bool) {
+    /// What a Build has wound up springs to the other hand, through no twist at all with little Twist and otherwise through
+    /// half of the way from corner to corner. Through the half it is far with little Twist, and every edge went past the
+    /// same places several times. Through none all rings stand alike for a moment, and circles flashed. So did everything
+    /// that turned without a Build.
+    @Test(arguments: [0.1, 0.25, 0.5, 0.7, 1, 2, 3], [false, true])
+    func aDropTakesTheRightWayToTheOtherHand(twist: Double, hasBuild: Bool) {
         var flight = Flight()
         flight.options = ["twist": twist]
         if hasBuild { flight.drop = 16 }
         for _ in 0..<(16 * 32 - 1) { flight.go() }
-        // Once to the other hand and once back, eight beats each.
-        for hand in [Float(-1), 1] {
-            let start = shape(flight).twist
-            var (last, way, net) = (start, Float(0), Float(0))
-            for step in 0..<(8 * 32) {
-                if !hasBuild { flight.moment.sinceDrop = Double(step) / 32 }
-                flight.go()
-                let now = shape(flight).twist
-                let part = (now - last).remainder(dividingBy: 1)
-                (last, way, net) = (now, way + abs(part), net + part)
-            }
-            let rest = RingFlight.twisted(RingFlight.twist * Float(twist))
-            #expect(abs((last - hand * rest).remainder(dividingBy: 1)) < 0.01)
-            let direct = abs((hand * rest - start).remainder(dividingBy: 1))
-            #expect(abs(net) < direct + 0.15 && way < abs(net) + 0.1, "\(way) and \(net) for \(direct)")
-            if hasBuild { break }
-            flight.moment.sinceDrop = SongMoment.farAway
-            for _ in 0..<32 { flight.go() }
+        let start = shape(flight).twist
+        var (last, way, net) = (start, Float(0), Float(0))
+        for step in 0..<(8 * 32) {
+            if !hasBuild { flight.moment.sinceDrop = Double(step) / 32 }
+            flight.go()
+            let now = shape(flight).twist
+            let part = (now - last).remainder(dividingBy: 1)
+            (last, way, net) = (now, way + abs(part), net + part)
         }
+        let rest = RingFlight.twisted(RingFlight.twist * Float(twist))
+        let wanted = !hasBuild ? rest - start : twist < 0.6 ? -rest - start : 1 - rest - start
+        #expect(abs(net - wanted) < 0.02, "\(net) and not \(wanted)")
+        #expect(way < abs(net) + 0.15, "it goes there and doesn't turn around, \(way) for \(net)")
     }
 
     /// Less Sensitivity is less light on a Drop, and more in the glass itself up to there. All of it, out of

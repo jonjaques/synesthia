@@ -199,7 +199,9 @@ nonisolated struct RingFlight {
             blaze = max(blaze, bounce)
             // Its light is on the rings now. What faded in the opening looked like a ball of steel.
             star = 0
-            if u.p0 > 0.02 { isOtherHand.toggle() }
+            // Only what a Build has wound up springs to the other hand. Without one that was the longest way of all, and
+            // a third of a field flashed.
+            if wound > 0.25 { isOtherHand.toggle() }
             if !isCalm {
                 // The rings that one shoots past. The road is that far behind at once, and catches up. It is
                 // a whole bar of them, so that the thick ones still go past on the first of one.
@@ -230,14 +232,14 @@ nonisolated struct RingFlight {
         let bounces = sinceBounce < 2 && !isCalm
         let tight = wound * (isCalm ? 0.5 : 1)
         // A whole way from corner to corner looks like none. So the other hand can be reached through no twist at all or
-        // through half of the way, and whichever is shorter from here is taken. It always went through the half once,
-        // which is far with little Twist: on a Drop all edges crossed the same places several times, and 40% of a
-        // field flashed. Where it comes to rest decides that, or it would turn around when a Build lets go.
+        // through half of the way. Through none all rings stand alike for a moment, and with circles 45% of a field
+        // flashed. Through the half it is far where there is little Twist: all edges crossed the same places several
+        // times, and that was 40%.
         let hand: Float = isOtherHand ? -1 : 1
         twisted.value -= twisted.value.rounded(.down)
-        let rest = hand * Self.twisted(Self.twist * u.p0)
-        let whole = (twisted.value - rest).rounded()
-        let twist = whole + hand * Self.twisted(Self.twist * u.p0 * (1 + 1.5 * tight))
+        let cut: Float = u.p0 < 0.6 ? 0.5 : 0.05
+        let isPast = isOtherHand ? twisted.value > cut : twisted.value > 1 - cut
+        let twist = (isPast ? 1 : 0) + hand * Self.twisted(Self.twist * u.p0 * (1 + 1.5 * tight))
         let wide = isCalm ? 0 : 0.2 * bounce * exp(-sinceBounce / 1.2)
         let apartNow = (1.3 - 0.3 * full) * (1 - 0.52 * tight) * (1 + wide)
         if isNew { (twisted.value, spaced.value) = (twist, apartNow) }

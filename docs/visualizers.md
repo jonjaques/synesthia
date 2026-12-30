@@ -501,9 +501,10 @@ and other colors.
 - **On a Drop** a whole bar of rings rushes past within half a second, and light comes up in all of the glass at once,
   in three tenths of a second. The canvas is then more than twice as bright as right before. Next to a loud passage it
   is 1.5 to 1.8 times as bright in house and drum and bass, and 1.15 times in the waltz. After half a second the rings
-  stand further apart than they do in the verse, they come together again over the next few beats, and the tunnel is
-  twisted the other way. Where only the Hits lead, the bass that comes back (`riseHit`) stands in for the Drop with a
-  smaller light, and four rings rush past.
+  stand further apart than they do in the verse, they come together again over the next few beats, and after a Build the
+  tunnel is twisted the other way. Without one it stays as it is, because a third of a field flashed when it turned
+  there from the usual Twist. Where only the Hits lead, the bass that comes back (`riseHit`) stands in for the Drop with
+  a smaller light, and four rings rush past.
 - **A Section changes the outline**: triangle, square, star, hexagon. The change starts in front and runs into the
   depth, 18 rings in a second. If the next Section comes during that, it waits. Three ways through the colors take
   turns with them: from magenta to mint as in the icon, from indigo over red to gold, and from blue over pink to ice.
@@ -539,10 +540,11 @@ What the next person mustn't undo:
   dark frames before the light. In 0.2 s, with glass that got thick in 0.1 s, it passed at both ends of every slider and
   in the middle, and was a 15 in the waltz with Speed at 0.4. Which rings are where when a Drop comes depends on Speed,
   so a Drop that only just passes somewhere fails somewhere else.
-- **To the other hand it goes by the shorter way.** With the usual Twist that is through half of the way from corner to
-  corner after a Build with a Song Map, and through no twist at all otherwise. With more Twist it is the half more
-  often, and with little Twist never. As long as it always went through the half, each edge turned past the same places
-  several times on a Drop. With Twist between 0.1 and 0.4 that was 40% of a 10° field, and at 0 and at 3 nothing.
+- **Only what a Build has wound up springs to the other hand**, and not every way there is a good one. With Twist below
+  0.6 that is through no twist at all, and otherwise through half of the way from corner to corner. As long as it always
+  went through the half, each edge turned past the same places several times on a Drop. With Twist between 0.1 and 0.4
+  that was 40% of a 10° field, and at 0 and at 3 nothing. Through no twist all rings stand alike for a moment, and with
+  circles that was 45%.
 - **A Drop doesn't come out of the dark.** Two beats of darkness before it made the light look twice as strong, but
   down and then up is a flash to macOS as well, 75 to 95 of 100 in the waltz with its map. For the same reason a Build
   fills the tunnel (`0.8 * wound` in `full`): a quiet one was thin rims on black up to the last frame. With Sensitivity
@@ -774,9 +776,10 @@ from has none of it, so nothing the music does is smeared.
   it everything gets darker, the stars go out one after the other, and the camera leans in. With a Song Map
   half of all that is left for the last 14 beats (`late`): then the old star goes out, and the lump gets white
   hot inside. On a first play nobody knows how long a Build takes, so there most of it comes early.
-- **A Drop is a star that is born there.** The lump goes up in smoke in its light, a torn shell runs out from
-  it, and with that goes the front of the new part, which takes the place of the old one. That stays dark
-  until the front is there. The star blows a cavity, which stays for the whole Section.
+- **A Drop is a star that is born there.** The lump goes up in smoke in its light, a torn shell runs out from it, and
+  with that goes the front of the new part, which takes the place of the old one. That stays dark until the front is
+  there. The star blows a cavity, which stays for the whole Section. If no Build came before the Drop, the old part is
+  still bright, so the star has 0.7 of its light. With all of it a third of a 10° field flashed in the veil.
 - **Where only the Hits lead there is no Drop.** There [`Rise`](../Synesthia/Visualizers/Rise.swift) hears the
   bass come back, and that brings a star too, with 0.7 of the light. Nothing falls together before it, so
   whatever is quieter than what came before is darker instead.
