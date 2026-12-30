@@ -221,6 +221,7 @@ nonisolated struct NightRide {
         // Without a Song Map a Drop comes when `build` is at about a half, so the sun has to be gone
         // by then.
         let build = simd_smoothstep(0.04, 0.55, u.build)
+        let hasBuild = dark > 0.25
         follow(&dark, build, up: 0.5, down: 0.12, dt)
         frame.dark = dark
 
@@ -228,7 +229,7 @@ nonisolated struct NightRide {
         if isDrop && !isCalm {
             // Without a Build it is up here already, and the whole push took the lines of the road past the same places
             // so often that they flashed.
-            let push: Float = dark > 0.25 ? 1 : 0.7
+            let push: Float = hasBuild ? 1 : 0.7
             cameraHeight.velocity += 5.5 * push
             lens.velocity -= 4 * push
         }

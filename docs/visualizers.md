@@ -267,9 +267,12 @@ loud part would begin without anything happening. `Rise` waits for the bass to c
 0.1 to 0.3 s after its first kick. There are never two within ten seconds, and none while the Beat Clock runs. Make less
 of it than of a Drop, because the picture isn't dark before it. In Silk it flashed as long as it was as fast.
 
-**A Drop can come without a Build.** That happens on a first play, in a song whose bass first comes in after a while: `build`
-is 0 all along, and then there is a `sinceDrop`. The picture isn't dark or drawn together then either, so ask what your own
-Build has done so far, and not whether it is a Drop. Six visualizers flashed on it before anybody had looked.
+**A Drop can come without a Build.** That happens on a first play, in a song whose bass first comes in after a while:
+`build` is 0 all along, and then there is a `sinceDrop`. The picture isn't dark or drawn together then either, so ask
+what your own Build has done so far, and not whether it is a Drop. Six visualizers flashed on it before anybody had
+looked. And four bars are the least that a First Play takes for a Build, which then gets to 0.24 to 0.33. Whatever
+asks whether there was one has to pass there as well: with a third of a rope Silk took it for a whole one, and 70%
+flashed.
 
 `section` counts the Sections so far, and it always counts something. With a map they are the song's
 own. Without one a new one begins with a song, with a Drop and after 16 bars, and where the kicks
@@ -1331,13 +1334,14 @@ folded they lie close and it is bright. The light is worked out and not collecte
   apart. Every beat makes the rope a little tighter and runs along it from one end to the other, as light and
   as a small hump. The last four beats before a Drop that a Song Map knows of pull at it. Without all that, the last
   seconds of a Build stood still.
-- **By the Hits there is a Drop as well.** A shipped app doesn't hear of one in system audio, and has no Build. So
-  `riseHit` says when the bass comes back after a quieter stretch. That opens the cloth, throws it toward the camera and
-  brings another figure, a tenth of a second after the first kick. It takes a second and a half, and a Drop out of a
-  rope half of one. When both were as fast, the edges of the open cloth flashed on up to 41% of a 10° field, in Mono at
-  480 × 480. A Drop without a Build on a first play has no rope either, and is slower still (`withoutBuild`), because
-  there the figure changes at once. As fast as out of a rope it was 41% with nothing changed and 95% in Mono with little
-  Speed.
+- **By the Hits there is a Drop as well.** A shipped app doesn't hear of one in system audio, and has no
+  Build. So `riseHit` says when the bass comes back after a quieter stretch. That opens the cloth, throws it
+  toward the camera and brings another figure, a tenth of a second after the first kick. It takes a second and
+  a half, and a Drop out of a rope half of one. When both were as fast, the edges of the open cloth flashed on
+  up to 41% of a 10° field, in Mono at 480 × 480. A Drop without a Build on a first play has no rope either,
+  and is slower still (`withoutBuild`). As fast as out of a rope it was 41% with nothing changed and 95% in
+  Mono with little Speed. After a Build of only four bars there is hardly a rope yet, so the Drop is something
+  between the two, and the next figure takes its time. When it didn't, 70% flashed with much Spin.
 - **Figures change with a bar**, every four of them and not before seven seconds, and with a new Section. If one of
   those is close, the cloth waits for it, since it can tell from `sectionPhase` how many beats are left. If it comes
   in the middle of a change, it takes that for its own. Otherwise there would be two within a few bars. There
@@ -2224,7 +2228,7 @@ in it.
   with four folds (21), a Drop that comes without a Build (25), and the waltz at 51 s by the Hits with Sensitivity 0.2
   to 0.3 in Mono (13), where the next look, its front and the burst all begin in one frame. That is why the throw is
   slower where no Build came before it (`risePace`), and so are the front of a Rise (`riseFront`) and that of a Section
-  with neither (`usualFront`). KALEIDOHIGH
+  with neither (`usualFront`). The highest now is 6, the house at 32 s in Mono with Spokes at 2.
 - **Less Sensitivity is less movement and not less light.** The figures are followed without it, and it comes in where
   they are used. When it was in what is followed, turning it down made the picture twice as bright for seconds.
 - **The petals side by side are stripes**, and nothing measures
@@ -3334,11 +3338,12 @@ make visualizers ARGS=--help
 - **Beat and flashing are measured twice**, with the Beat Clock and by the Hits alone ("by Hits"). For
   flashing every Pulse is as strong as it can get ("strongest"), because the next song may have that
   much energy all the way through.
-- **Flashing is also looked for in the last six seconds of three Builds and the Drops after them**, and there once more
-  "with a map". Only with a Song Map does `build` get to 1, and only then does `toDrop` say anything. And once more
-  "without a Build", at 480 × 480. That is a song on its first play whose bass first comes in after a while: there is a
-  Drop, and `build` has been 0 all the time. None of the test songs has one, so the tool takes the Build away from those
-  that they have.
+- **Flashing is also looked for in the last six seconds of three Builds and the Drops after them**, and there
+  once more "with a map". Only with a Song Map does `build` get to 1, and only then does `toDrop` say
+  anything. And once more "without a Build", at 480 × 480. That is a song on its first play whose bass first
+  comes in after a while: there is a Drop, and `build` has been 0 all the time. None of the test songs has
+  one, so the tool takes the Build away from those that they have. "With a short Build" is the same with one
+  that began only four bars before the Drop.
 - **Red counts by two definitions**, whichever finds more. WCAG 2.2 goes by how far a color moves in
   the CIE diagram, and WCAG 2.0 by how much red comes and goes. Each finds a strobe that the other one
   misses ([Red close to black](plans/09-synesthia-2/measurements.md#red-close-to-black)).
@@ -3358,12 +3363,14 @@ make visualizers ARGS=--help
   that is in Rain's picture in the second round of the house song lit up a third of a 10° field with every stroke of a
   roll, and Event Horizon's camera dived into its disk by the Hits as it does on a Drop. Both had passed
   everything else.
-- **macOS's detector is only right while nothing else uses the GPU.** Then it says the same about the same frames every
-  time, to the last digit. Next to other measurements it said anything from 0 to 32 of 100 about frames that are a 0,
-  and 0 to 18 about an 18, so there neither a miss nor a pass counts. How busy the CPU is doesn't matter. The tool asks
-  two that take turns with every frame. If they don't agree, it draws the passage again, up to four times, until they
-  have said the same twice in a row. If they never do, that is a 100 of 100, and the log says that something else used
-  the GPU: quit whatever draws. A 100 without that is a flash, or a picture that macOS can't judge.
+- **macOS's detector is only right while nothing else uses the GPU.** Then it says the same about the same frames
+  every time, to the last digit. Next to other measurements it said anything from 0 to 32 of 100 about frames that
+  are a 0, and 0 to 18 about an 18, so there neither a miss nor a pass counts. How busy the CPU is doesn't matter.
+  The tool asks two that take turns with every frame. If they don't agree, it draws the passage again, up to four
+  times, until they have said the same twice in a row. If they never do, that is a 100 of 100, and the terminal says
+  that something else used the GPU. It isn't in the report. A 100 without that is a flash, or a picture that macOS
+  can't judge. That they agree is no proof, because both can miss the same flash. So quit whatever draws before a
+  whole run.
 - **`flashes.jpg` shows where it flashes**, for the second of each passage in which it flashes most, and
   for only the worst passage of each Palette and slider. Red is too often. The remedy is under
   [Showing the beat](#showing-the-beat).

@@ -3,7 +3,7 @@ import Foundation
 
 /// Where the music is at every moment of a test song, as `FrameComposer` gets it from the app.
 nonisolated struct Timeline {
-    enum Kind {
+    enum Kind: Hashable {
         /// The song is heard for the first time. The app's own listener and `SongFollower` say where the music is, and
         /// the stored Readings are what they go by. A Pulse is as strong as the energy lets it be.
         case clock
@@ -18,6 +18,10 @@ nonisolated struct Timeline {
         /// whose bass first comes in after a while does, as long as nobody has a map of it: a Build is the bass staying
         /// away, and what was never there can't.
         case strongestWithoutBuild
+        /// The same as `strongest`, and every Build only gets as far as this before its Drop. Four bars are the least
+        /// that a First Play takes for one, and it says 0.33 after them at 100 beats a minute and 0.22 at 160. The
+        /// test songs have none under 0.34.
+        case strongestWithShortBuild(Double)
         /// The app's own `SongClock` as a shipped build has it for system audio, where only the Hits lead.
         case hits
     }
@@ -76,6 +80,29 @@ nonisolated struct Timeline {
                 step.build = 0
                 return step
             })
+    }
+
+    /// As if every break had begun later. A Build on a first play is always the same curve (`DropEar.build`).
+    func withShortBuilds(upTo height: Double) -> Timeline {
+        var steps = steps
+        var begin = 0
+        while let drop = steps.indices.dropFirst(begin + 1).first(where: {
+            SongMoment.isDrop(steps[$0].sinceDrop, after: steps[$0 - 1].sinceDrop)
+        }) {
+            let full = steps[drop - 1].build
+            let isLonger = full > height
+            let later = isLonger ? (0.6 - height) / (0.6 - full) : 1
+            for step in begin..<drop { steps[step].build = max(0.6 - later * (0.6 - steps[step].build), 0) }
+            // It takes a moment to go.
+            var last = full
+            begin = drop
+            while begin < steps.count, steps[begin].build > 0, steps[begin].build <= last {
+                last = steps[begin].build
+                steps[begin].build *= isLonger ? height / full : 1
+                begin += 1
+            }
+        }
+        return Timeline(steps: steps)
     }
 
     /// `lap` is how often the song has been over already. The Count goes on then, as it does in the app.

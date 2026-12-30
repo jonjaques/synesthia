@@ -76,9 +76,17 @@ that begin at 37.9 and 32.8 begin with a Drop.
 1. **On the beat.** In every passage the beat share is at least 0.40, and the 50 ms with the most
    change begin within 50 ms of a true beat.
 2. **No flashing** in the passages, by [all four limits](measurements.md#flashing). It also passes
-   at 480 × 480, because a small window is harder, and there in every Palette and with each slider at either end. In the Builds each slider also passes at a quarter, half and three quarters of the way to each end. The passages come at different times after launch, up to fifty minutes. Two of macOS's detectors look at every frame in turns. If they don't agree, something else was using the GPU, and the tool draws the passage again, up to four times. If they never agree, it counts as 100. The passages also pass without the clock, as
+   at 480 × 480, because a small window is harder, and there in every Palette and with each slider at
+   either end. In the Builds each slider also passes at a quarter, half and three quarters of the way
+   to each end. The passages come at different times after launch, up to fifty minutes. Two of macOS's
+   detectors look at every frame in turns. If they don't agree, something else was using the GPU, and
+   the tool draws the passage again, up to four times, until they have said the same twice in a row. If
+   they never do, it counts as 100. The passages also pass without the clock, as
    [a shipped build](../09-synesthia-2.md#without-the-clock) draws system audio. So do the last six
-   seconds of three Builds with the Drops after them, with the clock, without it and in a song that has a map, and Drops that have no Build before them. In those Builds every end of a slider passes in Mono as well.
+   seconds of three Builds with the Drops after them, with the clock, without it and in a song that has
+   a map, and Drops that have no Build before them or only four bars of one. In those Builds every end of
+   a slider passes in Mono as well. And all three songs pass by our own counts from beginning to end,
+   twice without a break, at 480 × 480 with the clock and at 2560 × 720 without it.
 3. **All three thirds of the spectrum.** With the bass, the middle or the treble filtered out of the
    sound, the busiest twentieth of the picture changes by at least 3% in every passage. The filters
    cut at 240 Hz and at 2 kHz, the clock and the song stay as they are, and the automatic gain is

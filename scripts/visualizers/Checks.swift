@@ -113,6 +113,8 @@ final class Examiner {
     nonisolated static let lateness = 0.05
     nonisolated static let flashing = 0.25
     nonisolated static let detected = 10.0
+    /// How far a Build of four bars gets on a first play, at 125 beats a minute.
+    static let shortBuild = 0.28
 
     private typealias Change = (name: String, tune: (inout VisualizerTuning) -> Void)
 
@@ -175,15 +177,16 @@ final class Examiner {
         func look(_ kind: Timeline.Kind) throws -> [(String, Impression)] {
             try watch(passages(kind), 480, 480, kind)
         }
-        let (strongest, byHits, withMap, withoutBuild) = (
+        let (strongest, byHits, withMap, withoutBuild, shortBuild) = (
             try look(.strongest), try look(.hits), try look(.strongestWithMap),
-            try look(.strongestWithoutBuild)
+            try look(.strongestWithoutBuild), try look(.strongestWithShortBuild(Self.shortBuild))
         )
         report(strongest, at: "480 × 480")
         report(byHits, at: "480 × 480, by Hits")
         report(withMap, at: "480 × 480, with a map")
         report(withoutBuild, at: "480 × 480, without a Build")
-        picture(strongest + byHits + withMap + withoutBuild, at: "480 × 480")
+        report(shortBuild, at: "480 × 480, with a short Build")
+        picture(strongest + byHits + withMap + withoutBuild + shortBuild, at: "480 × 480")
     }
 
     /// Where flashing is looked for. With a map only in the Builds, because that is where it makes a difference.
@@ -191,7 +194,7 @@ final class Examiner {
         switch kind {
         case .clock: Passage.all
         case .strongest, .hits: Passage.all + Passage.builds
-        case .map, .strongestWithMap, .strongestWithoutBuild: Passage.builds
+        case .map, .strongestWithMap, .strongestWithoutBuild, .strongestWithShortBuild: Passage.builds
         }
     }
 
@@ -207,6 +210,7 @@ final class Examiner {
             case .map: ", with a map"
             case .strongestWithMap: ", strongest with a map"
             case .strongestWithoutBuild: ", strongest without a Build"
+            case .strongestWithShortBuild: ", strongest with a short Build"
             }
         return try passages.map { passage in
             (
@@ -242,6 +246,7 @@ final class Examiner {
                 ("", .strongest, passages(.strongest)), (", by Hits", .hits, passages(.hits)),
                 (", with a map", .strongestWithMap, passages(.strongestWithMap)),
                 (", without a Build", .strongestWithoutBuild, passages(.strongestWithoutBuild)),
+                (", with a short Build", .strongestWithShortBuild(Self.shortBuild), Passage.builds),
             ])
     }
 
@@ -259,6 +264,7 @@ final class Examiner {
                 ("", .strongest, Passage.all), (", by Hits", .hits, passages(.hits)),
                 (", with a map", .strongestWithMap, passages(.strongestWithMap)),
                 (", without a Build", .strongestWithoutBuild, passages(.strongestWithoutBuild)),
+                (", with a short Build", .strongestWithShortBuild(Self.shortBuild), Passage.builds),
             ])
         let lightest = Palettes.names[Shot.lightest]
         try watchSmallWindow(
@@ -275,6 +281,7 @@ final class Examiner {
                 ("", .strongest, Passage.builds), (", by Hits", .hits, Passage.builds),
                 (", with a map", .strongestWithMap, Passage.builds),
                 (", without a Build", .strongestWithoutBuild, Passage.builds),
+                (", with a short Build", .strongestWithShortBuild(Self.shortBuild), Passage.builds),
             ])
     }
 

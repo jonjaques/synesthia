@@ -149,27 +149,30 @@ Builds with a map found five more failures, Builds by the Hits three and sliders
 in the visualizer. Holidays was the closest to the limit. With its fire in blue and silver it got exactly 25% after
 the Drop of the house in a song with a map, and that passage the tool only plays without one.
 
-**The last whole run** was on December 29 with commit c9c915e, and later ones for the six visualizers that changed after it.
-GPU time and memory were measured one visualizer after another with nothing else running. Beat, flashing, bands and
-brightness are counted in the pixels and don't depend on how busy the Mac is, so up to eight of those ran at a time, with a
-copy of the tool that doesn't take turns. macOS's detector is only right while nothing else uses the GPU. That came out in
-this run, and it means that its answers from busy days before were worth nothing in either direction. So all that it is asked
-in a whole run was asked again on a quiet Mac, for all 22, and every slider at a quarter, half and three quarters of the way to each of its ends as well: DETECTOR_PASSAGES
-passages. It found six that had passed before, all of them in the moment of a Drop or, by the Hits, of a new Section or of the bass
-that comes back. They are repaired:
+**The last whole run** was on December 29 with commit c9c915e, and later ones for the nine visualizers that changed
+after it (Night Drive, Event Horizon, Bars, Lissajous, Kaleido, Medusa, Spectrum Tunnel, Nebula and Silk). GPU time and
+memory were measured one visualizer after another with nothing else running. Beat, flashing, bands and brightness are
+counted in the pixels and don't depend on how busy the Mac is, so up to eight of those ran at a time, with a copy of the
+tool that doesn't take turns. macOS's detector is only right while nothing else uses the GPU. That came out in this run,
+and it means that its answers from busy days before were worth nothing in either direction. So all that it is asked in a
+whole run was asked again on a quiet Mac, for all 22, and every slider at a quarter, half and three quarters of the way
+to each of its ends as well: DETECTOR_PASSAGES passages. It found six that had passed before, all of them in the moment
+of a Drop or, by the Hits, of a new Section or of the bass that comes back. They are repaired:
 
-| macOS's detector, of 100 (limit 10) |                                                                        Before |     Now |
-| ----------------------------------- | ----------------------------------------------------------------------------: | ------: |
-| Event Horizon                       |                                          18 with Disk Size at 0.5, 43 in Mono | 2 and 4 |
-| Lissajous                           |                         14 by the Hits, 41 in Mono, 47 without the grid there |    LISS |
-| Bars                                |                               26 with Sensitivity at 0.4, 8 at its end of 0.2 |    BARS |
-| Kaleido                             |   24 with Sensitivity at 0.2 in Mono and 21 with four folds, both by the Hits | KALEIDO |
-| Spectrum Tunnel                     |                                 15 with Speed at 0.4, and nothing at its ends |  TUNNEL |
-| Medusa                              | 46 with Sensitivity at 0.4 in a song with a map, and nothing at 0.35 and 0.45 |  MEDUSA |
+| macOS's detector, of 100 (limit 10) |                                                                        Before |       Now |
+| ----------------------------------- | ----------------------------------------------------------------------------: | --------: |
+| Event Horizon                       |                                          18 with Disk Size at 0.5, 43 in Mono |   2 and 4 |
+| Lissajous                           |                14 by the Hits, 41 in Mono, 47 there with the Option Grid at 0 | at most 5 |
+| Bars                                |                               26 with Sensitivity at 0.4, 8 at its end of 0.2 | at most 6 |
+| Kaleido                             |   24 with Sensitivity at 0.2 in Mono and 21 with four folds, both by the Hits | at most 6 |
+| Spectrum Tunnel                     |                                 15 with Speed at 0.4, and nothing at its ends | at most 4 |
+| Medusa                              | 46 with Sensitivity at 0.4 in a song with a map, and nothing at 0.35 and 0.45 | at most 4 |
 
-Our own counts found one more place between the ends, in Spectrum Tunnel: with Twist at 0.25, 41% of a 10° field flashed on
-the first Drop of the drum and bass. It is TWIST now. And Drops that come without a Build, which no test song has, are played
-now. Two visualizers flashed with those, Lissajous (43 of 100) and Kaleido (25), and don't any more.
+Our own counts found one more place between the ends, in Spectrum Tunnel: with Twist at 0.25, 41% of a 10° field flashed
+on the first Drop of the drum and bass. It is 13% at most there now. And Drops that come without a Build, which no test
+song has, are played now. Six visualizers flashed with those and don't any more: Lissajous (43 of 100 from macOS's
+detector) and Kaleido (25), and by our own counts Spectrum Tunnel (34% of a 10° field), Nebula with its brightest
+beginning (34%), Night Drive (30%) and Silk (41 to 95%).
 
 The numbers of all 22 are in [the table further down](#8b-11-and-16-the-other-new-visualizers).
 
@@ -330,16 +333,18 @@ where 0.90 is the limit. That is no drift: every round shows other figures.
 
 **Laser Show** has somebody at the desk: seven cues, one for each bar, and every laser one step further on every beat. A
 Section has cues, colors and a clip on the LED wall of its own. A Build closes the beams to a few narrow bundles, and a
-Drop opens all of them at once. It dances the most of all, so it follows the Hits as well as it can (0.18 at worst).
-Its builder also found that `Rise`, which hears a Drop where nobody knows of one, could go off by itself early in a
-song. With what Ferrofluid's builder found out it now hears every Drop of the three test songs. Rain's found that with Reduce
-Motion nobody ever heard one, because the bass is smoothed then. So each visualizer no longer has a `Rise` of its own: the
-canvas has one, takes the Analyzer's bass, and says so in `riseHit`.
+Drop opens all of them at once. It dances the most of all, so it follows the Hits as well as it can (0.18 at worst outside
+of the Builds, and 0.06 in one). Its builder also found that `Rise`, which hears a Drop where nobody knows of one, could
+go off by itself early in a song. With what Ferrofluid's builder found out it now hears every Drop of the three test
+songs. Rain's found that with Reduce Motion nobody ever heard one, because the bass is smoothed then. So each visualizer
+no longer has a `Rise` of its own: the canvas has one, takes the Analyzer's bass, and says so in `riseHit`.
 
 **Ferrofluid** is a black liquid, so all one sees of it is what it mirrors: two colored lamps, a cloth above, and a wall
 behind the camera that gives the spikes a body. There is no texture of heights. Every point works out how high the three
 spikes around it are, so the mirror has no texels. A Build gathers the liquid into one of three figures, and the Drop
-sends all spikes up in a wave of light. In very wide windows macOS's detector said 0 in most runs of the same pictures and 16 in another, and the pictures were changed until it said 0 every time. The Mac was busy then, so WIDEFERRO
+sends all spikes up in a wave of light. In very wide windows macOS's detector said 0 in most runs of the same pictures
+and 16 in another, and the pictures were changed until it said 0 every time. The Mac was busy then, so all of it was
+asked again on a quiet one, and it is at most 3 there.
 
 **Medusa** has glass jellyfish, and nothing that hangs from them is simulated: every point of a tentacle is where the edge
 of the bell was a moment ago. On every beat some of them take a stroke. A Build puts out the light from above, and on the
@@ -545,9 +550,10 @@ all of them, two of them only after the tests had been sharpened.
   own row, since the sheet lies over the banner.
 - **The Playback menu** has nothing on that does nothing. Jumps are off where nobody knows the song, the one
   to a Drop as well where it has none, and Start Over without a file. With system audio they need a connected
-  Player and Remember Songs. `PlaybackMenuTests` reads the menu that SwiftUI makes, for every Source, as a local
-  build and as a shipped one. Two items can still only beep: Next Section after the last one, and the steps with a
-  Player while a song plays that has no map. A menu isn't told where the music is.
+  Player and Remember Songs. `PlaybackMenuTests` reads the menu that SwiftUI makes, for every Source, as a
+  local build and as a shipped one. Some items can still only beep, because a menu isn't told where the music
+  is: Next Section after the last one, Skip Forward in the last five seconds, Previous Section and Skip Back
+  at 0:00, and all five steps with a Player while a song plays that has no map.
 - **VoiceOver hears it** (`Announcement`). Every message, the card for a missing permission and the gallery's
   cursor were only drawn. All 15 troubles that the tests can cause are now said aloud, and each says what to do
   next. The pods stay for Switch Control as they do for VoiceOver. macOS tells no app that Voice Control is on.
