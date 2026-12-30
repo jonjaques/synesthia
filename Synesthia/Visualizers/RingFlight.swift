@@ -240,7 +240,7 @@ nonisolated struct RingFlight {
         let cut: Float = u.p0 < 0.6 ? 0.5 : 0.05
         let isPast = isOtherHand ? twisted.value > cut : twisted.value > 1 - cut
         let twist = (isPast ? 1 : 0) + hand * Self.twisted(Self.twist * u.p0 * (1 + 1.5 * tight))
-        let wide = isCalm ? 0 : 0.1 * bounce * exp(-sinceBounce / 1.2)
+        let wide = isCalm ? 0 : 0.2 * bounce * exp(-sinceBounce / 1.2)
         let apartNow = (1.3 - 0.3 * full) * (1 - 0.52 * tight) * (1 + wide)
         if isNew { (twisted.value, spaced.value) = (twist, apartNow) }
         let twistBefore = Double(twisted.value)

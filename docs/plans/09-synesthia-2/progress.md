@@ -149,15 +149,15 @@ Builds with a map found five more failures, Builds by the Hits three and sliders
 in the visualizer. Holidays was the closest to the limit. With its fire in blue and silver it got exactly 25% after
 the Drop of the house in a song with a map, and that passage the tool only plays without one.
 
-**The last whole run** was on December 29 with commit c9c915e, and later ones for the nine visualizers that changed
-after it (Night Drive, Event Horizon, Bars, Lissajous, Kaleido, Medusa, Spectrum Tunnel, Nebula and Silk). GPU time and
-memory were measured one visualizer after another with nothing else running. Beat, flashing, bands and brightness are
-counted in the pixels and don't depend on how busy the Mac is, so up to eight of those ran at a time, with a copy of the
-tool that doesn't take turns. macOS's detector is only right while nothing else uses the GPU. That came out in this run,
-and it means that its answers from busy days before were worth nothing in either direction. So all that it is asked in a
-whole run was asked again on a quiet Mac, for all 22, and every slider at a quarter, half and three quarters of the way
-to each of its ends as well: DETECTOR_PASSAGES passages. It found six that had passed before, all of them in the moment
-of a Drop or, by the Hits, of a new Section or of the bass that comes back. They are repaired:
+**The last whole run** was on December 29 with commit c9c915e, and later ones for the eleven visualizers that changed
+after it (Night Drive, Event Horizon, Bars, Lissajous, Kaleido, Medusa, Spectrum Tunnel, Nebula, Silk, Mycelium and
+Ink). GPU time and memory were measured one visualizer after another with nothing else running. Beat, flashing, bands
+and brightness are counted in the pixels and don't depend on how busy the Mac is, so up to eight of those ran at a time,
+with a copy of the tool that doesn't take turns. macOS's detector is only right while nothing else uses the GPU. That
+came out in this run, and it means that its answers from busy days before were worth nothing in either direction. So all
+that it is asked in a whole run was asked again on a quiet Mac, for all 22, and every slider at a quarter, half and
+three quarters of the way to each of its ends as well: DETECTOR_PASSAGES passages. It found six that had passed before,
+all of them in the moment of a Drop or, by the Hits, of a new Section or of the bass that comes back. They are repaired:
 
 | macOS's detector, of 100 (limit 10) |                                                                        Before |       Now |
 | ----------------------------------- | ----------------------------------------------------------------------------: | --------: |
@@ -172,7 +172,11 @@ Our own counts found one more place between the ends, in Spectrum Tunnel: with T
 on the first Drop of the drum and bass. It is 13% at most there now. And Drops that come without a Build, which no test
 song has, are played now. Six visualizers flashed with those and don't any more: Lissajous (43 of 100 from macOS's
 detector) and Kaleido (25), and by our own counts Spectrum Tunnel (34% of a 10° field), Nebula with its brightest
-beginning (34%), Night Drive (30%) and Silk (41 to 95%).
+beginning (34%), Night Drive (30%) and Silk (41 to 95%). A review of those repairs then found that four bars without
+bass already count as a Build on a first play, which gets no further than 0.24 to 0.33 in them. No test song has one of
+those either. Five flashed there: Silk (70% with Spin at 2), Kaleido (44 of 100 from macOS's detector), Spectrum Tunnel
+(33% with circles), Mycelium (28% with Sensitivity at 3) and Ink (27% with Flow at 1.4), and Night Drive was exactly at
+the limit. All of them are repaired, and `make visualizers` plays such Builds as well.
 
 The numbers of all 22 are in [the table further down](#8b-11-and-16-the-other-new-visualizers).
 

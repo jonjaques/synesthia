@@ -691,7 +691,7 @@ struct RingFlightTests {
         #expect(early < 0.48 * brightest, "\(early) of \(brightest) after a tenth of a second")
         let more = flight.way - start - (flight.moment.beats - before) * (isCalm ? 0.5 : 1)
         #expect(isCalm ? abs(more) < 0.1 : abs(more - 4) < 0.1, "\(more)")
-        #expect(isCalm || widest > 1.05 * RingFlight.spacing)
+        #expect(isCalm || widest > 1.1 * RingFlight.spacing)
         #expect(hand * shape(flight).twist < 0)
         #expect(flight.frame.end.max() < 0.02)
         for _ in 0..<(16 * 32) {

@@ -270,9 +270,9 @@ of it than of a Drop, because the picture isn't dark before it. In Silk it flash
 **A Drop can come without a Build.** That happens on a first play, in a song whose bass first comes in after a while:
 `build` is 0 all along, and then there is a `sinceDrop`. The picture isn't dark or drawn together then either, so ask
 what your own Build has done so far, and not whether it is a Drop. Six visualizers flashed on it before anybody had
-looked. And four bars are the least that a First Play takes for a Build, which then gets to 0.24 to 0.33. Whatever
-asks whether there was one has to pass there as well: with a third of a rope Silk took it for a whole one, and 70%
-flashed.
+looked. And four bars are the least that a First Play takes for a Build, which then gets to 0.24 to 0.33. Five
+visualizers flashed on that. Silk took a third of a rope for a whole one, and 70% of a field flashed. So don't ask
+whether there was a Build but how far it got, and let the Drop grow with that.
 
 `section` counts the Sections so far, and it always counts something. With a map they are the song's
 own. Without one a new one begins with a song, with a Drop and after 16 bars, and where the kicks
