@@ -105,7 +105,7 @@ nonisolated struct BeatClockTests {
     // MARK: - Against the reference
 
     /// Frame for frame what `scripts/songs/first_play.py` made of the same Readings, which is where the numbers in
-    /// the plan come from. The columns have four digits. A beat is off by a ten-thousandth of itself at most, and
+    /// `scripts/songs/README.md` come from. The columns have four digits. A beat is off by a ten-thousandth of itself at most, and
     /// that is 0.07 ms.
     @Test(arguments: TestSong.all)
     func itCountsAsThePythonDoes(song: TestSong) throws {

@@ -684,7 +684,7 @@ doesn't, because one analysis we saw was 184 ms off from beginning to end. After
 analysis is given up. Nearly all are done long before. But when another app asks Music Understanding
 at the same time, a song of two minutes can take longer than that, and once nine minutes of somebody
 talking weren't done after seven. An analysis is also given up when the next Track is over, because
-there is no room for two. Music Understanding stops when its task is cancelled: with music
+there is no room for two. Music Understanding stops when its task is canceled: with music
 after 0.14 seconds at most, with speech after 1.7.
 
 A song that is remembered already isn't learned again. If it wasn't recognized while it played,

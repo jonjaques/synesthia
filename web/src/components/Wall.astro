@@ -1,0 +1,79 @@
+---
+/**
+ * Every visualizer the app has. The list, the names and the lines come from the app itself:
+ * `npm run pictures` asks it and writes visualizers.json, and draws a still and a loop of each.
+ *
+ * Each picture is a link to the still, so it opens without JavaScript too. With it, the loop
+ * plays under the pointer, and a click opens the viewer. The link is named after the visualizer
+ * and not after what is to be seen, or nobody could ask for one by name.
+ *
+ * The build stops at a visualizer without its pictures. The page counts them all, and every run of
+ * `npm run pictures` writes the whole list, even one that draws a single visualizer.
+ */
+import { getImage, Picture } from 'astro:assets';
+import visualizers from '../data/visualizers.json';
+
+const stills = import.meta.glob<{ default: ImageMetadata }>('../assets/visualizers/*.avif', {
+	eager: true,
+});
+const loops = import.meta.glob<string>('../assets/loops/*.mp4', { eager: true, import: 'default' });
+
+const wall = await Promise.all(
+	visualizers.map(async (it) => {
+		const still = stills[`../assets/visualizers/${it.id}.avif`]?.default;
+		const av1 = loops[`../assets/loops/${it.id}.av1.mp4`];
+		const hevc = loops[`../assets/loops/${it.id}.hevc.mp4`];
+		if (!still || !av1 || !hevc) {
+			throw new Error(
+				`${it.name} has no picture or no loop in src/assets. \`npm run pictures -- ${it.id}\` draws them.`,
+			);
+		}
+		const large = await getImage({ src: still, format: 'avif', width: 2000 });
+		return { ...it, still, large: large.src, av1, hevc };
+	}),
+);
+
+/** How wide a picture is, as `.wall` in global.css lays them out: in threes, and what is left over in a row of its own. */
+function sizes(index: number): string {
+	const left = wall.length % 3;
+	const isLeft = index >= wall.length - left;
+	const wide = isLeft
+		? ['', 'min(94vw, 87rem)', 'min(47vw, 43rem)'][left]
+		: index % 12 === 0 || index % 12 === 8
+			? 'min(62vw, 58rem)'
+			: 'min(31vw, 29rem)';
+	const narrow = index % 3 === 0 && !(isLeft && left === 2) ? '92vw' : '46vw';
+	return `(min-width: 48rem) ${wide}, ${narrow}`;
+}
+---
+
+<ul class="wall">
+	{
+		wall.map((it, index) => (
+			<li>
+				<a
+					class="wall-picture"
+					href={it.large}
+					aria-labelledby={`wall-${it.id}`}
+					data-visualizer={it.id}
+					data-name={it.name}
+					data-line={it.tagline}
+					data-av1={it.av1}
+					data-hevc={it.hevc}
+				>
+					<Picture
+						src={it.still}
+						formats={['avif']}
+						fallbackFormat="webp"
+						widths={[360, 540, 800, 1200, 1800]}
+						sizes={sizes(index)}
+						alt={it.alt}
+						loading="lazy"
+					/>
+				</a>
+				<h3 id={`wall-${it.id}`} class="h3 mt-3">{it.name}</h3>
+				<p class="wall-line mt-0.5 max-w-[42ch] text-[0.9375rem] leading-snug text-dim">{it.tagline}</p>
+			</li>
+		))
+	}
+</ul>

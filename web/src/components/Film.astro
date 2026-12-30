@@ -1,0 +1,95 @@
+---
+/**
+ * The first thing on the page: a film of the app's visualizers, with the sound of the
+ * Demo Track for whoever wants it.
+ *
+ * `npm run pictures` draws it, frame by frame, with the app's own code, and writes
+ * film.json, which has what is on when and where the marks of the timeline go.
+ *
+ * Nothing plays without JavaScript, with Reduce Motion or with Save-Data until somebody
+ * presses play or moves the timeline, so the video starts without an `autoplay`. Its first
+ * frame is a picture of its own, which is there at once and in the right size.
+ */
+import { Picture } from 'astro:assets';
+import first from '../assets/film.avif';
+import av1 from '../assets/film.av1.mp4';
+import hevc from '../assets/film.hevc.mp4';
+import smallAv1 from '../assets/film.small.av1.mp4';
+import smallHevc from '../assets/film.small.hevc.mp4';
+import film from '../data/film.json';
+import visualizers from '../data/visualizers.json';
+
+const scenes = film.scenes.map((scene) => ({
+	at: scene.at,
+	name: visualizers.find((it) => it.id === scene.id)?.name ?? scene.id,
+}));
+const opening = visualizers.find((it) => it.id === film.scenes[0].id);
+/** A phone has a third of the pixels to fill, and often pays for what it loads. */
+const phone = '(max-width: 47.99rem)';
+const place = (time: number) => `--mark: ${(time / film.length).toFixed(4)}`;
+---
+
+<div data-film data-scenes={JSON.stringify(scenes)}>
+	<div class="film-stage">
+		<Picture
+			src={first}
+			formats={['avif']}
+			fallbackFormat="webp"
+			widths={[640, 960, 1280, 1920, 2560]}
+			sizes="100vw"
+			alt={opening?.alt ?? ''}
+			loading="eager"
+			fetchpriority="high"
+		/>
+		<video
+			muted
+			loop
+			playsinline
+			preload="none"
+			aria-label="Several of Synesthia's visualizers, one after another, in time with the Demo Track"
+		>
+			<source
+				media={phone}
+				src={smallAv1}
+				type={'video/mp4; codecs="av01.0.04M.10, mp4a.40.2"'}
+			/>
+			<source
+				media={phone}
+				src={smallHevc}
+				type={'video/mp4; codecs="hvc1.2.4.L90.B0, mp4a.40.2"'}
+			/>
+			<source src={av1} type={'video/mp4; codecs="av01.0.05M.10, mp4a.40.2"'} />
+			<source src={hevc} type={'video/mp4; codecs="hvc1.2.4.L93.B0, mp4a.40.2"'} />
+		</video>
+	</div>
+
+	<div class="rail film-bar">
+		<button type="button" class="film-button film-toggle" data-film-toggle aria-label="Play">
+			<svg viewBox="0 0 16 16" aria-hidden="true" focusable="false">
+				<path data-when="paused" d="M4 2.5v11l9.5-5.5z"></path>
+				<path data-when="playing" d="M3.5 2.5h3v11h-3zM9.5 2.5h3v11h-3z"></path>
+			</svg>
+		</button>
+		<p class="film-name" data-film-name>{scenes[0].name}</p>
+		<div class="film-line" data-film-line>
+			{film.sections.map((time) => <span class="film-mark" style={place(time)} />)}
+			{
+				film.drops.map((time) => (
+					<span class="film-mark" data-drop style={place(time)}>
+						<span>Drop</span>
+					</span>
+				))
+			}
+			<input
+				type="range"
+				min="0"
+				max={film.length}
+				step="0.1"
+				value="0"
+				aria-label="Position in the film"
+				data-film-position
+			/>
+		</div>
+		<button type="button" class="film-button" data-film-sound>Play with sound</button>
+	</div>
+</div>

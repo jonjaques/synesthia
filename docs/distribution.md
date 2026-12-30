@@ -14,7 +14,8 @@ configurations**. Understanding that split is the key to everything else here.
 | `MUSIC_APP_SOURCE`                 | **off**                            | on                                        | on                             |
 | `PLAYER_INTEGRATION`               | **off**                            | **off**                                   | on                             |
 | Now-playing badge                  | yes (no permission)                | yes                                       | yes                            |
-| Buttons and position in the Player | absent                             | opt-in                                    | opt-in                         |
+| Buttons of the Player              | absent                             | opt-in                                    | opt-in                         |
+| Timeline for a song from a Player  | absent                             | absent                                    | with Remembers songs           |
 | Covers                             | absent                             | from Music, opt-in                        | from both, opt-in              |
 | Names from Shazam                  | absent                             | absent                                    | opt-in                         |
 | Remembers songs                    | absent                             | absent                                    | opt-in                         |
@@ -33,8 +34,8 @@ Two separate reasons drive the split, and they cut the same way.
 
 **Apple Events.** Asking to control other apps is the single largest Mac App Store
 review risk this project has, and `com.apple.security.temporary-exception.apple-events`
-for `com.apple.Music` and `com.spotify.client`, which 1.4 has, is the hardest way to
-ask for it. Outside the store it carries no risk at all. Rather than choose, the App
+for `com.apple.Music` and `com.spotify.client`, which the direct download has, is the
+hardest way to ask for it. Outside the store it carries no risk at all. Rather than choose, the App
 Store build simply doesn't contain the feature — `#if MUSIC_APP_SOURCE` removes
 `PlayerRemote` and every Apple Event with it. Music and Spotify also declare access
 groups, which need no exception. Local builds try those out first
@@ -243,9 +244,9 @@ hashes and each needs its own submission.
 
 ## What you need from Apple
 
-Everything below is portal work. As of 2026-07-25 this machine has **Apple
-Development** and **3rd Party Mac Developer Application**; the missing piece for
-the direct download is **Developer ID Application**.
+Everything below is portal work. For the direct download it has all been done, and
+these are the steps for another Mac or another account. What the App Store side still
+lacks is in [the launch plan](app-store-launch-plan.md#3-remaining-blockers).
 
 ### 1. Register the App ID
 
@@ -256,7 +257,7 @@ No capabilities need enabling. App Sandbox and the temporary exceptions are not
 capabilities — they are entitlements you assert at signing time, which is why
 the direct build needs no provisioning profile at all.
 
-### 2. Developer ID Application certificate — the actual blocker
+### 2. Developer ID Application certificate
 
 This is the certificate that signs software distributed outside the store, and
 it is the only one you cannot create as a team member: **you must be the Account
@@ -396,11 +397,12 @@ The DMGs and the appcast are **not in git** and the website is **not rebuilt to
 publish a release**. They live in an R2 bucket, and three Pages Functions in
 `web/functions/` serve them:
 
-| Route                          | Serves                                    | Cache             |
-| ------------------------------ | ----------------------------------------- | ----------------- |
-| `/appcast.xml`                 | `appcast.xml`                             | 5 minutes         |
-| `/download`                    | 302 → the current DMG, from `latest.json` | 5 minutes         |
-| `/downloads/Synesthia-<v>.dmg` | `downloads/<name>`                        | immutable, 1 year |
+| Route                               | Serves                                    | Cache             |
+| ----------------------------------- | ----------------------------------------- | ----------------- |
+| `/appcast.xml`                      | `appcast.xml`                             | 5 minutes         |
+| `/download`                         | 302 → the current DMG, from `latest.json` | 5 minutes         |
+| `/downloads/Synesthia-<v>.dmg`      | `downloads/<name>`                        | immutable, 1 year |
+| `/downloads/Synesthia<b>-<a>.delta` | the same, from one build to another       | immutable, 1 year |
 
 `/download?json` returns the version, build, filename and size as JSON.
 
@@ -473,10 +475,10 @@ live at different times and either can be the only one available:
 
 `DownloadOptions.astro` reads both and renders whichever are on — the header
 takes the primary one, the hero and the closing call to action take all of them.
-When both are on the App Store is the filled button and the direct download the
-outlined one. Two pieces of copy follow the same flags: the closing heading
-("Free on the Mac App Store." vs "Free for your Mac.") and the Sources note that
-contrasts the two builds, which reads as a broken promise when only one exists.
+When both are on, the App Store is the magenta button and the direct download the
+gray one. Some copy follows the same flags: the closing heading ("On the Mac App
+Store." or "Free for your Mac."), and what the pages say about the difference between the
+two builds, which reads as a broken promise when only one exists.
 
 All four combinations render, including neither-enabled, which produces a page
 with no download button — the honest state before either channel exists.
@@ -516,17 +518,16 @@ hand in Xcode only touches the selected target, which is how `Synesthia Direct`
 (the one that actually ships) ends up on a stale number.
 
 ```bash
-make bump                 # patch: 1.0 -> 1.0.1
-make bump BUMP=minor      #        1.0.1 -> 1.1
-make bump BUMP=major      #        1.1 -> 2.0
-make bump BUMP=2.5        # explicit
+make bump                 # patch: 1.4.0 -> 1.4.1
+make bump BUMP=minor      #        1.4.1 -> 1.5.0
+make bump BUMP=major      #        1.5.0 -> 2.0.0
+make bump BUMP=2.5        # explicit, and it becomes 2.5.0
 make bump ARGS=--dry-run  # preview
 ```
 
-The build number is always incremented by one, whatever the level. A trailing
-`.0` is dropped, so a minor bump renders `1.1`, not `1.1.0`. The script refuses
-to run if the nine copies have drifted apart, and updates `RELEASE.version` in
-`web/src/consts.ts` too.
+The build number is always incremented by one, whatever the level. A version always has
+three parts, so a short one is filled up. The script refuses to run if the nine copies
+have drifted apart, and updates `RELEASE.version` in `web/src/consts.ts` too.
 
 `make bump` is the whole cut, not just the numbers:
 
@@ -538,7 +539,8 @@ to run if the nine copies have drifted apart, and updates `RELEASE.version` in
 2. **Release notes**, drafted by Claude Code from `<base>..HEAD` — the previous
    `v*` tag if there is one, otherwise the fork point from `main`; `--since`
    overrides. The draft is printed and the script waits: `a` accepts, `e` opens
-   `$EDITOR`, `r` redrafts, `q` aborts. `--notes <file>` supplies your own and
+   `$EDITOR`, `r` redrafts, `q` aborts. If `docs/releases/<version>.md` is there
+   already, the script takes that instead. `--notes <file>` supplies your own and
    `--no-notes` skips the step. If `claude` isn't on `PATH` you get a stub built
    from the commit log instead.
 3. **Confirmation.** Everything above happens before a single file changes; the
@@ -550,8 +552,8 @@ to run if the nine copies have drifted apart, and updates `RELEASE.version` in
    only those paths and an annotated `v<version>` tag whose message is the
    notes. The tag is local until `git push --follow-tags`.
 
-`VERSION` at the repo root is a one-line mirror — `1.2 (5)` — so the current
-version is readable without opening Xcode or grepping a 2000-line pbxproj
+`VERSION` at the repo root is a one-line mirror — `1.4.0 (9)` — so the current
+version is readable without opening Xcode or grepping the pbxproj
 (`make version`). Nothing builds from it; the bump script rewrites it and then
 asserts it agrees with `project.pbxproj`, which is what keeps it honest.
 
@@ -566,8 +568,8 @@ by basename.
 Markdown would seem simpler, since `generate_appcast` accepts `.md` too, but it
 is **not embedded**: it becomes a `<sparkle:releaseNotesLink>`, which means a
 second artifact uploaded per release and a Pages Function that serves something
-other than a `.dmg` (`isSafeDmgName` rejects everything else). Embedding keeps a
-release a single upload. There is no markdown library in the toolchain and no
+other than `.dmg` and `.delta` (`isSafeArtifactName` rejects everything else). Embedding
+keeps a release a single upload. There is no markdown library in the toolchain and no
 pandoc, so `release-notes.py` converts the subset the notes use and escapes
 anything else rather than mangling it.
 
@@ -576,6 +578,23 @@ One sharp edge: `generate_appcast` only writes a description for items it
 written _after_ a version's first `make appcast` are silently ignored. The
 script checks the newest item afterwards and says so; the fix is to delete that
 `<item>` from `build/releases/appcast.xml` and regenerate.
+
+### The last version for older Macs
+
+2.0 needs macOS 27 and Apple silicon. Sparkle reads the minimum system of every item and
+offers each Mac the newest one that runs there. So **1.4.0 (build 9) has to stay in the
+feed**, or a Mac with macOS 15 or 26 finds nothing at all, and nobody notices.
+
+It could get lost in two ways. `generate_appcast` keeps the three newest versions of each
+minimum system and drops the rest, and a feed that was made without the published one has
+only the new version in it. `scripts/check-appcast.py` looks at the feed and fails unless
+1.4.0 is there with its build number, macOS 15.0, its signature and the file under its old
+name, and unless everything newer needs macOS 27. `make-appcast.sh` runs it on the feed it has just made,
+and `publish-release.sh` again before it uploads one. `make check-appcast` tries the check
+on made-up feeds and is part of `make healthcheck`.
+
+The site has a link to `/downloads/Synesthia-1.4.0.dmg` for the same Macs
+(`LAST_FOR_OLDER_MACS` in `web/src/consts.ts`), so that DMG must stay in the bucket.
 
 ### Always bump the marketing version, not just the build
 
@@ -592,9 +611,9 @@ what would have hidden it.
 ## Shipping a release, end to end
 
 ```bash
-git switch -c release/1.3.0       # bump-version.sh refuses to run on main
+git switch -c release/2.1.0       # bump-version.sh refuses to run on main
 make bump BUMP=minor              # bump + notes + commit + tag (BUMP=patch by default)
-git push -u origin release/1.3.0 --follow-tags     # the tag is local until you do
+git push -u origin release/2.1.0 --follow-tags     # the tag is local until you do
 gh pr create --label area:release --label risk:high
 
 # …review the notes and the diff, wait for green CI, then:
@@ -607,6 +626,10 @@ make publish-dry-run              # see exactly what would be uploaded
 make publish-release              # DMGs first, then latest.json, then appcast
 make mirror-release               # …and mirror it to the GitHub Releases tab
 ```
+
+The site is deployed when `main` changes, so what it says about a new version is there
+before the version is. `/download` hands out the old one until `make publish-release`.
+Don't leave a day between the two.
 
 Order matters and the script enforces it. The appcast is the _announcement_: the
 moment it lists a version, installed copies start fetching that URL, so the DMG

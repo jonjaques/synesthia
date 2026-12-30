@@ -15,11 +15,11 @@ why the app watches for specific error codes and shows hint banners.
 
 Synesthia touches three TCC domains:
 
-| Permission                  | Triggered by                                    | Needed for                | On denial                                          |
-| --------------------------- | ----------------------------------------------- | ------------------------- | -------------------------------------------------- |
-| System Audio Recording      | `AudioDeviceCreateIOProcID` on the tap's device | System audio source       | **nothing**: only zeros arrive → permission card   |
-| Microphone                  | `AVCaptureDevice.requestAccess`                 | Audio input source        | `microphoneDenied` error → permission card         |
-| Automation → Music, Spotify | a click on "Connect …", for each by itself      | buttons, position, covers | error -1743 → banner, and the badge stops offering |
+| Permission                  | Triggered by                                    | Needed for          | On denial                                          |
+| --------------------------- | ----------------------------------------------- | ------------------- | -------------------------------------------------- |
+| System Audio Recording      | `AudioDeviceCreateIOProcID` on the tap's device | System audio source | **nothing**: only zeros arrive → permission card   |
+| Microphone                  | `AVCaptureDevice.requestAccess`                 | Audio input source  | `microphoneDenied` error → permission card         |
+| Automation → Music, Spotify | a click on "Connect …", for each by itself      | buttons and covers  | error -1743 → banner, and the badge stops offering |
 
 Note what is **not** in that table: knowing what is playing. That needs no
 permission at all — see [Now playing](#now-playing-three-layers) below. The
@@ -63,6 +63,8 @@ of them. It is there because it is what 1.4 shipped with. Local builds try out t
 groups, which allow less and are what Apple means to be used. With groups a Player can
 turn down an event by itself, with the same -1743 that means the user said no.
 `PlayerRemote.connect` tells the two apart by what macOS says about the permission.
+Groups don't replace `automation.apple-events`. With the hardened runtime macOS wants
+both, or it refuses without asking.
 
 Which Players are in those lists is decided in one place, `isScriptable` in the
 `MediaPlayer` table. `scripts/check-build.sh` reads the table and compares it with the
@@ -157,7 +159,8 @@ regardless of who reported last.
 
 Apple Events, macOS's decades-old inter-app scripting mechanism. This is the only way
 to get at the buttons, the position in the song and the cover, and it is the only part
-that costs a permission. It has five files in `Synesthia/Music/`:
+that costs a permission. What ships uses the buttons and Music's cover, and nothing in it
+asks for the position by itself. It has five files in `Synesthia/Music/`:
 
 | File                      | What it knows                                                                                                                                                               |
 | ------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -191,7 +194,8 @@ Codes and no AppleScript, for three reasons. `NSAppleScript` runs on the main th
 only, so one Player that hangs stops the picture. Its timeouts are whole seconds inside
 the script. And it compiles against the Player's dictionary, which it has to load
 first. The codes come from those dictionaries (`sdef` prints Music's). To support
-another Player, add a row to `MediaPlayer` and one to `PlayerDialect`. A test builds
+another Player, add a row to `MediaPlayer` and one to `PlayerDialect`. Read its codes in the `.sdef`
+file in its `Contents/Resources`, because `sdef` starts an app that makes up its dictionary at run time. A test builds
 every command for every scriptable Player and fails if one is missing.
 
 **Permission.** The question always arrives one click after somebody asked for exactly
@@ -247,6 +251,9 @@ What the errors mean (`PlayerRemoteError`):
 | -1711      | the app itself lost interest, for example because the song has changed  | nothing                                  |
 | -1728      | there is no such thing, for example a current track while nothing is on | carries on without it                    |
 
+A -600 while the Player is plainly running can mean that the app isn't signed for it. Then its bundle ID or its access
+groups are missing in the [entitlements](#sandbox-and-entitlements) of that build.
+
 ### The artwork tile
 
 With no cover art — for every Player in the store build, and for Spotify in everything
@@ -258,7 +265,7 @@ sandbox, unlike `NSWorkspace.icon(forFile:)` against `/Applications`).
 
 The hash is hand-rolled FNV-1a rather than `String.hashValue`, because Swift
 seeds its hasher per process: `hashValue` would give the same album a different
-colour on every launch, and stability is the one property the tile most needs.
+color on every launch, and stability is the one property the tile most needs.
 Seeding on the album rather than the track means playing straight through a
 record doesn't strobe through hues.
 

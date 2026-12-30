@@ -149,7 +149,7 @@ struct TransportPresentation {
         case .systemAudio:
             hasHeardSystemAudio
                 ? PermissionFootnote(
-                    text: "Ready — access granted", symbol: "checkmark.seal.fill", ready: true)
+                    text: "Ready, access granted", symbol: "checkmark.seal.fill", ready: true)
                 : PermissionFootnote(
                     text: "Asks for \(PrivacyPermission.systemAudio.title)",
                     symbol: "lock.fill", ready: false)
@@ -157,7 +157,7 @@ struct TransportPresentation {
             switch microphoneStatus {
             case .authorized:
                 PermissionFootnote(
-                    text: "Ready — access granted", symbol: "checkmark.seal.fill", ready: true)
+                    text: "Ready, access granted", symbol: "checkmark.seal.fill", ready: true)
             case .denied, .restricted:
                 PermissionFootnote(
                     text: "Microphone access is turned off in System Settings",
@@ -168,7 +168,7 @@ struct TransportPresentation {
             }
         case .audioFile:
             PermissionFootnote(
-                text: "No permission needed — you choose the file",
+                text: "No permission needed, because you choose the file",
                 symbol: "checkmark.seal.fill", ready: true)
         }
     }

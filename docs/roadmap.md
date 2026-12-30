@@ -1,19 +1,111 @@
 # Roadmap assessment
 
-The README's [roadmap list](../README.md#roadmap--ideas) says _what_ we might
+The README's [list](../README.md#what-may-come-next) says _what_ we might
 build; this document records an assessment of each item — how feasible it is
 in the current codebase, roughly what it costs, and which ones depend on
-platform realities outside our control. The codebase claims come from reading
-the source at `0e0f185`; the platform claims were researched in July 2026 and
-are dated because they will drift (Apple changes TCC and private-framework
-policy between point releases). Sources at the bottom.
+platform realities outside our control. The platform claims were researched in
+July 2026 and are dated because they will drift (Apple changes TCC and
+private-framework policy between point releases). Sources at the bottom.
 
-The short version: the four items with the most to gain for the work have shipped
-(loudness normalization, GPU-compute particles, multi-player now-playing, and
-beat-synced switching). What is left is waiting for a reason. The screen saver target
-should wait longest — the third-party screen saver story on macOS 26 is in bad shape.
+The short version: the first thing to decide is what 2.0 has built and keeps to local
+builds, under [Lifting the flag](#lifting-the-flag). The four items with the most to gain
+for the work have shipped (loudness normalization, GPU-compute particles, multi-player
+now-playing, and beat-synced switching). What else is left is waiting for a reason. The
+screen saver target should wait longest — the third-party screen saver story on macOS 26
+is in bad shape.
 
-## Already shipped (the README list was stale)
+## Lifting the flag
+
+**Jon decides this, and nobody else.** It isn't in the README's list either, because nothing
+that people read mentions it.
+
+`PLAYER_INTEGRATION` keeps four things in local builds: the Beat Clock on system audio, song
+memory, names from Shazam, and Spotify's covers. Song memory is also what gives a song from Music
+or Spotify its timeline, and what lets somebody go to another place in it once the Player is
+connected. They are built and tested. [Decision record
+0005](adr/0005-player-integration-in-local-builds.md) says why nobody else gets them yet: neither
+Spotify nor Apple has confirmed that its terms allow an app to analyze what their players play.
+
+It is worth a lot. Most people play from Music or Spotify, and with the flag off Synesthia follows
+those songs by their Hits. A picture that goes by Hits is on the beat far less often than one that
+goes by the clock ([decision record 0006](adr/0006-the-beat-comes-from-the-last-16-seconds.md)).
+
+### What nobody knows yet
+
+All of this was built without a person at the Mac, so the app itself has only heard songs that a
+script wrote, from Players that a test made up.
+
+- How the clock does on released songs and with live drummers. Its reference in Python
+  (`scripts/songs/beat_clock.py`) was measured on eleven others, all with a steady tempo: seven pieces
+  of background music that come with Apple's apps, and four built of Apple's loops. Eight passed every
+  limit, and in two only 83% and 72% of the beats were right. Where the clock is unsure, the Pulses
+  have half their strength. Nor has anybody watched it follow the tap for an hour.
+- Whether `scripting-targets` gets Music and Spotify to answer in our own sandboxed app. The codes
+  for Music come from its dictionary, and those for Spotify from published copies.
+- Whether Shazam answers at all, and how often it is right. No test may ask it.
+- How well song memory learns from a real Player. It turned down 42 of 205 pieces, because Music
+  Understanding didn't agree with itself about them.
+
+So live with a local build for some weeks first. `make probes` has a page for each question that
+only a person can answer, and Debug ▸ Show Beat Clock shows what the clock thinks.
+
+### What the direct download takes
+
+- **The terms once more.** Spotify's forbid "ingesting Spotify Content into a machine learning or AI
+  model", and Apple's forbid software that would "scrape, copy, or perform measurement, analysis, or
+  monitoring of" what its services play. ShazamKit has terms of its own. Now it is about other
+  people's Macs.
+- **The build.** The condition in `Direct`, the entitlements that worked in local builds, and
+  ShazamKit ticked for `com.jonjaques.Synesthia` on Apple's developer site. The build setting
+  `AUDIO_CAPTURE_NOTE` has the end of the sentence in macOS's dialog, and `Direct` needs it too.
+- **`scripts/check-build.sh`.** The rows of its table that say no for `Direct`, and the `case` below
+  the table that expects the sentence of the dialog. `make healthcheck` ends by giving the script the
+  `Debug` app as a `Direct` one, which has to fail, so that step needs another way to be wrong.
+- **What people read.** The privacy page has to say that the sound of a song stays in memory while it
+  plays, for up to 12 minutes, that a map and a fingerprint of it are kept, that Shazam gets a
+  fingerprint, and that covers come from Spotify's server. The support page says that a file is
+  followed better than Music and Spotify, and the landing page says what it does for "everything else
+  your Mac plays", both also that there are no bar lines and no timeline then. The README has the
+  same. Everywhere, connecting a Player means play, pause and skip, and nobody reads that Synesthia
+  asks where the song is or goes to another place in it. The sentence in macOS's dialog for
+  Automation (`INFOPLIST_KEY_NSAppleEventsUsageDescription`) doesn't say it either. `PrivacyInfo.xcprivacy` needs the reason `C617.1` for
+  `NSPrivacyAccessedAPICategoryFileTimestamp`, because song memory goes by the dates of its files.
+- **Shazam's conditions.** An app that shows a song it found has to link to Apple Music the way
+  Apple's guidelines ask for. [Asking Shazam](macos-integration.md#asking-shazam-songnames) has the
+  details at its end.
+- **People who come from 1.4.** They have the buttons already and never clicked "Connect Spotify",
+  which is what says where covers come from. They need a "Show Spotify's covers".
+- **Both switches stay off at first**, Remember Songs and Ask Shazam for Names.
+
+### What the App Store takes on top
+
+That build has no Player Control, no sentence for Apple Events and no `network.client`. Apple wants
+consent before an app keeps a record of what somebody does (guideline 2.5.14), and can ask whether
+Spotify allows its covers to be shown (5.2.2). So a build goes to TestFlight's review for external
+testers and then to App Review, held back from release, before anything is announced. A version
+[without control of the Players](#apple-events-in-the-mac-app-store-build) should be in the store
+first. An access group is the way Apple's documentation tells a sandboxed app to take, and one app
+with it is in the store, but nobody has asked about ours.
+
+If Spotify or Apple objects afterwards, the condition goes out of `Direct` again and the app is what
+it was before.
+
+## What nobody has measured
+
+These matter with the flag off, too.
+
+- **Slower Macs.** A visualizer may take the GPU 3 ms a frame at 2880 × 1800 on an M6. That is a guess at
+  what an M1 can take, and nobody has tried one. Where it is too much, the app draws fewer pixels.
+- **Batteries.** To follow the beat, the app has 16 seconds of sound analyzed about every six seconds, which
+  takes 0.14 s. That should be little.
+- **Speakers and headphones.** They say how late their sound is, and the picture waits for that long.
+  Nobody has checked with Bluetooth or AirPlay whether it is true.
+- **Hits after a Drop.** With system audio the picture goes by the Hits, and after the Drops of two of the test songs
+  there is hardly one. In the loud part of the drum and bass there is none for up to 24 seconds. Most visualizers go on
+  by themselves then, as their sections in [visualizers.md](visualizers.md) say. Nobody has looked into finding more
+  Hits there.
+
+## Already shipped
 
 - **Classic bar spectrum** — shipped as the Bars visualizer.
 - **Per-visualizer palettes** — shipped: `VisualizerTuning` stores
@@ -65,7 +157,7 @@ should wait longest — the third-party screen saver story on macOS 26 is in bad
     asked for exactly that, instead of at launch.
   - **Two things a broadcast can't carry**, both anticipated poorly. Cover art
     isn't in the payload, so the badge draws a palette-derived gradient tile
-    with the player's icon instead of a grey square — which reads as
+    with the player's icon instead of a gray square — which reads as
     intentional and costs no network request. And a player only posts on a
     _transition_, so launching into already-playing music shows no badge until
     the next song; asking the connected players closes that where Apple Events exist,
@@ -118,13 +210,33 @@ should wait longest — the third-party screen saver story on macOS 26 is in bad
 ### User-defined color palettes
 
 The plumbing for this is in place since the Palette **Cover**, which runs through
-any four colors. They reach the shaders in the last twelve floats of `VizUniforms`,
+any four colors. They reach the shaders in twelve floats of `VizUniforms`,
 and `paletteWave` turns them into a gradient without a corner or a seam. A palette
 of the user's own would be four more colors in the same place, so no shader would
 have to change.
 
 What is left is the real work: an editor, a place to store what it makes, and a
 picker that isn't a fixed row of swatches any more.
+
+### A Palette that follows the key
+
+The colors would go with the key of the song, which suits an app of this name. The 16 seconds of a Reading
+aren't enough: 61% of them name the key that the whole song has. The analysis of a whole song knows better, but a Song Map
+doesn't keep the key yet. With it, and `SongMap.version` counted up, this would work in files, and nowhere else until
+the flag is lifted.
+
+### More visualizers
+
+Nobody has drawn these yet: a skyline equalizer, a lava lamp, a Tesla globe, hexagonal pillars, code rain, moiré,
+a soap film, light on the floor of a pool, coral, paper cutouts, a pendulum wave, clockwork, a warp starfield, a
+circuit board, a broken broadcast, storm clouds, magma. [visualizers.md](visualizers.md#when-one-is-done) says
+what one has to do.
+
+### Put off with 2.0
+
+MilkDrop presets, lyrics, HDR, a recording mode and an iPad version didn't get into 2.0. Two more won't get into any
+version as things are, because their terms say so: MusicKit, whose content "cannot be synchronized with any other content", and
+Spotify's Web API, which allows five users without a business agreement.
 
 ### Apple Events in the Mac App Store build
 
@@ -143,7 +255,7 @@ the project spent effort removing (see
 permanent objection.
 
 The argument for revisiting it gets stronger with time, not weaker: an app with
-a clean review history asking for a scoped exception, whose whole
+a clean review history asking for a scoped entitlement, whose whole
 now-playing feature demonstrably works _without_ it, is a far easier
 conversation than a first submission asking for the same thing as a
 prerequisite. The order matters — ship layer 2, then ask for layer 3.
@@ -203,9 +315,7 @@ The same itch is better scratched by an in-app **ambient mode** (fullscreen
   the contiguity of the option block, the parameter mapping, and that every
   registered descriptor fits the slot count (with a `static_assert` doing the
   same on the MSL side). The CPU half of every visualizer now has tests of its
-  own: which part of Nebula's cloud is there, how fast the tunnel's rings come and what
-  they look like, Aurora's folds and storms, what Bars' columns and needles do, Holidays' fire, its
-  gas and its room, and what each of the new ones does.
+  own, and `make visualizers` measures the pictures.
 
 ## Sources (July 2026)
 

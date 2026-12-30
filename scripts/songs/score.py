@@ -5,7 +5,7 @@ from steady.py, which finds the beats of any steady song by its sound. It must n
 Understanding, or this would only say that the framework agrees with itself.
 
 Every beat the clock announces can count for one true beat, so both guessing too much and saying
-too little cost something. The last line is what the plan's limits are about. The clock gets ten
+too little cost something. The last line is what the limits in the README are about. The clock gets ten
 seconds to start. From then on it has to find the beats, at the song's tempo or at half of it, which is
 fine to look at. Half means every second beat, and the same ones all through the song. Both numbers go
 by one way of counting, so a clock that changes its mind halfway loses.

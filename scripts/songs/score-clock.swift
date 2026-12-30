@@ -20,7 +20,7 @@ import Synchronization
             isGood = try await score(name) && isGood
         }
         if !isGood {
-            print("The plan wants 95% in both numbers.")
+            print("It has to be 95% in both numbers.")
             exit(1)
         }
     }

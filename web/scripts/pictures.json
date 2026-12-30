@@ -1,0 +1,130 @@
+{
+  "about": "What scripts/pictures.mjs draws. Times are seconds into a song: demo is the app's Demo Track, and house, drum-and-bass and waltz are in SynesthiaTests/Songs. Bars count from 0 in the Demo Track.",
+
+  "film": {
+    "size": [1280, 576],
+    "crf": 47,
+    "small": { "size": [800, 360], "crf": 54 },
+    "scenes": [
+      { "id": "silk", "bars": [14, 18] },
+      { "id": "nebula", "bars": [18, 20] },
+      { "id": "ink", "bars": [20, 22] },
+      { "id": "laser-show", "bars": [22, 24] },
+      { "id": "cathedral", "bars": [24, 28], "fade": 1 }
+    ]
+  },
+
+  "score": {
+    "size": [640, 320],
+    "moments": [
+      { "name": "Verse", "at": 21.9 },
+      { "name": "Build", "at": 27.4 },
+      { "name": "Just before", "at": 30.2 },
+      { "name": "Drop", "at": 31.6 },
+      { "name": "Break", "at": 52.5 }
+    ],
+    "rows": ["mycelium", "night-drive", "ink", "lissajous", "nebula"]
+  },
+
+  "palettes": {
+    "id": "silk",
+    "at": 33,
+    "size": [2520, 1008],
+    "names": ["Own", "Prism", "Ember", "Ocean", "Violet", "Mono", "Cover"]
+  },
+
+  "usual": { "song": "house", "at": 38.4 },
+  "loop": { "size": [960, 600], "seconds": 3.75, "crf": 45 },
+  "still": [2400, 1500],
+  "visualizers": {
+    "nebula": {
+      "at": 22.05,
+      "alt": "Brown pillars of dust with glowing edges, in front of blue and white gas around a bright star."
+    },
+    "tunnel": {
+      "at": 15,
+      "alt": "Rings of thick glass inside one another, triangles with round corners in magenta, violet, blue and mint."
+    },
+    "aurora": {
+      "at": 28.05,
+      "alt": "Green curtains of light with pink edges over snowy mountains, firs and a lake."
+    },
+    "bars": {
+      "at": 15.05,
+      "alt": "A black hi-fi on a wooden desk at night, with a wall of turquoise LED columns under two amber VU needles and a small round scope."
+    },
+    "holidays": {
+      "at": 15.05,
+      "alt": "A log fire in a stone fireplace, with candles and a garland of colored lights over it, stockings, a tree, and snow outside the windows."
+    },
+    "night-drive": {
+      "alt": "A road of light lines that runs into a low sun, between purple hills drawn in wireframe."
+    },
+    "event-horizon": {
+      "at": 15.05,
+      "alt": "A black hole with a burning orange disk around it, whose far side is bent up over the top by gravity."
+    },
+    "silk": {
+      "at": 42,
+      "alt": "A transparent cloth of thin magenta and violet threads of light, folded over itself on black."
+    },
+    "cymatics": {
+      "at": 20.05,
+      "crf": 55,
+      "alt": "Golden sand on a dark plate, gathered into a figure of rings and petals."
+    },
+    "fireworks": {
+      "at": 40.2,
+      "crf": 50,
+      "alt": "Violet, gold and blue fireworks over a city at night, mirrored in the water in front of it."
+    },
+    "mycelium": {
+      "at": 16.4,
+      "crf": 48,
+      "alt": "Glowing threads, orange, blue and violet, that branch out from a knot in the middle and meet each other."
+    },
+    "ink": {
+      "alt": "Watercolor on paper: five strokes in blue, pink, orange, yellow and green that burst from the middle."
+    },
+    "ferrofluid": {
+      "at": 22.05,
+      "alt": "A pool of black liquid drawn up into sharp spikes, in which a blue and an orange lamp are mirrored."
+    },
+    "pulsar": {
+      "at": 15.5,
+      "crf": 50,
+      "alt": "Fine white and orange lines on black, one behind the other, that rise into peaks in the middle."
+    },
+    "kaleido": {
+      "at": 39.1,
+      "crf": 48,
+      "alt": "A mandala with a turquoise heart, rings of pink petals around it and yellow rays outside."
+    },
+    "laser-show": {
+      "alt": "Lasers and jets of fog over a stage in magenta and gold, seen from a crowd with raised hands."
+    },
+    "medusa": {
+      "at": 12,
+      "alt": "Glass jellyfish in blue water with light falling in from above: a large pink one with long tentacles, five more, and many small ones."
+    },
+    "marbling": {
+      "at": 52.5,
+      "alt": "Paint in ochre, orange, green, blue and white, floating on water in rings and drawn out into hearts."
+    },
+    "murmuration": {
+      "at": 15.05,
+      "alt": "A flock of thousands of starlings before a pink and orange sunset, over a pond with reeds and bare trees."
+    },
+    "cathedral": {
+      "alt": "The nave of a Gothic cathedral with glowing blue windows, and shafts of colored light that fall on a checkered floor."
+    },
+    "lissajous": {
+      "at": 14.6,
+      "alt": "Green, yellow and blue loops on the round-cornered screen of an old oscilloscope."
+    },
+    "rain": {
+      "at": 20.2,
+      "alt": "Drops of rain on a window at night, and behind it the lights of a street as large soft disks of color."
+    }
+  }
+}

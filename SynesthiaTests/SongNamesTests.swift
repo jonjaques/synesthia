@@ -852,8 +852,8 @@ struct SongNamesTests {
 
     // MARK: - ShazamKit itself
 
-    /// With a catalog on this Mac, so nothing goes anywhere. A runner on CI could do it, but the plan leaves out every test
-    /// that depends on a framework of macOS which hears.
+    /// With a catalog on this Mac, so nothing goes anywhere. A runner on CI could do it, but no test there may depend on
+    /// what a framework of macOS hears.
     @Test(.enabled(if: ProcessInfo.processInfo.environment["CI"] == nil))
     func shazamKitTakesTheSoundOfTheListener() async throws {
         // Shazam's own, which is asked for its limit and nothing else. The question has to fit exactly.

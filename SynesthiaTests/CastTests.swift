@@ -3,7 +3,7 @@ import Testing
 
 @testable import Synesthia
 
-/// Whom the Director picks. There are five visualizers today and there will be 22, so these are made up.
+/// Whom the Director picks. The app gets more visualizers over time, so these are made up.
 @MainActor
 struct CastTests {
     private func visualizer(
@@ -82,7 +82,7 @@ struct CastTests {
             let isNew = { (one: VisualizerDescriptor) in !recent.suffix(5).contains(one.id) }
             let isCalm = { (one: VisualizerDescriptor) in !current.isBright || !one.isBright }
             let fits = { (one: VisualizerDescriptor) in one.energy.contains(energy) }
-            // The plan's order: first the energy goes, then the brightness, then who was on lately.
+            // The Cast's order: first the energy goes, then the brightness, then who was on lately.
             if others.contains(where: { isNew($0) && isCalm($0) && fits($0) }) {
                 #expect(isNew(next) && isCalm(next) && fits(next))
             } else if others.contains(where: { isNew($0) && isCalm($0) }) {

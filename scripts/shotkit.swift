@@ -1,7 +1,8 @@
 // shotkit — the small amount of AppKit that `take-screenshots.sh` can't do from
 // the shell: find the app's window, size it, toggle full screen, nudge the mouse
-// so the auto-hiding chrome comes back before a capture, and flatten a capture
-// onto an opaque canvas of an exact size (`compose`, for the App Store).
+// so the auto-hiding chrome comes back before a capture, press a menu item, and
+// flatten a capture onto an opaque canvas of an exact size (`compose`, for the App
+// Store).
 //
 // Compiled on demand by scripts/take-screenshots.sh. Everything here runs
 // against *another* process, so the invoking terminal needs Accessibility
@@ -54,12 +55,47 @@ func axWindow(_ pid: pid_t) -> AXUIElement? {
     return nil
 }
 
-func requireAXWindow(_ pid: pid_t) -> AXUIElement {
+func requireTrust() {
     guard AXIsProcessTrusted() else {
         die("the calling terminal is not trusted for Accessibility (run `ax-trusted`)")
     }
+}
+
+func requireAXWindow(_ pid: pid_t) -> AXUIElement {
+    requireTrust()
     guard let window = axWindow(pid) else { die("pid \(pid) has no accessible window yet") }
     return window
+}
+
+/// What is in an element, one by one out of the CFArray for the reason that
+/// `axAttribute` gives.
+func axChildren(_ element: AXUIElement) -> [AXUIElement] {
+    guard let value = axAttribute(element, kAXChildrenAttribute, typeID: CFArrayGetTypeID()) else {
+        return []
+    }
+    let array = unsafeBitCast(value, to: CFArray.self)
+    return (0..<CFArrayGetCount(array)).compactMap { index in
+        guard let pointer = CFArrayGetValueAtIndex(array, index) else { return nil }
+        let child = Unmanaged<CFTypeRef>.fromOpaque(pointer).takeUnretainedValue()
+        guard CFGetTypeID(child) == AXUIElementGetTypeID() else { return nil }
+        return unsafeBitCast(child, to: AXUIElement.self)
+    }
+}
+
+func axTitle(_ element: AXUIElement) -> String {
+    axAttribute(element, kAXTitleAttribute, typeID: CFStringGetTypeID())
+        .map { unsafeBitCast($0, to: CFString.self) as String } ?? ""
+}
+
+/// The one of `elements` with this title. If there is none, that is the end, and
+/// the message has those that there are, because a menu item that has been renamed
+/// is the likely reason.
+func axNamed(_ title: String, in elements: [AXUIElement]) -> AXUIElement {
+    guard let found = elements.first(where: { axTitle($0) == title }) else {
+        let titles = elements.map(axTitle).filter { !$0.isEmpty }
+        die("there is no '\(title)', only \(titles.joined(separator: ", "))")
+    }
+    return found
 }
 
 /// Largest normal-layer window owned by `pid`, straight from the window server —
@@ -149,7 +185,7 @@ func parseColor(_ hex: String) -> (r: CGFloat, g: CGFloat, b: CGFloat) {
 let args = Array(CommandLine.arguments.dropFirst())
 guard let command = args.first else {
     die(
-        "usage: shotkit <ax-trusted|display|window|activate|resize|fullscreen|is-fullscreen|mouse-get|jiggle|compose> …"
+        "usage: shotkit <ax-trusted|display|window|activate|resize|fullscreen|is-fullscreen|mouse-get|jiggle|menu|compose> …"
     )
 }
 
@@ -225,6 +261,23 @@ case "is-fullscreen":
 case "mouse-get":
     let point = CGEvent(source: nil)?.location ?? .zero
     print("\(fmt(point.x)) \(fmt(point.y))")
+
+case "menu":
+    // menu <pid> <menu> <item>, both by their titles. Presses the item without
+    // opening the menu. A key press would go to whoever is in front by then, and
+    // which key it is depends on the keyboard.
+    let pid = pidArgument(1)
+    guard args.count > 3 else { die("usage: menu <pid> <menu> <item>") }
+    requireTrust()
+    let app = AXUIElementCreateApplication(pid)
+    guard let bar = axAttribute(app, kAXMenuBarAttribute, typeID: AXUIElementGetTypeID()) else {
+        die("pid \(pid) has no menu bar yet")
+    }
+    let title = axNamed(args[2], in: axChildren(unsafeBitCast(bar, to: AXUIElement.self)))
+    // A title in the menu bar has one child, the menu, and that has the items.
+    let item = axNamed(args[3], in: axChildren(title).flatMap(axChildren))
+    let error = AXUIElementPerformAction(item, kAXPressAction as CFString)
+    if error != .success { die("could not press '\(args[3])' (AXError \(error.rawValue))") }
 
 case "compose":
     // compose <in.png> <out.png> <width> <height> <fit|fill> <RRGGBB>

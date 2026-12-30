@@ -198,6 +198,12 @@ REFERENCED=$(tail -n +2 <<<"$MANIFEST")
 echo "  latest      : $LATEST_SHORT (build $LATEST_BUILD) — $LATEST_FILE"
 echo "  referenced  : $(grep -c . <<<"$REFERENCED") file(s)"
 
+# make-appcast.sh has asked this already, but the feed is there to be read and edited
+# before it is published.
+step "Checking that older Macs keep their version"
+python3 scripts/check-appcast.py "$APPCAST" \
+	|| fail "the feed is no good for Macs with macOS 15 or 26 (see above)"
+
 # ------------------------------------------------- the version has to be on main
 #
 # Publishing is the last irreversible step of a release, so it is the right

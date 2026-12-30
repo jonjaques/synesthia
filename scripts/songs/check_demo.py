@@ -18,7 +18,7 @@ from judge import CLOSE, START, judge
 from score import announce
 
 EXACT = 0.005  # seconds that the map may be off
-ENOUGH = 0.95  # what the plan asks of the clock on a test song
+ENOUGH = 0.95  # what the clock has to reach on a test song, in both numbers
 
 
 def differ(heard, true, by):

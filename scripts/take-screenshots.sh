@@ -5,8 +5,10 @@
 # plain `<visualizer>-<windowed|fullscreen>.png` names inside it, plus an
 # `app-store/` subfolder holding the same shots conformed to App Store Connect's
 # requirements. `--run ''` writes the bare names straight into the output
-# directory instead, which is how the site's committed assets get refreshed;
-# they live under src/ so Astro runs them through its image pipeline.
+# directory instead. `--gallery` adds one more, `<visualizer>-gallery.png`: the
+# window with the gallery open. The site shows none of these at the moment, because its
+# pictures come from `npm run pictures` in web/. One that it is to show belongs
+# under src/, so that Astro runs it through its image pipeline.
 #
 # App Store Connect accepts a Mac screenshot only at 1280x800, 1440x900,
 # 2560x1600 or 2880x1800 (16:10), as PNG or JPEG, and **with no alpha channel**.
@@ -73,6 +75,7 @@ DO_APPSTORE=1
 BG="000000"
 MUSIC="next"
 PLAYLIST=""
+GALLERY=0
 LIST=0
 
 usage() {
@@ -83,7 +86,7 @@ Usage: scripts/take-screenshots.sh [options]
   --run NAME           Folder for this run's images, created under --out
                        (default: a UTC timestamp, e.g. 20260729-174312Z).
                        Pass an empty string to write bare names into --out
-                       itself, which is what the website's assets are.
+                       itself.
   --size WxH           Windowed size in points (default: the largest 16:10 box
                        that fits this display, capped at 1440x900)
   --configuration NAME Debug | Direct | Release (default: Debug)
@@ -93,6 +96,8 @@ Usage: scripts/take-screenshots.sh [options]
                        (default: systemAudio)
   --settle SECONDS     Wait after launch before capturing (default: 8)
   --only ID[,ID...]    Only these visualizer ids (default: all registered)
+  --gallery            One more shot: the window with the gallery open, over the
+                       first of the visualizers
   --list               Print the id of every registered visualizer, in menu
                        order, and stop. Starts nothing and needs no permission
   --mode window|region Window capture keeps the rounded corners; region captures
@@ -110,7 +115,7 @@ Usage: scripts/take-screenshots.sh [options]
   --playlist NAME      Start from this Music playlist instead of resuming
   -h, --help           Show this message
 
-Files are named <visualizer>-<windowed|fullscreen>.png inside the run folder,
+Files are named <visualizer>-<windowed|fullscreen|gallery>.png inside the run folder,
 with App Store-conformed copies of each under app-store/ and a manifest.txt
 recording the sizes and the track in every shot.
 EOF
@@ -127,6 +132,7 @@ while [[ $# -gt 0 ]]; do
         --source) SOURCE_KIND="$2"; shift 2 ;;
         --settle) SETTLE="$2"; shift 2 ;;
         --only) IFS=, read -r -a ONLY <<< "$2"; shift 2 ;;
+        --gallery) GALLERY=1; shift ;;
         --list) LIST=1; shift ;;
         --mode) MODE="$2"; shift 2 ;;
         --1x) ONE_X=1; shift ;;
@@ -430,7 +436,7 @@ if [[ $DO_APPSTORE -eq 1 ]]; then
     info "app store: ${APPSTORE_W}x${APPSTORE_H} px, fit on #$BG, no alpha"
     # 1 to 10 per localization, and every visualizer has two, so not all of them
     # fit. Worth knowing before the upload rejects the set.
-    SHOT_COUNT=$(( ${#VISUALIZERS[@]} * 2 ))
+    SHOT_COUNT=$(( ${#VISUALIZERS[@]} * 2 + GALLERY ))
     (( SHOT_COUNT <= 10 )) \
         || warn "$SHOT_COUNT shots, but App Store Connect takes at most 10 — pick a subset with --only"
 fi
@@ -588,6 +594,23 @@ for visualizer in "${VISUALIZERS[@]}"; do
 
     "$SHOTKIT" fullscreen "$APP_PID" 0
     sleep 1.5
+
+    # One is enough, because it shows all visualizers whichever is behind it. It is
+    # the last shot of its launch, because the gallery stays open for a minute.
+    if [[ $GALLERY -eq 1 ]]; then
+        GALLERY=0
+        "$SHOTKIT" activate "$APP_PID"
+        sleep 0.5
+        "$SHOTKIT" menu "$APP_PID" "Visualizer" "Show Gallery"
+        # It takes 0.22 s to come up, and decodes its pictures as it does.
+        sleep 1.5
+        # High up in the window and not in the middle, or the pointer would light up
+        # one of the pictures.
+        read -r _ wx wy ww wh < <("$SHOTKIT" window "$APP_PID") || true
+        [[ -n "${wh:-}" ]] || { echo "lost the Synesthia window" >&2; exit 1; }
+        show_chrome_at "$((wx + ww / 2))" "$((wy + wh / 8))"
+        capture "$APP_PID" "$visualizer-gallery.png"
+    fi
 done
 
 quit_app

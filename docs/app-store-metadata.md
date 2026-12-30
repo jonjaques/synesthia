@@ -48,88 +48,65 @@ visualizer,spectrum,equalizer,fft,audio,waveform,metal,gpu,ambient,vj,analyzer,d
 ```
 Synesthia turns whatever your Mac is playing into light.
 
-A 64-band FFT runs over the live audio a few dozen times a second, and its
-output drives visualizers rendered on the GPU with Metal. Bass moves differently
-from treble. Transients hit. It responds to the music rather than just wobbling
-along near it.
+It takes the sound apart into 64 bands and draws with them on the GPU, with
+Metal. Bass moves differently from treble, and the drums hit when you hear them.
 
 THE VISUALIZERS
 
 Nebula — a cloud of gas in deep space, lit from inside by young stars.
-
 Spectrum Tunnel — a flight through rings of glass, one for every beat.
-
-Aurora — northern lights over a winter lake. Beats run along the curtains, and
-a drop breaks out of the quietest one as a storm.
-
-Bars — a hi-fi spectrum analyzer at night: LED columns with peak holds, two VU
-needles for left and right, and a stereo scope, on a desk that mirrors them.
-
-Holidays — a log fire on Christmas Eve, with lights that run to the beat. On a
-drop a log breaks and throws sparks. Burn it natural, or in red and green, blue and silver, green, or violet.
-
-Night Drive — a wet road toward a striped sun, through hills made of the last
-few bars you heard. Every beat lights up a line across the road.
-
-Ink — watercolor on wet paper. Five brushes each paint a part of the spectrum,
-and on every beat the water surges and carries the color off.
-
-Mycelium — three colonies of living threads, one each for bass, middle and
-treble. They find each other, draw into a knot, and burst apart on a drop.
-
-Fireworks — shells that open on the beat over a city by the water. A build
-hangs rockets in the sky, and the drop opens them all.
-
-Event Horizon — a black hole with a disk of burning gas, and light bent the
-way it really is. Every beat sends a ring out through it.
-
-Cymatics — sand on a metal plate that the music makes ring. Every bar has
-another figure, and two hundred thousand grains travel there.
-
-Pulsar — the last eighteen beats as fine lines on black, one behind the other.
-The music rises in front and travels away.
-
-Lissajous — an old oscilloscope with three beams, for bass, middle and treble.
-Each draws the two strongest notes against each other, and the phosphor glows on.
-
-Silk — a cloth made of light that folds over itself and turns in the dark. The
-beat runs along its threads, and a build wrings it into a rope.
-
-Laser Show — a club seen from the crowd. Lasers cut fans and tunnels into the
-fog, and on the drop all of them open at once.
-
-Ferrofluid — a mirror-black liquid that stands up in spikes over a magnet. Bass
-lifts the middle, treble the rim, and the drop sends all of them up in a wave.
-
-Medusa — glass jellyfish in the deep that swim to the beat. A build puts out the
-light from above, and on the drop it comes back with sixty small ones.
-
-Marbling — paint on water that combs pull into hearts, feathers and waves.
+Aurora — northern lights over snow and a still lake.
+Bars — a hi-fi spectrum analyzer at night, with two VU needles and a stereo scope.
+Holidays — a log fire on Christmas Eve, with lights that run to the beat.
+Night Drive — a wet road toward a striped sun, through hills made of the last few bars you heard.
+Event Horizon — a black hole with a disk of burning gas. Every beat sends a ring out through it.
+Silk — a cloth made of light that folds over itself. A build wrings it into a rope.
+Cymatics — sand on a metal plate. Two hundred thousand grains travel from figure to figure, in time with the bars.
+Fireworks — shells that open on the beat over a city by the water.
+Mycelium — three colonies of living threads. A build draws them into a knot, and the drop throws them apart.
+Ink — watercolor on wet paper, by five brushes that each paint a part of the spectrum.
+Ferrofluid — a mirror-black liquid. Bass pulls up the spikes in the middle, treble those at the rim.
+Pulsar — the last eighteen beats as fine lines on black. The music rises in front and travels away.
+Kaleido — a mandala that grows another ring of petals on every beat.
+Laser Show — a club seen from the crowd. On the drop all the lasers open at once.
+Medusa — glass jellyfish in the deep that swim to the beat, each with a sound of its own.
+Marbling — paint that falls on water with the beat, combed into hearts, feathers and waves.
+Murmuration — a flock of starlings that folds and pours over a winter sunset.
+Cathedral — a nave without an end, and the music shines through its windows.
+Lissajous — an old oscilloscope that draws every interval as a figure.
+Rain — city lights through a wet window. Every beat runs down the street.
 
 Each one has its own palette, sensitivity, speed, and shape controls, and
 remembers them separately.
+
+YOUR OWN SONGS
+
+Open a file, and Synesthia reads the whole song first. It knows the beats, the
+sections and the drops before they come. A timeline shows the sections and drops.
+With a microphone it finds the beat after some seconds. With system audio the
+picture follows the drums and the bass as they come.
 
 FOUR WAYS TO FEED IT
 
 • Demo track — two minutes of music bundled with the app. Works immediately,
   needs no permission of any kind.
 • System audio — anything your Mac plays: a browser tab, a streaming app,
-  Apple Music, a game.
+  Apple Music, a game. Or only Music and Spotify, without the sound of messages.
 • Audio input — a microphone, line-in, or audio interface.
 • Audio file — open any audio file from your Mac.
 
 BUILT FOR MACOS
 
 • For Apple silicon, on macOS 27 or later
-• Full screen, edge to edge, with controls that fade away when you stop moving
-  the pointer
-• Renders at your display's full refresh rate while it's in front, including
-  120 Hz ProMotion, slows down behind other apps, and stops when it's hidden
+• Full screen, with controls that fade away
+• Draws at your display's full rate, 120 Hz ProMotion included, slows down behind
+  other apps, and stops when it's hidden
 • Keeps the display awake while music is playing and you can see the canvas
-• Goes from one visualizer to the next in time with the music, or stays on the
-  one you pick
+• A gallery to pick from, with favorites
+• Goes on to the next visualizer in time with the music, or stays on your pick
 • Honors Reduce Motion — damps beat-driven flashing and smooths brightness
-• Five palettes, keyboard shortcuts, VoiceOver labels throughout
+• Seven palettes, one of them made of the colors of your file's cover
+• Keyboard shortcuts and VoiceOver labels throughout
 
 PRIVATE BY DESIGN
 
@@ -173,8 +150,10 @@ changes, change both plus the privacy page in the same commit.
 
 Paid, as a one-time purchase; the amount is undecided (PRODUCT.md has the
 commercial model). The site advertises price `0`, which is right for the direct
-download only: update `offers`, `ctaHeading` and the hero's spec line in
-`web/src/pages/index.astro` before `APP_STORE_AVAILABLE` flips.
+download only: update `offers` and "Free." in the hero in
+`web/src/pages/index.astro`, `SITE.description` in `web/src/consts.ts`, and
+"Synesthia is free" in `web/src/pages/support.astro`, before
+`APP_STORE_AVAILABLE` flips.
 
 ---
 
@@ -211,7 +190,7 @@ No account, no network connection, and no content of any kind is required.
 
 HEARING OTHER APPS (OPTIONAL FEATURE)
 
-If you choose the "System audio" source, macOS asks for System Audio Recording.
+If you choose the "System Audio" source, macOS asks for System Audio Recording.
 Synesthia uses a Core Audio process tap, which carries sound only and has
 nothing to do with the screen. The sound is used to compute FFT magnitudes for
 the picture and is never stored or transmitted. See SystemAudioTap in the
@@ -219,7 +198,7 @@ source.
 
 MICROPHONE (OPTIONAL FEATURE)
 
-Requested only if you select the "Audio input" source, so a mic or line-in can
+Requested only if you select the "Audio Input" source, so a mic or line-in can
 drive the visuals. The last 16 seconds are held in memory to find the beat, with
 Apple's Music Understanding framework, on the Mac itself. Input is never saved,
 sent anywhere or played back.
@@ -243,7 +222,7 @@ PRIVACY
 
 No data collection, no analytics, no networking, no third-party SDKs. Audio is
 never written to disk or transmitted. The only stored data is local
-preferences (chosen visualizer, palette, slider values) and a security-scoped
+preferences (such as the visualizer, the palette and the sliders) and a security-scoped
 bookmark to a file the user picked themselves, so it reopens next launch.
 
 Happy to answer anything else.

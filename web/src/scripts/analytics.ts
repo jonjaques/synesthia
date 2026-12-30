@@ -8,12 +8,12 @@
  * not listeners that quietly drop their events.
  *
  * This module is loaded from `layouts/Base.astro`, so it runs on every page,
- * including the legal ones (which have no other JavaScript). `boot.ts` imports
- * `track` from here for the two events only the carousel can know about.
+ * including the legal ones (which have no other JavaScript). `film.ts` and
+ * `wall.ts` import `track` from here for what only they can know about.
  *
  * What is measured, and why:
  *
- *   download_click  the conversion. Which channel, and which of the three
+ *   download_click  the conversion. Which channel, and which of the
  *                   buttons on the page produced it.
  *   outbound_click  GitHub, Apple, Google — where the page leaks attention to.
  *   contact_click   mailto: on the support and privacy pages.
@@ -21,7 +21,9 @@
  *                   for rather than which one they scroll past.
  *   section_view    the same question answered by scroll: what got seen.
  *   scroll_depth    how far down a one-page pitch actually gets read.
- *   select_visualizer  which of the hero shots people choose to look at.
+ *   select_visualizer  which visualizers people open, and how: on the wall, or
+ *                   with the buttons or the arrow keys once one is open.
+ *   film            whether people stop the film, or turn on its sound.
  *   web_vitals      LCP/CLS/INP from real visitors, since a single-page site has
  *                   no other way to notice a regression.
  *
@@ -93,7 +95,8 @@ function onLinkActivate(event: Event): void {
     track("download_click", {
       channel: channel === "app-store" ? "app_store" : "direct",
       placement: placementOf(link),
-      release_version: RELEASE.version,
+      // The links for older Macs hand out a version of their own.
+      release_version: link.dataset.release ?? RELEASE.version,
       link_url: url.href,
     });
     return;
@@ -189,7 +192,7 @@ function watchScrollDepth(): void {
  * dependency the site has. The trade is that these are the straightforward
  * readings — CLS uses the standard session-window algorithm, but INP reports
  * the worst interaction rather than the p98 the official metric specifies,
- * which on a page with a carousel and nothing else is the same interaction.
+ * which on a page with so little to click is the same interaction.
  */
 function watchVitals(): void {
   if (!("PerformanceObserver" in window)) return;

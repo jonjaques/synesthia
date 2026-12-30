@@ -22,7 +22,9 @@
   # block and the analytics bootstrap are both inline, and a nonce would have to
   # be minted per response. The value of the policy here is the host allowlist —
   # nothing may load code from anywhere except this origin and Google's tag
-  # server. `style-src` needs it too, for the palette swatches' style attribute.
+  # server. `style-src` needs it too, for the style attributes that place the
+  # marks on the timeline of the film. Pictures and films come from here, so
+  # `default-src` covers the films.
   #
   # What is deliberately NOT allowed: doubleclick.net and stats.g.doubleclick.net.
   # GA4 only reaches for those once Google Signals or Ads linking is switched on

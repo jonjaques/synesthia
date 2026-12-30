@@ -4,7 +4,7 @@ It stands by itself and does without NumPy, so that `make healthcheck` can run t
 SynesthiaTests/SongJudge.swift is the same rule in Swift, for `make test` and `make score-clock`.
 """
 
-CLOSE = 0.035  # seconds that a beat may be off
+CLOSE = 0.035  # seconds that a beat may be off. The README says why
 START = 10  # seconds until the clock has to run
 
 

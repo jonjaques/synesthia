@@ -1,6 +1,6 @@
 """score_songs.py <folder of score.py> <results.json> [--test-songs <folder>]
 
-Hands every song of the Clock probe to score.py and says how many pass both limits of the plan.
+Hands every song of the Clock probe to score.py and says how many pass both limits of the clock.
 With --test-songs it also compares the beats that the app found with those of steady.py and with the
 true ones, for the songs that songs.py wrote into that folder. If one of them fails or is off, so does
 this.
@@ -111,7 +111,7 @@ def main():
             broken += not (compare(tests, song) and good)
     if tests:
         sys.exit(broken > 0)
-    print(f"\n{passed} of {judged} songs pass. The plan asks for {NEEDED} of {SONGS}.")
+    print(f"\n{passed} of {judged} songs pass. 2.0 asks for {NEEDED} of {SONGS}.")
     if judged < SONGS:
         print(f"{SONGS - judged} more to go.")
 

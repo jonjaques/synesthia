@@ -1,7 +1,7 @@
 import Accelerate
 import Foundation
 
-/// The beats of a steady song, from its sound alone. `steady.py` from plan 9 in Swift.
+/// The beats of a steady song, from its sound alone. `steady.py` in `scripts/songs`, in Swift.
 ///
 /// It is ported and not left to the script, because the clicks have to be heard
 /// against the sound, and the sound never leaves the memory. `probes.sh check` runs

@@ -15,6 +15,7 @@
     "format:check": "prettier --check .",
     "astro": "astro",
     "assets": "node scripts/gen-assets.mjs",
+    "pictures": "node scripts/pictures.mjs",
     "typecheck": "tsc -p tsconfig.functions.json",
     "cf-types": "wrangler types",
     "pages-dev": "wrangler pages dev ./dist"

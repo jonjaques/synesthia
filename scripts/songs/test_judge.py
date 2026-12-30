@@ -1,6 +1,6 @@
 """test_judge.py: whether the score can tell a good clock from a bad one. `make healthcheck` runs it.
 
-The limits in the plan are 90% for released songs and 95% for the test songs, in both numbers.
+The limits are 90% for released songs and 95% for the test songs, in both numbers.
 """
 
 import sys

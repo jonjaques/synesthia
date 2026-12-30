@@ -1,0 +1,134 @@
+[
+  {
+    "id": "nebula",
+    "name": "Nebula",
+    "tagline": "A cloud of gas in deep space, lit from inside by young stars",
+    "alt": "Brown pillars of dust with glowing edges, in front of blue and white gas around a bright star."
+  },
+  {
+    "id": "tunnel",
+    "name": "Spectrum Tunnel",
+    "tagline": "Fly through rings of glass, one for every beat",
+    "alt": "Rings of thick glass inside one another, triangles with round corners in magenta, violet, blue and mint."
+  },
+  {
+    "id": "aurora",
+    "name": "Aurora",
+    "tagline": "Northern lights over snow and a still lake",
+    "alt": "Green curtains of light with pink edges over snowy mountains, firs and a lake."
+  },
+  {
+    "id": "bars",
+    "name": "Bars",
+    "tagline": "A hi-fi spectrum analyzer with needles, at night",
+    "alt": "A black hi-fi on a wooden desk at night, with a wall of turquoise LED columns under two amber VU needles and a small round scope."
+  },
+  {
+    "id": "holidays",
+    "name": "Holidays",
+    "tagline": "A log fire on Christmas Eve, with lights that run to the beat",
+    "alt": "A log fire in a stone fireplace, with candles and a garland of colored lights over it, stockings, a tree, and snow outside the windows."
+  },
+  {
+    "id": "night-drive",
+    "name": "Night Drive",
+    "tagline": "An endless road into the sun, through hills the music raises",
+    "alt": "A road of light lines that runs into a low sun, between purple hills drawn in wireframe."
+  },
+  {
+    "id": "event-horizon",
+    "name": "Event Horizon",
+    "tagline": "A black hole that bends the light of its burning disk",
+    "alt": "A black hole with a burning orange disk around it, whose far side is bent up over the top by gravity."
+  },
+  {
+    "id": "silk",
+    "name": "Silk",
+    "tagline": "A cloth woven out of light, folded and unfolded by the music",
+    "alt": "A transparent cloth of thin magenta and violet threads of light, folded over itself on black."
+  },
+  {
+    "id": "cymatics",
+    "name": "Cymatics",
+    "tagline": "Sand that jumps from figure to figure with the bars",
+    "alt": "Golden sand on a dark plate, gathered into a figure of rings and petals."
+  },
+  {
+    "id": "fireworks",
+    "name": "Fireworks",
+    "tagline": "Fireworks on the beat over a city by the water",
+    "alt": "Violet, gold and blue fireworks over a city at night, mirrored in the water in front of it."
+  },
+  {
+    "id": "mycelium",
+    "name": "Mycelium",
+    "tagline": "Living threads that branch, meet and feed on the music",
+    "alt": "Glowing threads, orange, blue and violet, that branch out from a knot in the middle and meet each other."
+  },
+  {
+    "id": "ink",
+    "name": "Ink",
+    "tagline": "Watercolor that five brushes paint on wet paper",
+    "alt": "Watercolor on paper: five strokes in blue, pink, orange, yellow and green that burst from the middle."
+  },
+  {
+    "id": "ferrofluid",
+    "name": "Ferrofluid",
+    "tagline": "A mirror-black liquid that the music pulls up into spikes",
+    "alt": "A pool of black liquid drawn up into sharp spikes, in which a blue and an orange lamp are mirrored."
+  },
+  {
+    "id": "pulsar",
+    "name": "Pulsar",
+    "tagline": "Fine lines on black, where the music rises and travels away",
+    "alt": "Fine white and orange lines on black, one behind the other, that rise into peaks in the middle."
+  },
+  {
+    "id": "kaleido",
+    "name": "Kaleido",
+    "tagline": "A mandala that grows another ring of petals on every beat",
+    "alt": "A mandala with a turquoise heart, rings of pink petals around it and yellow rays outside."
+  },
+  {
+    "id": "laser-show",
+    "name": "Laser Show",
+    "tagline": "Lasers in the fog, seen from the crowd",
+    "alt": "Lasers and jets of fog over a stage in magenta and gold, seen from a crowd with raised hands."
+  },
+  {
+    "id": "medusa",
+    "name": "Medusa",
+    "tagline": "Glass jellyfish that swim to the beat, each with a sound of its own",
+    "alt": "Glass jellyfish in blue water with light falling in from above: a large pink one with long tentacles, five more, and many small ones."
+  },
+  {
+    "id": "marbling",
+    "name": "Marbling",
+    "tagline": "Paint on water, dropped on the beat and combed",
+    "alt": "Paint in ochre, orange, green, blue and white, floating on water in rings and drawn out into hearts."
+  },
+  {
+    "id": "murmuration",
+    "name": "Murmuration",
+    "tagline": "A flock of starlings that folds and pours over a winter sunset",
+    "alt": "A flock of thousands of starlings before a pink and orange sunset, over a pond with reeds and bare trees."
+  },
+  {
+    "id": "cathedral",
+    "name": "Cathedral",
+    "tagline": "A nave without an end, and the music shines through its windows",
+    "alt": "The nave of a Gothic cathedral with glowing blue windows, and shafts of colored light that fall on a checkered floor."
+  },
+  {
+    "id": "lissajous",
+    "name": "Lissajous",
+    "tagline": "An old oscilloscope that draws every interval as a figure",
+    "alt": "Green, yellow and blue loops on the round-cornered screen of an old oscilloscope."
+  },
+  {
+    "id": "rain",
+    "name": "Rain",
+    "tagline": "City lights through a wet window",
+    "alt": "Drops of rain on a window at night, and behind it the lights of a street as large soft disks of color."
+  }
+]

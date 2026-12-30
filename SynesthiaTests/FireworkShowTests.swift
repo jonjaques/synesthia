@@ -110,8 +110,7 @@ struct FireworkShowTests {
 
     // MARK: - A rocket has a memory
 
-    /// The plan asks for this one. The sketch worked the rockets out anew in every frame, so they jumped about in the sky
-    /// whenever the music changed.
+    /// Worked out anew in every frame, they jumped about in the sky whenever the music changed.
     @Test func aRocketInTheAirSurvivesAChangeOfTheMusic() {
         var night = Night()
         for _ in 0..<(8 * 64) { night.go() }

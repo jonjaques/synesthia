@@ -10,7 +10,7 @@ interface Props {
 	/**
 	 * The page's short name, for the breadcrumb. Defaults to `title`, which is
 	 * usually right for the landing page and never right for the others — a
-	 * breadcrumb reading "Support — Synesthia" under "Synesthia" says the suffix
+	 * breadcrumb reading "Support, Synesthia" under "Synesthia" says the suffix
 	 * twice.
 	 */
 	pageName?: string;
@@ -38,14 +38,12 @@ const {
 } = Astro.props;
 
 const canonical = new URL(Astro.url.pathname, Astro.site).href;
-const ogImage = new URL('/img/og.png', Astro.site).href;
+const ogImage = new URL('/img/og.jpg', Astro.site).href;
 const isHome = Astro.url.pathname === '/';
 
-// The card is the wordmark over the app's own spectrum artwork — not a
-// screenshot. It used to be described as one, which is exactly the kind of alt
-// text that reads fine right up until someone relies on it.
+// What scripts/gen-assets.mjs puts on the card. Change both together.
 const ogImageAlt =
-	'The Synesthia app icon and wordmark over layered rainbow spectrum ribbons on black, captioned “Music visualizer for macOS”.';
+	'The Synesthia app icon and name, with the words “Music you can see”, over a cloth of magenta and violet threads of light on black.';
 
 // The placeholder handle in consts.ts is not a real account, and a card that
 // attributes itself to a handle that 404s is worse than one that doesn't.
@@ -103,7 +101,7 @@ const graph = {
 			content={noindex ? 'noindex, follow' : 'index, follow, max-image-preview:large'}
 		/>
 		<meta name="author" content={SITE.author} />
-		<meta name="theme-color" content="#0A0912" />
+		<meta name="theme-color" content="#000000" />
 		<meta name="color-scheme" content="dark" />
 
 		<!-- Icons. Every one of these is derived from the Icon Composer export by
@@ -123,7 +121,7 @@ const graph = {
 		<meta property="og:url" content={canonical} />
 		<meta property="og:locale" content={SITE.locale} />
 		<meta property="og:image" content={ogImage} />
-		<meta property="og:image:type" content="image/png" />
+		<meta property="og:image:type" content="image/jpeg" />
 		<meta property="og:image:width" content="1200" />
 		<meta property="og:image:height" content="630" />
 		<meta property="og:image:alt" content={ogImageAlt} />
@@ -146,10 +144,13 @@ const graph = {
 		<!-- Apple -->
 		<meta name="apple-mobile-web-app-title" content={SITE.name} />
 
-		<Font cssVariable="--font-familjen" preload />
+		<Font cssVariable="--font-syne" preload />
 		<Font cssVariable="--font-plex" preload />
-		<Font cssVariable="--font-plex-mono" />
 
+		<!-- Before anything is drawn, so that what needs JavaScript is there from the start. -->
+		<script is:inline>
+			document.documentElement.classList.add('js');
+		</script>
 		<script type="application/ld+json" set:html={JSON.stringify(graph)} is:inline />
 
 		<Analytics />

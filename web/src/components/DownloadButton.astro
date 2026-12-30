@@ -13,7 +13,7 @@ interface Props {
 	variant: 'app-store' | 'direct';
 	/** `compact` is the header button; `full` is the download call to action. */
 	size?: 'compact' | 'full';
-	/** Filled or outlined. Only one channel is ever filled — see DownloadOptions. */
+	/** Magenta or gray. Only one channel is ever magenta, see DownloadOptions. */
 	emphasis?: 'primary' | 'secondary';
 	/**
 	 * Which of the page's download buttons this is. Read by
@@ -48,7 +48,7 @@ const label = size === 'compact'
 	class:list={[
 		'btn',
 		emphasis === 'primary' ? 'btn-primary' : 'btn-secondary',
-		size === 'compact' ? 'px-3.5 py-2 text-[0.8125rem]' : 'text-[0.9375rem]',
+		size === 'compact' && 'btn-compact',
 		className,
 	]}
 	data-download-link={variant}

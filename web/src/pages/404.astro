@@ -1,0 +1,23 @@
+---
+/**
+ * What an address that doesn't exist gets. Cloudflare Pages answers those with 404 only if the build
+ * has a 404.html. Without one it sends the landing page and says 200.
+ */
+import Legal from '../layouts/Legal.astro';
+import { GITHUB_URL } from '../consts';
+---
+
+<Legal
+	title="Page not found"
+	description="There is nothing at this address on synesthia.app."
+	heading="Nothing here."
+	standfirst="There is no page at this address. It may have moved, or there is a typo in the link."
+	noindex
+>
+	<ul>
+		<li><a href="/">The front page</a>, with the download</li>
+		<li><a href="/support">Support</a>, for questions about sound and permissions</li>
+		<li><a href="/privacy">Privacy</a></li>
+		<li><a href={GITHUB_URL} rel="noopener">The code on GitHub</a></li>
+	</ul>
+</Legal>

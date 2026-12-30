@@ -109,8 +109,8 @@ classDiagram
     Visualizer <|.. MarblingVisualizer
     Visualizer <|.. RainVisualizer
     Visualizer <|.. MurmurationVisualizer
-    Visualizer <|.. KaleidoVisualizer
     Visualizer <|.. CathedralVisualizer
+    Visualizer <|.. KaleidoVisualizer
     Visualizer <|.. FullscreenShaderVisualizer
     VisualizerSettings ..> VisualizerDescriptor : persists per id
 ```
@@ -330,6 +330,13 @@ dull, and one that only follows the bands misses the beat.
   be gone by the next beat, and earlier where the kicks lead. Nobody knows when the next one
   comes there, so `beatPhase` stops at 0.95 and waits, and a ring would stand still. Multiply
   its light by `underway(u)`, which is `beatStrength` for half of the way and then fades.
+- **Let areas grow and not radii.** Most of a ring that opens evenly appears at its end, about 70 ms after the beat.
+  Work out the area first and take the square root.
+- **Do the same on every beat.** Fireworks once opened three shells on some beats and one on others, and nobody could
+  have tapped along. With two on every beat, and larger ones on the first of a bar, one can.
+- **Everything else holds still.** Twinkle, noise and slow drift drown the beat. Cut them by half and look again.
+- **Have the look of a Build there at 0.3.** On a First Play `build` is between 0.35 and 0.56 when the Drop comes, the
+  Drop is known about 0.07 s after it lands, and a Build can go on for longer than anybody expects.
 - **Scale what a beat sets off by `beatStrength`** if it reads neither `beat` nor `underway`. It
   is a half while the clock isn't sure yet, a quarter with Reduce Motion or when macOS is
   told to dim flashing lights, and 0 when there is no beat.
@@ -1151,7 +1158,7 @@ that has [several passes, a finish and the past](#several-passes-light-and-the-p
   treble was when it passed there. Hi-hats run along them as they were played, and the rail that the posts
   stand on glows as long as there is treble at all.
 - **The posts are stripes**, dozens of them side by side, and nothing measures
-  [that](plans/09-synesthia-2/measurements.md#not-measured). At first Hills made them higher along with the
+  [that](#stripes-that-stand-still). At first Hills made them higher along with the
   land, and at 2 more than five of them stood next to each other over a quarter of the picture. Now Hills
   above 1 leaves them as they are, and of the four in a row only the first has all of its light. At the busiest
   moment of the test songs, the end of a Build, that leaves 6% of the picture, and 10% in a pale Palette.
@@ -1557,7 +1564,7 @@ of it is there once more on the waves, long and broken.
 
 1. **The smoke** is drawn at a quarter of the width and height: a cloud for every shell, which is gone after nine
    seconds, and a column where its rocket went up, which is gone after five.
-2. **The air** lights that smoke at the same size. Only the sixteen brightest shells count, and the sketch went
+2. **The air** lights that smoke at the same size. Only the sixteen brightest shells count, and the first try went
    through all 48 for every pixel. A second target says how much of that light falls on the houses.
 3. **The scene above the horizon** is one pass: the sky with its stars, the city, and then everything that burns,
    added on top. A star of a shell is a strip of triangles along the way it has come. Every shell is a draw of its
@@ -1568,7 +1575,7 @@ of it is there once more on the waves, long and broken.
 
 - **A shell is settled at its launch.** A rocket takes a second to the top, so it leaves before anybody knows what the
   music is like when it opens. `FireworkShow.Order` holds its place, kind, size and colors from then on, and only two
-  things about it still move: how far it has come, and the beat that it opens on. In the sketch rockets jumped or
+  things about it still move: how far it has come, and the beat that it opens on. In the first try rockets jumped or
   vanished in the air. `aRocketInTheAirSurvivesAChangeOfTheMusic` is the test.
 - **Nothing else has a memory.** Where a star is, how bright it burns and how its smoke has spread follow from how long
   ago its shell opened (`fireworksWay`). So any moment can be drawn at any size and any frame rate. The skyline is
@@ -1883,7 +1890,7 @@ moves the paint.
   seven times as fast where a lot of it lies. Half floats would round so slow a change away, so chance does the
   rounding.
 - **The dry brush draws stripes**, eight or ten hairs side by side, and nothing measures
-  [that](plans/09-synesthia-2/measurements.md#not-measured). By a rough estimate a loop of them covers a twelfth
+  [that](#stripes-that-stand-still). By a rough estimate a loop of them covers a twelfth
   of the page, and there are seldom more than two that haven't faded. They stand still.
 - **The first fifth of a second paints a page.** `InkHand.rehearse` has five seconds that nobody has played, in
   steps three times as long. They are drawn eight a frame, as a time-lapse, because all of them at once would
@@ -2107,7 +2114,7 @@ than a pixel nor a flicker.
   the ridge get smaller with the Sensitivity, in proportion, while the mountains only do so by its root. At 0.2 the
   detector says 1.5 now, and there still is a picture.
 - **Lines are stripes**, and more than five bright ones side by side can bother people even if nothing moves. Nothing
-  in `make visualizers` measures [that](plans/09-synesthia-2/measurements.md#not-measured). What counts is whether they
+  in `make visualizers` measures [that](#stripes-that-stand-still). What counts is whether they
   differ by a tenth of white. So only the lines in front are white, and all peaks behind them are just below that
   tenth, however high they are. That way one can follow the beats to the last line, and the only ones that stand
   out there are the bars. More than five that stand out by a tenth cover 7 to 13% of the picture as a rule and
@@ -2262,7 +2269,7 @@ in it.
 - **Less Sensitivity is less movement and not less light.** The figures are followed without it, and it comes in where
   they are used. When it was in what is followed, turning it down made the picture twice as bright for seconds.
 - **The petals side by side are stripes**, and nothing measures
-  [that](plans/09-synesthia-2/measurements.md#not-measured). Counted in nine pictures with a small script, more than
+  [that](#stripes-that-stand-still). Counted in nine pictures with a small script, more than
   five pairs that are about equally wide are next to each other over 1% to 15% of the picture. All of them are side by
   side around the middle and next to none one behind the other. They flow one way.
 - **It begins with a whole mandala.** `begin` draws nine beats before the first picture, with the sound of that one.
@@ -2908,7 +2915,7 @@ gets darker and deeper. The only one that hears left and right.
    more, as bright as they are now.
 5. **`HDRFinish`** makes it glow and brings it to the canvas.
 
-- **Left against right by themselves are a scribble.** That is what the sketch drew. In the test songs the last
+- **Left against right by themselves are a scribble.** That is what the first try drew. In the test songs the last
   samples only ever make a figure in the bass, because everything else has more than two notes, and most music has
   nearly the same on both sides. So the figures are those of the notes. Don't expect them to name a chord: the bass is
   often a single note, and the strongest two in the treble are often neighbors in the noise of a cymbal.
@@ -3206,6 +3213,10 @@ takes about a sixth more than that, and a Build a quarter. It has 148 MB with th
    never seen it chooses it in the gallery by that picture, which can be as small as 96 points
    across, and reads the tagline once the pointer is on it.
 
+5. **Put it on the site.** Give it a line in `web/scripts/pictures.json`, with a moment of a test
+   song and what is to be seen then, and run `npm run pictures ripple` in `web/`. The page takes its
+   name and tagline from the descriptor and makes room for it.
+
 That's the whole job. The Xcode project includes every file under `Synesthia/` by itself
 (don't edit `project.pbxproj`), and the gallery, the Visualizer menu, options UI, and settings
 persistence all follow from the descriptor. So does a shortcut, for the first nine in the registry:
@@ -3358,7 +3369,7 @@ make visualizers ARGS=--help
   at both ends and every Palette, with a made-up cover for Cover.
 - **Then read `report.md`.** Each number stands next to its limit: whether the picture follows the beat, whether it
   flashes, what it does with each third of the spectrum, what it costs, and whether it holds up at 30 and 120 frames a
-  second, in silence and after ten minutes. [When one is done](plans/09-synesthia-2/visualizers.md#when-one-is-done)
+  second, in silence and after ten minutes. [When one is done](#when-one-is-done)
   explains the limits. Every built-in passes all of them. For flashing that means every Palette with the sliders where
   they start, every end of a slider in the visualizer's own Palette and in Mono, and three places on the way to each end
   in its own. "Not checked", above the table, is what you have to see to yourself.
@@ -3376,7 +3387,7 @@ make visualizers ARGS=--help
   that began only four bars before the Drop.
 - **Red counts by two definitions**, whichever finds more. WCAG 2.2 goes by how far a color moves in
   the CIE diagram, and WCAG 2.0 by how much red comes and goes. Each finds a strobe that the other one
-  misses ([Red close to black](plans/09-synesthia-2/measurements.md#red-close-to-black)).
+  misses ([Red close to black](#red-close-to-black)).
 - **Flashing is also measured in every other Palette**, at 480 × 480. In a large window nobody looks
   at those.
 - **And with each slider and each option at its ends**, one at a time and at that size, in the visualizer's
@@ -3425,6 +3436,134 @@ Everything lands in `build/visualizers/runs/`, a folder per run and about 55 MB 
 `build/visualizers/latest` is the last one. Costs only compare on one Mac, and while it has nothing
 else to do.
 
+### When one is done
+
+This goes for every visualizer, built in or new, and `make visualizers` checks all of it. The report has the number of
+the point next to each result.
+
+"The passages" are ten seconds each, on a First Play and at 1920 × 1200. They begin at 14 and at 37.9 seconds in the
+house, at 13 and at 32.8 in the drum and bass, and at 20 in the waltz. Those at 37.9 and 32.8 begin with a Drop.
+
+1. **On the beat.** In every passage at least 0.40 of all that gets brighter or darker goes by the place in the beat
+   (the beat share), and the 50 ms with the most change begin within 50 ms of a true beat.
+2. **No flashing** in the passages, by [all four limits](#the-limits-for-flashing). It also passes at 480 × 480, because
+   a small window is harder, and there in every Palette and with each slider at either end. The passages come at
+   different times after launch, up to fifty minutes. Two of macOS's detectors look at each of them. If they don't agree,
+   something else used the GPU, and the passage is drawn again, up to four times. The passages also pass without the
+   clock, as a shipped build draws system audio. So do the last six seconds of three Builds with the Drops after them,
+   with the clock, without it and in a song that has a map, and Drops that have no Build before them or only four bars of
+   one. In those Builds every slider passes at a quarter, half and three quarters of the way to each end too, and in Mono
+   at the ends. And all three songs pass by our own counts from beginning to end, twice without a break, at 480 × 480 with
+   the clock and at 2560 × 720 without it.
+3. **All three thirds of the spectrum.** With the bass, the middle or the treble filtered out of the sound, the busiest
+   twentieth of the picture changes by at least 3% in every passage. At 3 to 5% one sees the difference when one knows
+   where to look, and at 11% nobody could miss it. The filters cut at 240 Hz and at 2 kHz, the clock and the song stay
+   as they are, and the automatic gain is off, or it would turn up what is left. 640 × 400 is enough for it.
+4. **At most 3 ms** at 2880 × 1800, as the median of 60 frames right after the first Drop in the house, and at most
+   250 MB of GPU memory. That is for the M6 in a Mac mini, and only a report from there counts. If an M1 is four times
+   slower, that is 12 ms and still fits 60 frames a second. [Nobody has tried one](roadmap.md#what-nobody-has-measured).
+   During a Crossfade two of them share a frame.
+5. **At any frame rate.** At 30 and at 120 frames a second, beat share and brightness are within a tenth of what they are
+   at 60, over the moments that all three have in common.
+6. **In silence** it goes on moving. The busiest twentieth of the picture changes by at least 1% within a second. The
+   brightness is between 1% and 95%, there and in the passages.
+7. **For ten minutes**, if it keeps a picture or particles from one frame to the next. With 75 seconds of the house on
+   repeat at 640 × 400, the round after ten minutes is as bright as the second one, to within a tenth.
+8. **From the start.** After five seconds of drawing along unseen and one more on the canvas, it is at most a third
+   brighter or darker than a run that has been playing for 20 seconds. That is checked at 25, 37.9 and 60 seconds of
+   the house, at 640 × 400.
+9. **At most eight Options**, with a row for their slots in `VizUniformsTests`, a tagline, a default Palette, a
+   thumbnail, and tests for its CPU half if it has one.
+
+The rest takes eyes and ears.
+
+- You can tap along to ten seconds of it with the sound off, and with the sound on the two belong together.
+- You can tell which part moves with the bass, which with the middle and which with the treble.
+- A Build, a Drop and a new Section each look different, also the first time a song plays.
+- Nothing important is cut off or missing at 480 × 480 and at 32:9.
+- No more than five bright stripes stand side by side over a large part of the picture, because
+  [no check looks for that](#stripes-that-stand-still).
+- It is good to look at, for some minutes, with music you like. That goes for a local build started with
+  `-playerIntegration NO` as well.
+
+The 0.40 and the 50 ms are somebody's reading of many pictures. Below 0.40 one can watch for a while without knowing
+where the beat is. The measure isn't fooled easily: the same frames sorted by a tempo that the song doesn't have get 0.12
+at most, and a pulse that comes half a beat late in the house is found to be 234 ms off.
+
+#### The limits for flashing
+
+`Flash.swift` in `scripts/visualizers` has four. Three come from WCAG, and the fourth is macOS's. To pass them is a good
+sign and no proof of conforming to WCAG.
+
+[Success criterion 2.3.1](https://www.w3.org/WAI/WCAG22/Understanding/three-flashes-or-below-threshold.html) allows more
+than three flashes in a second only on less than a quarter of any 10° of the view. A flash is a pair of opposite changes
+of at least 10% of full luminance, with the darker side below 80%, or a pair of changes to and from a saturated red. The
+picture is averaged over 160 × 100 cells, and 10° are taken as a fifth of its width, as on a 27-inch display at arm's
+length.
+
+Taken by the letter, with cells this small, that forbids nearly everything that moves, because every thin line that passes
+a cell makes it flash. So there are three counts, and none may cover more than 25% of any 10°.
+
+| Count            | Limit     | What it finds                                                                                                                                                                                                       |
+| ---------------- | --------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| In step          | 25%       | Cells that flash too often and turn at the same moment, whichever way. So strobes, also when half of the stripes get brighter while the others get darker. Above seven flashes a second it has to be the same frame |
+| In patches       | 25%       | Patches of 1.25° that flash too often, together or not. Fine lines average out in them                                                                                                                              |
+| Red              | 25%       | Cells or patches that go to or from a saturated red too often, counted in both of these ways and [by two definitions](#red-close-to-black)                                                                          |
+| macOS's detector | 10 of 100 | `MAFlashingLightsProcessor` in MediaAccessibility, with which macOS dims flashing video. It gives each frame a number. A picture that it can't judge fails                                                          |
+
+- **macOS's is stricter in one way and blind in others.** It gives a strobe over the whole screen at 2 Hz 53 of 100, and
+  WCAG allows that. It misses a strobe between two grays or two reds, and stripes that trade places.
+- **It wants the Mac to itself.** The same ten seconds got 0, 0 and 10 while three other checks were running. That is why
+  runs take turns and why two detectors have to agree.
+- **Strobes check the check.** `make visualizers ARGS=--self-test` draws some that have to fail, each by the counts that
+  are there for it and by no others, and soft pulses that have to pass. A count that breaks shows there.
+- **Every Pulse is at its strongest**, although the app has it follow the energy from 0.3 to 1, because the next song may
+  have that much all the way through.
+- **Builds are looked at three times**: on a First Play, by the Hits, where a roll of the snare makes two to three Pulses a
+  second, and with a map, because only that brings `build` to 1. Each of the three has found flashing that the other two
+  missed. With a map only the Builds are looked at, though. The rest of the song was once, in six visualizers, and none was
+  over the limit.
+- **The first minute isn't enough.** A picture that drifts can flash after 100 seconds and not before, as the first Nebula
+  did.
+- **One slider at a time.** Two at their ends at once can still flash, and nobody checks that.
+
+#### Red close to black
+
+Black has no place in the CIE 1976 diagram, and by that WCAG 2.2 says when red flashes. It took three attempts to deal with
+that.
+
+**The first rule jumped.** It put everything darker than 0.5% of white where white is, and everything else where its color
+is. So a wall in a steady dark red, a trace brighter in one frame and a trace darker in the next, went from white to full
+red and back, and counted as a strobe. Nobody can see that.
+
+**The second lost something.** Every color gets 0.13% of white added before it is looked up, as if the display reflected a
+little of the room. That takes the jump away and still finds a red strobe out of black, from 2.32% of the full red on. But
+it asks for a dark end that is practically black, below 0.2% of the full red. A strobe between 1% and 40% of it didn't count
+as red, because both have the same place in the diagram, and it didn't count as light either, because that is 8% of white.
+
+**So there are two definitions now, and either is enough.** The other one is from
+[WCAG 2.0](https://www.w3.org/TR/WCAG20/#general-thresholddef): one end is a red with at least 80% of its light in the red,
+as in the first, and R − G − B changes by more than a sixteenth of the full red. It has no trouble with black, and none with
+two reds in the same place. But it doesn't see a red below that sixteenth, so neither could go.
+
+Three pictures of the self-test hold them there:
+
+- `strobe-dark-red` goes between black and 3% of the full red. Only the diagram finds it.
+- `strobe-deep-red` goes between 1.8% and 25% of it. Only R − G − B does.
+- `embers` goes between 1.8% and 4.2% of it and must not count. By the first rule it had 100%.
+
+**Nobody would call all of that a flash.** The definition was made for a whole screen. By R − G − B, orange flames that lick
+over dark red bricks counted as a strobe, because the bricks have more than 80% of their light in the red and the flames
+have less. It stays as it is all the same, and turning the light down is no way out: what passes that way leaves nothing to
+look at. What helps is a red that isn't pure, and [Showing the beat](#showing-the-beat) says how that is done.
+
+#### Stripes that stand still
+
+[ITU-R BT.1702](https://www.itu.int/rec/R-REC-BT.1702) warns of more than five pairs of light and dark stripes when they fill
+more than 40% of the screen, or 25% when they jump or trade places. What flows smoothly one way is exempt. No check here
+looks for that, so whoever draws stripes has to count them. Pulsar is the one to worry about, and what was counted in
+it is [with it](#pulsar-pulsarvisualizer--pulsarchart--pulsarcolors--the-pulsar-shaders).
+
 ### Ground rules
 
 - **At most eight options.** Nobody looks through more, and `VisualizerRegistryTests`
@@ -3464,9 +3603,18 @@ else to do.
 - **Move on by `dt`, and never by the difference between two `time`s.** There can be a gap
   between two frames: while the window is hidden, or while the next visualizer rests
   because the music has stopped. `time` jumps then, and `dt` never exceeds 100 ms.
+- **`toDrop` jumps on the frame of a Drop**, from 0 to the next one or to 1,000. Whatever follows it jumps along, just
+  when the camera shakes too, and bright lines that sweep the picture count as flashing.
+- **Never multiply `time` by something that the music changes.** That jumps farther the longer the app runs. Nebula
+  once did it with the treble and flashed from 100 seconds after launch on. Add it up over `dt` instead.
 - **Simulate on the GPU, not in `draw`.** Anything per-element and parallel
   belongs in a compute kernel; `GPUParticleSystem` already has the buffers, the
   ping-pong, and the dispatch. A CPU loop in `draw` spends main-thread time
   inside the frame and caps out a couple of orders of magnitude earlier. State
   with a _time constant_ but no parallelism (Bars' meter ballistics) is the
   exception that stays on the CPU.
+- **No code from Shadertoy.** Its shaders belong to their authors, and its default license rules out commercial use. Work
+  from papers and formulas, and link to them in the visualizer's section here.
+- **A name for a type can be taken** in the tool that draws visualizers, because it compiles everything in
+  `Synesthia/Visualizers` together with `scripts/visualizers`. `Stage`, `Run`, `Picture`, `Report`, `Voice` and `Passage`
+  are. The functions in `Shared.h` are `static inline`, and an entry point needs a name that is unique in the app.

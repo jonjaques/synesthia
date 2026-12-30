@@ -1,8 +1,8 @@
 # Synesthia developer documentation
 
 Synesthia is a macOS music visualizer: it listens to audio (anything your Mac plays,
-anything the Mac is playing, a microphone, or a local file), analyzes it in
-real time, and renders GPU visuals that react to what it hears.
+a microphone, or a local file), analyzes it in real time, and renders GPU visuals that
+react to what it hears.
 
 These documents explain how the app works for a developer who is comfortable
 with object-oriented programming but not necessarily with audio processing,
@@ -35,7 +35,7 @@ shaders, Apple Events, sandboxing…) are introduced where they're used.
   above explain the current design; these explain why it isn't the obvious one.
 - **Plans** (`docs/plans/`) — proposed work not yet carried out, one file each.
   A carried-out plan is deleted rather than annotated, so this is always a list of
-  work still to do. Right now that is **[Synesthia 2.0](plans/09-synesthia-2.md)**.
+  work still to do. Right now there is none.
 
 ## Process
 
@@ -138,7 +138,7 @@ Synesthia/
     ├── Palettes.swift            The colors to choose from
     ├── CoverColors.swift         …and how four of them come out of a cover
     ├── Afterglow.swift           The music, slowly enough for something large to follow
-    ├── ParticleSystem.swift      GPU-resident particle simulation scaffolding
+    ├── ParticleSystem.swift      A particle simulation that stays on the GPU
     ├── Shared.h                  What all shaders have in common (build-time compiled)
     ├── MildRed.h                 A red that doesn't flash as soon as a pure one
     ├── Shared.metal              The functions every pass can use
@@ -244,7 +244,7 @@ scripts/                          Demo-track generator, screenshot capture, rele
 scripts/visualizers/              The tool that draws and measures visualizers without the app
 scripts/songs/                    Writes the test songs, and the references for the Beat Clock
 docs/releases/                    Release notes, one file per version — what Sparkle shows
-web/                              Astro marketing site
+web/                              Astro marketing site, and what draws its pictures and films
 ```
 
 Run `make` for the list of tasks; `CLAUDE.md` at the repo root documents each

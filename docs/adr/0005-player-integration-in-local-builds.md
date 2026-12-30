@@ -64,9 +64,8 @@ Song memory is the only part that writes anything down. It has a switch of its o
 first, and [0007](0007-song-memory-keeps-no-sound.md) says what it keeps.
 
 Lifting the flag means defining it in `Direct`, and `Release` when its turn comes, and
-changing the rows in the script. What else has to be settled first is under "Lifting the
-flag" in the plan for 2.0 (`docs/plans/09-synesthia-2.md`), and in `docs/roadmap.md` once
-that plan is done and deleted. What Apple wants from an app that asks Shazam, and which sentences
+changing the rows in the script. What else has to be settled first is under [Lifting the
+flag](../roadmap.md#lifting-the-flag). What Apple wants from an app that asks Shazam, and which sentences
 stop being true, is at the end of [Asking Shazam](../macos-integration.md#asking-shazam-songnames).
 
 Song memory brings two more things that nothing reminds of:

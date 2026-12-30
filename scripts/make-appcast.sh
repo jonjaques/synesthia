@@ -142,6 +142,15 @@ step "Generating the appcast"
 APPCAST="$RELEASES_DIR/appcast.xml"
 [[ -f "$APPCAST" ]] || fail "generate_appcast produced no appcast.xml"
 
+# 2.0 needs macOS 27, and Sparkle offers everybody else the newest version that says
+# it runs on their Mac. generate_appcast throws old items away by itself, and a feed
+# that was made without the published one has never had any.
+step "Checking that older Macs keep their version"
+python3 scripts/check-appcast.py "$APPCAST" \
+	|| fail "the feed is no good for Macs with macOS 15 or 26 (see above). Nothing was
+        published. Start again from the published feed, $FEED_URL,
+        or put the item for 1.4.0 back from there by hand."
+
 # Did the notes actually make it in? generate_appcast only writes a description
 # for items it *adds*; an item already present in the fetched feed is left
 # exactly as it was. So a note file that arrived late — or one written after the

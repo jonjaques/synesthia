@@ -118,7 +118,7 @@ struct DirectorTests {
         #expect(changes == [Change(16), Change(cut, isCut: true)])
     }
 
-    /// The council's: another one has just come on by plan, and on that bar line the bass comes back, which is heard
+    /// Another one has just come on by itself, and on that bar line the bass comes back, which is heard
     /// 0.07 seconds later. It plays the Drop and has its 20 seconds, which are up to 20 bars in a fast song. The Cut
     /// comes after all of them.
     @Test(arguments: [
