@@ -230,9 +230,8 @@ nonisolated struct StarNursery {
         var frame = Frame()
         let dt = min(max(u.dt, 0), 0.1)
         let isCalm = u.reduceMotion > 0.5
-        let onlyHits = u.clockConfidence == 0
 
-        let isDrop = SongMoment.isDrop(u.sinceDrop, after: sinceDrop)
+        let isDrop = u.isDrop(after: sinceDrop)
         sinceDrop = u.sinceDrop
         let isRise = u.riseHit > 0.5 && !isDrop
         let comes = isDrop || isRise
@@ -290,9 +289,10 @@ nonisolated struct StarNursery {
         }
         frame.glints = glints
         follow(&bass, HorizonFlight.heard(u.bass, u), up: 0.08, down: 0.5, dt)
-        // By the Hits nothing falls together before a Drop, so what is quiet has to be darker, or a Drop is no more than
-        // another part.
-        let quiet = onlyHits ? 1 - simd_smoothstep(0.5, 0.95, u.energy / max(most, 0.1)) : 0
+        // Where nobody listens nothing falls together before a Drop, so what is quiet has to be darker, or a Drop is no
+        // more than another part. Where somebody does, a song that has just begun has a half of its Energy, which isn't
+        // quiet.
+        let quiet = u.listens > 0.5 ? 0 : 1 - simd_smoothstep(0.5, 0.95, u.energy / max(most, 0.1))
         let level = (0.4 * HorizonFlight.heard(u.level, u) + 0.6 * u.energy) * (1 - 0.45 * quiet)
         follow(&glow, level, up: 0.4, down: 1.2, dt)
         frame.glow = glow
@@ -341,7 +341,9 @@ nonisolated struct StarNursery {
     /// a quiet stretch, because what comes after that may well be one.
     private func hasToWait(_ u: VizUniforms) -> Bool {
         if u.build >= 0.02 || pull > 0.05 || u.toDrop * 60 / max(u.bpm, 1) < Self.ahead { return true }
-        return u.clockConfidence == 0 && u.energy < 0.8 * most && (due ?? 0) < 30
+        // While somebody listens and hasn't heard any drums yet, a loud song has a half of that.
+        let little = (u.listens > 0.5 ? 0.4 : 0.8) * most
+        return u.clockConfidence == 0 && u.energy < little && (due ?? 0) < 30
     }
 
     /// The front of another part sets out, or goes on.

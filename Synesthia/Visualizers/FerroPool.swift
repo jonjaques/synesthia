@@ -257,10 +257,12 @@ nonisolated struct FerroPool {
 
     /// Goes on to the next shot. The Hits make a Section every 30 seconds, whatever the music does. So
     /// there it is the bass coming back that counts, and only a song that never does that goes by those.
-    private mutating func go(to next: Int, knows: Bool, isRise: Bool, _ dt: Float) {
+    private mutating func go(to next: Int, knows: Bool, isRise: Bool, isDropOfRise: Bool, _ dt: Float) {
         sinceScene += dt
         if isFresh {
             scene = next
+        } else if isDropOfRise, sinceScene < 3 {
+            // The Rise has brought the shot of this Section already.
         } else if isRise || next != section && (knows || sinceScene > 45) {
             scene = max(scene + (isRise ? 1 : next - section), 0)
             sinceScene = 0
@@ -270,14 +272,16 @@ nonisolated struct FerroPool {
 
     /// Builds, Drops, and how high the liquid stands. Says whether this is the frame of a Drop.
     private mutating func song(_ u: VizUniforms, _ dt: Float, into frame: inout Frame) -> Bool {
-        let isDrop = SongMoment.isDrop(u.sinceDrop, after: sinceDrop)
+        let (isDrop, isDropOfRise) = (u.isDrop(after: sinceDrop), u.isDropOfRise(after: sinceDrop))
         sinceDrop = u.sinceDrop
         // Where only the Hits lead nobody knows of a Drop, but one can hear the bass come back.
         let isRise = u.riseHit > 0.5 && !isDrop && !isFresh
         dropAge = isDrop ? u.sinceDrop * 60 / max(u.bpm, 1) : isRise ? 0 : min(dropAge + dt, 100)
         if isDrop || isRise { dropForce = isDrop ? 1 : 0.7 }
         if isFresh { drops = max(Int(u.section), 0) } else if isDrop || isRise { drops += 1 }
-        go(to: max(Int(u.section), 0), knows: u.clockConfidence > 0, isRise: isRise, dt)
+        go(
+            to: max(Int(u.section), 0), knows: u.clockConfidence > 0, isRise: isRise,
+            isDropOfRise: isDropOfRise, dt)
 
         // Without a Song Map a Drop comes when `build` is at about a half, so all of it has to be there
         // by then.

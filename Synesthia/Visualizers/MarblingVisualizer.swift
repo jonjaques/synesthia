@@ -223,7 +223,8 @@ final class MarblingVisualizer: Visualizer {
             beatPhase: u.beatPhase, beatInBar: Int(u.beatInBar), beatsPerBar: Int(u.beatsPerBar),
             bar: Int(u.bar),
             bpm: u.bpm, energy: u.energy, build: u.build, sinceDrop: u.sinceDrop, toDrop: u.toDrop,
-            isRise: u.riseHit > 0.5, section: Int(u.section), speed: u.speed, isCalm: u.reduceMotion > 0.5,
+            isRise: u.riseHit > 0.5, hadRise: u.hadRise > 0.5, section: Int(u.section), speed: u.speed,
+            isCalm: u.reduceMotion > 0.5,
             drops: u.p0, comb: u.p1, bands: bands.map { HorizonFlight.heard($0, u) }, beats: beats)
     }
 

@@ -87,7 +87,7 @@ struct HorizonFlightTests {
         var u = VizUniforms()
         u.resolution = SIMD2(1920, 1200)
         (u.beats, u.beatPhase, u.beatStrength) = (Float(beats), Float(beats - beats.rounded(.down)), 1)
-        (u.beatInBar, u.clockConfidence) = (Float(Int(beats) % 4), 1)
+        (u.beatInBar, u.clockConfidence, u.listens) = (Float(Int(beats) % 4), 1, 1)
         u.dt = dt
         (u[parameter: EventHorizonVisualizer.Opt.tilt], u[parameter: EventHorizonVisualizer.Opt.disk]) = (
             1, 1
@@ -416,8 +416,8 @@ struct HorizonFlightTests {
     }
 
     /// Every Hit is as strong as the next, in a quiet part as well. So where only they lead, `energy` says how bright the
-    /// rings are, and the hole is seen from further away while there is little of it.
-    @Test func aQuietPartIsQuietWhereOnlyTheHitsLead() {
+    /// rings are. Where nobody listens, the hole is also seen from further away while there is little of it.
+    @Test func aQuietPartIsQuietWhereNobodyListens() {
         func after(_ energy: Float, clock: Float) -> HorizonFlight.Frame {
             var (flight, frame) = (HorizonFlight(), HorizonFlight.Frame())
             for step in 0..<(20 * 60) {
@@ -425,7 +425,7 @@ struct HorizonFlightTests {
                 frame = flight.advance(
                     Self.uniforms(beats: beats) {
                         ($0.clockConfidence, $0.energy, $0.beatHit) = (clock, energy, step % 30 == 0 ? 1 : 0)
-                        $0.beat = $0.beatHit
+                        ($0.beat, $0.listens) = ($0.beatHit, clock)
                     })
             }
             return frame
@@ -448,13 +448,23 @@ struct HorizonFlightTests {
             let time = Float(step) / 60,
                 isQuiet = 12..<18 ~= time || again.map { $0..<($0 + 3) ~= time } == true
             let u = Self.uniforms(beats: Double(step) / 30) {
-                $0.clockConfidence = clock
+                ($0.clockConfidence, $0.listens) = (clock, clock)
                 ($0.energy, $0.bass) = isQuiet ? (energy.quiet, 0.05) : (energy.loud, 0.6)
                 $0.level = $0.energy
                 $0.riseHit = ear.comes($0.bass, energy: $0.energy, 1 / 60) && clock == 0 ? 1 : 0
                 change(&$0)
             }
             return (time, flight.advance(u))
+        }
+    }
+
+    /// No Build has sent the camera away before a rise, so its light brings it closer than that of a Drop. When the clock
+    /// found the beat half a second later, it used to back off again.
+    @Test func theClockLeavesARiseAlone() {
+        let without = rise()
+        let found = rise { if $0.beats > 37.2 { ($0.clockConfidence, $0.listens) = (1, 1) } }
+        for (one, other) in zip(without, found) where one.time < 21 {
+            #expect(abs(one.frame.away.w - other.frame.away.w) < 0.05, "at \(one.time)")
         }
     }
 
@@ -494,7 +504,7 @@ struct HorizonFlightTests {
                 glow =
                     flight.advance(
                         Self.uniforms(beats: Double(step) / 30) {
-                            ($0.clockConfidence, $0.energy, $0.level) = (clock, 0.9, 0.4)
+                            ($0.clockConfidence, $0.listens, $0.energy, $0.level) = (clock, clock, 0.9, 0.4)
                             $0.beatHit = hits && step % 30 == 0 ? 1 : 0
                             $0.beat = $0.beatHit
                         }

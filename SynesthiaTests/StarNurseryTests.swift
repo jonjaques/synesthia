@@ -613,19 +613,33 @@ struct StarNurseryTests {
         #expect(glow[0] > 0.05 && glow[0] < 0.65 * glow[1], "\(glow)")
     }
 
+    /// Where somebody listens, a song has half of its Energy at the most until the drums are heard. After a loud song the
+    /// next one was in the dark for so long, and the part of the cloud for it had to wait.
+    @Test func theNextSongIsNotDarkWhileItsBeatIsLookedFor() {
+        var night = Quiet(confidence: 1)
+        _ = night.run(20, bass: 0.5, energy: 0.95)
+        let (before, known) = (night.nursery.here, night.run(6, bass: 0.5, energy: 0.45))
+        (night.confidence, night.listens, night.section) = (0, true, night.section + 1)
+        let next = night.run(6, bass: 0.5, energy: 0.45)
+        #expect(next.glow > 0.95 * known.glow, "\(next.glow), \(known.glow) with a beat")
+        #expect(night.nursery.here != before)
+    }
+
     /// A song of which nobody knows more than how loud it is.
     private struct Quiet {
-        let confidence: Float
+        var confidence: Float
+        var listens: Bool
         var section: Float = 0
         private(set) var nursery = StarNursery()
         private var ear = Rise()
 
-        init(confidence: Float) { self.confidence = confidence }
+        init(confidence: Float) { (self.confidence, listens) = (confidence, confidence > 0) }
 
         mutating func run(_ seconds: Int, bass: Float, energy: Float) -> StarNursery.Frame {
             var (u, last) = (VizUniforms(), StarNursery.Frame())
             (u.dt, u.bpm, u.resolution) = (1.0 / 60, 120, SIMD2(1920, 1200))
             (u.bass, u.energy, u.clockConfidence, u.section) = (bass, energy, confidence, section)
+            u.listens = listens ? 1 : 0
             (u.speed, u.sinceDrop, u.toDrop) = (1, Float(SongMoment.farAway), Float(SongMoment.farAway))
             for _ in 0..<(seconds * 60) {
                 nursery.hasNext = true

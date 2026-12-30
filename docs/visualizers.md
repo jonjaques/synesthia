@@ -254,6 +254,15 @@ doesn't listen, `energy` is how loud it is, and there are no Builds, Drops or pl
 | `riseHit`, `sinceRise`               | where nobody knows of Drops: 1 when the bass comes back, and seconds since | 0, 1,000 |
 | `sectionPhase`                       | the way through this Section, 0 to 1                                       | 0        |
 | `vocal`, `drum`, `bassLine`, `other` | how much each of them is playing, some seconds late                        | 0        |
+| `listens`                            | 1 where the app listens for the beat, whether or not it has found one yet  | 0        |
+| `hadRise`                            | 1 where a Rise has stood for the last Drop already                         | 0        |
+
+**`energy` has two scales, and `listens` says which one it is.** Where the app listens, half of it is the drums, and the
+first Reading comes after a little over four seconds. So a loud song begins at about a half there, and much higher where
+nobody listens. Whoever tells loud from quiet needs a range for each. Six visualizers (Cathedral, Medusa, Event Horizon,
+Spectrum Tunnel, Nebula and Fireworks) went by `clockConfidence` instead, but that is 0 until the beat is found, after
+six seconds or so, and in music without a beat for good. Bars had one threshold for both. So a loud song began as a
+quiet one.
 
 A Drop that nobody knows of is a thousand beats away, so `exp(-u.toDrop)` is right in any case and
 a shader needs no second case for it.
@@ -266,6 +275,13 @@ every visualizer took that for another one.
 loud part would begin without anything happening. `Rise` waits for the bass to come back after a quieter part and says so
 0.1 to 0.3 s after its first kick. There are never two within ten seconds, and none while the Beat Clock runs. Make less
 of it than of a Drop, because the picture isn't dark before it. In Silk it flashed as long as it was as fast.
+
+**A Rise can have been the Drop.** In a long break the clock can lose the beat and find it again when the bass is just
+back. Then it looks through what it has missed and hears the Drop up to two beats late, after the Rise. Whoever has a
+burst for both asks `u.isDrop(after:)`, which says no then, or everything bursts twice within a second. Whoever has none
+for a Rise asks `SongMoment.isDrop`, or that Drop passes without anything. Such a Drop begins a Section as well, and
+`u.isDropOfRise(after:)` says so, for whoever has changed the scene with the Rise already. A shader that draws something
+for `sinceDrop` asks `u.hadRise` first.
 
 **A Drop can come without a Build.** That happens on a first play, in a song whose bass first comes in after a while:
 `build` is 0 all along, and then there is a `sinceDrop`. The picture isn't dark or drawn together then either, so ask
@@ -484,15 +500,21 @@ and other colors.
   only knows the last 32, which is why the rings keep the numbers themselves.
 - **What plays now lights them.** Bass lights the corners, the middle the sides, and every ray across the glass has
   a band of the treble. That runs into the depth, an eighth of a beat later in each ring.
-- **Every beat gives the camera a push and sends off a light** that jumps from ring to ring into the depth, 28 of
-  them in a second. So the whole tunnel never lights up at once. `RingFlight` drives with `NightRide.way` and
-  `NightRide.roll`, as Night Drive does, and with the clock exactly one ring goes past in a beat.
+- **Every beat gives the camera a push and sends off a light** that jumps from ring to ring into the depth, 28 of them
+  in a second. So the whole tunnel never lights up at once. `RingFlight` drives with `NightRide.way` and
+  `NightRide.roll`, as Night Drive does, and with the clock exactly one ring goes past in a beat. When the clock finds
+  the beat, the camera makes for the nearest ring and takes a few seconds to get there. If the ring is behind it, it
+  goes slowly until the beat is there. It used to go on to the next one, up to a whole ring too far. That made four
+  rings in a second right after the bass came back, and more than half of a field flashed in the house. With the nearest
+  ring within half a second it was still a third of one in the waltz, whose 140 beats a minute are more than two rings
+  in a second as it is.
 - **The ring that goes past on the first of a bar is a third thicker and paler.** Which one that is follows from the
   beat that it will arrive on, and is asked again in every frame. The clock can find the bars, or others, while a ring
   is on its way, and then the look moves over to the right ones within half a second. As long as it was decided when a
   ring set out, the first quarter of a minute of a song had them on a wrong beat. By the Hits nobody knows the bars, and
   there it is every fourth ring.
-- **Quiet and loud are two pictures.** `full` follows the energy over a second or so. A quiet passage has thin rims,
+- **Quiet and loud are two pictures.** `full` follows the energy over a second or so, on the scale that `listens`
+  names. A quiet passage has thin rims,
   far apart, on black. A loud one has thick glass, closer together, full of light. The first frame has all of that
   already, so whoever comes in during a loud song doesn't see a quiet picture first.
 - **The camera looks around.** It turns its head by up to a twelfth of the picture in every direction, back and forth
@@ -788,8 +810,8 @@ from has none of it, so nothing the music does is smeared.
   there. The star blows a cavity, which stays for the whole Section. If no Build came before the Drop, the old part is
   still bright, so the star has 0.7 of its light. With all of it a third of a 10° field flashed in the veil.
 - **Where only the Hits lead there is no Drop.** There [`Rise`](../Synesthia/Visualizers/Rise.swift) hears the
-  bass come back, and that brings a star too, with 0.7 of the light. Nothing falls together before it, so
-  whatever is quieter than what came before is darker instead.
+  bass come back, and that brings a star too, with 0.7 of the light. Nothing falls together before it. Where nobody
+  listens, whatever is quieter than what came before is darker instead.
 - **Another Section** is another part as well, but that comes without light, over four seconds: its hills grow
   from their crests, and the old ones thin out. It waits while a Build is on, when a Song Map says that a Drop
   is less than nine seconds away, and by the Hits in a quiet stretch for up to half a minute. The Drop takes
@@ -938,7 +960,8 @@ flowchart LR
   before**, which takes a bar to go. The display alone doesn't do that: in a Build it is often fuller than
   after it. The camera jumps, and the display's light reaches farther over the metal.
 - **Each Section has another display and other colors.** Bars and mirrored bars take turns, and a quiet
-  part, with an Energy under 0.58, gets the one that scrolls. There is little to see in the bars then, and
+  part, with an Energy under 0.58, gets the one that scrolls. While the app listens and has no beat yet, half of that is
+  the limit, because no drums have been heard. There is little to see in the bars then, and
   something in what has just been. In the first moments of a Section the Energy is still that of the part
   before, so the display waits for two beats before it decides. Then the new layout opens from the middle
   like a shutter, within three quarters of a beat. A column always has one of the two and never both, or it
@@ -1203,9 +1226,9 @@ the GPU so little time that they are made again in each frame.
   glides to another place, and so does the heat of a new Section. Going by the clock on the wall, the glide drowned
   the beat: its share in the waltz was 0.23 and is 0.83 now.
 - **Where only the Hits lead**, the disk goes on at the tempo, and every Hit pushes it. A Hit in a quiet part is as
-  strong as any other, so `energy` says how bright the rings are, and while little goes on the disk is darker and
-  further away. In a dense mix there can be half a minute without a Hit (24 seconds in the loud part of the drum and
-  bass), and the gas makes up for the light of the rings.
+  strong as any other, so `energy` says how bright the rings are. In a dense mix there can be half a minute without a
+  Hit (24 seconds in the loud part of the drum and bass), and the gas makes up for the light of the rings. Where nobody
+  listens there is no Build either, so while little goes on the disk is darker and further away.
 - **Where nobody announces a Drop, the bass that comes back is one** (`riseHit`). The camera falls in then, and a weaker
   wave and half a blaze go out through the disk.
 - **The gas shears and never winds up.** It lies in circles side by side, of six kinds from clouds to hairs, and
@@ -1601,11 +1624,11 @@ of it is there once more on the waves, long and broken.
   after the Pulse had lit them, so the sky got bright, dark and bright again within a tenth of a second. They shrink as
   they go, because at full size they were white beads in the middle of the stars.
 - **Where only the Hits lead**, rockets go up one after the other, by seconds and not by the Count, and a Hit opens all
-  that are up there, six at most. After 1.2 seconds without one, or if no rocket is ready, it fires two mines as
-  well. While it isn't loud nothing else opens, except for a rocket that has waited at the top for 0.9 seconds. Hits
-  are rarest where a mix is loudest, though, and the loudest part of a song had the emptiest sky. So above an
-  `energy` of 0.55 small groups open by themselves, softly, where the next beats would be if they came like the last
-  ones, and rockets go up to four times as often.
+  that are up there, six at most. After 1.2 seconds without one, or if no rocket is ready, it fires two mines as well.
+  While it isn't loud nothing else opens, except for a rocket that has waited at the top for 0.9 seconds. Hits are
+  rarest where a mix is loudest, though, and the loudest part of a song had the emptiest sky. So above an `energy` of
+  0.55, or half of that while the app listens and has no beat yet, small groups open by themselves, softly, where the
+  next beats would be if they came like the last ones, and rockets go up to four times as often.
 - **What a shell throws on the smoke takes three frames to get bright, and most of it stays for as long as it burns.**
   All of it at once and gone again was close to flashing after a Drop in a small window, by macOS's detector. The sum of
   it has a ceiling, or a Drop turns all of the sky into fog of its color. From each of the sixteen lights the strength
@@ -2198,9 +2221,8 @@ in it.
 - **By the Hits the loudest part of a song can be the darkest**, because it often has the fewest of them. Three things
   are there against that. After a second without a Hit the picture goes faster by itself. Its light lasts by the way
   that it goes there as well. And `energy` leads: what is quiet draws together and gets darker, as in a Build.
-- **That is only so where nobody listens for the beat.** While somebody does and hasn't found it, the Energy is half at
-  the most, because nobody knows yet how loud the song gets. Every song began in the dark for that. `u.beatStrength` is
-  0 then, so nothing counts as quiet.
+- **That is only so where nobody listens for the beat** (`u.listens`). Where somebody does, the Energy of a loud song is
+  about a half until the first Reading hears the drums. Every song began in the dark for that.
 - **Silence is not quiet music.** What the figures don't hear is made up for by light of their own, or a canvas without
   music would be nearly black.
 - **There is no Drop by the Hits.** Where the bass comes back after a quiet part (`u.riseHit`), the picture is
@@ -2233,7 +2255,8 @@ in it.
   with four folds (21), a Drop that comes without a Build (25), and the waltz at 51 s by the Hits with Sensitivity 0.2
   to 0.3 in Mono (13), where the next look, its front and the burst all begin in one frame. That is why the throw is
   slower where no Build came before it (`risePace`), and so are the front of a Rise (`riseFront`) and that of a Section
-  with neither (`usualFront`). The highest now is 6, the house at 32 s in Mono with Spokes at 2.
+  with neither (`usualFront`). The highest now is 7.5, the house at 32 s in Mono with Sensitivity 0.2, after a Build
+  that only got to 0.34.
 - **Less Sensitivity is less movement and not less light.** The figures are followed without it, and it comes in where
   they are used. When it was in what is followed, turning it down made the picture twice as bright for seconds.
 - **The petals side by side are stripes**, and nothing measures
@@ -2443,15 +2466,15 @@ beat is a stroke of some of them.
 - **From below they swim against the light.** Where it falls in, one sees the surface, broken by its waves, and all
   around it the water gets dark. With light water in all of the picture it looked like a wall. Looking up also shows
   more light than looking down, so `picture` evens that out.
-- **With only the Hits** nobody says when a Drop is, or a Build. A quiet part takes over some of what a Build does
-  (`night`): it is darker there, and they are closer together. When the bass comes back after one (`Rise`, as in Event
-  Horizon), that is the Drop, with a bloom of 36 and another view. The music gets louder in the bars before a Drop, and
-  a new Section often begins there. So neither may bring the light: the night only goes away slowly by itself, and a
-  Section turns the view and nothing else. It did bring a bloom once, three seconds before the Drop. In a song where the
-  bass never goes away, 24 small ones come eight seconds after a Section, and no light with them. They stroke on the
-  Hits, the three largest at most every 0.8 seconds. A roll of the snare had them go to and fro three times a second,
-  and their edges flashed on a fifth of a 10° field. Where no Hit comes for two seconds or so, one after the other goes
-  at its own pace, sooner while its bands are loud.
+- **With only the Hits** nobody says when a Drop is, or a Build. Where nobody listens, a quiet part takes over some of
+  what a Build does (`night`): it is darker there, and they are closer together. When the bass comes back after one
+  (`Rise`, as in Event Horizon), that is the Drop, with a bloom of 36 and another view. The music gets louder in the
+  bars before a Drop, and a new Section often begins there. So neither may bring the light: the night only goes away
+  slowly by itself, and a Section turns the view and nothing else. It did bring a bloom once, three seconds before the
+  Drop. In a song where the bass never goes away, 24 small ones come eight seconds after a Section, and no light with
+  them. They stroke on the Hits, the three largest at most every 0.8 seconds. A roll of the snare had them go to and fro
+  three times a second, and their edges flashed on a fifth of a 10° field. Where no Hit comes for two seconds or so, one
+  after the other goes at its own pace, sooner while its bands are loud.
 - **Whoever comes or goes does it by the haze** (`Body.haze`), which takes the daylight on the glass along. By their own
   light alone there was still a pale bell left, and that was gone from one frame to the next.
 - **What is far away is blue**, in Own, because water takes the other colors first (`MedusaDyes.far`). In every Palette
@@ -2758,9 +2781,9 @@ so the last four beats can be seen down the nave.
   to go out (`cathedralLoud`). With one speed for both, the hi-hats in the upper windows lit up half of the
   picture, and it flashed.
 - **A quiet part is a church at night, not a black picture.** `CathedralWalk.lively` says how much is going on, from
-  `energy`, which the Beat Clock and the Hits each have a range of their own for. The less there is, the less the
-  sun does, but the glass then glows by itself, some daylight stays on the stone, and a Build takes only a third of
-  that away. So piers, ribs and windows are there in silence and in a breakdown as well.
+  `energy`, with one range where somebody listens for the beat and another where nobody does. The less there is, the
+  less the sun does, but the glass then glows by itself, some daylight stays on the stone, and a Build takes only a
+  third of that away. So piers, ribs and windows are there in silence and in a breakdown as well.
 - **One bay in three is in the sun.** Of the two upper rows only those let a shaft through, two to four bays apart
   and never two in a row (`cathedralIsSunny`). With light from all of them the air was one bright
   slab. The lower row has only the seventh of the spectrum in which the kick is, because above that the bass is always
@@ -2947,7 +2970,7 @@ gets darker and deeper. The only one that hears left and right.
   in one frame, macOS's detector took a Drop after a Build for flashing (30 of 100 in the waltz, in a small window),
   although none of the tool's own counts did. The ring is only as bright as the beams for the same reason, and the
   beat of the Drop lights up nothing until the picture changes.
-- **By the Hits there is a Drop too.** Where nobody listens (`clockConfidence` 0) there is no `sinceDrop`, and
+- **By the Hits there is a Drop too.** While there is no beat to go by (`clockConfidence` 0) nobody hears a Drop, and
   `Comeback` takes its place: the bass that is back after four seconds without any. In the test songs it finds every
   Drop within 20 ms. It also finds where the bass first comes in, and that may stay.
 - **Without a Build the light of a Drop takes a moment.** Then there are no rings that the twin and the ring could take

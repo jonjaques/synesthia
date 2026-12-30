@@ -156,7 +156,7 @@ nonisolated struct RainNight {
             pulses = Array(pulses.prefix(4))
         }
         // A Drop, or where nobody listens for one, the bass that comes back.
-        let isDrop = SongMoment.isDrop(u.sinceDrop, after: sinceDrop)
+        let isDrop = u.isDrop(after: sinceDrop)
         sinceDrop = u.sinceDrop
         let isRise = u.riseHit > 0.5 && !isDrop
         sinceClear = min(sinceClear + dt, 100)

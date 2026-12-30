@@ -263,12 +263,18 @@ nonisolated struct Oscilloscope {
         for u: VizUniforms, _ pairs: [Intervals.Pair], period: Float, dt: Float
     ) {
         if SongMoment.isDrop(u.sinceDrop, after: sinceDrop) {
-            (isDropping, isUnexpected) = (true, circle < 0.5)
-            // On a first play it is known a moment after its beat, and then its notes are known too.
-            change(within: wasAnnounced ? Self.hearing - u.sinceDrop * period : 0)
+            if sinceBurst > max(u.sinceDrop, 0.5) + 0.5 {
+                (isDropping, isUnexpected) = (true, circle < 0.5)
+                // On a first play it is known a moment after its beat, and then its notes are known too.
+                change(within: wasAnnounced ? Self.hearing - u.sinceDrop * period : 0)
+            } else if let now = section {
+                // The clock has found the beat right after a `Comeback` and hears the same Drop, up to two beats late.
+                // Its Section has the tube already that this one would bring.
+                (comebacks, section) = (comebacks - Int(u.section - now), u.section)
+            }
         }
         (sinceDrop, wasAnnounced) = (u.sinceDrop, u.toDrop < Self.longAgo)
-        // Where nobody listens there never is one, and the bass that comes back has to do.
+        // While there is no beat to go by nobody hears one, and the bass that comes back has to do.
         let isBack = comeback.hears(
             pairs[0].loudness, atLeast: 0.3 * loudest, isPlaying: quiet < 0.5, dt: dt)
         if isBack, u.clockConfidence == 0, sinceBurst > 32 {

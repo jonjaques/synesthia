@@ -357,19 +357,28 @@ struct RingFlightTests {
     }
 
     /// Where the clock finds the beat, the next ring can be anywhere. The camera waits for it or hurries, whichever
-    /// is less, and is on the beat soon after. With a whole ring more in the second after a Drop, the tunnel flashed.
-    @Test(arguments: Array(stride(from: 0.0, to: 1, by: 0.125)), [1, 0.5])
-    func theClockTakesOverGently(phase: Double, speed: Double) {
+    /// is less, and is on the beat soon after. With a whole ring more in the second after the bass had come back, the tunnel
+    /// flashed. While it waits it goes slowly and never stands still, also where a ring is eight beats long.
+    @Test(
+        arguments: Array(stride(from: 0.0, to: 1, by: 0.125)),
+        [(1, false), (0.5, false), (0.3, false), (0.5, true), (0.3, true)])
+    func theClockTakesOverGently(phase: Double, how: (speed: Double, isCalm: Bool)) {
         var flight = Flight()
-        flight.speed = speed
+        (flight.speed, flight.isCalm) = how
+        // The bass comes back 0.4 to 1.0 s before that.
+        let back = 4.6 - 0.7 * phase
+        var hasRisen = false
         for step in 0..<(5 * 64) {
-            flight.roll(sinceHit: (Double(step) / 64).truncatingRemainder(dividingBy: 0.47))
+            let time = Double(step) / 64
+            flight.roll(sinceHit: time.truncatingRemainder(dividingBy: 0.47), loud: time < back ? 0.3 : 0.9)
+            hasRisen = hasRisen || flight.u.riseHit > 0.5
         }
+        #expect(hasRisen)
         var known = Flight().moment
         (known.beats, known.pulses) = (100 + phase, flight.moment.pulses)
         flight.moment = known
         flight.go()
-        let (perBeat, start) = (RingFlight.rings(speed: Float(speed)).perBeat, flight.way)
+        let (perBeat, start) = (RingFlight.rings(speed: flight.u.speed).perBeat, flight.way)
         for _ in 0..<64 {
             flight.go()
             #expect(flight.step > 0)
@@ -379,13 +388,55 @@ struct RingFlightTests {
         var before = flight.moment.beats
         for step in 0..<(6 * 64) {
             flight.go()
+            #expect(flight.step > 0)
             defer { before = flight.moment.beats }
-            guard step > 3 * 64, flight.moment.beats.rounded(.down) > before.rounded(.down) else { continue }
+            guard step > 4 * 64, flight.moment.beats.rounded(.down) > before.rounded(.down) else { continue }
             // As the beat falls a ring is right at the camera, or half of the way to it at half the Speed.
             let left =
                 (flight.rings[0].depth - RingFlight.nearest) / (flight.rings[1].depth - flight.rings[0].depth)
             #expect(abs((Double(left) / perBeat).remainder(dividingBy: 1)) < 0.1, "\(left)")
         }
+    }
+
+    /// Nobody has seen anything yet, so there is nothing to catch up with.
+    @Test(arguments: [0, 0.3, 0.7])
+    func whoeverComesInIsOnTheBeat(phase: Double) {
+        var flight = Flight()
+        flight.moment.beats = 100 + phase
+        for _ in 0..<(4 * 32) {
+            let before = flight.moment.beats.rounded(.down)
+            flight.go()
+            guard flight.moment.beats.rounded(.down) > before else { continue }
+            let left =
+                (flight.rings[0].depth - RingFlight.nearest) / (flight.rings[1].depth - flight.rings[0].depth)
+            // It went past in this frame, or will in the next one.
+            #expect(abs(left.remainder(dividingBy: 1)) < 0.2, "\(left)")
+        }
+    }
+
+    /// A fast song has more than two rings in a second as it is. With half a ring more within half a second a third of a
+    /// field flashed, a second and more after the bass had come back. It makes no difference how long ago that was, as long
+    /// as the rings of the Drop are gone.
+    @Test(arguments: Array(stride(from: 0.0, to: 1, by: 0.125)), [nil, 0.7, 0.9])
+    func itTakesItsTimeToGetToTheBeat(phase: Double, sinceRise: Double?) {
+        var flight = Flight()
+        var hasRisen = false
+        for step in 0..<(5 * 64) {
+            let time = Double(step) / 64
+            flight.roll(
+                sinceHit: time.truncatingRemainder(dividingBy: 0.47),
+                loud: time < 5 - (sinceRise ?? 5) ? 0.3 : 0.9)
+            hasRisen = hasRisen || flight.u.riseHit > 0.5
+        }
+        #expect(hasRisen == (sinceRise != nil))
+        var known = Flight().moment
+        (known.beats, known.pulses) = (100 + phase, flight.moment.pulses)
+        flight.moment = known
+        flight.go()
+        let start = flight.way
+        // One beat of this song.
+        for _ in 0..<32 { flight.go() }
+        #expect((0.4...1.2).contains(flight.way - start), "\(flight.way - start) rings")
     }
 
     /// A Float can't tell the frames of a beat apart after a day.
@@ -815,6 +866,25 @@ struct RingFlightTests {
         // With more Sensitivity the glass is bright before it. In Mono 30% of a field flashed there.
         let bright = way(loud: 0.95, sensitivity: 3).light
         #expect(bright < 0.6 * back.light, "\(bright) of \(back.light)")
+    }
+
+    /// The light of a rise stays as it is when the clock finds the beat a moment later. With much Sensitivity it used to
+    /// get three times as bright in that frame.
+    @Test func theClockLeavesTheLightOfARiseAlone() {
+        var flight = Flight()
+        flight.sensitivity = 3
+        var sinceRise: Int?
+        for step in 0..<(20 * 64) where sinceRise ?? 0 < 32 {
+            let time = Double(step) / 64
+            flight.roll(sinceHit: time.truncatingRemainder(dividingBy: 0.5), loud: time < 14 ? 0.3 : 0.95)
+            sinceRise = flight.u.riseHit > 0.5 ? 0 : sinceRise.map { $0 + 1 }
+        }
+        let before = flight.rings.last!.color.w
+        var known = Flight().moment
+        (known.beats, known.pulses) = (100.3, flight.moment.pulses)
+        flight.moment = known
+        flight.go()
+        #expect(sinceRise == 32 && before > 0.1 && flight.rings.last!.color.w < before)
     }
 
     /// Another Section gives the rings another shape and other colors. The change runs into the depth, and a

@@ -480,18 +480,18 @@ struct CathedralWalkTests {
         }
     }
 
-    /// 1 is a loud part and 0 a quiet one, by the clock and by the Hits, although `energy` is another number then.
+    /// 1 is a loud part and 0 a quiet one, whether or not somebody listens, although `energy` is another number then.
     /// These are what the test songs have. The automatic gain leaves the level where it is, except in silence.
     @Test func itKnowsALoudPartFromAQuietOne() {
-        func lively(_ energy: Float, isClock: Bool, level: Float = 0.7) -> Float {
+        func lively(_ energy: Float, listens: Bool, level: Float = 0.7) -> Float {
             var u = VizUniforms()
-            (u.energy, u.level, u.clockConfidence, u.sensitivity) = (energy, level, isClock ? 0.6 : 0, 1)
+            (u.energy, u.level, u.listens, u.sensitivity) = (energy, level, listens ? 1 : 0, 1)
             return CathedralWalk.lively(u)
         }
-        #expect(lively(0.65, isClock: true) > 0.95 && lively(0.95, isClock: false) > 0.95)
-        #expect(lively(0.25, isClock: true) < 0.25 && lively(0.45, isClock: false) < 0.1)
-        #expect(lively(0.12, isClock: true) < 0.05 && lively(0.25, isClock: false) == 0)
-        #expect(lively(0.65, isClock: true, level: 0) == 0 && lively(1, isClock: false, level: 0.02) < 0.05)
+        #expect(lively(0.65, listens: true) > 0.95 && lively(0.95, listens: false) > 0.95)
+        #expect(lively(0.25, listens: true) < 0.25 && lively(0.45, listens: false) < 0.1)
+        #expect(lively(0.12, listens: true) < 0.05 && lively(0.25, listens: false) == 0)
+        #expect(lively(0.65, listens: true, level: 0) == 0 && lively(1, listens: false, level: 0.02) < 0.05)
     }
 
     /// A quiet part gets dark within a few seconds, and a loud one is light within one. In silence it is dark as well.

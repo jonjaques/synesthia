@@ -341,8 +341,8 @@ Data flow: audio threads → `SoundIntake.take` → `AudioAnalyzer.append` (NSLo
 **Only the Pulse (`u.beat`) may light up something large.** It comes three times a second at the most. The bands, the levels, `kick` and `trebleBeat` come far more often, and a picture that follows them flashes, however dim it is. Large things follow an `Afterglow` or travel; small ones can follow anything. "Showing the beat" in `docs/visualizers.md` has the ways to do it.
 
 `VizUniforms` in VisualizerCore.swift and the struct in Shared.h must stay
-byte-identical (currently 78 floats / 312 bytes). **Both sides now assert it** —
-`static_assert(sizeof(VizUniforms) == 312)` in Shared.h and
+byte-identical (currently 80 floats / 320 bytes). **Both sides now assert it** —
+`static_assert(sizeof(VizUniforms) == 320)` in Shared.h and
 `VizUniformsTests` on the Swift side — so a one-sided edit fails the build or the
 test suite instead of silently shifting every later field into the wrong shader
 variable. Append new fields at the end, as plain floats and two at a time, because the

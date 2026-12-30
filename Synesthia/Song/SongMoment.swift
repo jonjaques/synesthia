@@ -24,6 +24,9 @@ nonisolated struct SongMoment: Sendable, Equatable {
     /// How many of the last three Readings fit, from 0 to 1. With a Song Map it is 1 from the start, and two thirds as long
     /// as the last one doesn't fit.
     var confidence = 0.0
+    /// Whether somebody listens for the beat. Where nobody does, there are only the Hits, and `energy` is how loud it is
+    /// and nothing else.
+    var isListenedTo = false
     /// Whether anybody knows the beat. The Count can still be on its way there, see `isOnTheBeat`.
     var hasGrid = false
     /// How strong anything may be that a beat sets off. At 0 there is no beat to go by. It changes when one begins and

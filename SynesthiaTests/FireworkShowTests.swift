@@ -273,6 +273,23 @@ struct FireworkShowTests {
         #expect(gaps.min()! > 1.0 / 3 && gaps.max()! < 2)
     }
 
+    /// While somebody listens, a loud song has about half of its Energy until the first Reading hears the drums. It gets as
+    /// many rockets as where nobody listens.
+    @Test func aSongBeginsAsLoudAsItIs() {
+        func rockets(energy: Double, isListenedTo: Bool) -> Int {
+            var night = Night()
+            (night.moment.hasGrid, night.moment.confidence, night.moment.strength) = (false, 0, 0)
+            (night.moment.energy, night.moment.isListenedTo) = (energy, isListenedTo)
+            night.snapshot.level = 0.5
+            return night.orders(10).count
+        }
+        let (loud, quiet) = (
+            rockets(energy: 0.9, isListenedTo: false), rockets(energy: 0.45, isListenedTo: false)
+        )
+        let start = rockets(energy: 0.45, isListenedTo: true)
+        #expect(loud > 2 * quiet && abs(start - loud) < 4, "\(loud), \(quiet), \(start)")
+    }
+
     /// Silence is a night with a shell now and then.
     @Test func silenceIsNotTheEnd() {
         var night = Night()

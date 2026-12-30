@@ -174,7 +174,7 @@ nonisolated struct HearthFire {
         silence = u.level < 0.02 ? silence + dt : 0
 
         // The Build and the Drop.
-        let isDrop = SongMoment.isDrop(u.sinceDrop, after: sinceDrop)
+        let isDrop = u.isDrop(after: sinceDrop)
         sinceDrop = u.sinceDrop
         // Where only the Hits lead nobody knows of a Drop, but one hears the bass come back.
         let comesBack = u.riseHit > 0.5 && !isDrop

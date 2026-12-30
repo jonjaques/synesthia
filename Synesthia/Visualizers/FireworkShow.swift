@@ -287,6 +287,12 @@ nonisolated struct FireworkShow {
         value += (target - value) * (1 - exp(-dt / (target > value ? up : down)))
     }
 
+    /// The show by ear is made for the Energy where nobody listens. While somebody does, a loud song has about half of that
+    /// until the drums are heard.
+    private static func energy(_ u: VizUniforms) -> Float {
+        u.listens > 0.5 && u.clockConfidence == 0 ? min(2 * u.energy, 1) : u.energy
+    }
+
     /// The bands, slowly enough for a shell to be made of them. Sensitivity lifts what is quiet.
     private mutating func listen(_ u: VizUniforms, _ dt: Float) {
         func heard(_ value: Float) -> Float {
@@ -296,7 +302,7 @@ nonisolated struct FireworkShow {
         Self.follow(&bass, simd_smoothstep(0.18, 0.72, heard(u.bass)), up: 0.08, down: 0.7, dt)
         Self.follow(&middle, simd_smoothstep(0.03, 0.38, heard(u.mid)), up: 0.12, down: 0.8, dt)
         Self.follow(&treble, simd_smoothstep(0.02, 0.30, heard(u.treble)), up: 0.05, down: 0.7, dt)
-        Self.follow(&energy, max(u.energy, 0.7 * u.level), up: 0.25, down: 1.2, dt)
+        Self.follow(&energy, max(Self.energy(u), 0.7 * u.level), up: 0.25, down: 1.2, dt)
         Self.follow(&air.hat, heard(u.trebleBeat), up: 0.01, down: 0.09, dt)
     }
 
@@ -862,7 +868,7 @@ nonisolated struct FireworkShow {
         air.fit = Self.fit(u)
         // So that it isn't always the same one that somebody sees first.
         formation = Int(u.section)
-        (bass, middle, energy) = (max(bass, 0.4), max(middle, 0.35), max(energy, u.energy, 0.35))
+        (bass, middle, energy) = (max(bass, 0.4), max(middle, 0.35), max(energy, Self.energy(u), 0.35))
         (sinceDrop, sinceOpening) = (u.sinceDrop, 0)
         let (pace, lift) = (Self.pace(u), Float(Self.lift))
         if u.clockConfidence > 0 {

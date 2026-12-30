@@ -335,23 +335,23 @@ each visualizer it draws (`uniforms`), which is one, or two while a second one d
 ```mermaid
 flowchart LR
     SNAP[("AudioSnapshot")] --> U
-    SONG[("SongMoment<br>beat, bar, Pulse")] --> U
+    SONG[("SongMoment<br>beat, bar, Pulse, listens")] --> U
     CLOCK["time, dt, resolution"] --> U
-    FRAME["derived frame state<br>beatHit, kickHit, trebleHit, riseHit, sinceRise, beatCount,<br>frame, reduceMotion, intro"] --> U
+    FRAME["derived frame state<br>beatHit, kickHit, trebleHit, riseHit, sinceRise, hadRise, beatCount,<br>frame, reduceMotion, intro"] --> U
     COVER["CoverColors<br>four colors"] --> U
     TUNE["VisualizerSettings<br>sensitivity, speed, palette"] --> U
     OPTS["descriptor options → p[0…15]"] --> U
-    U["VizUniforms<br>78 floats / 312 bytes"] -- "raw byte copy<br>(setFragmentBytes / setBytes)" --> MSL["struct VizUniforms<br>in Shared.h"]
+    U["VizUniforms<br>80 floats / 320 bytes"] -- "raw byte copy<br>(setFragmentBytes / setBytes)" --> MSL["struct VizUniforms<br>in Shared.h"]
 ```
 
 The struct exists **twice**: once in Swift (`VisualizerCore.swift`) and once
 in MSL (`Shared.h`). The GPU receives the Swift struct's raw bytes
 and reinterprets them as the MSL struct, so _the two layouts must stay
-byte-identical_ — same fields, same order, currently 78 floats / 312 bytes.
+byte-identical_ — same fields, same order, currently 80 floats / 320 bytes.
 A mismatch doesn't crash: it silently shifts every subsequent field into the
 wrong shader variable, which reads as a visualizer that has gone inexplicably
 wrong. **Both sides therefore assert the layout**: MSL has
-`static_assert(sizeof(VizUniforms) == 312)`, and `VizUniformsTests` pins the
+`static_assert(sizeof(VizUniforms) == 320)`, and `VizUniformsTests` pins the
 Swift size, every field's offset, and the contiguity of the option block. Two fields of
 the same size in the wrong order pass all of that, so another test compiles `Shared.h`,
 hands it a number in every field and lets a kernel read them back by name. A one-sided

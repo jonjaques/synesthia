@@ -40,6 +40,9 @@ struct FrameComposer {
     private var cover: (now: CoverColors, before: CoverColors, sinceChange: Float)?
     private var rise = Rise()
     private var sinceRise = VizUniforms.farAway
+    /// The Drop as the last moment had it, and whether a Rise has stood for that one already.
+    private var sinceDrop = SongMoment.farAway
+    private var hadRise = false
     /// What this frame's uniforms have in common.
     private var shared = VizUniforms()
 
@@ -59,6 +62,7 @@ struct FrameComposer {
         time: Float, dt: Float, reduceMotion: Bool, music: MusicTextures?
     ) {
         music?.advance(to: moment, hearing: snapshot, passed: Double(dt))
+        hearDrop(moment)
         shared = VizUniforms()
         shared.time = time
         shared.dt = dt
@@ -146,6 +150,8 @@ struct FrameComposer {
         // there, and a visualizer would take that for one on the beat.
         shared.clockConfidence =
             moment.isOnTheBeat ? max(Float(moment.confidence), VizUniforms.leastConfidence) : 0
+        shared.listens = moment.isListenedTo || moment.hasGrid ? 1 : 0
+        shared.hadRise = hadRise ? 1 : 0
         shared.section = Float(moment.section)
         shared.sectionPhase = Float(moment.sectionPhase)
 
@@ -199,6 +205,15 @@ struct FrameComposer {
         sinceRise = isRise ? 0 : min(sinceRise + dt, VizUniforms.farAway)
         shared.riseHit = isRise ? 1 : 0
         shared.sinceRise = sinceRise
+    }
+
+    /// Whether a Rise has stood for this Drop already, see `VizUniforms.hadRise`. One that comes after the Rise is
+    /// another one. A Drop that is heard while its beat is still on begins at 0, and that beat can have begun half a beat ago.
+    private mutating func hearDrop(_ moment: SongMoment) {
+        if SongMoment.isDrop(moment.sinceDrop, after: sinceDrop) {
+            hadRise = Double(sinceRise) < max(moment.sinceDrop, 0.5) * moment.period + 0.1
+        }
+        sinceDrop = moment.sinceDrop
     }
 
     /// The colors on their way from the last cover to this one.

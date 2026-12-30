@@ -361,7 +361,7 @@ nonisolated struct MedusaSmack {
     private var heading = 0.0
     private var camera = SIMD3<Double>(repeating: 0)
     private var dark: Float = 0
-    /// How much of a night a quiet part is, where only the Hits lead.
+    /// How much of a night a quiet part is, where nobody listens.
     private var night: Float = 0
     /// How far they have dimmed. After a Drop this takes longer to go than the dark, or all of them would light up at
     /// once.
@@ -506,7 +506,7 @@ nonisolated struct MedusaSmack {
         flood.age += dt
         ebb?.age += dt
         if flood.age > Self.ebbing { ebb = nil }
-        let isDrop = SongMoment.isDrop(u.sinceDrop, after: sinceDrop)
+        let isDrop = u.isDrop(after: sinceDrop)
         sinceDrop = u.sinceDrop
         let hasGrid = u.clockConfidence > 0
         let period = 60 / max(u.bpm, 30)
@@ -735,13 +735,13 @@ nonisolated struct MedusaSmack {
         let aspect = u.resolution.x / max(u.resolution.y, 1)
         quiet = u.level > 0.01 ? 0 : quiet + dt
         follow(&energy, u.energy, up: 0.8, down: 1.6)
-        // Where only the Hits lead there is no Build. A quiet part takes over some of what one does. The music gets
+        // Where nobody listens there is no Build. A quiet part takes over some of what one does. The music gets
         // louder in the bars before a Drop, so that alone lets go of the night slowly, and the light is still to come
         // when the bass is back.
-        let hasGrid = u.clockConfidence > 0
+        let listens = u.listens > 0.5
         follow(
-            &night, hasGrid ? 0 : 0.75 * (1 - simd_smoothstep(0.35, 0.85, energy)), up: 0.8,
-            down: hasGrid ? 0.4 : 6)
+            &night, listens ? 0 : 0.75 * (1 - simd_smoothstep(0.35, 0.85, energy)), up: 0.8,
+            down: listens ? 0.4 : 6)
         if flood.isBright, flood.age < 6 { night = 0 }
         let build = quiet < Self.pause ? simd_smoothstep(0.03, 0.5, u.build) : 0
         follow(&dark, max(build, night), up: 0.6, down: 0.4)

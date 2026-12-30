@@ -181,6 +181,8 @@ nonisolated struct MarblingBath {
         var toDrop = Float(SongMoment.farAway)
         /// Where nobody knows the beat: the bass comes back.
         var isRise = false
+        /// One of those has stood for the last Drop already.
+        var hadRise = false
         var section = 0
         var speed: Float = 1
         var isCalm = false
@@ -356,10 +358,12 @@ nonisolated struct MarblingBath {
         half = u.resolution / max(min(u.resolution.x, u.resolution.y), 1)
         if any(half .> painted * 1.12) { widen(u) }
 
-        let isDrop = SongMoment.isDrop(u.sinceDrop, after: sinceDrop) || u.isRise
+        // The clock can hear a Drop once more that a Rise has stood for. That brought other paints already.
+        let isHeard = SongMoment.isDrop(u.sinceDrop, after: sinceDrop),
+            isDrop = isHeard && !u.hadRise || u.isRise
         sinceDrop = u.sinceDrop
         if section != u.section {
-            if section != nil { turnPage(changes: !isDrop) }
+            if section != nil { turnPage(changes: !isDrop && !isHeard) }
             section = u.section
         }
         if isPiling ? u.build < Self.isBuild / 2 : u.build > Self.isBuild {

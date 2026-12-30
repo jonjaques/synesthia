@@ -799,32 +799,37 @@ struct KaleidoScopeTests {
     }
 
     /// A shipped app has only the Hits and how loud it is. A quiet part draws together, goes slower and has
-    /// less light, and its rings go out before the next one. Nothing at all is no quiet music, and neither is
-    /// a song that has just begun: until its beat is found, its Energy is half at the most and its beats have
-    /// no strength.
+    /// less light, and its rings go out before the next one, also in a break without a Hit. Nothing at all is no quiet
+    /// music, and neither is a song that has just begun and that somebody listens to: until the first Reading hears the
+    /// drums, its Energy is about a half.
     @Test func withoutAClockWhatIsQuietIsSmall() {
         func after(
-            energy: Float, level: Float, strength: Float = 1
+            energy: Float, level: Float, hasHits: Bool = true, listens: Bool = false
         ) -> (figures: [KaleidoScope.Figure], growth: Float, petalEnd: Float) {
             var (scope, growth, last) = (KaleidoScope(), Float(0), KaleidoScope.Frame())
             for step in 0..<(8 * 64) {
                 var u = Self.hits(step, energy: energy, level: level)
-                u.beatStrength = strength
+                (u.beatStrength, u.listens) = (hasHits && !listens ? 1 : 0, listens ? 1 : 0)
+                if !hasHits { (u.beat, u.beatHit) = (0, 0) }
                 last = scope.advance(u)
                 growth += last.growth
             }
             return (scope.figures, growth, last.petalEnd)
         }
         let (quiet, loud) = (after(energy: 0.2, level: 0.4), after(energy: 0.95, level: 0.5))
-        let (silence, start) = (after(energy: 0, level: 0), after(energy: 0.5, level: 0.5, strength: 0))
+        let (silence, start) = (after(energy: 0, level: 0), after(energy: 0.5, level: 0.5, listens: true))
+        let pause = after(energy: 0.2, level: 0.4, hasHits: false)
         #expect(quiet.growth < 0.7 * loud.growth && quiet.petalEnd < 0.1 && loud.petalEnd > 0.15)
         for index in 0..<4 {
             #expect(quiet.figures[index].radius < loud.figures[index].radius - 0.1)
             #expect(quiet.figures[index].fill < loud.figures[index].fill)
+            #expect(pause.figures[index].radius == quiet.figures[index].radius)
             #expect(silence.figures[index].radius == loud.figures[index].radius)
             #expect(start.figures[index].radius == loud.figures[index].radius)
             #expect(abs(start.figures[index].line / loud.figures[index].line - 1) < 0.02)
         }
+        // A Hit pushes as well before the beat is found.
+        #expect(start.growth == loud.growth)
     }
 
     /// Where the music comes back there is no Drop without a clock. `FrameComposer` hears it by the bass, and
@@ -886,6 +891,24 @@ struct KaleidoScopeTests {
         #expect(looks == [0, 2])
     }
 
+    /// The clock can find the beat a moment after the bass has come back and hear the same Drop once more, which begins a
+    /// Section as well. That is one new look and not two.
+    @Test func theClockLeavesTheLookOfARiseAlone() {
+        var scope = KaleidoScope()
+        var looks: [Int] = []
+        for step in 0..<(40 * 64) {
+            var u = Self.hits(step, energy: 0.6, level: 0.5)
+            u.riseHit = step == 20 * 64 ? 1 : 0
+            if step >= 20 * 64 + 40 {
+                (u.clockConfidence, u.listens, u.hadRise, u.section) = (1, 1, 1, 1)
+                u.sinceDrop = 1 + Float(step - 20 * 64 - 40) / 32
+            }
+            _ = scope.advance(u)
+            if looks.last != scope.color { looks.append(scope.color) }
+        }
+        #expect(looks == [0, 2])
+    }
+
     /// The loudest part of a song can have no Hit for half a minute. A second after the last one the picture
     /// goes on faster by itself.
     @Test func withoutHitsItGetsFaster() {
@@ -914,7 +937,7 @@ struct KaleidoScopeTests {
         (u.sinceDrop, u.toDrop) = (VizUniforms.farAway, VizUniforms.farAway)
         (u.resolution, u.beats, u.beatStrength) = ([1920, 1200], Float(step) / 32, 1)
         (u.beatHit, u.energy, u.level) = (step % 32 == 0 ? 1 : 0, energy, level)
-        (u.bass, u.mid, u.treble) = (bass, 0.4, 0.3)
+        (u.beat, u.bass, u.mid, u.treble) = (u.beatHit, bass, 0.4, 0.3)
         return u
     }
 

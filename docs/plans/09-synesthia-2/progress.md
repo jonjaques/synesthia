@@ -117,7 +117,7 @@ hasn't been watched on a display, and it hasn't heard real songs.
 
 ### 5. The frame
 
-`VizUniforms` has 78 floats, 312 bytes. `beat`, `beatHit` and `beatCount` are the Pulse, `kick` and
+`VizUniforms` has 80 floats, 320 bytes. `beat`, `beatHit` and `beatCount` are the Pulse, `kick` and
 `kickHit` the bass drum, and the song's values come from the same `SongMoment`. A visualizer gets one
 `VisualizerFrame`. The Palettes Own and Cover are in, and `CoverColors` takes four colors from a cover.
 Descriptors name a default Palette, swatches, energy and brightness. `Shared.h` has the helpers of the
@@ -162,10 +162,10 @@ all of them in the moment of a Drop or, by the Hits, of a new Section or of the 
 | macOS's detector, of 100 (limit 10) |                                                                        Before |       Now |
 | ----------------------------------- | ----------------------------------------------------------------------------: | --------: |
 | Event Horizon                       |                                          18 with Disk Size at 0.5, 43 in Mono |   2 and 4 |
-| Lissajous                           |                14 by the Hits, 41 in Mono, 47 there with the Option Grid at 0 | at most 5 |
+| Lissajous                           |                14 by the Hits, 41 in Mono, 47 there with the Option Grid at 0 | at most 6 |
 | Bars                                |                               26 with Sensitivity at 0.4, 8 at its end of 0.2 | at most 6 |
-| Kaleido                             |   24 with Sensitivity at 0.2 in Mono and 21 with four folds, both by the Hits | at most 6 |
-| Spectrum Tunnel                     |                                 15 with Speed at 0.4, and nothing at its ends | at most 4 |
+| Kaleido                             |   24 with Sensitivity at 0.2 in Mono and 21 with four folds, both by the Hits | at most 8 |
+| Spectrum Tunnel                     |                                 15 with Speed at 0.4, and nothing at its ends | at most 8 |
 | Medusa                              | 46 with Sensitivity at 0.4 in a song with a map, and nothing at 0.35 and 0.45 | at most 4 |
 
 Our own counts found one more place between the ends, in Spectrum Tunnel: with Twist at 0.25, 41% of a 10° field flashed
@@ -177,6 +177,21 @@ bass already count as a Build on a first play, which gets no further than 0.24 t
 those either. Five flashed there: Silk (70% with Spin at 2), Kaleido (44 of 100 from macOS's detector), Spectrum Tunnel
 (33% with circles), Mycelium (28% with Sensitivity at 3) and Ink (27% with Flow at 1.4), and Night Drive was exactly at
 the limit. All of them are repaired, and `make visualizers` plays such Builds as well.
+
+The whole evening of the last run found one more. Where the Beat Clock found the beat within a second after the bass had
+come back, Spectrum Tunnel rushed on to the next ring, and 55% of a 10° field flashed in the house and 44% in the waltz.
+It waits for the nearest ring now. All 22 were then counted where the clock takes over, from eight starts in each of the
+four songs, in their own colors and in Mono: TAKE.
+
+Reviews of that repair found more about the same seconds. Six visualizers (Cathedral, Medusa, Event Horizon, Spectrum
+Tunnel, Nebula and Fireworks) told loud from quiet by whether there was a beat, and Bars had one threshold for both. So
+a loud song began as a quiet one, in Nebula and Bars only the second and later ones, and with a microphone music without
+a beat stayed that way. `listens` in `VizUniforms` says now whether anybody listens. And where the clock finds the beat
+right after a Rise, it can hear the same Drop once more, up to two beats late, and whoever takes a Rise for a Drop burst
+twice. Those ask `isDrop(after:)` now. In Ferrofluid, Kaleido, Lissajous and Marbling the Section of that Drop also
+brought another scene, a second after the one that the Rise had brought, and it doesn't any more. One thing stays as it
+is: if the clock loses the beat in a long break, `build` lets go until it is found again. Python's reference does the
+same, because without a beat there are no bars to count.
 
 The numbers of all 22 are in [the table further down](#8b-11-and-16-the-other-new-visualizers).
 
@@ -258,10 +273,11 @@ pixel, and in `Shared.h` the helpers for the past of the sound. "Several passes,
 | What changes without bass, middle and treble    |           4.9, 4.1 and 4.3 | at least 3 |
 | Ten minutes later, and at 30 and 120 fps        | 0.96 ×, and 0.99 to 1.00 × |            |
 
-The glow and the film curve take about 0.5 ms and 48 MB of that, and the textures 150 KB. In a song with a map
-it flashed on 33% at Speed 3, right after a Drop, and that is changed. The flashing here is from after that, with
-both definitions of red, with a map and in the Builds by the Hits. From macOS's detector all of that gets no more
-than 1 of 100. Nobody has seen it move on a display yet.
+The glow and the film curve take about 0.5 ms and 48 MB of that, and the textures 150 KB. In a song with a map it
+flashed on 33% at Speed 3, right after a Drop, and that is changed. The flashing here is from after that, with both
+definitions of red, with a map and in the Builds by the Hits. From macOS's detector all of that gets no more than 1
+of 100. The row for Night Drive in the next table has the numbers of the last whole run. Nobody has seen it move on a
+display yet.
 
 ### 8b, 11 and 16. The other new visualizers
 
@@ -609,7 +625,8 @@ Three more read it again and had 11 findings, two pairs of them the same. All we
   ran out of file handles over them. Tests keep their settings in memory now (`OwnDefaults`).
 
 57 repairs of both rounds were taken back in a copy one at a time. The tests noticed 52 of them at first, and all 57
-after five tests had been sharpened. The gate passed with 1,569 tests in 109 suites then. At the end of the run it has TESTS.
+after five tests had been sharpened. The gate passed with 1,569 tests in 109 suites then. At the end of the run it has
+2,086 tests in 122 suites.
 
 Left alone: `one-bad-tuning-loses-all` was refuted. `readings-of-a-quiet-room` is the pace the plan asks for, and
 anything that reads less often in a quiet room also hears a quiet song later. Nobody has looked at a real

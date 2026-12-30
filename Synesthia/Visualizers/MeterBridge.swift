@@ -212,7 +212,7 @@ struct MeterBridge {
         let u = Self.exact(u)
         let dt = min(max(u.dt, 0), 0.1)
         let isCalm = u.reduceMotion > 0.5
-        let isDrop = SongMoment.isDrop(u.sinceDrop, after: sinceDrop)
+        let isDrop = u.isDrop(after: sinceDrop)
         sinceDrop = u.sinceDrop
         // The bass that comes back, where nobody knows of a Drop. It gets all that a Drop gets here, because
         // that is what people have with system audio. It doesn't come out of the dark, so its light is less
@@ -467,7 +467,9 @@ struct MeterBridge {
             // In its first moment the Energy is still that of the part before it.
             let isTime = waited + dt >= (isCounted ? 2 * period : 3)
             waiting = isTime ? nil : waited + dt
-            if isTime { goOn(isQuiet: u.energy < Self.quiet) }
+            // While somebody listens and hasn't heard any drums yet, a loud song has a half of that.
+            let isEarly = u.listens > 0.5 && !isCounted
+            if isTime { goOn(isQuiet: u.energy < (isEarly ? 0.5 : 1) * Self.quiet) }
         }
         let picked = Int(u[parameter: BarsVisualizer.Opt.display].rounded())
         let wanted = Layout(rawValue: picked - 1) ?? chosen
