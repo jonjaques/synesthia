@@ -918,6 +918,17 @@ struct MeterBridgeTests {
         }
     }
 
+    /// A song that has just begun has half of its Energy at the most until the drums are heard. That isn't a quiet part.
+    @Test(arguments: [(0.45, false), (0.2, true)])
+    func theStartOfASongIsNotQuiet(energy: Double, isQuiet: Bool) {
+        var machine = Machine()
+        machine.go(seconds: 10)
+        (machine.moment.hasGrid, machine.moment.isListenedTo, machine.moment.strength) = (false, true, 0)
+        (machine.moment.energy, machine.moment.section) = (energy, 1)
+        machine.go(seconds: 4)
+        #expect((machine.frame.act.x == Float(MeterBridge.Layout.scrolling.rawValue)) == isQuiet)
+    }
+
     /// With a Drop the display cuts, because a cross-fade flashed. It never goes to the layout that scrolls,
     /// also not after a quiet Build. The Section that begins with the Drop comes a frame before or after it
     /// and is no second change.

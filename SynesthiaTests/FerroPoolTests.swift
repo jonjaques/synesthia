@@ -605,6 +605,28 @@ struct FerroPoolTests {
         #expect(drops == (knows ? 0 : 1))
     }
 
+    /// The clock can find the beat a moment after that and hear the same Drop once more, which begins a Section as well.
+    /// That is one new shot and not two.
+    @Test func theClockLeavesTheShotOfARiseAlone() {
+        var pool = Pool()
+        pool.moment.hasGrid = false
+        (pool.snapshot.bands, pool.snapshot.level) = (.init(repeating: 0.6, count: 64), 0.4)
+        var (shapes, ages): ([SIMD4<Float>], [Float]) = ([], [])
+        for step in 0..<1200 {
+            let isQuiet = (300..<900).contains(step)
+            (pool.snapshot.bass, pool.moment.energy) = isQuiet ? (0.05, 0.4) : (0.7, 0.9)
+            if step == 930 {
+                (pool.moment.hasGrid, pool.moment.sinceDrop) = (true, 1)
+                pool.moment.section += 1
+            }
+            pool.go()
+            if shapes.last != pool.frame.lampShape { shapes.append(pool.frame.lampShape) }
+            if step >= 929 { ages.append(pool.frame.dropAge) }
+        }
+        #expect(shapes.count == 2 && ages[0] < 0.6, "\(shapes) \(ages[0])")
+        #expect(zip(ages, ages.dropFirst()).allSatisfy { $0 < $1 })
+    }
+
     /// The Director brings it on in the middle of a Build. It has to look like one from the first frame on.
     @Test func itComesInWhereTheSongIs() {
         var pool = Pool()

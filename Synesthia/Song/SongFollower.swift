@@ -102,6 +102,7 @@ nonisolated struct SongFollower: Sendable {
         _ heard: Heard, hit: Bool, to time: Double, passed: Double, seen: Double, most: Double
     ) {
         sinceSong += passed
+        moment.isListenedTo = true
         if heard.state.song != song {
             // The count goes on. Whatever else was known about the old song goes, and so does its beat, or no Hit could
             // set off a Pulse before the count gets to its next one.

@@ -225,7 +225,7 @@ nonisolated struct StarlingFlight {
             fly(around: led, walls, 1)
             falconBefore = falcon
         }
-        let isDrop = SongMoment.isDrop(u.sinceDrop, after: sinceDrop)
+        let isDrop = u.isDrop(after: sinceDrop)
         sinceDrop = u.sinceDrop
         let isRise = u.riseHit > 0.5 && !isDrop
         mood.parted = isDrop ? 1 : isRise ? 0.6 : 0

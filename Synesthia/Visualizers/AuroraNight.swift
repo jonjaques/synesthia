@@ -345,7 +345,7 @@ nonisolated struct AuroraNight {
 
         // The first storm of a song that is under way isn't always the same one either.
         if isFirst { kind = Int(u.beatCount) / 4 }
-        let isDrop = SongMoment.isDrop(u.sinceDrop, after: sinceDrop)
+        let isDrop = u.isDrop(after: sinceDrop)
         sinceDrop = u.sinceDrop
         let isRise = u.riseHit > 0.5 && !isDrop
         if isDrop || isRise {

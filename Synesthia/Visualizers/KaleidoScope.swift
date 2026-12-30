@@ -232,7 +232,7 @@ nonisolated struct KaleidoScope {
             isInStep = false
             if u.beatHit > 0.5 {
                 // In a roll they come so fast that the petals going past would flash, so each brings less.
-                (sinceKick, kick) = (0, Double(u.beatStrength) * min(sinceKick / 0.5, 1))
+                (sinceKick, kick) = (0, Double(u.beat) * min(sinceKick / 0.5, 1))
                 // A Hit begins a ring, unless the last one has only just begun.
                 if steps - steps.rounded(.down) > 0.3 { steps = steps.rounded(.up) }
             }
@@ -264,14 +264,16 @@ nonisolated struct KaleidoScope {
         let isCalm = u.reduceMotion > 0.5
         let onlyHits = u.clockConfidence <= 0
         // A map can find out that the last one was a little later than it seemed. That isn't another one.
-        let isDrop = u.sinceDrop < 2 && u.sinceDrop < (sinceDrop ?? 0) - 0.5
+        let isDrop = u.isDrop(after: sinceDrop ?? 0), isDropOfRise = u.isDropOfRise(after: sinceDrop ?? 0)
         sinceDrop = u.sinceDrop
         // Without a clock the bass that comes back has to do for one. It never comes with one.
         let isRise = u.riseHit > 0.5
         hear(u, dt)
 
         var frame = Frame()
-        turnOver(u, options, isDrop: isDrop, isRise: isRise, isCalm: isCalm, dt, &frame)
+        turnOver(
+            u, options, isDrop: isDrop, isRise: isRise, isDropOfRise: isDropOfRise, isCalm: isCalm, dt, &frame
+        )
 
         if isDrop || isRise {
             let burst = max(Self.burst, Double(0.55 + 0.5 * tight.value) / Self.step)
@@ -285,14 +287,14 @@ nonisolated struct KaleidoScope {
         let surge = light(ofBurst: u, isCalm: isCalm)
 
         // A Build draws everything together, and before a Drop that is known the last two beats pull it all
-        // the way into the middle. By the Hits there are no Builds, and what is quiet does some of the same.
+        // the way into the middle. Where nobody listens there are no Builds, and what is quiet does some of the same.
         // Silence is no quiet music, and has to be worth looking at as well.
         let audible = simd_smoothstep(0.02, 0.1, u.level)
         let hush = (1 - simd_smoothstep(0.25, 0.85, u.energy)) * audible
         follow(&silence, 1 - audible, up: 3, down: 0.5, dt)
-        // While somebody listens for the beat and hasn't found it, nobody knows how loud the song gets. The
-        // Energy is half at the most then, and every song began in the dark for that.
-        let small = onlyHits && u.beatStrength > 0 ? hush : 0
+        // Where somebody does, a song has about half of its Energy until the drums are heard, and every song began in
+        // the dark for that.
+        let small = u.listens > 0.5 ? 0 : hush
         follow(&quiet, small, up: 1.5, down: 0.4, dt)
         if figures.isEmpty { quiet = small }
         let build = max(simd_smoothstep(0.04, 0.55, u.build), 0.6 * quiet)
@@ -442,16 +444,18 @@ nonisolated struct KaleidoScope {
 
     /// Another Section folds the picture another way and in other colors, from the middle outward.
     private mutating func turnOver(
-        _ u: VizUniforms, _ options: Options, isDrop: Bool, isRise: Bool, isCalm: Bool, _ dt: Float,
-        _ frame: inout Frame
+        _ u: VizUniforms, _ options: Options, isDrop: Bool, isRise: Bool, isDropOfRise: Bool, isCalm: Bool,
+        _ dt: Float, _ frame: inout Frame
     ) {
         if isRise {
             // The first Hit after a break without any begins a Section, and this comes a moment later. Two
             // looks one after the other would be too much here as well.
             if sinceFront >= 12 { extra += 1 }
-        } else if let section, section != u.section, u.clockConfidence <= 0, sinceFront < 12 {
+        } else if let section, section != u.section, sinceFront < (isDropOfRise ? 3 : 12),
+            u.clockConfidence <= 0 || isDropOfRise
+        {
             // By the Hits a Section is half a minute, wherever that ends. One just after a Rise would be too
-            // much.
+            // much, and so would that of the same Drop, when the clock hears it once more.
             extra -= Int(u.section - section)
         }
         let next = Look(section: Int(u.section) + extra)

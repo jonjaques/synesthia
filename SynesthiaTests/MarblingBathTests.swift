@@ -648,6 +648,24 @@ nonisolated struct MarblingBathTests {
         #expect(whole.whirls >= 8 ? rise.whirls * 2 == whole.whirls : rise.whirls == 0)
     }
 
+    /// The clock can find the beat a moment after that and hear the same Drop once more, which begins a Section as well.
+    /// There is no second Drop then, and the page keeps the paints that it has just got.
+    @Test(arguments: [true, false]) func theClockLeavesThePaintsOfARiseAlone(hadRise: Bool) {
+        var marbler = Marbler()
+        marbler.u.hasClock = false
+        marbler.go(31.9)
+        marbler.u.isRise = true
+        marbler.frame(1.0 / 60)
+        marbler.u.isRise = false
+        marbler.go(1)
+        marbler.forget()
+        let paints = marbler.bath.bank
+        (marbler.u.hasClock, marbler.u.hadRise, marbler.drop) = (true, hadRise, 31.9)
+        marbler.u.section += 1
+        marbler.frame(1.0 / 60)
+        #expect((marbler.bath.bank == paints) == hadRise)
+    }
+
     /// `Rise` hears it some frames before the Hit that belongs to it. That isn't the next beat of the stroke,
     /// or a whirl would turn twice as far at once.
     @Test func theHitAfterADropBelongsToIt() {
@@ -1312,7 +1330,7 @@ struct MarblingShaderTests {
         #expect(moment() == expected)
         let flags: [(WritableKeyPath<VizUniforms, Float>, WritableKeyPath<MarblingBath.Moment, Bool>)] = [
             (\.beatHit, \.isBeat), (\.trebleHit, \.isHat), (\.clockConfidence, \.hasClock),
-            (\.reduceMotion, \.isCalm), (\.riseHit, \.isRise),
+            (\.reduceMotion, \.isCalm), (\.riseHit, \.isRise), (\.hadRise, \.hadRise),
         ]
         for (one, other) in flags {
             (u[keyPath: one], expected[keyPath: other]) = (1, true)

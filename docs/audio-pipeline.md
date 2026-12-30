@@ -562,8 +562,9 @@ flowchart LR
   beat. Mostly the picture has a Drop 60 to 80 ms late, and later if it takes a long note to
   tell. The bass is measured before the automatic gain, which would lift a quiet break until
   the Drop is hardly louder.
-- **`build`** is how long the bass has been gone. It can only guess, so it stays under 0.6
-  and rises slower the longer it takes. The Drop ends it.
+- **`build`** is how long the bass has been gone. It can only guess, so it stays under 0.6 and rises slower the longer
+  it takes. The Drop ends it. If the beat is lost in a long break, nobody can count bars, and `build` lets go until it
+  is found again.
 - **`energy`** is half loudness and half drums. Loudness is that of the last two bars, next
   to the loudest that the song has been.
 - **A Section** begins with the song, on every Drop, and after 16 bars without one.
@@ -572,7 +573,8 @@ flowchart LR
 
 These rules are those of `scripts/songs/first_play.py`, which was tried on real songs. The
 tests hold the Swift against it, frame by frame, over three whole songs. Where nobody
-listens, `energy` is loudness alone, as the Analyzer has it, and there are no Drops.
+listens, `energy` is loudness alone, as the Analyzer has it, and there are no Drops. Visualizers get `listens`, which
+says which of the two scales it is.
 
 ### Song Maps
 

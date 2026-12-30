@@ -261,7 +261,7 @@ nonisolated struct SilkCloth {
         let isCalm = u.reduceMotion > 0.5
         // Where nobody listens for a Drop, the bass that comes back is all there is.
         let isRise = u.riseHit > 0.5
-        let isDrop = SongMoment.isDrop(u.sinceDrop, after: sinceDrop) || isRise
+        let isDrop = u.isDrop(after: sinceDrop) || isRise
         sinceDrop = u.sinceDrop
         // A First Play knows of a Build at about 0.4, and gets no further than 0.56. A Song Map gets to 1.
         let build = 0.75 * simd_smoothstep(0.04, 0.5, u.build) + 0.25 * simd_smoothstep(0.5, 1, u.build)

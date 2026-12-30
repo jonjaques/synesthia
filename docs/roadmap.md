@@ -311,7 +311,7 @@ The same itch is better scratched by an in-app **ambient mode** (fullscreen
   enabled, so migration is mechanical. Blocks actual localization; nothing
   else.
 - **Visualizer test coverage** — the layout half of this shipped with the
-  compute work: `VizUniformsTests` pins the 312-byte contract field by field,
+  compute work: `VizUniformsTests` pins the 320-byte contract field by field,
   the contiguity of the option block, the parameter mapping, and that every
   registered descriptor fits the slot count (with a `static_assert` doing the
   same on the MSL side). The CPU half of every visualizer now has tests of its

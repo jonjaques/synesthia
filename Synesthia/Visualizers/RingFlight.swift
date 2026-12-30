@@ -147,6 +147,9 @@ nonisolated struct RingFlight {
     private var sinceDrop = Float(SongMoment.farAway)
     private var sinceBounce: Float = 100
     private var bounce: Float = 1
+    private var isFromRise = false
+    /// The rings that a Drop adds are still going past.
+    private var isRushing = false
 
     /// The look of this Section and of the one before, and how long ago the change set out from the camera.
     private var look: (shape: Shape, mood: Int) = (.triangle, 0)
@@ -186,7 +189,7 @@ nonisolated struct RingFlight {
         let isNew = !hasLook, settle = isNew ? Float.infinity : dt
         let colors = paint(u.palette, wave, dt)
 
-        let isDrop = SongMoment.isDrop(u.sinceDrop, after: sinceDrop)
+        let isDrop = u.isDrop(after: sinceDrop)
         sinceDrop = u.sinceDrop
         let isRise = u.riseHit > 0.5 && !isDrop, onlyHits = u.clockConfidence == 0
         let (perBeat, apart) = Self.rings(speed: u.speed)
@@ -195,7 +198,7 @@ nonisolated struct RingFlight {
         drive(u, Double(dt), perBeat: perBeat, isCalm: isCalm)
         sinceBounce = min(sinceBounce + dt, 100)
         if isDrop || isRise {
-            (sinceBounce, bounce) = (dt, isDrop ? 1 : 0.6)
+            (sinceBounce, bounce, isFromRise) = (dt, isDrop ? 1 : 0.6, isRise)
             blaze = max(blaze, bounce)
             // Its light is on the rings now. What faded in the opening looked like a ball of steel.
             star = 0
@@ -206,7 +209,7 @@ nonisolated struct RingFlight {
                 // The rings that one shoots past. The road is that far behind at once, and catches up. It is
                 // a whole bar of them, so that the thick ones still go past on the first of one.
                 let more = onlyHits ? 4 : Double(u.beatsPerBar)
-                (offset, lag) = (offset + more, lag + more)
+                (offset, lag, isRushing) = (offset + more, lag + more, true)
             }
         }
         blaze *= exp(-dt / 0.9)
@@ -220,8 +223,9 @@ nonisolated struct RingFlight {
         let build = 0.75 * simd_smoothstep(0.03, 0.5, u.build) + 0.25 * simd_smoothstep(0.5, 1, u.build)
         follow(&wound, build, up: 0.45, down: 0.10, settle)
         // A Build fills the tunnel, however quiet it is. Where it was thin rims on black up to the Drop,
-        // macOS took what followed for a flash. By the Hits the energy is near 1 in all that is loud.
-        let loud = onlyHits ? simd_smoothstep(0.30, 0.95, u.energy) : simd_smoothstep(0.12, 0.65, u.energy)
+        // macOS took what followed for a flash. Where nobody listens the energy is near 1 in all that is loud.
+        let loud =
+            u.listens > 0.5 ? simd_smoothstep(0.12, 0.65, u.energy) : simd_smoothstep(0.30, 0.95, u.energy)
         let isAfter = sinceBounce < 1
         follow(&still, u.energy < 0.05 ? 1 : 0, up: 1.5, down: 0.4, settle)
         follow(
@@ -293,13 +297,13 @@ nonisolated struct RingFlight {
         // light everywhere, and that was a flash as well.
         // And it lasts until all of them have come to rest. Where they got sharp a tenth of a second sooner, the rims of
         // circles still moved, and that was one time too many over the same places.
-        let isRushing = 1 - simd_smoothstep(0.25, 0.6, sinceBounce)
-        frame.smear = isCalm ? 0 : 1.7 * isRushing * step
+        let rush = 1 - simd_smoothstep(0.25, 0.6, sinceBounce)
+        frame.smear = isCalm ? 0 : 1.7 * rush * step
         // The most light that a color gets from a beat.
         let room = 0.2 - 0.075 * min(1.7 * holds, 1)
-        // Above 1 the canvas is bright already when the bass comes back, and most of all in Mono. By the Hits
-        // more than a quarter of it flashed there.
-        let bright = onlyHits ? max(u.sensitivity, 1) : 1
+        // Above 1 the canvas is bright already when the bass comes back, and most of all in Mono. More than a
+        // quarter of it flashed there. It stays that way when the clock finds the beat in the meantime.
+        let bright = isFromRise ? max(u.sensitivity, 1) : 1
         let flood = colors.flood * dampened / bright * bounce * come * exp(-sinceBounce)
         var list: [Ring] = []
         for place in 0..<Self.most {
@@ -500,9 +504,12 @@ nonisolated struct RingFlight {
         let (count, phase) = (Double(u.beats.rounded(.down)), Double(u.beatPhase))
         if count != beat { (beat, strength) = (count, u.beatStrength) }
         if u.clockConfidence == 0, grid != nil { (grid, lag) = (nil, 0) }
-        // After a Drop it is there within a quarter of a second, or its last ring would creep past.
-        let left = lag * exp(-dt / (sinceBounce < 1 ? 0.12 : 0.4))
-        let caughtUp = lag - (sinceBounce < 1 ? max(left - 5 * dt, min(left, 0)) : left)
+        if sinceBounce >= 1 { isRushing = false }
+        // After a Drop it is there within a quarter of a second, or its last ring would creep past. Otherwise it takes its
+        // time. A fast song has more than two rings in a second as it is, and with half a ring more on top of that a third
+        // of a field flashed.
+        let left = lag * exp(-dt / (isRushing ? 0.12 : 1.5))
+        let caughtUp = lag - (isRushing ? max(left - 5 * dt, min(left, 0)) : left)
         lag -= caughtUp
         guard u.clockConfidence > 0 else {
             road += caughtUp
@@ -525,13 +532,20 @@ nonisolated struct RingFlight {
         let first = (count - Double(u.beatInBar)) * perBeat
         let isOff = hasBars && abs(first + offset - (first + offset).rounded()) > 0.01
         if grid != perBeat || isOff {
-            // On to the next place where a ring fits to the Count, and never back.
+            // The nearest place where a ring fits to the Count. When it was always the next one, the camera went past
+            // four rings in a second where the clock found the beat right after a Drop, and half of a field flashed.
             let fraction = hasBars ? first.rounded(.up) - first : 0
-            offset = (road - place - fraction).rounded(.up) + fraction
-            lag = place + offset - road
+            offset = (road - place - fraction).rounded(hasLook ? .toNearestOrAwayFromZero : .up) + fraction
+            // Whoever has just come in is on the beat at once.
+            if !hasLook { road = place + offset }
+            (lag, isRushing) = (place + offset - road, false)
             grid = perBeat
         }
-        road = place + offset - lag
+        // It never goes back. If that place is behind it, it goes slowly until the Count is there, and `lag` has to know of
+        // that, or it stands still later. If the Count stands still itself, it doesn't get far.
+        let least = lag < -0.01 && lag > -0.75 ? Double(u.bpm) / 240 * perBeat * dt : 0
+        road = max(road + least, place + offset - lag)
+        lag = place + offset - road
     }
 
     private func follow(_ value: inout Float, _ target: Float, up: Float, down: Float, _ dt: Float) {

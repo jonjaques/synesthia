@@ -206,12 +206,13 @@ nonisolated struct CathedralWalk {
         return (1 - 0.22 * glare) * (1.21 - sun(at: way + 1))
     }
 
-    /// How much is going on, from 0 to 1. `energy` by the Hits is close to 1 in most of a song, and a breakdown has a
-    /// half of that. With the Beat Clock both are lower. `level` says nothing beside it, because the automatic gain
-    /// keeps that where it is, except in silence.
+    /// How much is going on, from 0 to 1. Where nobody listens `energy` is close to 1 in most of a song, and a breakdown
+    /// has a half of that. Where somebody does both are lower, also before the beat is found. When this went by the beat,
+    /// a song began in a dark church, and music without one stayed there. `level` says nothing beside it, because the
+    /// automatic gain keeps that where it is, except in silence.
     static func lively(_ u: VizUniforms) -> Float {
         let energy =
-            u.clockConfidence > 0
+            u.listens > 0.5
             ? simd_smoothstep(0.10, 0.62, u.energy) : simd_smoothstep(0.38, 0.92, u.energy)
         return energy * simd_smoothstep(0, 0.35, HorizonFlight.heard(u.level, u))
     }
@@ -222,7 +223,7 @@ nonisolated struct CathedralWalk {
         let isCalm = u.reduceMotion > 0.5
         frame.now = now
 
-        let isDrop = SongMoment.isDrop(u.sinceDrop, after: sinceDrop)
+        let isDrop = u.isDrop(after: sinceDrop)
         sinceDrop = u.sinceDrop
         let isRise = u.riseHit > 0.5 && !isDrop
         if isDrop || isRise {

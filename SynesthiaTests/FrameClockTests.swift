@@ -200,6 +200,62 @@ struct FrameClockTests {
         #expect(hits > 1 && follower.moment.isOnTheBeat)
     }
 
+    // MARK: - While somebody listens
+
+    /// `energy` counts the drums as well where somebody listens, so it is lower there, whether or not the beat is known yet.
+    /// Four visualizers have less light where little goes on. When they went by the beat to tell which of the two it is, a
+    /// loud song began in the dark, and music without a beat stayed there. Here each of them is as bright as if the beat had
+    /// been known from the start.
+    @Test(arguments: TestSong.all)
+    func aSongIsNoDarkerBeforeItsBeatIsFound(song: TestSong) async throws {
+        /// How bright each one is by what goes on, in every frame.
+        func light(_ frames: [SongFrames.Frame], isKnown: Bool) -> [String: [Float]] {
+            var (tunnel, church, hole, sea) = (RingFlight(), CathedralWalk(), HorizonFlight(), MedusaSmack())
+            func tuned(_ frame: SongFrames.Frame, _ descriptor: VisualizerDescriptor) -> VizUniforms {
+                var u = frame.uniforms
+                for option in descriptor.options {
+                    u.setParameter(option.slot, to: Float(option.defaultValue))
+                }
+                if isKnown { u.clockConfidence = max(u.clockConfidence, VizUniforms.leastConfidence) }
+                return u
+            }
+            var light: [String: [Float]] = [:]
+            for frame in frames {
+                let u = tuned(frame, TunnelVisualizer.descriptor)
+                light["tunnel", default: []].append(
+                    tunnel.advance(u, wave: u.paletteWave).rings.map(\.thickness).min() ?? 0)
+                light["cathedral", default: []].append(
+                    church.advance(tuned(frame, CathedralVisualizer.descriptor)).glow)
+                light["event horizon", default: []].append(
+                    hole.advance(tuned(frame, EventHorizonVisualizer.descriptor)).glow)
+                let v = tuned(frame, MedusaVisualizer.descriptor)
+                let dyes = MedusaDyes(isOwn: true, own: MedusaVisualizer.colors, palette: v.paletteWave)
+                light["medusa", default: []].append(sea.advance(v, frame.snapshot.bands, dyes).frame.light)
+            }
+            return light
+        }
+        let played = try await played(song, hasClock: true)
+        #expect(played.frames.allSatisfy { $0.uniforms.listens == 1 })
+        let found = try #require(played.frames.firstIndex { $0.uniforms.clockConfidence > 0 })
+        #expect(found > 4 * 60)
+        let frames = Array(played.frames[..<(found + 3 * 60)])
+        let (light, known) = (light(frames, isKnown: false), light(frames, isKnown: true))
+        for (name, light) in light {
+            let known = try #require(known[name])
+            for index in light.indices where index > 2 * 60 {
+                #expect(
+                    abs(light[index] - known[index]) < 0.15 * max(known[index], 0.2),
+                    "\(name) at \(frames[index].time): \(light[index]), \(known[index]) with a beat")
+            }
+        }
+    }
+
+    /// Where nobody listens there is nothing but the loudness, and they are told.
+    @Test func whereNobodyListensTheyAreTold() async throws {
+        let played = try await played(TestSong(name: "house"), hasClock: false)
+        #expect(played.frames.allSatisfy { $0.uniforms.listens == 0 })
+    }
+
     // MARK: - Bars
 
     /// Three beats to a bar. Everybody would see that a visualizer counts to four. `beatInBar` says it for the beat that

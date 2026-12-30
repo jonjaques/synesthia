@@ -107,7 +107,10 @@ nonisolated struct HorizonFlight {
     private var sinceBounce: Float = 100
     /// How strong the wave is that set out then: 1 for a Drop, less for a rise.
     private var bounce: Float = 1
-    /// How far a quiet part has taken the camera away, where only the Hits lead.
+    /// How much closer the light of the last one brings the camera. No Build has sent it away before a rise. As long as
+    /// this went by the clock, the camera backed off when that found the beat a second later.
+    private var closer: Float = 0
+    /// How far a quiet part has taken the camera away, where nobody listens.
     private var quiet: Float = 0
     /// How far it has left its place next to the hole, in a wide window.
     private var retreat: Float = 0
@@ -146,17 +149,17 @@ nonisolated struct HorizonFlight {
         frame.calm = isCalm ? 1 : 0
         frame.now = now
 
-        let isDrop = SongMoment.isDrop(u.sinceDrop, after: sinceDrop)
+        let isDrop = u.isDrop(after: sinceDrop)
         sinceDrop = u.sinceDrop
-        let onlyHits = u.clockConfidence == 0
         let isRise = u.riseHit > 0.5 && !isDrop
-        if isDrop || isRise { bounce = isDrop ? 1 : 0.6 }
+        if isDrop || isRise { (bounce, closer) = isDrop ? (1, 0) : (0.6, 4) }
         sinceBounce = isDrop || isRise ? 0 : min(sinceBounce + dt, 100)
-        // There is no Build and no Drop for the Hits. So a quiet part is seen from further away and is darker, until
-        // the bass comes back or it has been loud for a while.
+        // There is no Build and no Drop where nobody listens. So a quiet part is seen from further away and is darker,
+        // until the bass comes back or it has been loud for a while.
+        let listens = u.listens > 0.5
         if isRise { quiet = 0 }
         follow(
-            &quiet, onlyHits ? 1 - simd_smoothstep(0.25, 0.75, u.energy) : 0, up: 3, down: onlyHits ? 8 : 1,
+            &quiet, listens ? 0 : 1 - simd_smoothstep(0.25, 0.75, u.energy), up: 3, down: listens ? 1 : 8,
             dt)
 
         // Seconds of the song's own time: every beat has as many as it lasts, and most of them right at its start.
@@ -185,7 +188,7 @@ nonisolated struct HorizonFlight {
         frame.dark = dark * held
         // In a dense mix there can be half a minute without a Hit. Then the gas makes up for the light of the rings, or
         // the loudest part of a song would be darker than the one before it.
-        let alone = onlyHits ? 0.3 * u.energy * simd_smoothstep(1, 3, Float(sinceKick)) : 0
+        let alone = u.clockConfidence > 0 ? 0 : 0.3 * u.energy * simd_smoothstep(1, 3, Float(sinceKick))
         let light = (0.35 * Self.heard(u.level, u) + 0.65 * u.energy) * (1 - 0.5 * quiet) + alone
         follow(&glow, light, up: 0.35, down: 1.2, dt)
         frame.glow = glow
@@ -222,7 +225,7 @@ nonisolated struct HorizonFlight {
         // The camera. A Drop throws it at the hole, and to where it stands next.
         let bounces = sinceBounce < 4 && !isCalm
         if (isDrop || isRise) && !isCalm { distance.velocity -= isDrop ? 20 : 15 }
-        let stand = pose.distance + 5 * build + 4.5 * quiet - (onlyHits ? 4 * blaze : 0)
+        let stand = pose.distance + 5 * build + 4.5 * quiet - closer * blaze
         distance.go(
             to: isCalm ? Self.calmDistance : stand, pace: bounces ? 5 : 1.4, damping: bounces ? 0.5 : 1,
             dt: bounces ? dt : gone)

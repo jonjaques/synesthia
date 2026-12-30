@@ -48,12 +48,15 @@ struct CoverPictureTests {
         snapshot.bands = snapshot.bands.indices.map { 0.5 + 0.3 * sin(Float($0)) }
         snapshot.waveform = snapshot.waveform.indices.map { 0.4 * sin(Float($0) / 8) }
         (snapshot.bass, snapshot.mid, snapshot.treble, snapshot.level) = (0.6, 0.5, 0.4, 0.5)
+        // A song as loud as that isn't a quiet one, in which the trails of Kaleido go out more slowly.
+        var moment = SongMoment()
+        moment.energy = 0.8
         var composer = FrameComposer()
         let music = try MusicTextures(device: context.device)
-        for frame in 0..<40 {
+        for frame in 0..<52 {
             let time = Float(frame) / 20
             composer.advance(
-                snapshot: snapshot, moment: SongMoment(), cover: cover(time), time: time, dt: 1 / 20,
+                snapshot: snapshot, moment: moment, cover: cover(time), time: time, dt: 1 / 20,
                 reduceMotion: false, music: music)
             let uniforms = composer.uniforms(
                 tuning: tuning, descriptor: descriptor,
@@ -74,8 +77,8 @@ struct CoverPictureTests {
         return bytes
     }
 
-    /// The song changes and nothing else does. A second later the picture is the one that the new cover makes by
-    /// itself, so nothing in it is left of the old one, and that isn't the old picture. Whoever has painted something in the
+    /// The song changes and nothing else does. Two seconds later the picture is the one that the new cover makes
+    /// by itself, so nothing in it is left of the old one, and that isn't the old picture. Whoever has painted something in the
     /// colors of the first cover has to do it again.
     @Test func anotherCoverIsAnotherPicture() async throws {
         func differences(_ one: [UInt8], _ other: [UInt8]) -> [Int] {

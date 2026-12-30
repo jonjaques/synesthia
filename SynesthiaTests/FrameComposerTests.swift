@@ -326,6 +326,43 @@ struct FrameComposerTests {
         #expect(rises(hasGrid: true).allSatisfy { $0.riseHit == 0 && $0.sinceRise == VizUniforms.farAway })
     }
 
+    /// In a long break the clock can lose the beat and find it again just after the bass is back. Then it hears the Drop up
+    /// to two beats late, or as if it were on this very moment. For whoever takes a Rise for a Drop that one has been
+    /// already, and for everybody else it comes. A Drop well after a Rise is another one.
+    @Test(arguments: [nil, 0.2, 0.8], [0, 0.1, 1.2, 1.9])
+    func aDropHasOneBurst(sinceRise: Double?, sinceDrop: Double) {
+        var (composer, moment) = (FrameComposer(), SongMoment())
+        var before = VizUniforms.farAway
+        var (drops, bursts) = (0, 0)
+        func show(_ level: Float) -> VizUniforms {
+            let u = compose(&composer, level: level, moment: moment)
+            drops += SongMoment.isDrop(u.sinceDrop, after: before) ? 1 : 0
+            bursts += u.isDrop(after: before) || u.riseHit > 0.5 ? 1 : 0
+            before = u.sinceDrop
+            return u
+        }
+        moment.energy = 0.2
+        for _ in 0..<600 { #expect(show(0.1).riseHit == 0) }
+        moment.energy = 0.9
+        if let sinceRise {
+            while show(0.8).riseHit < 0.5 {}
+            for _ in 0..<Int(sinceRise * 60) { _ = show(0.8) }
+        }
+        #expect(drops == 0 && bursts == (sinceRise == nil ? 0 : 1))
+        (moment.hasGrid, moment.confidence, moment.strength) = (true, 1, 1)
+        for frame in 0..<240 {
+            moment.sinceDrop = sinceDrop + Double(frame) / 60 / moment.period
+            let u = show(0.8)
+            #expect(u.riseHit == 0 && u.sinceDrop == Float(moment.sinceDrop))
+        }
+        let isTheSame = sinceRise.map { $0 < max(sinceDrop, 0.5) * moment.period + 0.1 } ?? false
+        #expect(drops == 1 && bursts == (sinceRise == nil || isTheSame ? 1 : 2))
+        // The next one is one again.
+        moment.sinceDrop = 0
+        _ = show(0.8)
+        #expect(drops == 2 && bursts == (sinceRise == nil || isTheSame ? 2 : 3))
+    }
+
     /// The smoother follows the music even while nothing reads it, so turning
     /// Reduce Motion on in a loud passage doesn't black the picture out first.
     @Test func reduceMotionStartsFromTheLevelTheMusicIsAt() {

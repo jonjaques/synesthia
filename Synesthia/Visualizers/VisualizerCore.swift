@@ -7,7 +7,7 @@ import simd
 
 // MARK: - Shared uniforms
 // Layout must match `VizUniforms` in Shared.h exactly
-// (currently 78 floats / 312 bytes). Both sides now assert it: the test
+// (currently 80 floats / 320 bytes). Both sides now assert it: the test
 // `VizUniformsTests` pins the Swift layout and a `static_assert` in
 // Shared.h pins the MSL one, so a one-sided edit fails the build or the
 // test suite instead of silently shifting every field into the wrong shader
@@ -168,6 +168,14 @@ struct VizUniforms {
     /// and the seconds since then. It never comes while there is a beat to go by.
     var riseHit: Float = 0
     var sinceRise: Float = Self.farAway
+    /// 1 where somebody listens for the beat, whether or not there is one yet, and 0 where there are only the Hits.
+    /// `energy` counts the drums as well then, and is lower: a loud song has about a half until the first Reading
+    /// hears them. `clockConfidence` doesn't tell, because music without a beat has none either.
+    var listens: Float = 0
+    /// 1 where a Rise has stood for the last Drop already. In a long break the clock can lose the beat and find it again
+    /// when the bass is just back. Then it looks through what it has missed and hears the Drop up to two beats late.
+    /// Whoever takes a Rise for a Drop asks `isDrop(after:)`, or it would burst twice within a second.
+    var hadRise: Float = 0
 
     /// What `sinceDrop`, `toDrop` and `sinceRise` read while nobody knows of one.
     static let farAway: Float = 1000
@@ -197,6 +205,18 @@ struct VizUniforms {
     /// The palette as the shaders see it (`paletteWave` in Shared.h), for what the CPU
     /// colors.
     var paletteWave: PaletteWave { Palettes.wave(Int(palette + 0.5), through: cover) }
+
+    /// Whether a Drop comes with this frame, by the `sinceDrop` of the one before, for whoever takes a Rise for one as
+    /// well. Whoever doesn't asks `SongMoment.isDrop`, or this Drop would pass without anything.
+    nonisolated func isDrop(after before: Float) -> Bool {
+        hadRise < 0.5 && SongMoment.isDrop(sinceDrop, after: before)
+    }
+
+    /// Whether this frame has a Drop that a Rise has stood for already. It begins a Section as well, and for whoever takes
+    /// a Rise for a Drop that isn't another change.
+    nonisolated func isDropOfRise(after before: Float) -> Bool {
+        hadRise > 0.5 && SongMoment.isDrop(sinceDrop, after: before)
+    }
 
     /// The option slots, by number. They are stored properties
     /// rather than a Swift array because the layout has to match MSL's
