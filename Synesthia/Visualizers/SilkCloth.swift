@@ -185,6 +185,8 @@ nonisolated struct SilkCloth {
     /// By the Hits there is no rope. An open cloth fills the picture already, and if it were thrown as fast, its
     /// edges would cross the same places so often that they flash.
     private static let fromCloth = Burst(folds: 1.5, camera: 0.5, closest: 1.5, light: 0)
+    /// The same on a first play, for a Drop that no Build came before. Its figure is another one within a beat.
+    private static let withoutBuild = Burst(folds: 2, camera: 1, closest: 2, light: 0)
     /// How much tighter a beat makes it, and what all beats of a Build come to at the most.
     static let notch: Float = 0.12
     static let tightest: Float = 1.6
@@ -275,7 +277,9 @@ nonisolated struct SilkCloth {
         if isDrop || build == 0 { notches = 0 }
         // Reduce Motion takes a Drop for what it also is, a new Section.
         sinceBurst = isDrop && !isCalm ? 0 : sinceBurst + dt
-        if isDrop { burst = isRise ? Self.fromCloth : Self.fromRope }
+        if isDrop {
+            burst = isRise ? Self.fromCloth : drawn.value < 0.3 ? Self.withoutBuild : Self.fromRope
+        }
         if isRise, !isCalm { glow = max(glow, 0.8) }
         change(u, dt, gone, build: build, isBurst: isDrop && !isCalm, isCalm: isCalm)
 

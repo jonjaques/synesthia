@@ -226,8 +226,11 @@ nonisolated struct NightRide {
 
         let bounces = sinceBounce < 5 && !isCalm
         if isDrop && !isCalm {
-            cameraHeight.velocity += 5.5
-            lens.velocity -= 4
+            // Without a Build it is up here already, and the whole push took the lines of the road past the same places
+            // so often that they flashed.
+            let push: Float = dark > 0.25 ? 1 : 0.7
+            cameraHeight.velocity += 5.5 * push
+            lens.velocity -= 4 * push
         }
         sunHeight.go(
             to: Self.sun - 0.52 * build, pace: bounces ? 10 : 3, damping: bounces ? 0.32 : 1, dt: dt)

@@ -732,6 +732,20 @@ struct SilkClothTests {
         #expect(weave.cloth.figure != figure && weave.cloth.next == nil)
     }
 
+    /// There is no rope then, and an open cloth that is thrown as fast as out of one flashes.
+    @Test func aDropWithoutABuildIsSlower() {
+        func zoom(climb: Double) -> Float {
+            var weave = Weave(energy: 0.8)
+            (weave.drop, weave.climb) = (40, climb)
+            weave.go(to: 39.9)
+            let before = weave.frame.zoom
+            weave.go(to: 40.6)
+            return weave.frame.zoom / before
+        }
+        let (rope, cloth) = (zoom(climb: 16), zoom(climb: 0.01))
+        #expect(rope > 1.2 && cloth > 1 && cloth < 1.08, "\(rope) and \(cloth)")
+    }
+
     /// With Reduce Motion there is another one with every Section and at no other time.
     @Test func withReduceMotionItChangesOncePerSection() {
         var weave = Weave()

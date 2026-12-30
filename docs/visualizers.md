@@ -267,6 +267,10 @@ loud part would begin without anything happening. `Rise` waits for the bass to c
 0.1 to 0.3 s after its first kick. There are never two within ten seconds, and none while the Beat Clock runs. Make less
 of it than of a Drop, because the picture isn't dark before it. In Silk it flashed as long as it was as fast.
 
+**A Drop can come without a Build.** That happens on a first play, in a song whose bass first comes in after a while: `build`
+is 0 all along, and then there is a `sinceDrop`. The picture isn't dark or drawn together then either, so ask what your own
+Build has done so far, and not whether it is a Drop. Six visualizers flashed on it before anybody had looked.
+
 `section` counts the Sections so far, and it always counts something. With a map they are the song's
 own. Without one a new one begins with a song, with a Drop and after 16 bars, and where the kicks
 lead, every half minute. So
@@ -1141,9 +1145,10 @@ that has [several passes, a finish and the past](#several-passes-light-and-the-p
   The sun, the height of the camera and its lens hang on a
   [`Spring`](../Synesthia/Visualizers/Spring.swift), whose steps are exact, so a Drop bounces the same at
   30 and at 120 frames a second.
-- **The song changes the picture more than the beat does.** During a Build the sun sinks, the light
-  goes and the camera gets closer to the road. On a Drop the sun jumps back up and a ripple runs through all of
-  the land. Another Section is another hour: dusk, night or dawn.
+- **The song changes the picture more than the beat does.** During a Build the sun sinks, the light goes and the camera
+  gets closer to the road. On a Drop the sun jumps back up and a ripple runs through all of the land. If no Build came
+  before it, the camera is up already and gets 0.7 of the push. With all of it the lines of the road crossed the same
+  places so often that 30% of a field flashed with Hills at 2. Another Section is another hour: dusk, night or dawn.
 - **If a Song Map says when the Drop comes, there is a gate across the road.** It is seen from far off, and its
   four outlines light up on the last four beats, like the lights at the start of a race. On the Drop it stands
   eleven units ahead and frames the picture, also in a square window. Then three of the outlines go
@@ -1327,10 +1332,12 @@ folded they lie close and it is bright. The light is worked out and not collecte
   as a small hump. The last four beats before a Drop that a Song Map knows of pull at it. Without all that, the last
   seconds of a Build stood still.
 - **By the Hits there is a Drop as well.** A shipped app doesn't hear of one in system audio, and has no Build. So
-  `riseHit` says when the bass comes back after a quieter stretch. That opens the cloth, throws it toward the
-  camera and brings another figure, a tenth of a second after the first kick. It takes a second and a half, and a
-  Drop out of a rope half of one. When both were as fast, the edges of the open cloth flashed on up to 41% of a 10°
-  field, in Mono at 480 × 480.
+  `riseHit` says when the bass comes back after a quieter stretch. That opens the cloth, throws it toward the camera and
+  brings another figure, a tenth of a second after the first kick. It takes a second and a half, and a Drop out of a
+  rope half of one. When both were as fast, the edges of the open cloth flashed on up to 41% of a 10° field, in Mono at
+  480 × 480. A Drop without a Build on a first play has no rope either, and is slower still (`withoutBuild`), because
+  there the figure changes at once. As fast as out of a rope it was 41% with nothing changed and 95% in Mono with little
+  Speed.
 - **Figures change with a bar**, every four of them and not before seven seconds, and with a new Section. If one of
   those is close, the cloth waits for it, since it can tell from `sectionPhase` how many beats are left. If it comes
   in the middle of a change, it takes that for its own. Otherwise there would be two within a few bars. There
